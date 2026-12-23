@@ -1,11 +1,14 @@
 import { Euler, type Group, Mesh, MeshStandardNodeMaterial, type SkinnedMesh, TorusGeometry, Vector3 } from 'three/webgpu';
 import { mix, normalWorld, positionViewDirection, normalView, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
-import { type Float, noise, ON_TABLE, tint, UNREFLECTED, type Vec3 } from '../shared';
+import { type Float, noise, tint, type Vec3 } from '../shared';
 import type { Sit } from '../players';
 import { clock, RIVER } from './course';
+import { roomAt } from './raft';
 
-/** Half a tube's height and width, in the size of its animal. Broad, to show on both sides of the cards, but any higher and it would be in the way of a golf club. */
-const [THICK, WIDE] = [0.215, 0.34];
+/** Half a tube's height, in the size of its animal. Any higher, and it would be in the way of a golf club. */
+const THICK = 0.215;
+/** Half its width, at the most. Broad, to show on both sides of the cards. */
+const WIDEST = 0.36;
 const [AROUND, SIDES] = [72, 18];
 
 /** Where on the tube: `around` from 0 to 1, and `over` from 0 on the outside, up over the top at 0.25, to 0.5 on the inside. */
@@ -92,7 +95,7 @@ function fitTo(avatar: Group): Fit {
     const out = Math.hypot(point.x, point.z);
     const behind = point.z < -0.25 && out > 0.4;
     if (bone < TRUNK && !behind && point.y > 0.16 && point.y < 0.45) hole = Math.max(hole, out);
-    if (behind && point.y < 0.8) {
+    if (behind && point.y < 0.55 && out < hole + 0.7) {
       const at = Math.round((Math.atan2(point.z, point.x) / (Math.PI * 2)) * AROUND + AROUND) % AROUND;
       lowest[at] = Math.min(lowest[at]!, point.y);
     }
@@ -108,7 +111,7 @@ function fitTo(avatar: Group): Fit {
 }
 
 /** Bends a ring to fit: round the hips, and pressed under water by the tail. */
-function shape(tube: Mesh, { hole, under }: Fit, middle: number): void {
+function shape(tube: Mesh, { hole, under }: Fit, middle: number, wide: number): void {
   const position = tube.geometry.getAttribute('position');
   const normal = tube.geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
@@ -117,9 +120,9 @@ function shape(tube: Mesh, { hole, under }: Fit, middle: number): void {
     const angle = (-around / AROUND) * Math.PI * 2;
     const over = (Math.floor(i / (AROUND + 1)) / SIDES) * Math.PI * 2;
     const height = Math.min(middle, under[(AROUND - around) % AROUND]! - THICK - 0.03);
-    const out = hole + WIDE + Math.cos(over) * WIDE;
+    const out = hole + wide + Math.cos(over) * wide;
     position.setXYZ(i, Math.cos(angle) * out, height + Math.sin(over) * THICK, Math.sin(angle) * out);
-    const [flat, steep] = [Math.cos(over) / WIDE, Math.sin(over) / THICK];
+    const [flat, steep] = [Math.cos(over) / wide, Math.sin(over) / THICK];
     const long = Math.hypot(flat, steep);
     normal.setXYZ(i, (Math.cos(angle) * flat) / long, steep / long, (Math.sin(angle) * flat) / long);
   }
@@ -149,15 +152,17 @@ export function makeTubes(): Tubes {
       if (!tube) {
         tube = new Mesh(new TorusGeometry(1, THICK, SIDES, AROUND), makeMaterial(PATTERNS[player % PATTERNS.length]!));
         tube.castShadow = tube.receiveShadow = true;
-        tube.layers.set(UNREFLECTED);
-        tube.layers.enable(ON_TABLE);
         body.add(tube);
       }
       const fit = fitTo(avatar);
       const size = body.scale.y;
       // As deep in the water whatever the size of the animal, but never up in the way of its arms.
-      shape(tube, fit, Math.min(0.31, Math.max(0.24, (RIVER + 0.06) / size)));
-      const radius = fit.hole + WIDE * 2;
+      const height = Math.min(0.31, Math.max(0.24, (RIVER + 0.06) / size));
+      // Never touching the raft, however near the seat is.
+      const { x, z } = body.parent!.position;
+      const wide = Math.min(WIDEST, ((roomAt(x, z) - 0.08) / size - fit.hole) / 2);
+      shape(tube, fit, height, wide);
+      const radius = fit.hole + wide * 2;
       seated[player] = { body, avatar: avatar.children[0] as SkinnedMesh, tube, radius };
       return radius;
     },
@@ -171,8 +176,11 @@ export function makeTubes(): Tubes {
         const [trunk, middle] = avatar.skeleton.bones as [typeof avatar.skeleton.bones[0], typeof avatar.skeleton.bones[0]];
         root.copy(trunk.position);
         hips.copy(middle.position).setY(0).applyEuler(turn.copy(trunk.rotation));
-        tube.position.set(hips.x * 0.9, root.y * 0.5, hips.z * 0.9);
-        tube.rotation.set(0, trunk.rotation.y, trunk.rotation.z * 0.6 + middle.rotation.z * 0.25);
+        // Soft enough to give when the animal squats, or leans over it to swing a club.
+        const golf = Math.min(1, Math.max(0, trunk.rotation.y / 1.5));
+        const squat = trunk.scale.y - 1;
+        tube.position.set(hips.x * 0.9, root.y * 0.5 + squat * 0.5 - golf * 0.08, hips.z * 0.9);
+        tube.rotation.set(golf * 0.075, trunk.rotation.y, trunk.rotation.z * 0.6 + middle.rotation.z * 0.25, 'YXZ');
         const { x, z } = body.parent!.position;
         show(i, x, z, (radius - 0.03) * body.scale.y);
       });

@@ -1,7 +1,7 @@
 import { DirectionalLight, Group, HemisphereLight, type Quaternion, SpotLight, Vector3 } from 'three/webgpu';
 import type { MakeSetting } from '../setting';
 import { clock, PACE, RIVER, SUN, travel } from './course';
-import { makeRaft } from './raft';
+import { makeRaft, whole } from './raft';
 import { makeScenery } from './scenery';
 import { makeTubes } from './tubes';
 import { makeWater } from './water';
@@ -16,27 +16,29 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
   const water = makeWater(camera, SEATS);
 
   // The last daylight, from the open sky behind us, and the sun itself low over the river.
-  const daylight = new SpotLight('#ffd3a0', 150, 0, 0.8, 1, 2);
+  const daylight = new SpotLight('#ffcf98', 195, 0, 0.8, 1, 2);
   daylight.position.set(-2.6, 7.4, 4.2);
   daylight.target.position.set(0, 0.6, -0.6);
   daylight.castShadow = true;
   daylight.shadow.mapSize.set(2048, 2048);
   daylight.shadow.radius = 6;
   daylight.shadow.bias = -0.0004;
-  const sunlight = new DirectionalLight('#ff9a45', 1.1);
+  const sunlight = new DirectionalLight('#ff8f3c', 2.4);
   sunlight.position.copy(SUN).setY(0.28);
 
   const group = new Group();
   group.add(makeScenery(), water.mesh, raft.group);
-  group.add(daylight, daylight.target, sunlight, new HemisphereLight('#6d8f9c', '#2a2a16', 0.75));
+  group.add(daylight, daylight.target, sunlight, new HemisphereLight('#7ea3b4', '#3a2f1a', 0.85));
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let before: number | undefined;
   const tip = new Vector3();
   return {
+    description: 'A raft floating down a river at sunset, with animals in inner tubes around it. Click an animal to change it, or the river to launch a firework.',
     group,
     darkWood: raft.darkWood,
     table: raft.parts,
+    square: true,
     landing: {
       water: RIVER,
       posts: [],
@@ -56,6 +58,7 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
       clock.value += passed;
       travel.value += passed * PACE;
       tubes.update((i, x, z, radius) => water.floats[i]!.value.set(x, z, radius, 0));
+      whole.value = raft.parts[0]!.visible ? 1 : 0;
       water.follow(current);
     },
   };

@@ -54,14 +54,15 @@ if (stage) {
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
-  const setting = (query.get('setting') === 'river' ? makeRiver : makeDock)(renderer, camera);
+  const chosen = query.get('setting') === 'river' ? 'river' : 'dock';
+  const setting = { dock: makeDock, river: makeRiver }[chosen](renderer, camera);
   const sample = sampleGame(count);
   const cards = makeCards(setting.darkWood, sample.start.hands.map((hand) => hand.map((order) => sample.deck[order]!)));
   const players = makePlayers(PLAYERS.slice(0, count), setting.sit);
   const fireworks = makeFireworks();
   scene.add(setting.group, cards.group, players.group, fireworks.group);
 
-  const bomb = makeBomb({ table: setting.table, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: explode, onReset: showStrikes });
+  const bomb = makeBomb({ table: setting.table, square: setting.square, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: explode, onReset: showStrikes });
   scene.add(bomb.group);
 
   const burstLight = standIn(new DirectionalLight('#ffffff', 0));
@@ -141,6 +142,15 @@ if (stage) {
     document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The table blew up.' : ''}`;
   }
   addEventListener('restart', () => bomb.reset());
+
+  if (setting.description) canvas.setAttribute('aria-label', setting.description);
+  for (const link of document.querySelectorAll<HTMLAnchorElement>('#setting a')) {
+    const name = link.dataset.setting!;
+    query.set('setting', name);
+    link.href = `?${query}${location.hash}`;
+    if (name === chosen) link.setAttribute('aria-current', 'true');
+  }
+  document.querySelector<HTMLElement>('#setting')!.hidden = false;
 
   controls.hidden = readout.hidden = false;
   const discards = document.querySelector<HTMLElement>('#discards')!;

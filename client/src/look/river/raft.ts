@@ -26,21 +26,30 @@ import { RIVER } from './course';
 const RADIUS = 3;
 const THICKNESS = 0.17;
 /** Where the deck ends in front, as a share of its depth. */
-const FRONT = 0.93;
+const FRONT = 0.88;
 /** Half its width and depth. */
 const size = uniform(new Vector2(6, 2.5));
 
 /** How wide the deck is at a depth, from -1 at the back to 1, as shares. The back corners are cut off, clear of the tubes there. */
 const reach = (depth: number): number => Math.min(1, 1.05 + 0.64 * depth, 1 - 0.5 * Math.max(0, depth - 0.3) ** 2);
 
-/** How far a point of the water is from the raft's edge. Negative under it. */
-export function fromRaft(at: Vec2): Float {
-  const [x, z] = [at.x.abs(), at.y];
-  // The slope of the cut corners in the world.
-  const steep = size.y.div(size.x.mul(0.64));
-  const corner = x.sub(size.x.mul(1.05)).mul(steep).sub(z).div(steep.mul(steep).add(1).sqrt());
-  return x.sub(size.x).max(z.sub(size.y.mul(FRONT))).max(z.negate().sub(size.y)).max(corner);
+/** 1 while the raft is whole, and 0 once it is blown to pieces. */
+export const whole = uniform(1);
+
+/** The raft's sides, front, back and cut corners: which way each faces, with x to the right or left alike, and how far out it is. */
+const edges = Array.from({ length: 4 }, () => uniform(new Vector3()));
+
+export function setEdges({ x, z }: Layout['table']): void {
+  const long = Math.hypot(z, 0.64 * x);
+  [[1, 0, x], [0, 1, z * FRONT], [0, -1, z], [z / long, (-0.64 * x) / long, (1.05 * x * z) / long]].forEach((edge, i) => edges[i]!.value.fromArray(edge));
 }
+
+/** How far a point of the water is from the raft's edge. Negative under it. */
+export const fromRaft = (at: Vec2): Float =>
+  edges.reduce<Float>((most, edge) => most.max(vec2(at.x.abs(), at.y).dot(edge.xy).sub(edge.z)), float(-9));
+
+/** The same, outside shaders. */
+export const roomAt = (x: number, z: number): number => Math.max(...edges.map(({ value }) => Math.abs(x) * value.x + z * value.y - value.z));
 
 /** Where the logs lie, as shares of the raft's width, and how thick they are. */
 const LOGS = [-0.8, -0.41, 0, 0.41, 0.8];
@@ -53,7 +62,7 @@ export const fromLogs = (at: Vec2): Float =>
 /** Thick planks laid side by side, none quite as long as the next. `aPlank` is the same as the dock table's. */
 function deckShape(): BufferGeometry {
   const random = seededRandom(17);
-  const widths = [0.7, 0.78, 0.66, 0.74, 0.71, 0.79, 0.68, 0.73];
+  const widths = [0.68, 0.76, 0.65, 0.72, 0.69, 0.77, 0.66, 0.71];
   let back = -RADIUS;
   const planks = widths.map((width, i) => {
     const [from, to] = [back + 0.022, back + width - 0.022];
@@ -136,7 +145,7 @@ export function makeRaft(renderer: WebGPURenderer): Raft {
   const rope = soaked(mix(vec3(0.2, 0.12, 0.055), vec3(0.62, 0.45, 0.24), twist));
   hemp.colorNode = rope;
   hemp.emissiveNode = rope.mul(0.12);
-  const loop = mergeGeometries([-0.055, 0, 0.055].map((z, i) => new TorusGeometry(1.055, 0.085, 7, 30).rotateY((i - 1) * 0.05).translate(0, 0, z * 3.1)));
+  const loop = mergeGeometries([-0.055, 0, 0.055].map((z, i) => new TorusGeometry(1.055, 0.085, 6, 22).rotateY((i - 1) * 0.05).translate(0, 0, z * 3.1)));
   const ropes = new InstancedMesh(loop, hemp, LOGS.length);
 
   const group = new Group();
@@ -152,6 +161,7 @@ export function makeRaft(renderer: WebGPURenderer): Raft {
     parts,
     arrange({ table: { x, z } }) {
       size.value.set(x, z);
+      setEdges({ x, z });
       deck.scale.set(x / RADIUS, 1, z / RADIUS);
       const random = seededRandom(6);
       const still = new Quaternion();

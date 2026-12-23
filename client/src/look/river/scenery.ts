@@ -13,10 +13,11 @@ import {
   MeshBasicNodeMaterial,
   PlaneGeometry,
   SphereGeometry,
+  Vector2,
   Vector3,
 } from 'three/webgpu';
 import { attribute, cameraPosition, exp, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3 } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { flash, type Float, noise, seededRandom, tint, type Vec3 } from '../shared';
 import { clock, curve, haze, land, onBank, RIVER, shore, SUN, thickness, travel } from './course';
 
@@ -161,8 +162,10 @@ function treeShape(masses: [at: Point, size: Point, hanging?: true][], cards: nu
   const middle = new Vector3(0, 0.55, 0);
   const parts: BufferGeometry[] = [];
   /** `shade` is how open to the sky each point is. A texture place at the middle of a clump is solid. */
-  const add = (part: BufferGeometry, normalAt: (point: Vector3) => Vector3, shade: (point: Vector3) => number, leafy: number): void => {
-    const flat = part.index ? part.toNonIndexed() : part;
+  const add = (part: BufferGeometry, normalAt: (point: Vector3) => Vector3, shade: (point: Vector3) => number, leafy: number, corners: Vector2[] = []): void => {
+    const order = part.index!.array;
+    const flat = part.toNonIndexed();
+    flat.setAttribute('aCorner', new Float32BufferAttribute([...order].flatMap((i) => [corners[i]?.x ?? 0, corners[i]?.y ?? 0]), 2));
     const position = flat.getAttribute('position');
     const [normals, shades]: [number[], number[]] = [[], []];
     for (let i = 0; i < position.count; i++) {
@@ -180,7 +183,7 @@ function treeShape(masses: [at: Point, size: Point, hanging?: true][], cards: nu
     const reach = new Vector3(...size);
     const round = (point: Vector3): Vector3 => point.clone().sub(center).divide(reach).normalize().lerp(point.clone().sub(middle).normalize(), 0.35).normalize();
     const open = (point: Vector3): number => Math.max(0.05, Math.min(1, 0.5 + ((point.y - at[1]) / size[1]) * 0.45));
-    const core = new IcosahedronGeometry(0.8, 1).scale(...size).translate(...at);
+    const core = mergeVertices(new IcosahedronGeometry(0.85, 0)).scale(...size).translate(...at);
     const { count } = core.getAttribute('position');
     core.setAttribute('uv', new Float32BufferAttribute(new Float32Array(count * 2).map((_, i) => (i % 2 ? 0.5 : 0.25)), 2));
     if (!hanging) add(core, round, (point) => open(point) * 0.5, 1);
@@ -192,15 +195,19 @@ function treeShape(masses: [at: Point, size: Point, hanging?: true][], cards: nu
       // The strands from the top are short, and lie over the longer ones round them.
       const long = hanging ? 0.2 + (1 - y) * 0.3 + random() * 0.16 : wide;
       const leaves = new PlaneGeometry(wide, long);
+      let corners: Vector2[] = [];
       const map = leaves.getAttribute('uv');
       for (let j = 0; j < 4; j++) map.setX(j, map.getX(j) / 2 + (hanging ? 0.5 : 0));
       if (hanging) leaves.rotateX(-0.12).translate(0, -long * 0.42, 0).rotateY(Math.PI / 2 - angle + (random() - 0.5) * 0.9);
       else {
-        // Facing outwards, more or less.
-        leaves.rotateZ(random() * 6.28).lookAt(out.clone().add(new Vector3(random() - 0.5, random() - 0.5, random() - 0.5)).normalize());
+        // Drawn facing the viewer from their middle, or they would be streaks when seen from the side.
+        const spin = random() * 6.28;
+        const position = leaves.getAttribute('position');
+        corners = Array.from({ length: 4 }, (_, j) => new Vector2(position.getX(j), position.getY(j)).rotateAround(new Vector2(), spin));
+        leaves.scale(0, 0, 0);
       }
       leaves.translate(...out.clone().multiply(reach).multiplyScalar(0.9).add(center).toArray());
-      add(leaves, round, open, 1);
+      add(leaves, round, open, 1, corners);
     }
   }
   for (let i = 1; i < trunk.length; i++) {
@@ -248,7 +255,11 @@ function makeTrees(): Group {
     material.side = DoubleSide;
     const shade = attribute('aShade', 'vec2');
     const breeze = clock.mul(0.7).add(look.x.mul(3)).add(positionGeometry.x.mul(4)).sin().mul(positionGeometry.y.pow(2)).mul(kind === 'oak' ? 0.006 : 0.012);
-    material.positionNode = at.add(spun(positionGeometry.add(vec3(breeze, 0, 0)), look.x).mul(size));
+    const rooted = at.add(spun(positionGeometry.add(vec3(breeze, 0, 0)), look.x).mul(size));
+    const toViewer = normalize(cameraPosition.sub(rooted));
+    const right = normalize(vec3(0, 1, 0).cross(toViewer));
+    const corner = attribute('aCorner', 'vec2').mul(size);
+    material.positionNode = rooted.add(right.mul(corner.x)).add(toViewer.cross(right).mul(corner.y));
     const leaf = texture(print, uv());
     material.maskNode = leaf.g.greaterThan(0.4);
     const facing = varying(normalize(spun(attribute('normal', 'vec3'), look.x)));
@@ -309,7 +320,7 @@ function makeRocks(): Mesh {
     places.push([i % 6 < 3 ? -1 : 1, (random() - 0.62) * 1.5, along, 0.22 + random() ** 2 * 0.75]);
     looks.push([random() * 6.28, 0.5 + random() * 0.35, 0.75 + random() * 0.5, random()]);
   }
-  const { mesh, material, at, size, look } = alongBanks(new IcosahedronGeometry(1, 3), places, looks);
+  const { mesh, material, at, size, look } = alongBanks(new IcosahedronGeometry(1, 2), places, looks);
   const dents = positionGeometry.mul(2.3).add(look.w.mul(40)).sin();
   const lumpy = positionGeometry.mul(dents.x.mul(dents.y).add(dents.z.mul(dents.x)).mul(0.08).add(1));
   material.positionNode = at.add(spun(lumpy.mul(vec3(look.z, look.y, 1)), look.x).mul(size));
