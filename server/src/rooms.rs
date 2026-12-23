@@ -6,7 +6,10 @@
 //! In the lobby, a player who disconnects still holds their seat for `HOLD`, for example while their
 //! phone reconnects. After that they can come back with their token, but a new player can take their
 //! name or, if the room is full, their place, anyone can take their avatar, and the game starts
-//! without them. After the start, every seat is held.
+//! without them. After the start, every player is kept.
+//!
+//! Every start and restart shuffles the seats, because seat 0 always starts. So a seat number is only
+//! good until the next one: look it up from the `Connection` each time.
 //!
 //! The host is the player who joined first, of those who hold their seat. So if the host leaves the
 //! lobby, the next player takes over after `HOLD`, until the host comes back. After the start, the
@@ -20,6 +23,8 @@
 //! - Send `room` again when `HOLD` has passed since a `disconnect`, as the host may have changed.
 //! - A browser that has a seat may create or join another room. Only if that succeeds, call `leave`
 //!   on its old `Connection`. After `disconnect`, the old room could still deal them in.
+//! - After a start or restart, send everyone `room` and then `gameStarted`, as the seats have changed.
+//!   For `restarted`, look up the player's seat before calling `restart`.
 //! - `join` limits guesses at codes. Don't answer in any other way whether a code exists.
 //! - Call `delete_expired` regularly, also when nobody creates or joins a room.
 
@@ -221,13 +226,15 @@ impl<G> Room<G> {
         Ok(())
     }
 
-    /// Replaces the players and the game, but only if `deal` succeeds.
+    /// Shuffles the players and replaces the game, but only if `deal` succeeds.
     fn deal(
         &mut self,
-        players: Vec<Player>,
+        mut players: Vec<Player>,
         now: Instant,
         deal: impl FnOnce(NewGame) -> std::result::Result<G, ErrorCode>,
     ) -> Result<()> {
+        // Seat 0 always starts, so this makes who starts random.
+        players.sort_by_cached_key(|_| random_bytes::<8>());
         let state = deal(NewGame {
             variant: self.variant,
             names: players.iter().map(|player| player.name.clone()).collect(),
@@ -451,8 +458,6 @@ impl<G> Rooms<G> {
             let free = avatars.into_iter().find(free);
             players[seat].avatar = players[seat].avatar.or(free);
         }
-        // Seat 0 always starts, and shouldn't always be the host.
-        players.sort_by_cached_key(|_| random_bytes::<8>());
         room.deal(players, now, deal)?;
         room.last_used = now;
         Ok(())
@@ -460,7 +465,7 @@ impl<G> Rooms<G> {
 
     /// Anyone in the room may restart game `number`. Returns false, and does nothing, if that isn't
     /// the current game: the player hadn't seen the new one yet. If `deal` fails, the old game goes
-    /// on.
+    /// on, with the same seats.
     pub fn restart(
         &mut self,
         connection: &Connection,
@@ -880,6 +885,65 @@ mod tests {
         let ana_seat = seat(&rooms, &ana).unwrap();
         let (moving, game) = rooms.game_to_move_in(&ana, 2, now).unwrap().unwrap();
         assert_eq!((moving, game[ana_seat.index()].as_str()), (ana_seat, "Ana"));
+    }
+
+    #[test]
+    fn a_restart_shuffles_the_seats_and_keeps_the_players() {
+        let (mut rooms, mut now) = setup();
+        let (host, host_token) = create(&mut rooms, now);
+        let mut tokens = vec![("Host", host_token)];
+        for player in ["Ana", "Away"] {
+            let joined = rooms.join(host.code.clone(), name(player), address(1), now);
+            let (connection, token) = joined.ok().unwrap();
+            tokens.push((player, token));
+            if player == "Away" {
+                rooms.start(&host, now, deal).unwrap();
+                rooms.disconnect(&connection, now);
+            }
+        }
+        // Everyone by seat, with their animal, token and connection.
+        let players = |rooms: &Test| -> Vec<_> {
+            let players = &rooms.room(&host).ok().unwrap().0.players;
+            let player = |p: &Player| {
+                (
+                    p.name.as_str().to_owned(),
+                    p.avatar,
+                    p.token.0,
+                    p.connection,
+                )
+            };
+            players.iter().map(player).collect()
+        };
+        let sorted = |rooms: &Test| {
+            let mut players = players(rooms);
+            players.sort_by(|a, b| a.0.cmp(&b.0));
+            players
+        };
+
+        let everyone = sorted(&rooms);
+        let mut starters = HashSet::new();
+        for number in 1..=60 {
+            now += RESTART_COOLDOWN;
+            let before = players(&rooms);
+            let failed = rooms.restart(&host, number, now, |_| Err(ServerError));
+            assert_eq!(failed, Err(ServerError.into()));
+            assert_eq!(players(&rooms), before);
+
+            now += RESTART_COOLDOWN;
+            assert_eq!(rooms.restart(&host, number, now, deal), Ok(true));
+            assert_eq!(sorted(&rooms), everyone);
+            let names: Vec<_> = players(&rooms).into_iter().map(|player| player.0).collect();
+            let (room, seat) = rooms.room(&host).ok().unwrap();
+            assert_eq!(room.game(), Some((number + 1, &names)));
+            assert_eq!(names[seat.index()], "Host");
+            starters.insert(names[0].clone());
+        }
+        assert_eq!(starters.len(), 3);
+        for (player, token) in tokens {
+            let (connection, _) = rooms.reconnect(&token, now).ok().unwrap();
+            let (room, seat) = rooms.room(&connection).ok().unwrap();
+            assert_eq!(room.game().unwrap().1[seat.index()], player);
+        }
     }
 
     #[test]

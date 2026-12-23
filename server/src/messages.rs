@@ -9,7 +9,8 @@
 //! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then `room`,
 //!   then `gameStarted` if there is a game.
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
-//!   move, and `gameStarted` every start. A restart sends `restarted` just before it.
+//!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
+//!   `gameStarted`. A restart sends `restarted` before both.
 //!
 //! The types have no `Debug`, so that a token can't be logged by mistake.
 //!
@@ -191,7 +192,7 @@ pub enum ServerMessage {
     },
     /// The whole room, whenever anything in it changes.
     Room {
-        /// The recipient's. It can change until the game starts.
+        /// The recipient's. It can change in the lobby, and whenever a game starts or restarts.
         seat: PlayerIndex,
         #[schemars(length(min = 1, max = MAX_PLAYERS))]
         players: Vec<RoomPlayer>,
@@ -208,7 +209,8 @@ pub enum ServerMessage {
         seat: PlayerIndex,
         action: AvatarAction,
     },
-    /// This player restarted the game. `gameStarted` follows.
+    /// This player, by their seat before the restart, restarted the game. `room` and `gameStarted`
+    /// follow, with the new seats.
     Restarted {
         seat: PlayerIndex,
     },
