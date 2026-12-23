@@ -55,7 +55,7 @@ interface Hand {
 function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickCard: PickCard, onPick: () => void, act: (action: Action) => void): Hand {
   const menu = document.querySelector<HTMLElement>('#card-actions')!;
   const [play, discard] = menu.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
-  const reason = menu.querySelector('p')!;
+  const reason = menu.querySelector('small')!;
   /** Unseen buttons that stand for the cards, for the keyboard. */
   const keys = document.querySelector<HTMLElement>('#hand')!;
   const homes = slots.map((slot) => new Object3D().copy(slot, false));
@@ -149,7 +149,7 @@ function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickC
       hand = game.hands[0]!;
       open = now;
       discard.disabled = game.clueTokens === MOST_CLUES;
-      reason.textContent = discard.disabled ? `Can't discard with ${MOST_CLUES} clues` : '';
+      reason.textContent = discard.disabled ? 'Clues are full' : '';
       slots.forEach((slot, i) => (slot.visible = i < hand.length));
       keys.replaceChildren(
         ...hand.map((_, slot) => {

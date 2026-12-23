@@ -577,10 +577,9 @@
         top: 0;
         left: 0;
         display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        gap: 0.4rem;
-        width: 11rem;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 6rem;
         box-sizing: border-box;
         padding: 0.4rem;
         border: 1px solid rgb(255 255 255 / 0.2);
@@ -600,8 +599,8 @@
         rotate: 45deg;
       }
       #card-actions button {
-        flex: 1;
-        height: 2.75rem;
+        flex: 1 0 2.5rem;
+        min-height: 2.25rem;
         border-radius: 0.4rem;
         background: rgb(255 255 255 / 0.14);
         color: inherit;
@@ -615,12 +614,16 @@
         opacity: 0.4;
         cursor: not-allowed;
       }
-      #card-actions p {
-        margin: 0;
-        font-size: 0.8125rem;
+      #card-actions small {
+        display: block;
+        font-size: 0.6875rem;
       }
-      #card-actions p:empty {
-        display: none;
+      /* No room below the cards for one above the other. */
+      @media (max-height: 560px) {
+        #card-actions {
+          flex-direction: row;
+          width: 11rem;
+        }
       }
       @media (max-width: 780px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
         #moves {
@@ -676,8 +679,7 @@
     <div id="hand" role="group" aria-label="Your cards"></div>
     <div id="card-actions" role="group" aria-label="This card" hidden>
       <button type="button">Play</button>
-      <button type="button">Discard</button>
-      <p></p>
+      <button type="button">Discard<small></small></button>
     </div>
     <div id="corner" hidden>
       <div id="tokens" role="img">
