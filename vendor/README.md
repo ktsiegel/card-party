@@ -23,3 +23,5 @@ without it.
 3. Review what changed upstream.
 4. Record the new commit here and the new tree hash in `vendor.yml`:
    `git rev-parse HEAD:vendor/hanabi-live`.
+5. In `client/package.json`, match the versions of `complete-common`, `immer` and
+   `zod` to those in upstream's root `package.json`.
