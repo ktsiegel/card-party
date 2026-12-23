@@ -21,12 +21,9 @@ export function tint(color: string, strength = 1): Vec3 {
 /** The table stands on a deck at height 0, and the lake lies a little below it. */
 export const WATER_LEVEL = -0.6;
 
-/** Where the camera rests, looking out over the table. */
-export const CAMERA = { y: 5.9, z: 9 };
-
 /** Objects on this layer are left out of the water's reflection, which is a second render. */
 export const UNREFLECTED = 1;
-/** Added to objects standing on the table, so its polish reflects them as well. */
+/** The table's polish reflects only what is on this layer. The hanging lanterns would glare in it. */
 export const ON_TABLE = 2;
 
 export const time = uniform(0);

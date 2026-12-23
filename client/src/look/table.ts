@@ -19,12 +19,13 @@ import {
   Vector2,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { bumpMap, cameraPosition, float, hash, luminance, mix, mx_noise_float, normalize, normalWorldGeometry, positionGeometry, positionWorld, reflector, screenUV, smoothstep, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { bumpMap, cameraPosition, float, hash, luminance, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, reflector, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import type { Layout } from './layout';
 import { LANTERNS, ON_TABLE, seededRandom, UNREFLECTED, type Vec2 } from './shared';
 
 export const TABLE_TOP = 0.86;
-/** Half the table's width and depth. It is an oval. */
-export const TABLE = { x: 5, z: 3.1 };
+/** The table is built round, at this radius, then stretched into an oval. */
+const RADIUS = 3;
 /** World size covered by one wood texture. */
 const WOOD_SPAN = 6;
 
@@ -80,28 +81,31 @@ function woodMaterial(map: Texture, at: Vec2, roughness: number) {
 export interface Furniture {
   group: Group;
   darkWood: MeshStandardNodeMaterial;
+  arrange(layout: Layout): void;
 }
 
 export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamera): Furniture {
   const group = new Group();
   const darkWood = new MeshStandardNodeMaterial({ color: '#2a160c', roughness: 0.55 });
 
+  /** Half the table's width and depth. */
+  const size = uniform(new Vector2());
+
   const tableWood = bakeWood(renderer, 0.6);
-  const { material: tableMaterial, sample: grain } = woodMaterial(tableWood, positionGeometry.xz, 0.24);
+  // Rough enough that the lanterns light it without shining in it.
+  const { material: tableMaterial, sample: grain } = woodMaterial(tableWood, positionWorld.xz, 0.8);
   // A dark ring inlaid near the rim. Dividing by the slope keeps its width even all the way round.
-  const ring = vec2(TABLE.x - 0.24, TABLE.z - 0.24);
-  const around = positionGeometry.xz.div(ring);
+  const ring = size.sub(0.24);
+  const around = positionWorld.xz.div(ring);
   const fromRing = around.length().mul(around.length().sub(1)).div(around.div(ring).length().max(0.001));
   const inlay = smoothstep(0.012, 0.004, fromRing.abs().sub(0.018));
   tableMaterial.colorNode = mix(grain.rgb, vec3(0.018, 0.007, 0.004), inlay.mul(0.85));
 
-  // Polish: a soft reflection of the lanterns, cards and fireworks, broken up a little by the grain.
+  // Polish: a soft reflection of the cards and fireworks, broken up a little by the grain.
   const mirror = reflector({ resolutionScale: 0.5, bounces: false, generateMipmaps: true });
   mirror.target.rotation.x = -Math.PI / 2;
   mirror.target.position.y = TABLE_TOP;
-  const mirrorLayers = mirror.reflector.getVirtualCamera(camera).layers;
-  mirrorLayers.set(0);
-  mirrorLayers.enable(ON_TABLE);
+  mirror.reflector.getVirtualCamera(camera).layers.set(ON_TABLE);
   const wobble = vec2(grain.r.sub(0.12).mul(0.02), grain.a.sub(0.9).mul(0.03));
   const polish = normalize(cameraPosition.sub(positionWorld)).y.oneMinus().pow(3).mul(0.75).add(0.06).mul(grain.a);
   const facingUp = smoothstep(0.9, 0.99, normalWorldGeometry.y);
@@ -109,17 +113,15 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   tableMaterial.emissiveNode = reflected.mul(polish).mul(facingUp);
   group.add(mirror.target);
 
-  const rim: Vector2[] = [new Vector2(0, 0), new Vector2(TABLE.z - 0.05, 0)];
+  const rim: Vector2[] = [new Vector2(0, 0), new Vector2(RADIUS - 0.05, 0)];
   for (let i = 1; i <= 10; i++) {
     const angle = (i / 10) * Math.PI * 0.5;
-    rim.push(new Vector2(TABLE.z - 0.05 + Math.sin(angle) * 0.05, -0.05 + Math.cos(angle) * 0.05));
+    rim.push(new Vector2(RADIUS - 0.05 + Math.sin(angle) * 0.05, -0.05 + Math.cos(angle) * 0.05));
   }
-  rim.push(new Vector2(TABLE.z - 0.02, -0.17), new Vector2(TABLE.z - 0.14, -0.21), new Vector2(0, -0.21));
-  // The shapes are widened rather than the meshes, so the grain, which follows the shape, isn't stretched.
-  const widen = TABLE.x / TABLE.z;
-  const top = new Mesh(new LatheGeometry(rim.reverse(), 160).scale(widen, 1, 1), tableMaterial);
+  rim.push(new Vector2(RADIUS - 0.02, -0.17), new Vector2(RADIUS - 0.14, -0.21), new Vector2(0, -0.21));
+  const top = new Mesh(new LatheGeometry(rim.reverse(), 160), tableMaterial);
   top.position.y = TABLE_TOP;
-  const foot = new Mesh(new CylinderGeometry(0.85, 1.15, TABLE_TOP - 0.2, 64).scale(widen, 1, 1), darkWood);
+  const foot = new Mesh(new CylinderGeometry(0.85, 1.15, TABLE_TOP - 0.2, 64), darkWood);
   foot.position.y = (TABLE_TOP - 0.2) / 2;
   group.add(top, foot);
 
@@ -127,7 +129,7 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   const { material: deckMaterial, sample: boards } = woodMaterial(bakeWood(renderer, 0.375), positionWorld.zx, 0.62);
   // Weathered grey next to the oiled table, so the table stays the warm thing in the frame.
   const planks = boards.rgb.mul(0.5);
-  const underTable = smoothstep(0.45, 1.35, positionWorld.xz.div(vec2(TABLE.x, TABLE.z)).length());
+  const underTable = smoothstep(0.45, 1.35, positionWorld.xz.div(size).length());
   deckMaterial.colorNode = mix(planks, vec3(0.62, 0.72, 0.8).mul(luminance(planks).mul(0.65).add(0.045)), 0.95).mul(underTable.mul(0.88).add(0.12));
   const deck = new Mesh(new BoxGeometry(17, 0.16, 15.9), deckMaterial);
   deck.position.set(0, -0.08, 3.05);
@@ -160,5 +162,12 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   for (const mesh of posts) mesh.receiveShadow = mesh.castShadow = false;
   // Hidden from the lake's low viewpoint, or too dark to matter in it.
   for (const mesh of [top, foot, deck]) mesh.layers.set(UNREFLECTED);
-  return { group, darkWood };
+  return {
+    group,
+    darkWood,
+    arrange({ table }) {
+      size.value.set(table.x, table.z);
+      for (const mesh of [top, foot]) mesh.scale.set(table.x / RADIUS, 1, table.z / RADIUS);
+    },
+  };
 }

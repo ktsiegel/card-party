@@ -10,15 +10,16 @@ import {
   Shape,
   SRGBColorSpace,
 } from 'three/webgpu';
+import type { Layout } from './layout';
 import { ON_TABLE, UNREFLECTED } from './shared';
 import { type SuitName, SUITS } from './suits';
 import { TABLE_TOP } from './table';
 
-const WIDTH = 0.56;
+const WIDTH = 0.9;
 const HEIGHT = (WIDTH * 406) / 286;
-const CORNER = 0.045;
-const THICKNESS = 0.014;
-const SPACING = 0.64;
+const CORNER = 0.072;
+const THICKNESS = 0.02;
+const SPACING = 1.026;
 const HAND = 4;
 
 export type Card = [suit: SuitName, rank: number];
@@ -170,8 +171,13 @@ function printBack(): HTMLCanvasElement {
   });
 }
 
+export interface Cards {
+  group: Group;
+  arrange(layout: Layout): void;
+}
+
 /** Four hands of four and the five stacks, as in a four-player game. */
-export function makeCards(darkWood: MeshStandardNodeMaterial): Group {
+export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   const shape = roundedRect();
   const face = new ExtrudeGeometry(shape, { depth: THICKNESS, bevelEnabled: false, curveSegments: 8 });
   face.translate(0, 0, -THICKNESS / 2);
@@ -191,14 +197,12 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Group {
   };
 
   /**
-   * Stands a hand, oldest card first, in a rail. `turn` swings it round to face the viewer. In the
-   * seat's own space the cards look along +z and their holder sits behind them, at -z. Each holder's
+   * Stands a hand, oldest card first, in a rail. In the seat's own space the cards look along +z and
+   * their holder sits behind them, at -z. Each holder's
    * newest card is on their own right, so teammates' hands run the other way from yours.
    */
-  const seat = (hand: Card[] | 'yours', x: number, z: number, turn = 0): void => {
+  const seat = (hand: Card[] | 'yours'): Group => {
     const place = new Group();
-    place.position.set(x, TABLE_TOP, z);
-    place.rotation.y = turn;
     const cards = hand === 'yours' ? Array.from({ length: HAND }, () => add(place, back)) : hand.map((card) => add(place, front(card)));
     const step = hand === 'yours' ? SPACING : -SPACING;
     // High enough in the rail that the bottom numbers show.
@@ -210,21 +214,36 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Group {
     rail.layers.enable(ON_TABLE);
     place.add(rail);
     group.add(place);
+    return place;
   };
 
-  seat('yours', 0, 2.3);
-  // The side hands sit near the table's ends and turn towards you: seen from the side, they couldn't be read.
-  seat([['green', 1], ['purple', 3], ['yellow', 4], ['red', 2]], -3.35, -0.4, 0.45);
-  seat([['green', 2], ['purple', 4], ['red', 1], ['blue', 3]], 0, -1.9);
-  seat([['blue', 5], ['yellow', 1], ['green', 3], ['purple', 1]], 3.35, -0.4, -0.45);
+  const yours = seat('yours');
+  const left = seat([['green', 1], ['purple', 3], ['yellow', 4], ['red', 2]]);
+  const far = seat([['green', 2], ['purple', 4], ['red', 1], ['blue', 3]]);
+  const right = seat([['blue', 5], ['yellow', 1], ['green', 3], ['purple', 1]]);
 
   // The top card of each stack, larger than the cards in hand because it lies flat.
-  const stacks: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
-  stacks.forEach((top, i) => {
-    const card = add(group, front(top));
+  const stacks = new Group();
+  group.add(stacks);
+  const tops: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
+  tops.forEach((top, i) => {
+    const card = add(stacks, front(top));
     card.rotation.x = -Math.PI / 2;
     card.scale.setScalar(1.25);
-    card.position.set((i - 2) * 0.8, TABLE_TOP + THICKNESS / 2 + 0.004, 0.2);
+    card.position.set((i - 2) * 1.225, THICKNESS / 2 + 0.004, 0);
   });
-  return group;
+  return {
+    group,
+    arrange(layout) {
+      yours.position.set(0, TABLE_TOP, layout.yours);
+      stacks.position.set(0, TABLE_TOP, layout.stacks);
+      far.position.set(0, TABLE_TOP, layout.far);
+      // The side hands turn towards you: seen from the side, they couldn't be read.
+      const { x, z, turn } = layout.side;
+      left.position.set(-x, TABLE_TOP, z);
+      left.rotation.y = turn;
+      right.position.set(x, TABLE_TOP, z);
+      right.rotation.y = -turn;
+    },
+  };
 }

@@ -17,15 +17,13 @@ import { showDiscards } from './discards';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
 import { makeLanterns } from './lanterns';
+import { layoutFor } from './layout';
 import { makeMist } from './mist';
-import { CAMERA, flash, time, UNREFLECTED } from './shared';
+import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { makeSurroundings } from './surroundings';
 import { makeFurniture } from './table';
 import { makeWater } from './water';
-
-/** Vertical field of view in degrees. */
-const FIELD = 50;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const message = document.querySelector<HTMLElement>('#message')!;
@@ -44,14 +42,15 @@ if (stage) {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(FIELD, 1, 0.3, 700);
+  const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
-  const { group: furniture, darkWood } = makeFurniture(renderer, camera);
-  const lanterns = makeLanterns(darkWood);
+  const furniture = makeFurniture(renderer, camera);
+  const cards = makeCards(furniture.darkWood);
+  const lanterns = makeLanterns(furniture.darkWood);
   const fireworks = makeFireworks();
   const water = makeWater(camera);
-  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture, makeCards(darkWood), lanterns.group, fireworks.group);
+  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, lanterns.group, fireworks.group);
 
   // A lantern hanging over the table, just above the frame.
   const overhead = new SpotLight('#ffc48c', 135, 0, 0.8, 1, 2);
@@ -82,12 +81,14 @@ if (stage) {
   pipeline.outputNode = vec4(renderOutput(vec4(graded, 1)).rgb.add(vec3(dither)), 1);
 
   const stillCamera = matchMedia('(prefers-reduced-motion: reduce)');
+  let layout = layoutFor(1);
   const eye = new Vector3();
   const aim = new Vector3();
   function moveCamera(seconds: number): void {
     const drift = stillCamera.matches ? 0 : 1;
-    eye.set(Math.sin(seconds * 0.11) * 0.22 * drift, CAMERA.y + Math.sin(seconds * 0.083) * 0.07 * drift, CAMERA.z);
-    aim.set(Math.sin(seconds * 0.11) * 0.08 * drift, 2.9, -4);
+    const { y, z, aim: height } = layout.camera;
+    eye.set(Math.sin(seconds * 0.11) * 0.22 * drift, y + Math.sin(seconds * 0.083) * 0.07 * drift, z);
+    aim.set(Math.sin(seconds * 0.11) * 0.08 * drift, height, -4);
     camera.position.copy(eye);
     camera.lookAt(aim);
     camera.updateMatrixWorld();
@@ -99,7 +100,7 @@ if (stage) {
     // Successive fireworks take different places in the sky.
     const place = launches++ % 4;
     const spots = [0.4, -5.2, 5.6, -1.6];
-    fireworks.launch(suit, new Vector3(spots[place], 7.6 + (place % 2) * 0.9, -34 - (place % 3) * 2.5));
+    fireworks.launch(suit, new Vector3(spots[place], 6.4 + (place % 2) * 0.9, -34 - (place % 3) * 2.5));
   }
 
   for (const name of SUIT_NAMES) {
@@ -147,9 +148,11 @@ if (stage) {
     const resized = stage.resize();
     if (resized) {
       camera.aspect = resized.width / resized.height;
-      // Tall windows widen the view, so the table always fits across.
-      const across = Math.tan((FIELD * Math.PI) / 360) * Math.max(1, 1.12 / camera.aspect);
-      camera.fov = (Math.atan(across) * 360) / Math.PI;
+      layout = layoutFor(camera.aspect);
+      furniture.arrange(layout);
+      cards.arrange(layout);
+      const { up, across } = layout.view;
+      camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
       camera.updateProjectionMatrix();
     }
     const seconds = now / 1000;

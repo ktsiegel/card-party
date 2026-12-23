@@ -12,7 +12,7 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { attribute, cameraPosition, exp, float, Fn, mix, normalize, positionGeometry, smoothstep, uniform, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
-import { flash, type Float, noise, seededRandom, UNREFLECTED, type Vec3, WATER_LEVEL } from './shared';
+import { flash, type Float, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec3, WATER_LEVEL } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 
 /** Seconds from launch to burst, and from launch until the last ember is out. */
@@ -254,6 +254,7 @@ export function makeFireworks(): Fireworks {
     const glow = new Sprite(glowMaterial);
     glow.layers.enable(UNREFLECTED);
     for (const object of [sparks, glow]) {
+      object.layers.enable(ON_TABLE);
       object.userData.shot = shot;
       object.visible = false;
       group.add(object);

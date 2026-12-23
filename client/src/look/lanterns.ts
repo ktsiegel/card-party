@@ -87,7 +87,7 @@ export interface Lanterns {
   update(seconds: number): void;
 }
 
-const FLOATING = 15;
+const FLOATING = 14;
 
 export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
   const group = new Group();
@@ -118,7 +118,9 @@ export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
   material.colorNode = mix(vec3(0.9, 0.16, 0.02), vec3(1, 0.6, 0.22), glow.mul(0.8)).mul(glow.mul(2.7).add(float(0.3)));
   const fleet = new InstancedMesh(shape, material, FLOATING);
   fleet.frustumCulled = false;
-  const boats = placeBoats(FLOATING, random).map((boat) => ({ ...boat, turn: random() * 6.28, phase: random() * 6.28 }));
+  const boats = placeBoats(FLOATING + 1, random).map((boat) => ({ ...boat, turn: random() * 6.28, phase: random() * 6.28 }));
+  // The one nearest the dock would hide behind the far hand.
+  boats.sort((a, b) => a.z - b.z).pop();
   group.add(fleet);
 
   const matrix = new Matrix4();
