@@ -1,14 +1,16 @@
-// Draws the front of a card at the size of the discards. The table's cards are bigger, and need more
-// detail than this has.
+// Draws both sides of a card, for the table and, smaller, for the discards.
 
-import { START_CARD_RANK } from '@hanabi-live/game';
-import type { SuitLook } from './suits.ts';
+import { type KnownCardIdentity, START_CARD_RANK, type Variant } from '@hanabi-live/game';
+import { seededRandom } from './scene/shared.ts';
+import { DOUBLE, type Firework, PALM, PEONY, RINGS, suitLook } from './suits.ts';
 
 type Context = CanvasRenderingContext2D;
 type Burst = readonly [x: number, y: number, reach: number];
 
 // Everything is drawn from the card's center, in hanabi-live's units of 286 by 406.
-const [WIDTH, HEIGHT] = [286, 406];
+export const [WIDTH, HEIGHT] = [286, 406];
+/** Narrower cards, in pixels, get bolder fireworks and none of the detail that would only blur. */
+const SMALL = 200;
 
 /** Slanted brush numbers, about 52 by 90. */
 const NUMBERS: Record<number, string> = {
@@ -21,7 +23,7 @@ const NUMBERS: Record<number, string> = {
   [START_CARD_RANK]: 'M 53,14 C 46,5 38,1 28,1 C 14,1 5,9 5,21 C 5,50 54,40 54,68 C 54,82 43,90 27,90 C 15,90 7,85 1,76',
 };
 
-/** Where each number's fireworks burst. They keep clear of the numbers. */
+/** Where each number's fireworks burst, and how far they reach. They keep clear of the numbers. */
 const BURSTS: Record<number, readonly Burst[]> = {
   1: [[24, -58, 88]],
   2: [[54, -104, 76], [-50, 66, 70]],
@@ -30,7 +32,14 @@ const BURSTS: Record<number, readonly Burst[]> = {
   5: [[18, -148, 40], [88, -120, 40], [16, -50, 42], [-86, 62, 42], [-10, 66, 44]],
   [START_CARD_RANK]: [[0, 0, 110]],
 };
-const RAYS = 12;
+
+/** The plum branch on the back: how thick each part is, and its path. */
+const BRANCHES = [
+  [9, 'M 140,-62 C 110,-52 96,-70 66,-56'],
+  [5, 'M 70,-57 C 44,-46 34,-60 4,-38 M 104,-60 C 92,-84 70,-86 58,-104'],
+  [3, 'M 36,-52 C 22,-66 8,-64 -4,-74 M 84,-60 C 74,-40 56,-34 50,-16 M 78,-86 C 76,-100 84,-108 82,-120'],
+] as const;
+const BLOSSOMS = [[4, -38], [-4, -74], [22, -64], [50, -16], [66, -36], [58, -104], [82, -120], [70, -88], [44, -52]] as const;
 
 /** Fills a circle with colors that fade outwards. */
 function glow(context: Context, [x, y, reach]: Burst, ...colors: string[]): void {
@@ -40,51 +49,167 @@ function glow(context: Context, [x, y, reach]: Burst, ...colors: string[]): void
   context.fillRect(x - reach, y - reach, reach * 2, reach * 2);
 }
 
-function drawBurst(context: Context, burst: Burst, color: string): void {
-  const [x, y, reach] = burst;
-  glow(context, [x, y, reach * 1.7], `${color}b8`, `${color}78`, `${color}2c`, `${color}00`);
-  const trail = context.createRadialGradient(x, y, 0, x, y, reach);
-  trail.addColorStop(0.3, '#ffffff');
-  trail.addColorStop(0.7, color);
-  context.strokeStyle = trail;
-  context.lineWidth = reach * 0.13;
+function dot(context: Context, x: number, y: number, radius: number): void {
   context.beginPath();
-  for (let i = 0; i < RAYS; i++) {
-    const angle = (i / RAYS) * Math.PI * 2;
-    const length = reach * (i % 2 ? 0.75 : 1);
-    context.moveTo(x + Math.cos(angle) * reach * 0.3, y + Math.sin(angle) * reach * 0.3);
-    context.lineTo(x + Math.cos(angle) * length, y + Math.sin(angle) * length);
-  }
-  context.stroke();
-  glow(context, [x, y, reach * 0.42], '#ffffff', '#ffffffa0', '#ffffff00');
+  context.arc(x, y, radius, 0, Math.PI * 2);
+  context.fill();
 }
 
-/** A night sky with as many fireworks as the card's number, in the format of the published game. */
-export function drawCard({ symbol, colors, special }: SuitLook, rank: number, width: number): HTMLCanvasElement {
+function drawBurst(context: Context, burst: Burst, firework: Firework, color: string, heart: string, random: () => number): void {
+  const [x, y, reach] = burst;
+  // The light it throws on the smoke around it.
+  glow(context, [x, y, reach * 1.7], `${color}b8`, `${color}78`, `${color}2c`, `${color}00`);
+  const { rays, inner, width, spread, droop, tip, shells } = firework;
+  const trail = context.createRadialGradient(x, y, 0, x, y, reach * 1.1);
+  trail.addColorStop(0, '#ffffff');
+  trail.addColorStop(0.35, heart);
+  trail.addColorStop(0.75, `color-mix(in srgb, ${color}, ${heart} 20%)`);
+  trail.addColorStop(1, `color-mix(in srgb, ${color}, ${heart} 45%)`);
+  context.fillStyle = trail;
+  for (let shell = 0; shell < shells; shell++) {
+    const size = reach * (1 - shell * 0.34);
+    for (let i = 0; i < rays; i++) {
+      const angle = ((i + shell / 2 + (random() - 0.5) * 0.5) / rays) * Math.PI * 2;
+      const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+      const length = size * (1 - random() * spread);
+      const thick = size * width * (0.7 + random() * 0.6);
+      // Along the ray, sagging as sparks fall.
+      const at = (t: number) => [x + cos * length * t, y + sin * length * t + droop * size * t * t] as const;
+      const [tailX, tailY] = at(inner);
+      const [bendX, bendY] = at((inner + 1) / 2);
+      const [headX, headY] = at(1 - tip);
+      const [offX, offY] = [(-sin * thick) / 2, (cos * thick) / 2];
+      context.globalAlpha = 0.65 + random() * 0.35;
+      context.beginPath();
+      context.moveTo(tailX, tailY);
+      context.quadraticCurveTo(bendX + offX, bendY + offY, headX + offX, headY + offY);
+      context.lineTo(headX - offX, headY - offY);
+      context.quadraticCurveTo(bendX - offX, bendY - offY, tailX, tailY);
+      context.fill();
+      dot(context, headX, headY, Math.max(thick / 2, size * tip * (0.7 + random() * 0.6)));
+    }
+  }
+  context.globalAlpha = 1;
+  glow(context, [x, y, reach * 0.42], '#ffffff', `${heart}a0`, `${heart}00`);
+}
+
+/** A pagoda above a wall and trees, its roofs lit from the sky in `light`. */
+function drawSkyline(context: Context, light: string, dark: string): void {
+  const roof = (x: number, y: number, half: number, rise: number): void => {
+    const shape = new Path2D(
+      `M ${-half * 0.4},${-rise} C ${-half * 0.55},${-rise * 0.35} ${-half * 0.8},${-rise * 0.1} ${-half * 1.12},${-rise * 0.32} ` +
+        `Q ${-half * 0.98},${rise * 0.12} ${-half * 0.8},${rise * 0.2} H ${half * 0.8} Q ${half * 0.98},${rise * 0.12} ${half * 1.12},${-rise * 0.32} ` +
+        `C ${half * 0.8},${-rise * 0.1} ${half * 0.55},${-rise * 0.35} ${half * 0.4},${-rise} Z`,
+    );
+    context.save();
+    context.translate(x, y);
+    const lit = context.createLinearGradient(0, -rise, 0, rise * 0.25);
+    lit.addColorStop(0, light);
+    lit.addColorStop(0.45, `color-mix(in srgb, ${light}, ${dark} 35%)`);
+    lit.addColorStop(1, dark);
+    context.fillStyle = lit;
+    context.fill(shape);
+    context.clip(shape);
+    // Rows of tiles.
+    context.strokeStyle = `${dark}90`;
+    context.lineWidth = 1.6;
+    context.beginPath();
+    for (let i = -1; i <= 1; i += 1 / 8) {
+      context.moveTo(i * half * 0.4, -rise);
+      context.quadraticCurveTo(i * half * 0.6, -rise * 0.2, i * half * 1.15, rise * 0.3);
+    }
+    context.stroke();
+    context.restore();
+  };
+  context.fillStyle = dark;
+  for (let x = -140; x < 150; x += 11) dot(context, x, 180 - 10 * Math.cos(x * 0.045) - 4 * Math.sin(x * 0.9), 15);
+  context.fillRect(-143, 176, 286, 30);
+  context.fillRect(-72, 60, 3, 50);
+  for (const [y, half] of [[104, 34], [130, 42], [158, 50]] as const) {
+    context.fillStyle = dark;
+    context.fillRect(-70 - half * 0.62, y, half * 1.24, 30);
+    roof(-70, y, half, 17);
+  }
+  roof(2, 174, 34, 12);
+  context.fillStyle = dark;
+  context.fillRect(-26, 175, 56, 20);
+}
+
+/**
+ * A white card with the fine weave and shaded edge of a printed one. Its picture is a night sky of these
+ * colors, from the middle out, and what `draw` adds to it.
+ */
+function drawPicture(width: number, sky: string[], random: () => number, draw: (context: Context) => void): Context {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = Math.round((width * HEIGHT) / WIDTH);
   const context = canvas.getContext('2d')!;
   context.scale(width / WIDTH, width / WIDTH);
   context.translate(WIDTH / 2, HEIGHT / 2);
-  context.lineJoin = context.lineCap = 'round';
-
-  context.fillStyle = '#f6f3ec';
-  context.fillRect(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT);
+  const fill = (color: string): void => {
+    context.fillStyle = color;
+    context.fillRect(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT);
+  };
+  fill('#f6f3ec');
   context.save();
   context.beginPath();
   context.rect(-129, -189, 258, 378);
   context.clip();
-  context.fillStyle = '#060d36';
-  context.fillRect(-WIDTH / 2, -HEIGHT / 2, WIDTH, HEIGHT);
-  glow(context, [0, -10, 215], '#44bcf4', '#2790e2', '#1552b4', '#0a1f62', '#060d36');
-  // Darker where the numbers go.
-  for (const side of [-1, 1]) {
-    glow(context, [side * 90, side * 110, 150], '#050a30e0', '#050a30b0', '#050a3000');
+  fill(sky.at(-1)!);
+  context.save();
+  context.scale(0.74, 1);
+  glow(context, [0, -10, 245], ...sky);
+  context.restore();
+  // Drifting smoke, then stars.
+  for (let i = 0; i < 7; i++) glow(context, [random() * 220 - 110, random() * 260 - 130, 40 + random() * 50], '#ffffff16', '#ffffff0a', '#ffffff00');
+  context.fillStyle = '#ffffff';
+  for (let i = 0; i < 60; i++) {
+    context.globalAlpha = 0.25 + random() * 0.6;
+    dot(context, random() * 258 - 129, random() * 300 - 189, 0.5 + random() ** 4 * 1.3);
   }
-  BURSTS[rank]!.forEach((burst, i) => drawBurst(context, burst, colors[i % colors.length]!));
+  context.globalAlpha = 1;
+  draw(context);
   context.restore();
 
+  context.strokeStyle = '#0006';
+  context.lineWidth = 1.2;
+  context.strokeRect(-129, -189, 258, 378);
+  context.beginPath();
+  for (let x = -143; x < 143; x += 2.4) context.rect(x, -203, 0.8, HEIGHT);
+  for (let y = -203; y < 203; y += 2.4) context.rect(-143, y, WIDTH, 0.8);
+  context.fillStyle = '#00000012';
+  context.fill();
+  const edge = context.createLinearGradient(-143, -203, 143, 203);
+  edge.addColorStop(0, '#ffffff');
+  edge.addColorStop(1, '#8d8778');
+  context.strokeStyle = edge;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.roundRect(-143, -203, WIDTH, HEIGHT, 23);
+  context.stroke();
+  return context;
+}
+
+/** A night sky with as many fireworks as the card's number, in the format of the published game. */
+export function drawCard(variant: Variant, { suitIndex, rank }: KnownCardIdentity, width: number): HTMLCanvasElement {
+  const { symbol, colors, hearts, firework, ink, special } = suitLook(variant, suitIndex);
+  const color = colors[0]!;
+  const small = width < SMALL;
+  const random = seededRandom(rank * 10 + variant.suits[suitIndex]!.name.length);
+  const context = drawPicture(width, ['#44bcf4', '#2790e2', '#1552b4', '#0a1f62', '#060d36'], random, (sky) => {
+    // Darker where the numbers go.
+    for (const side of [-1, 1]) {
+      sky.save();
+      sky.scale(0.5, 1);
+      glow(sky, [side * 144, side * 100, 165], '#050a30e0', '#050a30b0', '#050a3000');
+      sky.restore();
+    }
+    const shown = small ? { ...firework, rays: Math.round(firework.rays * 0.6), width: firework.width * 1.8, shells: 1 } : firework;
+    BURSTS[rank]!.forEach((burst, i) => drawBurst(sky, burst, shown, colors[i % colors.length]!, hearts[i % colors.length]!, random));
+    if (!small) drawSkyline(sky, color, '#070b2a');
+  });
+
+  context.lineJoin = context.lineCap = 'round';
   const number = new Path2D();
   // A slanted brush: thick one way and thin the other.
   for (let i = -9; i <= 9; i++) {
@@ -92,15 +217,24 @@ export function drawCard({ symbol, colors, special }: SuitLook, rank: number, wi
   }
   const badge = new Path2D();
   badge.addPath(new Path2D(symbol), new DOMMatrix([0.6, 0, 0, 0.6, 24, 150]));
-  const ink = context.createLinearGradient(0, 0, 0, 190);
-  const stops = colors.length > 1 ? colors : [`color-mix(in srgb, ${colors[0]}, #fff ${special ? 0 : 30}%)`, colors[0]!];
-  stops.forEach((color, i) => ink.addColorStop(i / (stops.length - 1), color));
+  const paint = context.createLinearGradient(0, 0, 0, 180);
+  const pale = (white: number) => `color-mix(in srgb, ${color}, #fff ${white}%)`;
+  const stripes = ink ?? (special ? colors : undefined);
+  if (stripes) {
+    stripes.forEach((stripe, i) => paint.addColorStop(i / Math.max(1, stripes.length - 1), stripe));
+  } else {
+    paint.addColorStop(0, pale(40));
+    paint.addColorStop(0.55, color);
+    paint.addColorStop(0.62, pale(45));
+    paint.addColorStop(1, pale(15));
+  }
+  const rim = stripes ? '#ffffff' : small ? paint : pale(75);
   for (const turn of [0, Math.PI]) {
     context.save();
     context.rotate(turn);
     context.translate(-97, -171);
-    for (const [color, extra] of [['#04082a', special ? 24 : 13], [special ? '#ffffff' : ink, special ? 14 : 6], [ink, 0]] as const) {
-      context.strokeStyle = context.fillStyle = color;
+    for (const [style, extra] of [['#04082a', special ? 24 : 13], [rim, special ? 14 : 6], [paint, 0]] as const) {
+      context.strokeStyle = context.fillStyle = style;
       context.lineWidth = 8 + extra;
       context.stroke(number);
       context.lineWidth = extra;
@@ -109,5 +243,25 @@ export function drawCard({ symbol, colors, special }: SuitLook, rank: number, wi
     }
     context.restore();
   }
-  return canvas;
+  return context.canvas;
+}
+
+/** The same for every card: silver fireworks behind a plum branch. */
+export function drawBack(width: number): HTMLCanvasElement {
+  const random = seededRandom(5);
+  return drawPicture(width, ['#8791a6', '#5f6a82', '#3d465d', '#262d42', '#171c2e'], random, (sky) => {
+    for (const [firework, ...burst] of [[PEONY, -52, -112, 74], [DOUBLE, 40, 0, 88], [PALM, 74, -130, 56], [RINGS, -72, 48, 48]] as const) {
+      drawBurst(sky, burst, firework, '#c4ccda', '#ffffff', random);
+    }
+    drawSkyline(sky, '#9aa3b5', '#0e1222');
+    sky.strokeStyle = sky.fillStyle = '#0e1222';
+    sky.lineCap = 'round';
+    for (const [thick, path] of BRANCHES) {
+      sky.lineWidth = thick;
+      sky.stroke(new Path2D(path));
+    }
+    for (const [x, y] of BLOSSOMS) {
+      for (let i = 0; i < 5; i++) dot(sky, x + 4.5 * Math.cos(i * 1.257), y + 4.5 * Math.sin(i * 1.257), 3.6);
+    }
+  }).canvas;
 }

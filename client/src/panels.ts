@@ -52,7 +52,7 @@ function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void
       return [];
     }
     names.push(...cards.map(({ suitIndex, rank }) => getCardName(suitIndex, rank, variant)));
-    const faces = cards.map(({ suitIndex, rank }) => drawCard(suitLook(variant, suitIndex), rank, pixels));
+    const faces = cards.map((card) => drawCard(variant, card, pixels));
     return [element('span', ...faces)];
   });
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
