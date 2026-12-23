@@ -1,13 +1,11 @@
 import {
   DirectionalLight,
-  HemisphereLight,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Raycaster,
   RenderPipeline,
   Scene,
-  SpotLight,
   Vector2,
   Vector3,
 } from 'three/webgpu';
@@ -18,18 +16,15 @@ import { ACTIONS } from './avatars';
 import { makeBomb, STRIKES } from './bomb';
 import { makeCards } from './cards';
 import { cardPicker, PLAYERS, showClues } from './clues';
+import { makeDock } from './dock';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
-import { makeLanterns } from './lanterns';
 import { layoutFor } from './layout';
-import { makeMist } from './mist';
 import { makePlayers } from './players';
 import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
-import { makeSurroundings } from './surroundings';
-import { makeFurniture, TABLE_TOP } from './table';
+import { TABLE_TOP } from './table';
 import { runSample } from './turns';
-import { makeWater } from './water';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const message = document.querySelector<HTMLElement>('#message')!;
@@ -51,29 +46,17 @@ if (stage) {
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
-  const furniture = makeFurniture(renderer, camera);
-  const cards = makeCards(furniture.darkWood);
-  const players = makePlayers([...PLAYERS]);
-  const lanterns = makeLanterns(furniture.darkWood);
+  const setting = makeDock(renderer, camera);
+  const cards = makeCards(setting.darkWood);
+  const players = makePlayers([...PLAYERS], setting.sit);
   const fireworks = makeFireworks();
-  const water = makeWater(camera);
-  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, players.group, lanterns.group, fireworks.group);
+  scene.add(setting.group, cards.group, players.group, fireworks.group);
 
-  const bomb = makeBomb({ table: Object.values(furniture.table), loose: [cards.group], animals: players.solids, posts: furniture.piles, still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
+  const bomb = makeBomb({ table: setting.table, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
   scene.add(bomb.group);
 
-  // A lantern hanging over the table, just above the frame.
-  const overhead = new SpotLight('#ffc48c', 135, 0, 0.8, 1, 2);
-  overhead.position.set(-1.1, 7.2, 2.6);
-  overhead.target.position.set(0, 0.8, -0.2);
-  overhead.castShadow = true;
-  overhead.shadow.mapSize.set(2048, 2048);
-  overhead.shadow.radius = 5;
-  overhead.shadow.bias = -0.0004;
-  const moonlight = new DirectionalLight('#6fb0e8', 0.3);
-  moonlight.position.set(8, 6, -16);
   const burstLight = new DirectionalLight('#ffffff', 0);
-  scene.add(overhead, overhead.target, moonlight, burstLight, new HemisphereLight('#2f6284', '#120a08', 0.5));
+  scene.add(burstLight);
 
   const scenePass = pass(scene, camera);
   const seen = scenePass.getTextureNode('output');
@@ -186,7 +169,7 @@ if (stage) {
     if (resized) {
       camera.aspect = resized.width / resized.height;
       layout = layoutFor(camera.aspect);
-      furniture.arrange(layout);
+      setting.arrange(layout);
       cards.arrange(layout);
       bomb.place(layout.bomb.x, TABLE_TOP, layout.bomb.z, layout.bomb.size);
       const { up, across } = layout.view;
@@ -201,8 +184,7 @@ if (stage) {
     fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
     bomb.update(Math.min(elapsed, 100) / 1000);
     camera.position.add(bomb.shake);
-    water.follow(camera);
-    lanterns.update(seconds);
+    setting.update(seconds, camera);
     players.update(seconds, bomb.exploded || stillCamera.matches);
     burstLight.position.copy(flash.position.value);
     burstLight.color.copy(flash.color.value);

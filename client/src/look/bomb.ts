@@ -55,7 +55,7 @@ import {
   vec4,
 } from 'three/tsl';
 import { Block, Debris, fitShape, floor, GRAVITY, STEP, upright } from './debris';
-import { DECK, flash, type Float, LANTERNS, noise, ON_TABLE, postOf, seededRandom, type Solid, time, UNREFLECTED, type Vec3, WATER_LEVEL } from './shared';
+import { flash, type Float, noise, ON_TABLE, seededRandom, type Solid, time, UNREFLECTED, type Vec3 } from './shared';
 import { SUIT_NAMES, SUITS } from './suits';
 
 export const STRIKES = 3;
@@ -67,14 +67,26 @@ const BEAT = 0.75;
 /** Seconds after the blast until the last ember is out and nothing moves any more. The smoke clears in five. */
 const SETTLED = 9;
 
+/** What the pieces come down on. */
+export interface Landing {
+  /** The height of the water. */
+  water: number;
+  /** The edges of a deck at height 0. Without one, everything falls in the water. */
+  deck?: { left: number; right: number; back: number; front: number };
+  /** Upright things that never move. */
+  posts: Solid[];
+  /** Rocks a piece that floats, for as long as it lies there. */
+  rock?: (middle: Vector3, turn: Quaternion) => void;
+}
+
 export interface BombOptions {
   /** The parts of the table, tabletop first. They are swapped for broken pieces. The top's planks are told apart by `aPlank`. */
   table: Mesh[];
   /** Whatever else the blast throws about, on its own or in groups. Labels on it disappear. */
   loose: Object3D[];
-  /** The animals round the table, which the pieces go round, and the posts of the dock. */
+  /** The animals round the table, which the pieces go round. */
   animals: () => Solid[];
-  posts: Solid[];
+  landing: Landing;
   /** True to fade to the wrecked table, without shaking or flying pieces. */
   still: () => boolean;
   onExplode?: () => void;
@@ -201,20 +213,20 @@ function makeSwarm(count: number, material: MeshBasicNodeMaterial) {
 
 const [aFrom, aMove, aLook] = [attribute('aFrom', 'vec4'), attribute('aMove', 'vec4'), attribute('aLook', 'vec4')];
 
-/** Short streaks falling in an arc. Look: color, then width. Those that `bounce` skip once on the deck and glow out there. */
-function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float, bounces = false) {
+/** Short streaks falling in an arc. Look: color, then width. Those over a deck skip on it once and glow out there. */
+function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float, deck?: Landing['deck']) {
   const [drag, fall] = [1.6, 3];
   const at = (t: Float): Vec3 => {
     const travel = exp(t.mul(-drag)).oneMinus().div(drag);
     const there = origin.add(aFrom.xyz).add(aMove.xyz.mul(strength).mul(travel)).sub(vec3(0, t.mul(t).mul(fall), 0));
-    if (!bounces) return there;
+    if (!deck) return there;
     // Close enough to where it meets the deck, taking the way down as a plain fall.
     const speed = aMove.y.mul(0.62);
     const down = speed.add(speed.mul(speed).add(aFrom.y.mul(fall * 4)).max(0).sqrt()).div(fall * 2);
     const since = t.sub(down);
     const hop = since.mul(down.mul(fall * 2).sub(speed).mul(0.36)).sub(since.mul(since).mul(fall)).max(0).add(0.03);
     const early = aFrom.y.add(speed.mul(t)).sub(t.mul(t).mul(fall)).max(0.03);
-    const height = since.lessThan(0).select(early, onDock(there).select(hop, since.mul(-4)));
+    const height = since.lessThan(0).select(early, there.x.greaterThan(deck.left).and(there.x.lessThan(deck.right)).and(there.z.greaterThan(deck.back)).select(hop, since.mul(-4)));
     return vec3(there.x, height, there.z);
   };
   const tail = positionGeometry.x.mul(0.5).add(0.5);
@@ -225,16 +237,14 @@ function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float
   const width = aLook.w.max(toCamera.length().mul(0.0011));
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   // One that lies still is drawn as a dot rather than a streak.
-  const dot = bounces ? vec3(0, positionGeometry.x, 0).mul(width) : vec3(0);
+  const dot = deck ? vec3(0, positionGeometry.x, 0).mul(width) : vec3(0);
   material.positionNode = here.add(side.mul(positionGeometry.y).mul(width).add(dot).mul(alive.select(float(1), float(0))));
   const spent = elapsed.div(aMove.w).clamp(0, 1);
   const fade = varying(spent.oneMinus().sqrt().mul(tail.oneMinus()));
-  const cooling = bounces ? mix(vec3(1), vec3(1, 0.42, 0.16), varying(spent)) : vec3(1);
+  const cooling = deck ? mix(vec3(1), vec3(1, 0.42, 0.16), varying(spent)) : vec3(1);
   material.colorNode = varying(aLook.xyz).mul(cooling).mul(fade).mul(varying(positionGeometry.y).abs().oneMinus()).mul(2.2);
   return makeSwarm(count, material);
 }
-
-const onDock = ({ x, z }: Vec3) => x.greaterThan(DECK.left).and(x.lessThan(DECK.right)).and(z.greaterThan(DECK.back));
 
 /** How many animals the smoke can wrap itself softly round. */
 const SOFT = 6;
@@ -245,7 +255,7 @@ const SOFT = 6;
  * Every puff takes its lumps from the same cloud in the air around it, so that they run together
  * into one mass instead of showing as separate balls.
  */
-function makePuffs(count: number, elapsed: Float, glow: Float, core: Vec3, solids: Node<'vec4'>[] = []) {
+function makePuffs(count: number, elapsed: Float, glow: Float, core: Vec3, ground = 0, solids: Node<'vec4'>[] = []) {
   const t = elapsed.max(0);
   const spent = t.div(aMove.w).clamp(0, 1);
   const alive = elapsed.greaterThan(0).and(elapsed.lessThan(aMove.w));
@@ -269,7 +279,7 @@ function makePuffs(count: number, elapsed: Float, glow: Float, core: Vec3, solid
   const lumps = large.r.mul(0.62).add(small.r.mul(0.38)).sub(0.5);
   const body = smoothstep(1, 0.05, reach).add(lumps.mul(2.3)).sub(life.mul(life).mul(0.75));
   // Thins out where it meets the deck and the animals, which would cut it off sharply.
-  let clear: Float = smoothstep(-0.05, 0.55, p.y);
+  let clear: Float = smoothstep(ground - 0.05, ground + 0.55, p.y);
   for (const solid of solids) clear = clear.mul(smoothstep(-0.1, 0.55, p.xz.sub(solid.xy).length().sub(solid.z).max(p.y.sub(solid.w))));
   const density = smoothstep(0.12, 0.72, body).mul(smoothstep(1, 0.75, reach)).mul(clear);
 
@@ -456,7 +466,7 @@ function show({ object, copy, middle, scale }: Thrown): void {
 }
 
 /** Sends a block off: heavy ones low and near, light ones high and far, and some into the lake. */
-function launch(block: Block, index: number, lift: number, blast: Vector3, solids: Solid[], landed: Vector3[], widest: number, random: () => number): void {
+function launch(block: Block, index: number, lift: number, blast: Vector3, solids: Solid[], landed: Vector3[], widest: number, back: number, random: () => number): void {
   const { p, v, w } = block;
   const away = Math.atan2(p.z - blast.z, p.x - blast.x);
   const near = Math.hypot(p.x - blast.x, p.z - blast.z);
@@ -472,8 +482,8 @@ function launch(block: Block, index: number, lift: number, blast: Vector3, solid
     const angle = away + (random() - 0.5) * 2;
     const reach = (0.6 + random() * 2.6) * (1.25 - 0.5 * heft);
     const x = Math.max(-widest, Math.min(widest, p.x * 0.85 + Math.cos(angle) * reach));
-    const z = Math.max(DECK.back + 0.9, Math.min(2.4, p.z * 0.7 - 0.4 + Math.sin(angle) * reach));
-    const spot = swims ? place.set(Math.max(-5.5, Math.min(5.5, p.x * 0.8 + (random() - 0.5) * 6)), 0, DECK.back - 1.6 - random() * 4) : place.set(x, 0, z);
+    const z = Math.max(back + 0.9, Math.min(2.4, p.z * 0.7 - 0.4 + Math.sin(angle) * reach));
+    const spot = swims ? place.set(Math.max(-5.5, Math.min(5.5, p.x * 0.8 + (random() - 0.5) * 6)), 0, back - 1.6 - random() * 4) : place.set(x, 0, z);
     let room = Math.min(3, ...landed.map((other) => other.distanceTo(spot)));
     for (const solid of solids) {
       const along = Math.max(0, Math.min(1, ((solid.x - p.x) * (spot.x - p.x) + (solid.z - p.z) * (spot.z - p.z)) / Math.max(0.01, (spot.x - p.x) ** 2 + (spot.z - p.z) ** 2)));
@@ -498,7 +508,7 @@ const DROPS = SPLASHES * 16;
 const SHADES = 64;
 const CHIPS = 34;
 
-export function makeBomb({ table, loose, animals, posts, still, onExplode, onReset }: BombOptions): Bomb {
+export function makeBomb({ table, loose, animals, landing: { water, deck, posts, rock }, still, onExplode, onReset }: BombOptions): Bomb {
   const group = new Group();
   const { body, collar, heat, cut } = makeBombBody();
   group.add(body);
@@ -528,8 +538,8 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
 
   // The blast.
   const round = Array.from({ length: SOFT }, () => uniform(new Vector4(0, -99, 0, 0)));
-  const fire = makePuffs(PUFFS, sinceBlast.sub(aFrom.w), exp(sinceBlast.max(0).mul(-1.7)).mul(1.5), core, round);
-  const sparks = makeSparks(SPARKS, sinceBlast.sub(aFrom.w), vec3(0), float(1), true);
+  const fire = makePuffs(PUFFS, sinceBlast.sub(aFrom.w), exp(sinceBlast.max(0).mul(-1.7)).mul(1.5), core, deck ? 0 : water, round);
+  const sparks = makeSparks(SPARKS, sinceBlast.sub(aFrom.w), vec3(0), float(1), deck);
   const drops = makeSparks(DROPS, sinceBlast.sub(aFrom.w), vec3(0), float(1));
   const rings = makeRings(SPLASHES * 2, sinceBlast.sub(aFrom.w));
   const shades = makeShades(SHADES);
@@ -634,7 +644,7 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
   const showPieces = (visible: boolean): void => pieces.forEach(({ object }) => (object.visible = visible));
 
   const burning = [fountain.mesh, glow];
-  const lying = [scorch, shades.mesh];
+  const lying = deck ? [scorch, shades.mesh] : [];
   const blast = [rings.mesh, drops.mesh, fire.mesh, sparks.mesh, ring];
   for (const object of [...burning, puffs.mesh, ...lying, veil]) object.layers.set(UNREFLECTED);
   // These light up the lake as well as the deck.
@@ -691,20 +701,16 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
       const card = thin < 0.05 && source !== chips;
       const block = new Block({ shape, position, turn: facing, density: source === collar ? 6 : card ? 3 : source === chips ? 8 : 1, friction: card ? 0.6 : wooden.has(source) ? 0.65 : 0.5, flutter: card ? 1.6 : 0 });
       middle.copy(block.middle).divide(scale);
-      launch(block, index, source === top ? 1.3 : card || source === chips ? 1 : 0.85, body.position, standing, landed, widest, random);
+      launch(block, index, source === top ? 1.3 : card || source === chips ? 1 : 0.85, body.position, standing, landed, widest, deck?.back ?? -6.3, random);
       return block;
     });
-    const lamps = LANTERNS.flatMap((lantern) => [
-      ...upright({ ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 }, false),
-      ...upright({ x: lantern.position.x, z: lantern.position.z, radius: lantern.radius, bottom: lantern.position.y - lantern.radius * 1.25, top: lantern.position.y + lantern.radius * 1.25 }, false),
-    ]);
     const blocked = standing.flatMap((solid) => upright(solid));
     debris = new Debris({
       blocks,
-      fixed: [floor(DECK), ...blocked, ...lamps, ...posts.flatMap((post) => upright(post, false))],
+      fixed: [...(deck ? [floor(deck)] : []), ...blocked, ...posts.flatMap((post) => upright(post, false))],
       animals: blocked,
-      water: WATER_LEVEL,
-      overWater: (x, z) => x < DECK.left || x > DECK.right || z < DECK.back,
+      water,
+      overWater: (x, z) => !deck || x < deck.left || x > deck.right || z < deck.back,
     });
   }
 
@@ -755,7 +761,7 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
         ]);
       }
     }
-    const thuds = [...debris!.thuds].sort((a, b) => b.weight - a.weight).slice(0, DUSTS);
+    const thuds = [...(deck ? debris!.thuds : [])].sort((a, b) => b.weight - a.weight).slice(0, DUSTS);
     for (let i = 0; i < DUSTS; i++) {
       const { x, z, time: birth, weight } = thuds[i] ?? { x: 0, z: 0, time: 99, weight: 0 };
       puff.push([[x, 0.25, z, birth], [(random() - 0.5) * 1.6, 0.5, (random() - 0.5), 1 + random() * 0.6], [0.45 + weight * 0.45, 0, 1.1, random()]]);
@@ -797,10 +803,19 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
       for (let i = 0; i < 16; i++) {
         const angle = random() * 6.28;
         const speed = 0.4 + random() * 1.2;
-        drops.set(splashed * 16 + i, [x + Math.cos(angle) * 0.3, WATER_LEVEL, z + Math.sin(angle) * 0.2, at], [Math.cos(angle) * speed, (2 + random() * 3.5) * (0.6 + weight * 0.5), Math.sin(angle) * speed, 0.6 + random() * 0.5], [0.32, 0.44, 0.58, 0.03]);
+        drops.set(splashed * 16 + i, [x + Math.cos(angle) * 0.3, water, z + Math.sin(angle) * 0.2, at], [Math.cos(angle) * speed, (2 + random() * 3.5) * (0.6 + weight * 0.5), Math.sin(angle) * speed, 0.6 + random() * 0.5], [0.32, 0.44, 0.58, 0.03]);
       }
-      for (const late of [0, 1]) rings.set(splashed * 2 + late, [x, WATER_LEVEL + 0.02 + splashed * 0.001, z, at + late * 0.35], [1.1 + weight * 1.3, late ? 0.6 : 1, 0, 2.2], [0, 0, 0, 0]);
+      for (const late of [0, 1]) rings.set(splashed * 2 + late, [x, water + 0.02 + splashed * 0.001, z, at + late * 0.35], [1.1 + weight * 1.3, late ? 0.6 : 1, 0, 2.2], [0, 0, 0, 0]);
     }
+  }
+
+  /** Puts the pieces where they are at an age of the blast. */
+  function pose(age: number): void {
+    bodies.forEach((item, i) => {
+      debris!.pose(i, age, place, facing);
+      rock?.(place, facing);
+      show(item);
+    });
   }
 
   /** Lays a shade under each piece of wood, darker the nearer it is to the deck. */
@@ -813,7 +828,7 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
       const long = block.half.x > block.half.z ? 0 : 2;
       const way = along.set(long ? 0 : 1, 0, long ? 1 : 0).applyQuaternion(facing);
       const wide = Math.min(block.half.x, block.half.z);
-      const over = place.x > DECK.left && place.x < DECK.right && place.z > DECK.back;
+      const over = deck && place.x > deck.left && place.x < deck.right && place.z > deck.back;
       const dark = over ? 0.75 * Math.max(0, 1 - (place.y - 0.13) / 0.9) : 0;
       shades.set(used++, [place.x, place.z, Math.atan2(-way.z, way.x), dark], [Math.max(block.half.x, block.half.z) * Math.hypot(way.x, way.z) + 0.16, wide + 0.22, 0, 0], [0, 0, 0, 0]);
     });
@@ -909,7 +924,10 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
         showPieces(frame === 0);
       }
       frame++;
-      if (settled) return;
+      if (settled) {
+        if (rock) pose(sinceBlast.value);
+        return;
+      }
       if (!exploded) {
         burnFuse(delta);
         if (strikes === STRIKES) {
@@ -930,12 +948,9 @@ export function makeBomb({ table, loose, animals, posts, still, onExplode, onRes
 
       const age = sinceBlast.value;
       workAhead(gentle ? Infinity : age + 0.1);
-      bodies.forEach((item, i) => {
-        debris!.pose(i, age, place, facing);
-        show(item);
-      });
+      pose(age);
       splash();
-      shade();
+      if (deck) shade();
       ring.scale.setScalar(0.5 + 8 * (1 - Math.exp(-age * 4)));
       // One flash that only fades.
       const fading = gentle ? 0 : Math.exp(-age * 3.2);

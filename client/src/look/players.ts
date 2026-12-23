@@ -13,12 +13,17 @@ export function nextAnimal(current: AvatarName, seated: readonly AvatarName[]): 
 /** Some friends can't keep away from their clubs. */
 export const isGolfer = (name: string): boolean => /^(varun|vkg)$/i.test(name.trim());
 
+/** Gives an animal something to sit in, and returns how far that reaches from its middle, both in the animal's own size. */
+export type Sit = (player: number, body: Group, avatar: Group) => number;
+
 interface Player {
   place: Group;
   /** Holds the avatar at its size, and turned. */
   body: Group;
   label: Label;
   animal: AvatarName;
+  /** How far what it sits in reaches. */
+  room: number;
 }
 
 export interface Players {
@@ -38,7 +43,7 @@ export interface Players {
   swap(ray: Raycaster): boolean;
 }
 
-export function makePlayers(names: string[]): Players {
+export function makePlayers(names: string[], sit?: Sit): Players {
   // Kept once built, so that swapping back and forth costs nothing. An animal is only ever in one place.
   const avatars = new Map<AvatarName, Avatar & { top: number; radius: number }>();
   const avatarOf = (name: AvatarName): Avatar & { top: number; radius: number } => {
@@ -60,7 +65,7 @@ export function makePlayers(names: string[]): Players {
   const start: AvatarName[] = ['dog', 'bunny', 'bear', 'penguin', 'hippo'];
   let current = 0;
   const players = names.map((_, i): Player => {
-    const player = { place: new Group(), body: new Group(), label: makeLabel(12, true), animal: start[i]! };
+    const player = { place: new Group(), body: new Group(), label: makeLabel(12, true), animal: start[i]!, room: 0 };
     const target = new Mesh(reach);
     target.visible = false;
     target.name = String(i);
@@ -72,11 +77,13 @@ export function makePlayers(names: string[]): Players {
   const write = (i: number): void => players[i]!.label.write(names[i]!, i === current);
   players.forEach((_, i) => write(i));
   /** Sizes an animal for where it stands, and puts its name in place. */
-  const settle = ({ body, label, animal }: Player, { size, below = Infinity, mirrored, name = { x: 0 } }: Layout['players'][number]): void => {
-    const { top } = avatarOf(animal);
+  const settle = (player: Player, { size, below = Infinity, mirrored, name = { x: 0 } }: Layout['players'][number]): void => {
+    const { body, label, animal } = player;
+    const { top, group: avatar } = avatarOf(animal);
     // Raised arms and jumps reach a little above the ears.
     const scale = Math.min(size, below / (top * 1.09));
     body.scale.set(mirrored ? -scale : scale, scale, scale);
+    if (sit) player.room = sit(players.indexOf(player), body, avatar);
     label.sprite.position.set(name.x, Math.min(name.y ?? Infinity, (top + 0.4) * scale), 0);
   };
   let spots: Layout['players'];
@@ -113,9 +120,9 @@ export function makePlayers(names: string[]): Players {
       for (const { animal } of players) avatarOf(animal).update(seconds);
     },
     solids: () =>
-      players.map(({ place, body, animal }) => {
+      players.map(({ place, body, animal, room }) => {
         const { top, radius } = avatarOf(animal);
-        return { x: place.position.x, z: place.position.z, radius: radius * body.scale.y, bottom: 0, top: top * body.scale.y };
+        return { x: place.position.x, z: place.position.z, radius: Math.max(radius, room) * body.scale.y, bottom: 0, top: top * body.scale.y };
       }),
     rename(i, name) {
       names[i] = name;

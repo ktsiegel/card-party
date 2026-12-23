@@ -1,6 +1,7 @@
 import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { makeBomb } from './bomb';
+import { DECK } from './shared';
 
 function setUp(still = false) {
   const wood = new MeshStandardNodeMaterial();
@@ -15,7 +16,7 @@ function setUp(still = false) {
   const pile = new InstancedMesh(card.geometry, wood, 5);
   pile.count = 3;
   const onExplode = vi.fn();
-  const bomb = makeBomb({ table, loose: [new Group().add(card, pile)], animals: () => [], posts: [], still: () => still, onExplode });
+  const bomb = makeBomb({ table, loose: [new Group().add(card, pile)], animals: () => [], landing: { water: -0.6, deck: DECK, posts: [] }, still: () => still, onExplode });
   bomb.place(2, 1, 0.5, 0.3);
   const run = (seconds: number) => {
     for (let t = 0; t < seconds; t += 1 / 30) bomb.update(1 / 30);
