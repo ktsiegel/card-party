@@ -214,5 +214,11 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, first, last
   };
 }
 
-/** `aspect` is the picture's width divided by its height, and `players` from 2 to 5. */
-export const layoutFor = (aspect: number, players: number): Layout => layout((aspect < 1.1 ? NARROW : WIDE)[players]!);
+const [NARROW_LAYOUTS, WIDE_LAYOUTS] = [NARROW, WIDE].map((plans) => new Map([2, 3, 4, 5].map((players) => [players, layout(plans[players]!)]))) as [Map<number, Layout>, Map<number, Layout>];
+
+/** `aspect` is the picture's width divided by its height. The same layout is always the same object. */
+export function layoutFor(aspect: number, players: number): Layout {
+  const found = (aspect < 1.1 ? NARROW_LAYOUTS : WIDE_LAYOUTS).get(players);
+  if (!found) throw new RangeError(`No table for ${players} players`);
+  return found;
+}
