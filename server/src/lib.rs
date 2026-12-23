@@ -2,6 +2,7 @@ pub mod game_session;
 pub mod join_limiter;
 pub mod messages;
 pub mod saved_games;
+pub mod variants;
 
 #[cfg(test)]
 mod tests {

@@ -10,30 +10,16 @@
 //! // Send each seat `room.game.last_move(seat)`.
 //! ```
 //!
-//! For later parts:
-//! - C13: seat 0 always starts. So `shuffle` the seats before `start`, or the host always starts.
-//! - C13: `curated_variant` says whether a recipe is one that players may choose.
+//! Seat 0 always starts, so rooms must put the players in a random order first.
 
-use crate::messages::{ErrorCode, GameStart, Name, PlayerEvents, Recipe, ServerMessage};
+use crate::messages::{ErrorCode, GameStart, Name, PlayerEvents, ServerMessage};
 use crate::saved_games::{Error, SavedGame, SavedMove, Status};
+use crate::variants::CuratedVariant;
 use hanabi_engine::{
-    EngineState, GameSetup, Interpretation, Options, Variant, add_variant, apply_action,
-    canonical_recipe, create_deck, create_game, custom_deck_cards, recipe_name, terminate_game,
-    variant_from_recipe,
+    EngineState, GameSetup, Interpretation, Options, apply_action, create_deck, create_game,
+    custom_deck_cards, terminate_game,
 };
 use hanabi_protocol::{MIN_PLAYERS, PlayerAction, PlayerIndex};
-use std::sync::LazyLock;
-
-/// The recipes that players may choose.
-static CURATED: LazyLock<Vec<String>> = LazyLock::new(|| {
-    #[derive(serde::Deserialize)]
-    struct Group {
-        recipes: Vec<String>,
-    }
-    let json = include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
-    let groups: Vec<Group> = serde_json::from_str(json).expect("the curated variants are valid");
-    groups.into_iter().flat_map(|group| group.recipes).collect()
-});
 
 /// A game in progress or finished. It has no `Debug`, because it holds every card.
 #[derive(Clone)]
@@ -47,16 +33,20 @@ pub struct GameSession {
 
 impl GameSession {
     /// Deals a new game to these players, in seat order. `number` tells it from the room's others.
-    pub fn start(number: u32, variant: &Recipe, players: &[Name]) -> Result<Self, ErrorCode> {
+    pub fn start(
+        number: u32,
+        variant: CuratedVariant,
+        players: &[Name],
+    ) -> Result<Self, ErrorCode> {
         if players.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers);
         }
-        let recipe = variant.as_str();
+        let variant = variant.engine_variant();
         // Never use the engine's own shuffle: see `SavedGame::deck`.
-        let mut deck = create_deck(curated_variant(recipe).ok_or(ErrorCode::UnknownVariant)?);
+        let mut deck = create_deck(variant);
         shuffle(&mut deck);
         let saved = SavedGame {
-            variant: recipe.to_owned(),
+            variant: variant.recipe.clone(),
             time_control: None,
             player_names: players.iter().map(|name| name.as_str().into()).collect(),
             deck,
@@ -72,7 +62,7 @@ impl GameSession {
 
     /// The engine's errors are dropped, because they can quote the save.
     fn replay(number: u32, saved: SavedGame) -> Option<Self> {
-        let variant = curated_variant(&saved.variant)?;
+        let variant = CuratedVariant::find(&saved.variant)?.engine_variant();
         let mut names = saved.player_names.iter().cloned();
         if !names.all(|name| Name::try_from(name).is_ok())
             || custom_deck_cards(variant, saved.deck.iter().copied()).is_some()
@@ -159,21 +149,10 @@ impl GameSession {
     }
 }
 
-/// The variant of a curated recipe, or `None` for any other. The engine never frees a variant, so
-/// nothing else may add one.
-pub fn curated_variant(recipe: &str) -> Option<&'static Variant> {
-    let index = CURATED.iter().position(|curated| curated == recipe)?;
-    // An ID that depends only on the list, so that two rooms can't give one ID to two variants.
-    let id = u32::try_from(index).ok()?;
-    let recipe = canonical_recipe(recipe).ok()?;
-    let variant = variant_from_recipe(&recipe, id, &recipe_name(&recipe).ok()?).ok()?;
-    add_variant(variant).ok()
-}
-
 /// Puts the items in a random order that nobody can predict, by giving each a secure random number
 /// and sorting by it. Panics if the operating system has no random numbers, which a running Linux
 /// always has.
-pub fn shuffle<T>(items: &mut [T]) {
+fn shuffle<T>(items: &mut [T]) {
     items.sort_by_cached_key(|_| getrandom::u64().expect("secure random numbers"));
 }
 
@@ -199,6 +178,22 @@ mod tests {
         from_value(json).unwrap()
     }
 
+    fn find(recipe: &str) -> CuratedVariant {
+        CuratedVariant::find(recipe).unwrap()
+    }
+
+    fn curated_recipes() -> Vec<String> {
+        let json =
+            include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
+        let groups: Vec<Value> = serde_json::from_str(json).unwrap();
+        let recipes = groups
+            .iter()
+            .flat_map(|group| group["recipes"].as_array().unwrap());
+        recipes
+            .map(|recipe| recipe.as_str().unwrap().into())
+            .collect()
+    }
+
     fn json(message: hanabi_engine::Result<ServerMessage>) -> Value {
         serde_json::from_str(&message.unwrap().to_json()).unwrap()
     }
@@ -209,7 +204,7 @@ mod tests {
             variant: variant.into(),
             time_control: None,
             player_names: (0..players).map(|i| format!("P{i}")).collect(),
-            deck: create_shuffled_deck(curated_variant(variant).unwrap(), &seed.to_string()),
+            deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
             moves: vec![],
         }
     }
@@ -299,7 +294,7 @@ mod tests {
     #[test]
     fn full_games_reach_every_ending_and_hide_own_cards() {
         let mut endings = BTreeMap::new();
-        for (index, recipe) in CURATED.iter().enumerate() {
+        for (index, recipe) in curated_recipes().iter().enumerate() {
             let careless = [0, 5, 60][index % 3];
             let mut random = Random(index as u64 + 1);
             let save = fixed_save(recipe, 2 + index % 4, index);
@@ -433,25 +428,23 @@ mod tests {
 
     #[test]
     fn start_deals_every_curated_variant() {
-        let recipe = |text: &str| Recipe::try_from(text.to_owned()).ok().unwrap();
         let names = |count| vec![Name::try_from("A".to_owned()).unwrap(); count];
-        assert_eq!(CURATED.len(), 62);
+        assert_eq!(curated_recipes().len(), 62);
         let mut decks = HashSet::new();
-        for text in CURATED.iter() {
+        for recipe in curated_recipes() {
             for players in 2..=5 {
-                let game = GameSession::start(3, &recipe(text), &names(players))
+                let game = GameSession::start(3, find(&recipe), &names(players))
                     .ok()
                     .unwrap();
                 assert_eq!(game.status(), Status::Playing);
                 assert_eq!(json(game.view(seat(0)))["game"], 3);
                 assert_eq!(game.state.seed, None);
                 let deck = to_value(&game.saved.deck).unwrap().to_string();
-                assert!(decks.insert(deck), "{text}: the same deck again");
+                assert!(decks.insert(deck), "{recipe}: the same deck again");
             }
         }
-        let error = |text, players| GameSession::start(3, &recipe(text), &names(players)).err();
-        assert_eq!(error("r-y-g-b-p", 1), Some(ErrorCode::NotEnoughPlayers));
-        assert_eq!(error("r-y", 2), Some(ErrorCode::UnknownVariant));
+        let error = GameSession::start(3, find("r-y-g-b-p"), &names(1)).err();
+        assert_eq!(error, Some(ErrorCode::NotEnoughPlayers));
     }
 
     /// The engine can only shuffle in 2^31 - 1 ways, so about 9 of 200,000 would be repeats.
