@@ -40,11 +40,12 @@ use std::time::{Duration, Instant};
 /// How long wrong codes stay counted. All counts restart together when it ends.
 pub const WINDOW: Duration = Duration::from_secs(10 * 60);
 /// Wrong codes from one IPv4 address or IPv6 /64, which is one home. Five players can
-/// make five typos each and still have room to join together.
+/// make five typos each and still have room to join together. A guesser locks out anyone
+/// sharing their address, such as phones on one mobile carrier, until the window ends.
 pub const PER_ADDRESS: u32 = 30;
 /// Wrong codes from one IPv4 /24 or IPv6 /48. One customer can own a whole /48, so
-/// without this they could use up `TOTAL` alone. A guesser can lock out their /24 (their
-/// neighbours, or phones sharing a carrier's addresses) until the window ends.
+/// without this they could use up `TOTAL` alone. Guessers on four addresses in a /24 lock
+/// out the rest of it, such as their neighbours, until the window ends.
 pub const PER_NETWORK: u32 = 100;
 /// Wrong codes from everyone. Guessers on 10 or more networks can use this up and lock
 /// out all new joins until the window ends, and can do so again in the next one.
