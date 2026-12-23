@@ -514,7 +514,7 @@ export function printCard(look: Look, rank: number, marks: Marks = {}, pixels = 
   if (split) {
     for (const [at, light] of [[0, 0], [0.5, 0], [0.5, 1], [1, 1]] as const) pairInk.addColorStop(at, mixed(lights[light]![0], 12));
   }
-  const inked = split ? pairInk : ink;
+  const inked = split && !look.ink ? pairInk : ink;
   const rim = look.rim ?? (split ? '#ffffff' : small ? inked : look.ink ? '#ffffff' : mixed(first, 75));
   const badges: [string, number, string | CanvasGradient][] = look.pair
     ? look.pair.map((symbol, i) => [symbol, 148 + i * 78, lights[i]![0]])

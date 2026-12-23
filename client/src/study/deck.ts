@@ -42,7 +42,7 @@ export const CLUE_COLORS: Record<string, { symbol: string; fill: string }> = {
   ...Object.fromEntries((Object.keys(LIGHT) as SuitName[]).map((name) => [name[0]!.toUpperCase() + name.slice(1), { symbol: SUITS[name].symbol, fill: LIGHT[name][0] }])),
   Teal: { symbol: S.fan, fill: '#19d6c4' },
   Black: { symbol: S.mountain, fill: '#e9dcc0' },
-  Pink: { symbol: S.fish, fill: '#19d6c4' },
+  Pink: { symbol: S.fish, fill: '#ff69b4' },
   Brown: { symbol: S.leaf, fill: '#c58a4e' },
   Orange: { symbol: S.flame, fill: '#ff8a1f' },
 };
@@ -58,13 +58,13 @@ export const LOOKS: Record<string, Look> = {
   t: { symbol: S.fan, lights: [['#19d6c4', '#d8fffa']], style: { rays: 9, inner: 0.1, width: 0.17, spread: 0.1, droop: 0.12, tip: 0, shells: 1 } },
   bk: { symbol: S.mountain, lights: [['#14161f', '#5b6170']], style: STYLES.yellow, sky: day, ink: ['#0b0d14', '#0b0d14'], rim: '#ffffff' },
   ra: { symbol: S.arch, lights: five, style: STYLES.purple, ink: ['#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff', '#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff'] },
-  pi: { symbol: S.fish, lights: [['#19d6c4', '#d8fffa']], style: STYLES.green },
+  pi: { symbol: S.fish, lights: [['#ff5fb8', '#ffe0f2']], style: STYLES.green },
   wh: { symbol: S.crescent, lights: [['#e6ecf8', '#ffffff']], style: STYLES.red, ink: ['#ffffff', '#cdd6e6'] },
   br: { symbol: S.leaf, lights: [['#c58a4e', '#ffe2bd']], style: STYLES.green },
   om: { symbol: S.star, lights: five, style: STYLES.blue, ink: ['#ffffff', '#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff', '#ffffff'] },
   nu: { symbol: S.ghost, lights: [['#aeb8ca', '#ffffff']], style: { rays: 14, inner: 0.62, width: 0.14, spread: 0, droop: 0, tip: 0, shells: 1 }, sky: soot, ink: ['#ffffff', '#cdd6e6'] },
   brra: { symbol: S.arch, lights: MUD, style: STYLES.green, sky: ['#8a7a5c', '#6a5a44', '#46382c', '#2c221c', '#1a1412'], ink: [...MUD, ...MUD].map(([spark]) => spark) },
-  whpi: { symbol: S.fish, lights: [['#d3f2ee', '#ffffff']], style: STYLES.green, ink: ['#ffffff', '#c4ebe6'] },
+  whpi: { symbol: S.fish, lights: [['#ffbbdd', '#ffffff']], style: STYLES.green, ink: ['#fff2f9', '#ffb3da'] },
   pr: { symbol: S.prism, lights: [['#e6ecf8', '#ffffff']], style: STYLES.yellow, ink: ['#ffffff', '#cdd6e6'] },
   or: { symbol: S.flame, lights: [['#ff8a1f', '#ffe3b0']], style: STYLES.purple },
 
@@ -82,7 +82,8 @@ export const LOOKS: Record<string, Look> = {
 
   peach: dual('red', 'yellow'), tangerine: dual('red', 'yellow'),
   gold: dual('red', 'green'),
-  magenta: dual('red', 'blue'), violet: dual('red', 'blue'),
+  // Its number is pink, as its name says. The rest shows the two colors that touch it.
+  magenta: { ...dual('red', 'blue'), ink: ['#ff9be8', '#ff35d0'], sky: ['#ff7fdc', '#c03aa4', '#74207c', '#2c0f4c', '#12062e'] }, violet: dual('red', 'blue'),
   cardinal: dual('red', 'purple'),
   lime: dual('yellow', 'green'), jungle: dual('yellow', 'green'),
   jade: dual('yellow', 'blue'),
@@ -90,6 +91,7 @@ export const LOOKS: Record<string, Look> = {
   indigo: dual('blue', 'purple'),
 };
 const DAY = ['#ffffff', '#e2f5ff', '#b4e0ff', '#86c4f4', '#5fa4e0'];
+const PINK_DAY = ['#ffffff', '#ffe0f6', '#ffb4e8', '#ee86d0', '#c75fb0'];
 /** Dark suits have the same colors and symbols, on a sky almost without light. */
 const DARK_SKY = ['#39507c', '#24365c', '#141f3c', '#0a1024', '#05070f'];
 const SEED: Record<string, number> = { r: 3, y: 6, g: 5, b: 4, p: 6 };
@@ -176,7 +178,7 @@ export function lookOf(recipe: string, suitIndex: number): Look {
   const { id, flags } = recipeOf(recipe).suits[suitIndex]!;
   const look = LOOKS[id]!;
   const twin = marksOf(recipe, suitIndex, 1).twin;
-  if (twin) return { ...look, sky: twin === 'sun' ? DAY : NIGHTS.deep };
+  if (twin) return { ...look, sky: twin === 'moon' ? NIGHTS.deep : id === 'magenta' ? PINK_DAY : DAY };
   return flags.includes('dark') ? { ...look, sky: DARK_SKY } : look;
 }
 export const seedOf = (id: string): number => SEED[id] ?? 7;

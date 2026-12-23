@@ -6,7 +6,7 @@ type Shown = [recipe: string, suit: number, rank: number, label: string];
 const five = (suffix: string): string => `r-y-g-b-${suffix}`;
 export const PLATES: Record<string, Shown[]> = {
   suit: [
-    [five('p-t_2crit'), 5, 3, 'Teal'], [five('p-bk'), 5, 2, 'Black'], [five('pi'), 4, 4, 'Lagoon (Pink)'], [five('br'), 4, 5, 'Brown'], [five('or'), 4, 1, 'Orange'],
+    [five('p-t_2crit'), 5, 3, 'Teal'], [five('p-bk'), 5, 2, 'Black'], [five('pi'), 4, 4, 'Pink'], [five('br'), 4, 5, 'Brown'], [five('or'), 4, 1, 'Orange'],
     [five('ra'), 4, 3, 'Rainbow'], [five('wh'), 4, 2, 'White'], [five('om'), 4, 4, 'Omni'], [five('nu'), 4, 5, 'Null'], [five('pr'), 4, 3, 'Prism'],
   ],
   frame: [
@@ -24,10 +24,10 @@ export const PLATES: Record<string, Shown[]> = {
   ],
   dual: [
     ...['Red + yellow', 'Red + purple', 'Yellow + green', 'Green + blue', 'Blue + purple'].map((label, i): Shown => ['peach-cardinal-lime-cyan-indigo', i, [1, 4, 2, 3, 5][i]!, label]),
-    ['peach-tangerine-magenta-violet-lime-jungle', 2, 2, 'Sun twin'], ['peach-tangerine-magenta-violet-lime-jungle', 3, 2, 'Moon twin'],
+    ['peach-tangerine-magenta-violet-lime-jungle', 2, 2, 'Magenta: sun'], ['peach-tangerine-magenta-violet-lime-jungle', 3, 2, 'Violet: moon'],
   ],
   copies: [
-    [five('p-t_2crit'), 1, 2, 'Only one 2'], [five('p-bk'), 5, 4, 'Only one'], [five('p-t_1scarce'), 2, 1, 'Two, not three'], [five('p.rev'), 4, 5, 'Three, not one'], [five('p-ra.dark'), 5, 3, 'Dark rainbow'], [five('p-pi.dark'), 5, 2, 'Dark lagoon'],
+    [five('p-t_2crit'), 1, 2, 'Only one 2'], [five('p-bk'), 5, 4, 'Only one'], [five('p-t_1scarce'), 2, 1, 'Two, not three'], [five('p.rev'), 4, 5, 'Three, not one'], [five('p-ra.dark'), 5, 3, 'Dark rainbow'], [five('p-pi.dark'), 5, 2, 'Dark pink'],
   ],
   swap: [[five('or'), 4, 2, 'Orange suit'], [five('p_1or'), 2, 1, 'Orange-Ones'], [five('p_5or'), 3, 5, 'Orange-Fives'], [five('p-or.dark'), 5, 3, 'Dark orange']],
   start: [[five('p-t_updown'), 0, 7, 'Red'], [five('p-t_updown'), 1, 7, 'Yellow'], [five('p-t_updown'), 3, 7, 'Blue'], [five('p-t_updown'), 5, 7, 'Teal'], [five('p-t_updown'), 3, 1, 'Blue 1']],
