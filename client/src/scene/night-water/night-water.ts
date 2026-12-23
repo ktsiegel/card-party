@@ -1,7 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, SpotLight, Vector2 } from 'three/webgpu';
-import type { Viewport } from '../../viewport';
 import { standIn } from '../animal-light';
-import type { MakeSetting, Panel } from '../setting';
+import type { MakeSetting } from '../setting';
 import type { Solid } from '../shared';
 import { bakeWood, timber } from '../wood';
 import { makeDock } from './dock';
@@ -51,9 +50,6 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
   group.add(table.mirror, ...table.parts, dock.boards, dock.piles, lanterns.group);
   group.add(lamp, lamp.target, moonlight, standIn(new HemisphereLight('#2f6284', '#120a08', 0.5)));
 
-  let panels: readonly Panel[] = [];
-  /** The picture that the moon was last placed for, if nothing has changed since. */
-  let moonlit: Viewport | undefined;
   return {
     description: 'A lantern-lit table on a dock, beside a lake at night.',
     group,
@@ -70,12 +66,9 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
     },
     arrange(arrangement) {
       table.arrange(arrangement.table);
-      panels = arrangement.panels;
-      moonlit = undefined;
+      placeMoon(camera, arrangement.viewport, arrangement.panels);
     },
-    update({ seconds, viewport }) {
-      if (moonlit !== viewport) placeMoon(camera, viewport, panels);
-      moonlit = viewport;
+    update({ seconds }) {
       water.follow(camera);
       lanterns.update(seconds);
       // In every frame, or whatever moves would fall into the shadow it cast in the last one.

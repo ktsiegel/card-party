@@ -3,6 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
 import type { Limits, Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
+import { MOON } from './night-water/sky';
 import { LEVELS, type Quality } from './quality';
 import { startScene } from './scene';
 import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
@@ -123,12 +124,23 @@ test("the lamp's shadow is redrawn in every frame, even at the lowest quality", 
   }
 });
 
+test('the moon stays where it was put while the camera moves', () => {
+  const view = startScene(stage, makeNightWater);
+  view.onFrame(() => void (view.camera.rotation.y = 1));
+  view.setting.arrange({ table: { x: 6, z: 3 }, viewport: size, panels: [] });
+  const placed = MOON.value.clone();
+  frame(0);
+  size = { ...size };
+  frame(16);
+  expect(MOON.value).toEqual(placed);
+});
+
 test('the dock holds its table, whatever its size, and tells others what stands on it', () => {
   const { setting } = startScene(stage, makeNightWater);
   const { deck, posts } = setting.landing;
   // The widest and the deepest tables of the look test, both for five players.
   for (const table of [{ x: 7.29, z: 2.77 }, { x: 5.85, z: 2.97 }]) {
-    setting.arrange({ table, panels: [] });
+    setting.arrange({ table, viewport: size, panels: [] });
     setting.group.updateMatrixWorld(true);
     const [top, ...rest] = setting.table.map((mesh) => new Box3().setFromObject(mesh, true));
     expect(top!.max.y).toBeCloseTo(TABLE_TOP, 1);

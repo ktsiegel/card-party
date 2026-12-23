@@ -1,8 +1,8 @@
 import './zod-setup';
 import { connect } from './connection';
-import { useFirstView } from './scene/first-view';
 import { makeNightWater } from './scene/night-water/night-water';
 import { startScene } from './scene/scene';
+import { makeTableView } from './scene/table-view';
 import { startStage } from './stage';
 import { showStartScreen } from './start-screen';
 
@@ -14,5 +14,5 @@ if (stage) {
   // The page's only scene. The start screen, the lobby and the game are all shown over it.
   const view = startScene(stage, makeNightWater);
   canvas.setAttribute('aria-label', view.setting.description);
-  useFirstView(view, 4.2);
+  makeTableView(view).show(4, { sky: 4.2 });
 }
