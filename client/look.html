@@ -651,7 +651,8 @@
         font-weight: 600;
         text-decoration: none;
       }
-      @media (max-width: 1150px) {
+      /* The clue count is above it, or beside it on a phone. */
+      @media (max-width: 1150px) and (orientation: portrait) {
         #setting {
           bottom: calc(1.6rem + env(safe-area-inset-bottom));
           left: 0.75rem;
