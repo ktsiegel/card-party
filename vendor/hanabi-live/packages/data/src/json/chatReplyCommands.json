@@ -1,0 +1,40 @@
+[
+  {
+    "command": "help",
+    "response": "For the list of chat commands, use \"/commands\". For everything else, read the manual: https://github.com/Hanabi-Live/hanabi-live/blob/main/docs/features.md"
+  },
+  {
+    "command": "commands",
+    "response": "You can find a detailed explanation of the chat commands here: https://github.com/Hanabi-Live/hanabi-live/blob/main/docs/chat-commands.md",
+    "private": true,
+    "listsCommands": true
+  },
+  {
+    "command": "discord",
+    "response": "Join the Discord server for the H-Group: {discordInviteUrl}"
+  },
+  {
+    "command": "rules",
+    "response": "Please follow the community guidelines: https://github.com/Hanabi-Live/hanabi-live/blob/main/docs/community-guidelines.md"
+  },
+  {
+    "command": "new",
+    "response": "If you are looking to \"get into\" the game and spend a lot of time playing with experienced players, the H-Group is always looking for more members. To start with, please read the beginners' guide, which goes over how we play and how to join our next game: https://hanabi.github.io/beginner"
+  },
+  {
+    "command": "doc",
+    "response": "The strategy reference for the H-Group: https://hanabi.github.io/reference"
+  },
+  {
+    "command": "path",
+    "response": "The level summary for the H-Group: https://hanabi.github.io/learning-path#level-summary"
+  },
+  {
+    "command": "bga",
+    "response": "If you have experience playing with the Board Game Arena convention framework and you are interested in playing with the H-Group, then read this: https://github.com/hanabi/hanabi.github.io/blob/main/misc/BGA.md"
+  },
+  {
+    "command": "sin",
+    "response": "Getting two strikes from the same mistake is sinful. Getting three strikes from the same mistake should never be forgiven. Ensure it never happens under any context."
+  }
+]

@@ -1,0 +1,107 @@
+use hanabi_engine::*;
+
+#[path = "support/helpers.rs"]
+#[expect(dead_code, reason = "Each test uses only some of the helpers.")]
+mod helpers;
+#[path = "support/test_variants.rs"]
+#[expect(dead_code, reason = "Each test uses only some of the helpers.")]
+mod test_variants;
+
+fn clues(events: &[EngineEvent]) -> Vec<EngineEvent> {
+    events
+        .iter()
+        .filter(|event| matches!(event, EngineEvent::Clue { .. }))
+        .cloned()
+        .collect()
+}
+
+/// What a player or shadow may see of a clue.
+#[derive(Clone, Copy, Debug)]
+enum Visible {
+    All,
+    Type,
+    Nothing,
+}
+
+#[test]
+fn projection_hides_what_players_and_shadows_may_not_see_of_a_clue() -> Result<()> {
+    for (recipe, visible) in [
+        (hanabi_protocol::DEFAULT_VARIANT_RECIPE, Visible::All),
+        ("r-y-g-b-p_duck", Visible::Nothing),
+        ("r-y-g-b-p_cowpig", Visible::Type),
+    ] {
+        let mut state = create_game(helpers::setup(
+            Options {
+                num_players: 3,
+                variant_id: test_variants::id(recipe),
+                ..Options::default()
+            },
+            "p3v0s17",
+        ))?;
+        for kind in [RecordedActionType::ColorClue, RecordedActionType::RankClue] {
+            let actor = state.active_player_index;
+            let target = (actor + 1) % state.players.len();
+            let values = if kind == RecordedActionType::ColorClue {
+                0..5
+            } else {
+                1..6
+            };
+            let action = values
+                .map(|value| helpers::action(kind, int(target), value))
+                .find(|action| !touched_orders(&state, action).is_empty())
+                .unwrap();
+            let from = state.events.len();
+            apply_action(&mut state, actor, &action, None)?;
+            let new_events = state.events[from..].to_vec();
+            let authoritative = state.clone();
+            for events in [None, Some(new_events.as_slice())] {
+                let original = clues(events.unwrap_or(&state.events));
+                assert_ne!(original, [] as [EngineEvent; 0]);
+                for index in 0..3 {
+                    for recipient in [
+                        Recipient::Player {
+                            player_index: index,
+                        },
+                        Recipient::Spectator {
+                            shadowing_player_index: Some(index),
+                        },
+                    ] {
+                        let projected = clues(&events_for_recipient(&state, recipient, events)?);
+                        let expected = original
+                            .iter()
+                            .cloned()
+                            .map(|mut event| {
+                                if let EngineEvent::Clue { clue, .. } = &mut event
+                                    && let EventClue::Full(full) = *clue
+                                {
+                                    match visible {
+                                        Visible::All => {}
+                                        Visible::Type => {
+                                            *clue = EventClue::TypeOnly(full.clue_type());
+                                        }
+                                        Visible::Nothing => *clue = EventClue::Hidden,
+                                    }
+                                }
+                                event
+                            })
+                            .collect::<Vec<_>>();
+                        assert_eq!(projected, expected);
+                    }
+                }
+                let spectator = events_for_recipient(
+                    &state,
+                    Recipient::Spectator {
+                        shadowing_player_index: None,
+                    },
+                    events,
+                )?;
+                assert_eq!(clues(&spectator), original);
+            }
+            assert_eq!(
+                state, authoritative,
+                "Projection modified authoritative history"
+            );
+        }
+    }
+    Ok(())
+}

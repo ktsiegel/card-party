@@ -1,0 +1,54 @@
+{
+  "name": "@hanabi-live/game",
+  "version": "0.3.0",
+  "description": "Functions for computing game states of Hanabi.",
+  "keywords": [],
+  "homepage": "https://github.com/Hanabi-Live/hanabi-live",
+  "bugs": {
+    "url": "https://github.com/Hanabi-Live/hanabi-live/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Hanabi-Live/hanabi-live.git"
+  },
+  "license": "GPL-3.0-only",
+  "author": "Zamiell",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "default": "./dist/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "bun": "./src/testing.ts",
+      "default": "./dist/testing.js"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "src",
+    "LICENSE",
+    "package.json",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "rm -rf dist && tsc --project ./tsconfig.npm.json",
+    "docs": "typedoc ./src/index.ts",
+    "lint": "bash ../../scripts/lint/check-typescript.sh",
+    "prepack": "bun run build"
+  },
+  "dependencies": {
+    "complete-common": "catalog:",
+    "immer": "catalog:",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "typedoc": "catalog:"
+  }
+}
