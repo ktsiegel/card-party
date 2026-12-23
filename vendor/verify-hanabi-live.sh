@@ -5,7 +5,15 @@
 # Git's commit history and file listing, and runs no upstream code.
 set -euo pipefail
 export LC_ALL=C
+
+# Files in vendor/ can make Git treat it as a repository and run commands from a
+# planted config. So run Git from the repo root, where the real .git comes first,
+# and tell Git to ignore such repositories. Before that, drop variables such as
+# GIT_DIR that a Git hook sets.
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
+git_vars=$(git -c safe.bareRepository=explicit rev-parse --local-env-vars)
+unset $git_vars
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.bareRepository GIT_CONFIG_VALUE_0=explicit
 
 copy=vendor/hanabi-live
 record=$copy.source
