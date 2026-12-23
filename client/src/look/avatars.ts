@@ -327,7 +327,7 @@ class Clay {
     return [...both(express(smile, { flat, wail })), this.open(y - 0.09, width * 0.72, 0.09, y - drop - 0.02)];
   }
 
-  /** An open mouth, hidden inside the head until it wails, or laughs with a flat top. */
+  /** An open mouth, a speck just under the surface until it wails, or laughs with a flat top. */
   open(y: number, width: number, height: number, laughAt = y): BufferGeometry {
     const hidden = ball(MOUTH, [0, 0, 0], [0.12, 0.12, 0.12]);
     // Laid along the surface, so that the face never pokes through.
@@ -347,7 +347,7 @@ class Clay {
     };
     const shapes = { wail: opened(y, width, height), laugh: opened(laughAt, width * 1.4, height * 1.35, 0.02) };
     const { x, y: up, z } = this.touch(0, y);
-    return express(hidden.scale(0.01, 0.01, 0.01).translate(x, up, z - 0.05), shapes);
+    return express(hidden.scale(0.01, 0.01, 0.01).translate(x, up, z - 0.003), shapes);
   }
 
   /**
@@ -1009,7 +1009,7 @@ const MOVES: Record<ActionId, Action> = {
       [0.9, { ...ADDRESS, swing: -1, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
       [IMPACT, { ...ADDRESS, squash: 0.05, speed: 22 }],
       [IMPACT + 0.2, { ...FOLLOW, speed: 12 }],
-      [2.05, { ...FOLLOW, joy: 1, laugh: 0.7 }],
+      [2.05, { ...FOLLOW, joy: 1, laugh: 1 }],
       [2.75, { hands: 'low' }],
     ],
   },
@@ -1042,7 +1042,7 @@ const MOVES: Record<ActionId, Action> = {
       [0.22, { hands: ['rest', 'chin'], elbows: 1, nod: -0.06, tilt: -0.2, turn: -0.28, shut: 0.35, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.05, 2.4]] }],
       // Round the outside, so that the hand never passes the brow.
       [1.3, { hands: ['rest', 'wave'], nod: -0.05, flat: 1, speed: 17 }],
-      [1.48, { hands: ['rest', 'crown'], elbows: 1, nod: 0.08, tilt: 0.16, turn: 0.25, flat: 1, speed: 20, shake: [['sway', 0.1, 4], ['tilt', 0.03, 4]] }],
+      [1.48, { hands: ['rest', 'crown'], elbows: 1, nod: 0.1, tilt: 0.28, turn: 0.2, flat: 1, speed: 20, shake: [['sway', 0.24, 2.7], ['tilt', 0.05, 2.7]] }],
       [2.66, { hands: ['rest', 'wave'], tilt: 0.05, flat: 1, speed: 17 }],
     ],
   },
@@ -1274,9 +1274,11 @@ export function makeAvatar(name: AvatarName): Avatar {
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(neck);
   const belly = bodyClay.touch(0, 0.6).z;
   const overEye = headClay.touch(eye[0] * 0.85, eye[1] + 0.1).add(new Vector3(0, 0, 0.03));
-  // The top of the head, behind any ears and beside any plates.
-  const atCrown = headClay.over(0.13, -0.26);
+  // The top of the head, in front of any ears.
+  const atCrown = headClay.over(-0.06, 0.07);
   atCrown.addScaledVector(headClay.normal(atCrown), 0.1);
+  // Up and out from there, so that the hand comes down on it. From below it would be a salute.
+  const overCrown = new Vector3(headClay.touch(0, 1.5, Math.PI / 2).x + 0.34, atCrown.y + 0.34, 0);
   const atChin = headClay.touch(0.02, Math.min(eye[1] - 0.4, 1.09), 0.3).add(new Vector3(0, -0.03, 0.08));
   /** How far a hand goes on past its bone, and so how far off the hip that has to be for the two to touch. */
   let fist = 0;
@@ -1441,10 +1443,11 @@ export function makeAvatar(name: AvatarName): Avatar {
     // They hang down for a low hand, and rise with it.
     const rise = MathUtils.clamp((end.y - shoulder.y) * 1.6, 0, 1);
     const elbowAt = new Vector3(0.6 + 0.3 * rise, -0.8 + 0.9 * rise, 0.45 - 0.15 * rise);
-    // A hand on top of the head holds its elbow high and wide.
-    const above = smoothstep(end.y - end.x, 1.2, 1.7) * smoothstep(-end.z, -0.15, 0.1);
-    elbowAt.lerp(new Vector3(1.9, 1.75, -0.6), above);
-    middle.lerp(elbowAt.multiplyScalar(a * Math.min(stretch, 1.2)).add(shoulder), out);
+    elbowAt.multiplyScalar(a * Math.min(stretch, 1.2));
+    // A hand on top of the head holds its elbow higher still.
+    const above = smoothstep(end.y - end.x, 0.9, 1.3) * smoothstep(-end.z, -0.45, -0.2);
+    elbowAt.lerp(overCrown.clone().sub(shoulder).clampLength(0, a * 2 * stretch), above);
+    middle.lerp(elbowAt.add(shoulder), out);
     // For a hand on a hip it is far enough out to leave a gap beside the body, or as far as a short arm goes.
     const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
     const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(shoulder).clampLength(0, a * stretch * 1.1).add(shoulder);
