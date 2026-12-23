@@ -395,6 +395,9 @@ const sides = ([x, y, z]: Point, size: Point): Lump[] => [[[x, y, z], size], [[-
 /** How far lumps of clay melt into each other. */
 const SOFTNESS = 0.07;
 
+/** How much longer an arm can grow to reach something. Any more looks like rubber. */
+const LONGEST = 1.35;
+
 /** How far the legs hold the body off the ground. Everything is measured from the top of them. */
 const LEGS = 0.3;
 
@@ -403,7 +406,7 @@ interface Arm {
   elbow: Point;
   hand: Point;
   parts: BufferGeometry[];
-  /** How much longer it can grow to reach something. */
+  /** How much longer it can grow to reach something, if not `LONGEST`. */
   stretch?: number;
 }
 
@@ -1123,7 +1126,7 @@ const CHANNELS = [
 type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'crown' | 'grip' | 'floss';
+type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'side' | 'grip' | 'floss';
 
 interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -1214,7 +1217,7 @@ const MOVES: Record<ActionId, Action> = {
       [0.22, { hands: ['rest', 'chin'], elbows: 1, nod: -0.06, tilt: -0.2, turn: -0.28, shut: 0.35, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.05, 2.4]] }],
       // Round the outside, so that the hand never passes the brow.
       [1.3, { hands: ['rest', 'wave'], nod: -0.05, flat: 1, speed: 17 }],
-      [1.48, { hands: ['rest', 'crown'], elbows: 1, nod: 0.1, tilt: 0.28, turn: 0.2, flat: 1, speed: 20, shake: [['sway', 0.24, 2.7], ['tilt', 0.05, 2.7]] }],
+      [1.48, { hands: ['rest', 'side'], elbows: 1, nod: 0.1, tilt: 0.28, turn: 0.2, flat: 1, speed: 20, shake: [['sway', 0.24, 2.7], ['tilt', 0.05, 2.7]] }],
       [2.66, { hands: ['rest', 'wave'], tilt: 0.05, flat: 1, speed: 17 }],
     ],
   },
@@ -1247,10 +1250,10 @@ const STRAIN: Action = {
   poses: [
     [0, MOVES.hmm.poses[0]![1]],
     [0.22, MOVES.hmm.poses[1]![1]],
-    [0.95, { hands: ['rest', 'crown'], elbows: 1, squash: -0.07, nod: -0.1, tilt: 0.22, turn: 0.2, shut: 0.7, flat: 1, speed: 16, shake: [['tilt', 0.035, 9]] }],
+    [0.95, { hands: ['rest', 'side'], elbows: 1, squash: -0.07, nod: -0.1, tilt: 0.22, turn: 0.2, shut: 0.7, flat: 1, speed: 16, shake: [['tilt', 0.035, 9]] }],
     [1.45, { hands: ['rest', 'low'], squash: 0.08, nod: 0.1, flat: 1 }],
-    [1.65, { hands: ['rest', 'crown'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
-    [2.25, { hands: ['rest', 'crown'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
+    [1.65, { hands: ['rest', 'side'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
+    [2.25, { hands: ['rest', 'side'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
     [2.95, { hands: 'low', squash: 0.13, nod: 0.3, shut: 0.55, flat: 1, speed: 8 }],
   ],
 };
@@ -1446,11 +1449,9 @@ export function makeAvatar(name: AvatarName): Avatar {
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(neck);
   const belly = bodyClay.touch(0, 0.6).z;
   const overEye = headClay.touch(eye[0] * 0.85, eye[1] + 0.1).add(new Vector3(0, 0, 0.03));
-  // The top of the head, in front of any ears.
-  const atCrown = headClay.over(-0.06, 0.07);
-  atCrown.addScaledVector(headClay.normal(atCrown), 0.1);
-  // Up and out from there, so that the hand comes down on it. From below it would be a salute.
-  const overCrown = new Vector3(headClay.touch(0, 1.5, Math.PI / 2).x + 0.34, atCrown.y + 0.34, 0);
+  // The side of the head, below any ears, which a hand gets to without a longer arm.
+  const atSide = headClay.touch(0, eye[1] - 0.12, 1.25);
+  atSide.addScaledVector(headClay.normal(atSide), 0.08);
   const atChin = headClay.touch(0.02, Math.min(eye[1] - 0.4, 1.09), 0.3).add(new Vector3(0, -0.03, 0.08));
   /** How far a hand goes on past its bone, and so how far off the hip that has to be for the two to touch. */
   let fist = 0;
@@ -1472,15 +1473,16 @@ export function makeAvatar(name: AvatarName): Avatar {
     hip: () => onHip.clone(),
     low: () => new Vector3(shoulder.x + 0.32, 0.45, 0.25),
     high: () => new Vector3(shoulder.x + 0.82, 1.6, 0.32),
-    wave: () => new Vector3(shoulder.x + 0.85, 1.92, -0.1),
+    // Out to the side, clear of the widest head and ears.
+    wave: () => new Vector3(shoulder.x + 0.95, 1.42, 0.12),
     out: () => new Vector3(shoulder.x + 0.5, 0.95, 0.3),
     face: () => overEye.clone(),
     chin: () => atChin.clone(),
-    crown: () => atCrown.clone(),
+    side: () => atSide.clone(),
     // Low in front of the belly at the ball, and up beside the shoulder at both ends, one hand above the other.
     grip: (side) => {
       const swing = now('swing');
-      return new Vector3((0.62 + 0.14 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
+      return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
     floss: (side) => {
       const round = ((1 - beat * side) / 2) * 2.3;
@@ -1493,7 +1495,7 @@ export function makeAvatar(name: AvatarName): Avatar {
   const placeHand = (place: Place, side: number): Vector3 => {
     const point = places[place](side);
     point.x *= side;
-    return place === 'face' || place === 'chin' || place === 'crown' ? onHead(point) : point;
+    return place === 'face' || place === 'chin' || place === 'side' ? onHead(point) : point;
   };
 
   // The springs: the channels, then each hand's place on the resting chest.
@@ -1600,7 +1602,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     // Worked out for the arm at +x.
     const line = target.clone().setX(target.x * arm.side).sub(shoulder);
     const [a, b] = [upper.length(), lower.length()];
-    const { stretch = 3.3 } = animal.arm;
+    const { stretch = LONGEST } = animal.arm;
     const wanted = line.length() / (a + b) / 0.98;
     const longer = MathUtils.clamp(wanted, 1, stretch);
     const length = MathUtils.clamp(line.length() / longer, Math.abs(a - b) + 0.01, (a + b) * 0.995);
@@ -1616,9 +1618,6 @@ export function makeAvatar(name: AvatarName): Avatar {
     const rise = MathUtils.clamp((end.y - shoulder.y) * 1.6, 0, 1);
     const elbowAt = new Vector3(0.6 + 0.3 * rise, -0.8 + 0.9 * rise, 0.45 - 0.15 * rise);
     elbowAt.multiplyScalar(a * Math.min(stretch, 1.2));
-    // A hand on top of the head holds its elbow higher still.
-    const above = smoothstep(end.y - end.x, 0.9, 1.3) * smoothstep(-end.z, -0.45, -0.2);
-    elbowAt.lerp(overCrown.clone().sub(shoulder).clampLength(0, a * 2 * stretch), above);
     middle.lerp(elbowAt.add(shoulder), out);
     // For a hand on a hip it is far enough out to leave a gap beside the body, or as far as a short arm goes.
     const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
