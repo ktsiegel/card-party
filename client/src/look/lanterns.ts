@@ -37,7 +37,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { placeBoats, WANDER } from './fleet';
-import { type Lantern, LANTERNS, nightLift, noise, seededRandom, time, UNREFLECTED, WATER_LEVEL } from './shared';
+import { type Lantern, LANTERNS, nightLift, noise, seededRandom, time, UNREFLECTED, WATER_LEVEL, postOf } from './shared';
 
 /** Tall enough to read as a paper lantern: a barrel shape with fine bamboo ribs. */
 const HEIGHT = 2.35;
@@ -120,10 +120,11 @@ function makeHangingLantern({ radius, brightness }: Lantern, wood: MeshStandardN
 }
 
 /** A round post on the dock's edge, with an arm and a brace that carry the lantern. */
-function makePost({ position, radius }: Lantern): BufferGeometry {
+function makePost(lantern: Lantern): BufferGeometry {
+  const { position, radius } = lantern;
   const side = Math.sign(position.x);
   const armHeight = position.y + radius * 2.68;
-  const postX = position.x + side * 1.15;
+  const postX = postOf(lantern).x;
   const parts: BufferGeometry[] = [];
   /** A pole between two points, its thickness easing from one end to the other. */
   function pole(from: Vector3, to: Vector3, start: number, end: number, sides = 14): void {

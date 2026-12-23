@@ -1,6 +1,7 @@
 import {
   AdditiveBlending,
   Box3,
+  BoxGeometry,
   BufferAttribute,
   BufferGeometry,
   CatmullRomCurve3,
@@ -29,6 +30,7 @@ import {
   TubeGeometry,
   Vector2,
   Vector3,
+  Vector4,
 } from 'three/webgpu';
 import {
   attribute,
@@ -52,7 +54,8 @@ import {
   vec3,
   vec4,
 } from 'three/tsl';
-import { type Float, noise, ON_TABLE, seededRandom, time, UNREFLECTED, type Vec3, WATER_LEVEL } from './shared';
+import { Block, Debris, fitShape, floor, GRAVITY, STEP, upright } from './debris';
+import { DECK, flash, type Float, LANTERNS, noise, ON_TABLE, postOf, seededRandom, type Solid, time, UNREFLECTED, type Vec3, WATER_LEVEL } from './shared';
 import { SUIT_NAMES, SUITS } from './suits';
 
 export const STRIKES = 3;
@@ -61,18 +64,17 @@ const FUSE = [1, 0.4, 0.15, 0.04];
 /** Seconds for the fuse to burn to its next length, and for the bomb to swell before it goes off. */
 const BURN = 1;
 const BEAT = 0.75;
-/** Seconds after the blast until the last smoke is gone and nothing moves any more. */
-const SETTLED = 11;
-/** Stronger than real gravity, so the pieces come down within the scene's few seconds. */
-const GRAVITY = 12;
-/** The far edge of the deck, beyond which pieces land in the lake. */
-const DECK_EDGE = -6.5;
+/** Seconds after the blast until the last ember is out and nothing moves any more. The smoke clears in five. */
+const SETTLED = 9;
 
 export interface BombOptions {
   /** The parts of the table, tabletop first. They are swapped for broken pieces. The top's planks are told apart by `aPlank`. */
   table: Mesh[];
   /** Whatever else the blast throws about, on its own or in groups. Labels on it disappear. */
   loose: Object3D[];
+  /** The animals round the table, which the pieces go round, and the posts of the dock. */
+  animals: () => Solid[];
+  posts: Solid[];
   /** True to fade to the wrecked table, without shaking or flying pieces. */
   still: () => boolean;
   onExplode?: () => void;
@@ -83,6 +85,8 @@ export interface Bomb {
   group: Group;
   readonly strikes: number;
   readonly exploded: boolean;
+  /** The wreck, once the third wrong card is played. */
+  readonly debris: Debris | undefined;
   /** How far the blast shakes the camera at the moment. */
   readonly shake: Vector3;
   /** Stands the bomb at a point on the table. `size` is its radius. */
@@ -91,8 +95,6 @@ export interface Bomb {
   reset(): void;
   update(delta: number): void;
 }
-
-const up = new Vector3(0, 1, 0);
 
 // ---- The bomb itself, built with radius 1.
 
@@ -199,12 +201,21 @@ function makeSwarm(count: number, material: MeshBasicNodeMaterial) {
 
 const [aFrom, aMove, aLook] = [attribute('aFrom', 'vec4'), attribute('aMove', 'vec4'), attribute('aLook', 'vec4')];
 
-/** Short streaks falling in an arc. Look: color, then width. */
-function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float) {
-  const drag = 1.6;
+/** Short streaks falling in an arc. Look: color, then width. Those that `bounce` skip once on the deck and glow out there. */
+function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float, bounces = false) {
+  const [drag, fall] = [1.6, 3];
   const at = (t: Float): Vec3 => {
     const travel = exp(t.mul(-drag)).oneMinus().div(drag);
-    return origin.add(aFrom.xyz).add(aMove.xyz.mul(strength).mul(travel)).sub(vec3(0, t.mul(t).mul(3), 0));
+    const there = origin.add(aFrom.xyz).add(aMove.xyz.mul(strength).mul(travel)).sub(vec3(0, t.mul(t).mul(fall), 0));
+    if (!bounces) return there;
+    // Close enough to where it meets the deck, taking the way down as a plain fall.
+    const speed = aMove.y.mul(0.62);
+    const down = speed.add(speed.mul(speed).add(aFrom.y.mul(fall * 4)).max(0).sqrt()).div(fall * 2);
+    const since = t.sub(down);
+    const hop = since.mul(down.mul(fall * 2).sub(speed).mul(0.36)).sub(since.mul(since).mul(fall)).max(0).add(0.03);
+    const early = aFrom.y.add(speed.mul(t)).sub(t.mul(t).mul(fall)).max(0.03);
+    const height = since.lessThan(0).select(early, onDock(there).select(hop, since.mul(-4)));
+    return vec3(there.x, height, there.z);
   };
   const tail = positionGeometry.x.mul(0.5).add(0.5);
   const alive = elapsed.greaterThan(0).and(elapsed.lessThan(aMove.w));
@@ -213,38 +224,95 @@ function makeSparks(count: number, elapsed: Float, origin: Vec3, strength: Float
   const side = normalize(at(elapsed.add(0.02)).sub(here).cross(toCamera).add(vec3(0.00001, 0, 0)));
   const width = aLook.w.max(toCamera.length().mul(0.0011));
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
-  material.positionNode = here.add(side.mul(positionGeometry.y).mul(width).mul(alive.select(float(1), float(0))));
-  const fade = varying(elapsed.div(aMove.w).clamp(0, 1).oneMinus().sqrt().mul(tail.oneMinus()));
-  material.colorNode = varying(aLook.xyz).mul(fade).mul(varying(positionGeometry.y).abs().oneMinus()).mul(2.2);
+  // One that lies still is drawn as a dot rather than a streak.
+  const dot = bounces ? vec3(0, positionGeometry.x, 0).mul(width) : vec3(0);
+  material.positionNode = here.add(side.mul(positionGeometry.y).mul(width).add(dot).mul(alive.select(float(1), float(0))));
+  const spent = elapsed.div(aMove.w).clamp(0, 1);
+  const fade = varying(spent.oneMinus().sqrt().mul(tail.oneMinus()));
+  const cooling = bounces ? mix(vec3(1), vec3(1, 0.42, 0.16), varying(spent)) : vec3(1);
+  material.colorNode = varying(aLook.xyz).mul(cooling).mul(fade).mul(varying(positionGeometry.y).abs().oneMinus()).mul(2.2);
   return makeSwarm(count, material);
 }
 
-/** Billowing puffs. Look: radius, heat (1 starts as a fireball, 0 is plain smoke), paleness, seed. */
-function makePuffs(count: number, elapsed: Float) {
+const onDock = ({ x, z }: Vec3) => x.greaterThan(DECK.left).and(x.lessThan(DECK.right)).and(z.greaterThan(DECK.back));
+
+/** How many animals the smoke can wrap itself softly round. */
+const SOFT = 6;
+
+/**
+ * Fire and smoke. Look: radius, heat (1 starts as a fireball, 0 is plain smoke), paleness, seed.
+ *
+ * Every puff takes its lumps from the same cloud in the air around it, so that they run together
+ * into one mass instead of showing as separate balls.
+ */
+function makePuffs(count: number, elapsed: Float, glow: Float, core: Vec3, solids: Node<'vec4'>[] = []) {
   const t = elapsed.max(0);
   const spent = t.div(aMove.w).clamp(0, 1);
   const alive = elapsed.greaterThan(0).and(elapsed.lessThan(aMove.w));
-  // Thrown out fast, soon slowed by the air, then drifting up and away on the breeze.
-  const here = aFrom.xyz.add(aMove.xyz.mul(exp(t.mul(-4)).oneMinus().div(4))).add(vec3(0.16, 0.3, -0.04).mul(t));
+  // Thrown out fast, soon slowed by the air, then rolling up and away on the breeze. Hot ones climb faster.
+  const climb = aLook.y.mul(0.55).add(0.32);
+  const here = aFrom.xyz.add(aMove.xyz.mul(exp(t.mul(-4)).oneMinus().div(4))).add(vec3(0.16, climb, -0.04).mul(t));
   const radius = aLook.x.mul(exp(t.mul(-7)).mul(0.75).oneMinus().add(spent.mul(0.7))).mul(alive.select(float(1), float(0)));
   const toCamera = normalize(cameraPosition.sub(here));
   const right = normalize(vec3(0, 1, 0).cross(toCamera));
+  const upward = toCamera.cross(right);
   const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
-  material.positionNode = here.add(right.mul(positionGeometry.x).add(toCamera.cross(right).mul(positionGeometry.y)).mul(radius));
+  material.positionNode = here.add(right.mul(positionGeometry.x).add(upward.mul(positionGeometry.y)).mul(radius));
 
   const [age, life, heat, pale, seed] = [varying(t), varying(spent), varying(aLook.y), varying(aLook.z), varying(aLook.w)];
   const at = varying(positionGeometry.xy);
   const reach = at.length();
-  const cloud = noise(at.mul(0.13).add(seed.mul(7.3)).add(age.mul(0.012)));
-  const lumps = cloud.r.sub(0.5);
-  // Lit like a ball with lumps, from the lamp overhead.
-  const lit = at.x.mul(-0.35).add(at.y.mul(0.65)).sub(cloud.g.mul(0.1)).add(cloud.b.mul(0.14)).mul(0.5).add(0.5).clamp(0, 1);
-  const smoke = mix(vec3(0.018, 0.017, 0.022), vec3(0.17, 0.13, 0.115), lit).mul(pale.mul(2.4).add(1));
-  const burning = heat.mul(exp(age.mul(-2.4)).mul(1.35)).add(lumps.mul(0.9)).sub(reach.mul(0.35)).mul(smoothstep(0, 0.2, heat.mul(exp(age.mul(-1.3)))));
-  const fire = mix(mix(vec3(0.42, 0.03, 0.006), vec3(1.25, 0.3, 0.03), smoothstep(0.12, 0.42, burning)), vec3(1.5, 0.95, 0.36), smoothstep(0.42, 0.85, burning));
-  const edge = smoothstep(1, 0.62, reach.add(lumps.mul(1.1)).add(life.mul(0.35)));
-  const alpha = edge.mul(smoothstep(1, 0.35, life)).mul(smoothstep(1, 0.9, reach));
-  material.colorNode = vec4(mix(smoke, fire, smoothstep(0.02, 0.2, burning)), alpha.mul(mix(0.55, 0.94, smoothstep(0, 0.3, heat))));
+  const p = positionWorld;
+  const air = vec2(p.x.sub(p.z.mul(0.3)), p.y.add(p.z.mul(0.5)).sub(age.mul(0.5))).mul(0.1).add(seed.mul(0.05));
+  const large = noise(air);
+  const small = noise(air.mul(2.9).add(large.gb.mul(0.035)).add(vec2(0, age.mul(-0.03))));
+  const lumps = large.r.mul(0.62).add(small.r.mul(0.38)).sub(0.5);
+  const body = smoothstep(1, 0.05, reach).add(lumps.mul(2.3)).sub(life.mul(life).mul(0.75));
+  // Thins out where it meets the deck and the animals, which would cut it off sharply.
+  let clear: Float = smoothstep(-0.05, 0.55, p.y);
+  for (const solid of solids) clear = clear.mul(smoothstep(-0.1, 0.55, p.xz.sub(solid.xy).length().sub(solid.z).max(p.y.sub(solid.w))));
+  const density = smoothstep(0.12, 0.72, body).mul(smoothstep(1, 0.75, reach)).mul(clear);
+
+  // Lit from the lamp overhead, and from the fire inside for as long as it burns.
+  const facing = normalize(vec3(at.mul(0.55).sub(large.gb.mul(0.42)).sub(small.gb.mul(0.34)), 0.62));
+  const lamp = facing.dot(vec3(-0.29, 0.78, 0.55)).mul(0.5).add(0.5).clamp(0, 1).pow(1.6);
+  const toCore = varying(vec2(core.sub(here).dot(right), core.sub(here).dot(upward)));
+  const distance = toCore.length();
+  const inside = facing.xy.dot(toCore.div(distance.add(0.4))).mul(0.6).add(0.5).clamp(0, 1).mul(exp(distance.mul(-0.42))).mul(glow);
+  const soot = mix(vec3(0.012, 0.011, 0.014), vec3(0.2, 0.155, 0.135), lamp).mul(pale.mul(1.5).add(0.75));
+  const smoke = soot.add(vec3(1.5, 0.42, 0.08).mul(inside));
+
+  // Hottest at its core, breaking up into dark soot from the outside.
+  const warmth = heat.mul(exp(age.mul(-1.9)).mul(1.5)).add(lumps.mul(1.5)).sub(reach.mul(0.42)).mul(smoothstep(0, 0.22, heat.mul(exp(age.mul(-1.6)))));
+  const flame = mix(mix(vec3(0.34, 0.022, 0.004), vec3(1.25, 0.27, 0.025), smoothstep(0.1, 0.42, warmth)), vec3(1.6, 1.02, 0.42), smoothstep(0.45, 0.95, warmth));
+  const burning = smoothstep(0.03, 0.3, warmth);
+  const thick = mix(0.6, 0.95, smoothstep(0, 0.3, heat)).mul(smoothstep(1, 0.4, life));
+  material.colorNode = vec4(mix(smoke, flame, burning), density.mul(thick));
+  return makeSwarm(count, material);
+}
+
+/** Rings spreading over the lake where something fell in. From: position and birth. Move: size and life. */
+function makeRings(count: number, elapsed: Float) {
+  const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
+  const t = elapsed.div(aMove.w).clamp(0, 1);
+  const alive = elapsed.greaterThan(0).and(elapsed.lessThan(aMove.w)).select(float(1), float(0));
+  const size = aMove.x.mul(t.sqrt().mul(0.9).add(0.1)).mul(alive);
+  material.positionNode = aFrom.xyz.add(vec3(positionGeometry.x, 0, positionGeometry.y.negate()).mul(size));
+  const reach = varying(positionGeometry.xy).length();
+  const [grown, strength] = [varying(t), varying(aMove.y)];
+  const waves = reach.mul(17).sub(grown.mul(6)).sin().mul(0.5).add(0.5).pow(4);
+  material.colorNode = vec3(0.22, 0.3, 0.4).mul(waves.mul(smoothstep(1, 0.7, reach)).mul(smoothstep(0.05, 0.3, reach)).mul(grown.oneMinus().pow(1.5)).mul(strength));
+  return makeSwarm(count, material);
+}
+
+/** Soft shade on the deck beneath each piece. From: x, z, turn and darkness. Move: half length and width. */
+function makeShades(count: number) {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
+  const [c, s] = [aFrom.z.cos(), aFrom.z.sin()];
+  const [x, z] = [positionGeometry.x.mul(aMove.x), positionGeometry.y.negate().mul(aMove.y)];
+  material.positionNode = vec3(aFrom.x.add(x.mul(c)).add(z.mul(s)), 0.009, aFrom.y.sub(x.mul(s)).add(z.mul(c)));
+  const at = varying(positionGeometry.xy).abs();
+  material.colorNode = vec4(vec3(0.002, 0.0015, 0.001), smoothstep(1, 0.45, at.x).mul(smoothstep(1, 0.3, at.y)).mul(varying(aFrom.w)));
   return makeSwarm(count, material);
 }
 
@@ -322,7 +390,7 @@ function breakBase({ geometry }: Mesh): BufferGeometry[] {
 }
 
 /** The tabletop's own wood, which keeps its grain as the pieces turn, and raw wood where it snapped. */
-function brokenWood(top: Mesh, placed: Node<'mat4'>): Material[] {
+function brokenWood(top: Mesh, placed: Node<'mat4'>, blast: Vec3, age: Float): Material[] {
   const face = (top.material as MeshStandardNodeMaterial).clone();
   // Its shader asks where in the world the wood is and which way it faces. Answer as before the blast.
   const atRest = placed.mul(vec4(positionGeometry, 1)).xyz;
@@ -332,13 +400,25 @@ function brokenWood(top: Mesh, placed: Node<'mat4'>): Material[] {
   }
   // The polish reflects from where the table stood, so it goes.
   const grain = vec3((face.colorNode ?? vec3(0.2)) as Vec3);
-  face.emissiveNode = grain.mul(0.1);
+  // Burnt black near the bomb, in patches, with embers that die down along the edge of the burn.
+  const patches = noise(atRest.xz.mul(0.23).add(atRest.y.mul(0.4)));
+  const fromBlast = atRest.xz.sub(blast.xz).length();
+  const char = smoothstep(2.3, 0.7, fromBlast.add(patches.r.sub(0.5).mul(4)));
+  const smoulder = smoothstep(0.12, 0.3, char).mul(smoothstep(0.62, 0.36, char)).mul(smoothstep(0.54, 0.68, noise(atRest.xz.mul(2.1)).a)).mul(exp(age.mul(-0.42)));
+  const embers = vec3(1.3, 0.2, 0.015).mul(smoulder);
+  const charred = (color: Vec3): Vec3 => mix(color, vec3(0.006, 0.005, 0.005), char.mul(0.93));
+  face.emissiveNode = charred(grain).mul(0.1).add(embers);
   const edge = face.clone();
+  face.colorNode = charred(grain);
   const { max } = top.geometry.boundingBox!;
   const splinters = noise(atRest.xy.mul(vec2(0.35, 1.7)).add(atRest.z.mul(0.21))).r;
   const inside = smoothstep(0.985, 0.965, positionGeometry.xz.div(vec2(max.x, max.z)).length());
   const snapped = smoothstep(0.25, 0.4, normalGeometry.x.abs()).mul(inside);
-  edge.colorNode = mix(grain, mix(vec3(0.2, 0.085, 0.03), vec3(0.62, 0.36, 0.17), splinters), snapped);
+  const raw = mix(grain, mix(vec3(0.2, 0.085, 0.03), vec3(0.62, 0.36, 0.17), splinters), snapped);
+  // Snapped ends nearer the bomb go on glowing.
+  const tips = snapped.mul(smoothstep(4.5, 1.2, fromBlast)).mul(smoothstep(0.42, 0.7, splinters)).mul(exp(age.mul(-0.5)));
+  edge.colorNode = charred(raw);
+  edge.emissiveNode = charred(raw).mul(0.1).add(embers).add(vec3(1.7, 0.32, 0.03).mul(tips));
   return [face, edge];
 }
 
@@ -348,62 +428,23 @@ interface Thrown {
   source: Mesh;
   /** Which copy it is, if instanced. */
   copy: number;
-  /** Middle and half size of the shape, in its own space. */
-  middle: Vector3;
-  half: Vector3;
   scale: Vector3;
-  from: Vector3;
-  to: Vector3;
-  start: Quaternion;
-  end: Quaternion;
-  axis: Vector3;
-  turns: number;
-  delay: number;
-  /** Heights of its lowest point at the start and end, first upward speed, and the bounce's. */
-  bottom: number;
-  floor: number;
-  speed: number;
-  hop: number;
-  flight: number;
+  /** Middle of its weight, in the geometry's own space. */
+  middle: Vector3;
 }
 
-function makeThrown(object: Mesh, source: Mesh, copy = 0): Thrown {
-  object.geometry.computeBoundingBox();
-  const box = object.geometry.boundingBox ?? new Box3();
-  return {
-    object, source, copy,
-    middle: box.getCenter(new Vector3()), half: box.getSize(new Vector3()).multiplyScalar(0.5),
-    scale: new Vector3(), from: new Vector3(), to: new Vector3(), start: new Quaternion(), end: new Quaternion(), axis: new Vector3(),
-    turns: 0, delay: 0, bottom: 0, floor: 0, speed: 0, hop: 0, flight: 0,
-  };
-}
+const makeThrown = (object: Mesh, source: Mesh, copy = 0): Thrown => ({ object, source, copy, scale: new Vector3(), middle: new Vector3() });
 
 const turned = new Matrix4();
 const thrown = new Matrix4();
 const place = new Vector3();
 const facing = new Quaternion();
-const spin = new Quaternion();
+const along = new Vector3();
+const UP = new Vector3(0, 1, 0);
 
-/** How far a turned body reaches below its middle. */
-function reachBelow({ half, scale }: Thrown, rotation: Quaternion): number {
-  const e = turned.makeRotationFromQuaternion(rotation).elements;
-  return Math.abs(e[1]! * half.x * scale.x) + Math.abs(e[5]! * half.y * scale.y) + Math.abs(e[9]! * half.z * scale.z);
-}
-
-/** Puts a body where it is `age` seconds after the blast: one long arc, a small bounce, then rest. */
-function pose(body: Thrown, age: number): void {
-  const { flight, hop, middle, object, copy } = body;
-  const t = Math.max(0, age - body.delay);
-  const bounce = (2 * hop) / GRAVITY;
-  const done = Math.min(1, t / (flight + bounce));
-  const slowing = 1 - (1 - done) ** 1.4;
-  facing.slerpQuaternions(body.start, body.end, slowing).premultiply(spin.setFromAxisAngle(body.axis, slowing * body.turns * Math.PI * 2));
-  const inAir = t < flight;
-  const after = Math.min(t - flight, bounce);
-  const bottom = inAir ? body.bottom + body.speed * t - (GRAVITY / 2) * t * t : body.floor + hop * after - (GRAVITY / 2) * after * after;
-  const across = inAir ? (t / flight) * 0.88 : 0.88 + 0.12 * (bounce ? after / bounce : 1);
-  place.lerpVectors(body.from, body.to, across).y = bottom + reachBelow(body, facing);
-  thrown.compose(place, facing, body.scale).multiply(turned.makeTranslation(-middle.x, -middle.y, -middle.z));
+/** Shows a body with its middle at `place`, turned as `facing`. */
+function show({ object, copy, middle, scale }: Thrown): void {
+  thrown.compose(place, facing, scale).multiply(turned.makeTranslation(-middle.x, -middle.y, -middle.z));
   if (object instanceof InstancedMesh) {
     object.setMatrixAt(copy, thrown);
     object.instanceMatrix.needsUpdate = true;
@@ -414,7 +455,50 @@ function pose(body: Thrown, age: number): void {
   }
 }
 
-export function makeBomb({ table, loose, still, onExplode, onReset }: BombOptions): Bomb {
+/** Sends a block off: heavy ones low and near, light ones high and far, and some into the lake. */
+function launch(block: Block, index: number, lift: number, blast: Vector3, solids: Solid[], landed: Vector3[], widest: number, random: () => number): void {
+  const { p, v, w } = block;
+  const away = Math.atan2(p.z - blast.z, p.x - blast.x);
+  const near = Math.hypot(p.x - blast.x, p.z - blast.z);
+  const heft = Math.min(1, block.mass / 0.35);
+  const swims = p.z < 0.6 && index % 4 === 1;
+  block.delay = near * 0.025;
+  v.y = (3.6 + random() * 3.6 + 2.2 / (1 + near)) * lift * (1.1 - 0.2 * heft);
+  const flight = (v.y + Math.sqrt(v.y ** 2 + 2 * GRAVITY * Math.max(0.1, p.y))) / GRAVITY;
+  // Of a few likely spots, the one with the most room, and no animal on the way.
+  const to = new Vector3();
+  let most = -Infinity;
+  for (let i = 0; i < 10; i++) {
+    const angle = away + (random() - 0.5) * 2;
+    const reach = (0.6 + random() * 2.6) * (1.25 - 0.5 * heft);
+    const x = Math.max(-widest, Math.min(widest, p.x * 0.85 + Math.cos(angle) * reach));
+    const z = Math.max(DECK.back + 0.9, Math.min(2.4, p.z * 0.7 - 0.4 + Math.sin(angle) * reach));
+    const spot = swims ? place.set(Math.max(-5.5, Math.min(5.5, p.x * 0.8 + (random() - 0.5) * 6)), 0, DECK.back - 1.6 - random() * 4) : place.set(x, 0, z);
+    let room = Math.min(3, ...landed.map((other) => other.distanceTo(spot)));
+    for (const solid of solids) {
+      const along = Math.max(0, Math.min(1, ((solid.x - p.x) * (spot.x - p.x) + (solid.z - p.z) * (spot.z - p.z)) / Math.max(0.01, (spot.x - p.x) ** 2 + (spot.z - p.z) ** 2)));
+      const miss = Math.hypot(p.x + (spot.x - p.x) * along - solid.x, p.z + (spot.z - p.z) * along - solid.z) - solid.radius - Math.max(block.half.x, block.half.y, block.half.z) * 0.7;
+      room += Math.min(0, miss) * 2;
+    }
+    if (room > most) most = room, to.copy(spot);
+  }
+  landed.push(to);
+  v.x = (to.x - p.x) / flight;
+  v.z = (to.z - p.z) / flight;
+  if (block.flutter) v.multiplyScalar(1.45);
+  w.set(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).normalize().multiplyScalar((2 + random() * 5) * (1.2 - 0.5 * heft));
+}
+
+/** Fire, smoke and dust; sparks and embers; drops and rings on the lake; and shades under the pieces. */
+const [FLAMES, SMOKES, DUSTS] = [25, 16, 12];
+const PUFFS = FLAMES + SMOKES + DUSTS;
+const SPARKS = 340;
+const SPLASHES = 14;
+const DROPS = SPLASHES * 16;
+const SHADES = 64;
+const CHIPS = 34;
+
+export function makeBomb({ table, loose, animals, posts, still, onExplode, onReset }: BombOptions): Bomb {
   const group = new Group();
   const { body, collar, heat, cut } = makeBombBody();
   group.add(body);
@@ -439,11 +523,16 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
   const glow = new Sprite(glowMaterial);
   // One light serves the fuse and then the blast: adding one later would recompile every material.
   const light = new PointLight('#ff9d4a', 0, 0, 2);
-  const puffs = makePuffs(9, sinceStrike.sub(aFrom.w));
+  const core = uniform(new Vector3());
+  const puffs = makePuffs(9, sinceStrike.sub(aFrom.w), float(0), vec3(0));
 
   // The blast.
-  const fire = makePuffs(96, sinceBlast.sub(aFrom.w));
-  const sparks = makeSparks(420, sinceBlast.sub(aFrom.w), vec3(0), float(1));
+  const round = Array.from({ length: SOFT }, () => uniform(new Vector4(0, -99, 0, 0)));
+  const fire = makePuffs(PUFFS, sinceBlast.sub(aFrom.w), exp(sinceBlast.max(0).mul(-1.7)).mul(1.5), core, round);
+  const sparks = makeSparks(SPARKS, sinceBlast.sub(aFrom.w), vec3(0), float(1), true);
+  const drops = makeSparks(DROPS, sinceBlast.sub(aFrom.w), vec3(0), float(1));
+  const rings = makeRings(SPLASHES * 2, sinceBlast.sub(aFrom.w));
+  const shades = makeShades(SHADES);
   const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   const ringMaterial = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   const ringAge = sinceBlast.div(0.7).clamp(0, 1);
@@ -453,7 +542,9 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
   const scorchMaterial = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false });
   const spread = positionGeometry.xz;
   const soot = noise(spread.mul(0.55).add(0.3));
-  const burnt = smoothstep(1, 0.25, spread.length().add(soot.r.sub(0.5).mul(1.3)));
+  // Rays of soot, as the blast swept outwards.
+  const rays = noise(vec2(spread.y.atan(spread.x).mul(0.48), spread.length().mul(0.06))).r.sub(0.5);
+  const burnt = smoothstep(1, 0.2, spread.length().add(soot.r.sub(0.5).mul(1.1)).add(rays.mul(1.2))).mul(smoothstep(1, 0.7, spread.length()));
   const embers = smoothstep(0.56, 0.7, soot.a).mul(exp(sinceBlast.mul(-0.45))).mul(smoothstep(0.75, 0.2, spread.length()));
   scorchMaterial.colorNode = vec4(vec3(0.004, 0.003, 0.003).add(vec3(1.3, 0.22, 0.02).mul(embers)), burnt.mul(0.93));
   const scorch = new Mesh(flat, scorchMaterial);
@@ -486,16 +577,26 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
   };
   let pieces: Thrown[] = [];
   const tops = breakTop(top, seededRandom(11));
-  const wood = brokenWood(top, placed);
+  const wood = brokenWood(top, placed, core, sinceBlast.max(0));
   for (const piece of tops) addPiece(new Mesh(piece, wood), top);
   addPiece(new Mesh(collar.geometry, collar.material), collar);
+  // Splinters of all sizes. Their source only holds the places they fly from.
+  const chip = new BoxGeometry(1, 0.12, 0.2, 1, 1, 1).toNonIndexed();
+  const chips = new InstancedMesh(chip, new MeshStandardNodeMaterial({ color: '#8a5426', roughness: 0.9, emissive: '#8a5426', emissiveIntensity: 0.05 }), CHIPS);
+  addPiece(new InstancedMesh(chip, chips.material, CHIPS), chips);
 
   /** Everything loose at the moment: single things to throw, copies to stand in for, and labels to hide. */
   function findLoose() {
     const found = { single: [] as Mesh[], instanced: [] as InstancedMesh[], labels: [] as Object3D[] };
     const search = (object: Object3D): void => {
       if (object instanceof InstancedMesh) found.instanced.push(object);
-      else if (object instanceof Mesh) found.single.push(object);
+      else if (object instanceof Mesh) {
+        // Flat ones are shadows and marks on the table.
+        object.geometry.computeBoundingBox();
+        const { x, y, z } = object.geometry.boundingBox!.getSize(place);
+        if (Math.min(x, y, z) < 0.001) found.labels.push(object);
+        else found.single.push(object);
+      }
       else if (object instanceof Sprite) found.labels.push(object);
       else object.children.forEach(search);
     };
@@ -527,17 +628,21 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
 
   /** What is flying, and what it took the place of, with whether that was showing. */
   let bodies: Thrown[] = [];
+  let debris: Debris | undefined;
+  let splashed = 0;
   let hidden: { object: Object3D; visible: boolean }[] = [];
   const showPieces = (visible: boolean): void => pieces.forEach(({ object }) => (object.visible = visible));
 
   const burning = [fountain.mesh, glow];
-  const blast = [fire.mesh, sparks.mesh, ring];
-  for (const object of [...burning, puffs.mesh, scorch, veil]) object.layers.set(UNREFLECTED);
+  const lying = [scorch, shades.mesh];
+  const blast = [rings.mesh, drops.mesh, fire.mesh, sparks.mesh, ring];
+  for (const object of [...burning, puffs.mesh, ...lying, veil]) object.layers.set(UNREFLECTED);
   // These light up the lake as well as the deck.
   for (const object of blast) object.layers.enable(UNREFLECTED);
-  scorch.renderOrder = -1;
-  group.add(fountain.mesh, glow, light, puffs.mesh, ...blast, scorch, veil);
-  const show = (objects: { visible: boolean }[], visible: boolean): void => objects.forEach((object) => (object.visible = visible));
+  scorch.renderOrder = -2;
+  shades.mesh.renderOrder = -1;
+  group.add(fountain.mesh, glow, light, puffs.mesh, ...blast, ...lying, veil);
+  const reveal = (objects: { visible: boolean }[], visible: boolean): void => objects.forEach((object) => (object.visible = visible));
 
   let strikes = 0;
   let length = 1;
@@ -553,129 +658,166 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
   const shake = new Vector3();
   const color = new Color();
 
-  /** Chooses where everything lands and sets off the effects. It reuses the same pieces, so repeating it leaks nothing. */
-  function explode(): void {
-    exploded = true;
+  /** Works out how everything will fly, ahead of the blast. */
+  function prepare(): void {
     const random = seededRandom(29);
     breakBases();
-    const { single, instanced, labels } = findLoose();
-    hidden = [...table, ...instanced, ...labels].map((object) => ({ object, visible: object.visible }));
+    const { single } = findLoose();
+    for (let i = 0; i < CHIPS; i++) {
+      const [angle, out] = [random() * 6.28, 0.3 + random() * 2.2];
+      place.set(body.position.x + Math.cos(angle) * out * 1.3, body.position.y - 0.1, body.position.z + Math.sin(angle) * out * 0.7);
+      const long = 0.16 + random() ** 2 * 0.42;
+      chips.setMatrixAt(i, turned.compose(place, facing.setFromAxisAngle(UP, random() * 6.28), new Vector3(long, 0.4 + random() * 0.25, 0.25 + random() * 0.25)));
+    }
     bodies = [...pieces.filter(({ source, copy }) => !(source instanceof InstancedMesh) || copy < source.count), ...single.map((mesh) => makeThrown(mesh, mesh))];
-    for (const { object, source } of pieces) if (object instanceof InstancedMesh) object.count = (source as InstancedMesh).count;
     top.updateWorldMatrix(true, false);
+    const widest = place.setFromMatrixScale(top.matrixWorld).x * top.geometry.boundingBox!.max.x * 1.03;
+    const standing = animals();
+    round.forEach(({ value }, i) => {
+      const solid = standing[i];
+      if (solid) value.set(solid.x, solid.z, solid.radius * 0.85, solid.top);
+      else value.set(0, -99, 0, 0);
+    });
+    const landed: Vector3[] = [];
+    const wooden = new Set<Mesh>(table);
+    const blocks = bodies.map(({ object, source, copy, middle, scale }, index) => {
+      source.updateWorldMatrix(true, false);
+      turned.identity();
+      if (source instanceof InstancedMesh) source.getMatrixAt(copy, turned);
+      turned.premultiply(source.matrixWorld).decompose(place, facing, scale);
+      const position = place.clone();
+      const shape = fitShape(object.geometry, scale, source === top || source === collar);
+      const thin = Math.min(...new Box3().setFromPoints(shape.flat()).getSize(new Vector3()).toArray());
+      const card = thin < 0.05 && source !== chips;
+      const block = new Block({ shape, position, turn: facing, density: source === collar ? 6 : card ? 3 : source === chips ? 8 : 1, friction: card ? 0.6 : wooden.has(source) ? 0.65 : 0.5, flutter: card ? 1.6 : 0 });
+      middle.copy(block.middle).divide(scale);
+      launch(block, index, source === top ? 1.3 : card || source === chips ? 1 : 0.85, body.position, standing, landed, widest, random);
+      return block;
+    });
+    const lamps = LANTERNS.flatMap((lantern) => [
+      ...upright({ ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 }, false),
+      ...upright({ x: lantern.position.x, z: lantern.position.z, radius: lantern.radius, bottom: lantern.position.y - lantern.radius * 1.25, top: lantern.position.y + lantern.radius * 1.25 }, false),
+    ]);
+    const blocked = standing.flatMap((solid) => upright(solid));
+    debris = new Debris({
+      blocks,
+      fixed: [floor(DECK), ...blocked, ...lamps, ...posts.flatMap((post) => upright(post, false))],
+      animals: blocked,
+      water: WATER_LEVEL,
+      overWater: (x, z) => x < DECK.left || x > DECK.right || z < DECK.back,
+    });
+  }
+
+  /** Works ahead for a few milliseconds, or as far as is needed now. */
+  function workAhead(needed: number, budget = 5): void {
+    if (!debris) return;
+    const start = performance.now();
+    while (!debris.done && (debris.steps * STEP < needed || performance.now() - start < budget)) debris.step();
+  }
+
+  /** Swaps the table for its pieces and sets off the effects. It reuses what is there, so repeating it leaks nothing. */
+  function explode(): void {
+    exploded = true;
+    const random = seededRandom(31);
+    if (!debris) prepare();
+    const { instanced, labels } = findLoose();
+    hidden = [...table, ...instanced, ...labels].map((object) => ({ object, visible: object.visible }));
+    for (const { object, source } of pieces) if (object instanceof InstancedMesh) object.count = (source as InstancedMesh).count;
     placed.value.copy(top.matrixWorld);
     const { x: halfWidth, z: halfDepth } = place.setFromMatrixScale(top.matrixWorld).multiply(top.geometry.boundingBox!.max);
     const center = body.position;
-    bodies.forEach((item, index) => {
-      const { object, source, from, to, half, scale } = item;
-      source.updateWorldMatrix(true, false);
-      turned.identity();
-      if (source instanceof InstancedMesh) source.getMatrixAt(item.copy, turned);
-      turned.premultiply(source.matrixWorld).decompose(from, item.start, scale);
-      from.copy(item.middle).applyMatrix4(turned);
-      item.bottom = from.y - reachBelow(item, item.start);
+    for (const { object } of bodies) object.matrixWorldAutoUpdate = false;
 
-      const away = Math.atan2(from.z - center.z, from.x - center.x);
-      const near = Math.hypot(from.x - center.x, from.z - center.z);
-      const widest = Math.min(7.4, halfWidth * 1.03);
-      const swims = from.z < 0.6 && index % 4 === 1;
-      // Of a few likely spots, the one with the most room.
-      let room = -1;
-      for (let i = 0; i < 9; i++) {
-        const angle = away + (random() - 0.5) * 2;
-        const throwing = 0.6 + random() * 2.6;
-        const x = Math.max(-widest, Math.min(widest, from.x * 0.85 + Math.cos(angle) * throwing));
-        const z = Math.max(DECK_EDGE + 0.8, Math.min(halfDepth, from.z * 0.7 - 0.4 + Math.sin(angle) * throwing));
-        const spot = swims ? [Math.max(-5, Math.min(5, x)), -6.6 - random() * 4.5] : [x, z];
-        const free = bodies.slice(0, index).reduce((least, other) => Math.min(least, Math.hypot(other.to.x - spot[0]!, other.to.z - spot[1]!)), 9);
-        if (free > room) {
-          room = free;
-          to.set(spot[0]!, 0, spot[1]!);
-        }
-      }
-
-      // It comes to rest on its broadest side.
-      const thin = half.x * scale.x < half.y * scale.y ? (half.x * scale.x < half.z * scale.z ? 0 : 2) : half.y * scale.y < half.z * scale.z ? 1 : 2;
-      place.setComponent(thin, 1).setComponent((thin + 1) % 3, 0).setComponent((thin + 2) % 3, 0);
-      item.end.setFromUnitVectors(place, up).premultiply(spin.setFromAxisAngle(up, random() * 6.28));
-      item.end.premultiply(spin.setFromAxisAngle(place.set(random() - 0.5, 0, random() - 0.5).normalize(), 0.04 + random() * 0.1));
-      item.floor = swims ? WATER_LEVEL - reachBelow(item, item.end) : 0.01;
-      // On top of whatever already lies there.
-      if (!swims) {
-        for (const under of bodies.slice(0, index)) {
-          place.copy(to).sub(under.to).setY(0).applyQuaternion(facing.copy(under.end).invert());
-          const inside = (['x', 'y', 'z'] as const).every((axis) => Math.abs(place[axis]) < under.half[axis] * under.scale[axis] + 0.15);
-          if (inside) item.floor = Math.max(item.floor, under.floor + 2 * reachBelow(under, under.end) - 0.04);
-        }
-      }
-
-      item.axis.set(random() - 0.5, (random() - 0.5) * 0.5, random() - 0.5).normalize();
-      item.turns = (random() < 0.5 ? -1 : 1) * (1 + Math.floor(random() * 2));
-      item.delay = near * 0.025;
-      item.speed = 3.6 + random() * 3.6 + 2.2 / (1 + near);
-      // Fast enough to reach the top of the pile it lands on.
-      item.speed = Math.max(item.speed, Math.sqrt(2 * GRAVITY * Math.max(0, item.floor - item.bottom)) + 1);
-      const impact = Math.sqrt(item.speed ** 2 + 2 * GRAVITY * (item.bottom - item.floor));
-      item.flight = (item.speed + impact) / GRAVITY;
-      item.hop = swims ? 0 : impact * 0.2;
-      object.matrixWorldAutoUpdate = false;
-    });
-
-    // Fire where the bomb stood and along the table, black smoke over it, and paler smoke that lingers.
+    // Fire where the bomb stood and along the table, black smoke rolling over it, and dust where heavy pieces land.
+    core.value.set(center.x * 0.6, 1, center.z * 0.6);
     const middle = center.x * 0.45;
-    for (let i = 0; i < 96; i++) {
+    const puff: [number[], number[], number[]][] = [];
+    for (let i = 0; i < FLAMES + SMOKES; i++) {
       const angle = random() * 6.28;
       const out = Math.sqrt(random());
-      if (i < 54) {
-        const hot = i < 40;
-        const push = 3 + random() * 7;
+      const push = 3 + random() * 7;
+      if (i < FLAMES) {
         // The first few hide the bomb as it vanishes.
-        const first = i < 9;
-        fire.set(
-          i,
+        const first = i < 6;
+        puff.push([
           first
             ? [center.x + Math.cos(angle) * 0.25, center.y + 0.35, center.z + Math.sin(angle) * 0.25, -0.05]
-            : [middle + Math.cos(angle) * out * halfWidth * 0.32, 0.8 + random() * 0.5, center.z * 0.5 + Math.sin(angle) * out * 0.8, random() * (hot ? 0.12 : 0.35)],
-          [Math.cos(angle) * push * 1.35, 1.5 + random() * 9, Math.sin(angle) * push * 0.7, 1.1 + random() * 1.5],
-          [0.7 + random() * 0.95, hot ? 0.75 + random() * 0.35 : 0.3, 0, random()],
-        );
+            : [middle + Math.cos(angle) * out * halfWidth * 0.32, 0.8 + random() * 0.5, center.z * 0.5 + Math.sin(angle) * out * 0.8, random() * 0.14],
+          [Math.cos(angle) * push * 1.35, 1.5 + random() * 9, Math.sin(angle) * push * 0.7, 1.2 + random() * 1.3],
+          [1 + random() * 0.95, 0.75 + random() * 0.35, 0, random()],
+        ]);
       } else {
-        const late = i >= 72;
-        fire.set(
-          i,
-          [middle + Math.cos(angle) * out * halfWidth * 0.55, 0.15 + random() * 0.4, Math.sin(angle) * out * halfDepth * 0.7 - 0.3, late ? 1 + random() * 4 : 0.2 + random() * 0.7],
-          [(random() - 0.5) * 2, 0.8 + random() * 1.4, (random() - 0.5) * 1.2, 2.8 + random() * 2.4],
-          [late ? 0.35 + random() * 0.4 : 0.8 + random() * 0.6, 0, 0.35, random()],
-        );
+        const low = i % 2;
+        puff.push([
+          [middle + Math.cos(angle) * out * halfWidth * 0.5, low ? 0.35 : 1.2, Math.sin(angle) * out * halfDepth * 0.7 - 0.3, 0.12 + random() * 0.9],
+          [Math.cos(angle) * push * 0.6, low ? 0.6 : 3 + random() * 4, Math.sin(angle) * push * 0.35, 2.4 + random() * 1.3],
+          [0.95 + random() * 0.75, 0.12, 0.25 + random() * 0.3, random()],
+        ]);
       }
     }
-    // Sparks in the five suit colors, as it is a fireworks game, and drops where pieces hit the lake.
-    const wet = bodies.filter(({ floor }) => floor < 0);
-    for (let i = 0; i < 420; i++) {
+    const thuds = [...debris!.thuds].sort((a, b) => b.weight - a.weight).slice(0, DUSTS);
+    for (let i = 0; i < DUSTS; i++) {
+      const { x, z, time: birth, weight } = thuds[i] ?? { x: 0, z: 0, time: 99, weight: 0 };
+      puff.push([[x, 0.25, z, birth], [(random() - 0.5) * 1.6, 0.5, (random() - 0.5), 1 + random() * 0.6], [0.45 + weight * 0.45, 0, 1.1, random()]]);
+    }
+    // Furthest first, so that nearer ones are drawn over them.
+    puff.sort((a, b) => a[0][2]! - b[0][2]!).forEach((one, i) => fire.set(i, ...one));
+
+    // Sparks in the five suit colors, as it is a fireworks game, among plain embers that last longer.
+    for (let i = 0; i < SPARKS; i++) {
       const angle = random() * 6.28;
-      const drops = wet.length > 0 && i >= 240;
-      if (drops) {
-        const { to, flight, delay } = wet[i % wet.length]!;
-        const speed = 0.4 + random() * 1.3;
-        sparks.set(i, [to.x + Math.cos(angle) * 0.3, WATER_LEVEL, to.z + Math.sin(angle) * 0.2, flight + delay - 0.03], [Math.cos(angle) * speed, 2.5 + random() * 3.5, Math.sin(angle) * speed, 0.7 + random() * 0.4], [0.3, 0.42, 0.55, 0.025]);
-      } else {
-        const lift = random() * 1.5;
-        const speed = 5 + random() * 9;
-        const { r, g, b } = color.set(i % 3 ? SUITS[SUIT_NAMES[i % 5]!].spark : '#ffb347');
-        sparks.set(i, [middle, 1.1, center.z * 0.5, random() * 0.08], [Math.cos(angle) * Math.cos(lift) * speed, Math.sin(lift) * speed * 1.25 + 1.5, Math.sin(angle) * Math.cos(lift) * speed, 0.8 + random() * 1.3], [r, g, b, 0.022]);
-      }
+      const lift = random() * 1.5;
+      const speed = 4 + random() * 9;
+      const ember = i % 5 < 2;
+      const { r, g, b } = color.set(ember ? '#ff8a2a' : SUITS[SUIT_NAMES[i % 5]!].spark);
+      sparks.set(i, [middle, 1.1, center.z * 0.5, random() * 0.08], [Math.cos(angle) * Math.cos(lift) * speed, Math.sin(lift) * speed * 1.25 + 1.5, Math.sin(angle) * Math.cos(lift) * speed, ember ? 2 + random() * 2.6 : 0.8 + random() * 1.4], [r, g, b, 0.022]);
     }
+    for (let i = 0; i < DROPS; i++) drops.set(i, [0, 0, 0, 99], [0, 0, 0, 0], [0, 0, 0, 0]);
+    for (let i = 0; i < SPLASHES * 2; i++) rings.set(i, [0, 0, 0, 99], [0, 0, 0, 0], [0, 0, 0, 0]);
+    splashed = 0;
     ring.position.set(center.x, 0.95, center.z);
-    scorch.position.set(middle, 0.012, -0.2);
+    scorch.position.set(middle, 0.006, center.z * 0.3);
     scorch.scale.set(halfWidth * 0.72, 1, halfDepth * 1.15);
     light.position.set(middle, 2.2, center.z);
 
     for (const { object } of hidden) object.visible = false;
-    show([body, ...burning, puffs.mesh], false);
-    scorch.visible = true;
+    reveal([body, ...burning, puffs.mesh], false);
+    reveal(lying, true);
     showPieces(true);
-    show(blast, !gentle);
+    reveal(blast, !gentle);
     onExplode?.();
+  }
+
+  /** Drops and rings for what has fallen into the lake since the last look. */
+  function splash(): void {
+    const { splashes } = debris!;
+    for (; splashed < Math.min(splashes.length, SPLASHES); splashed++) {
+      const { x, z, time: at, weight } = splashes[splashed]!;
+      const random = seededRandom(splashed + 5);
+      for (let i = 0; i < 16; i++) {
+        const angle = random() * 6.28;
+        const speed = 0.4 + random() * 1.2;
+        drops.set(splashed * 16 + i, [x + Math.cos(angle) * 0.3, WATER_LEVEL, z + Math.sin(angle) * 0.2, at], [Math.cos(angle) * speed, (2 + random() * 3.5) * (0.6 + weight * 0.5), Math.sin(angle) * speed, 0.6 + random() * 0.5], [0.32, 0.44, 0.58, 0.03]);
+      }
+      for (const late of [0, 1]) rings.set(splashed * 2 + late, [x, WATER_LEVEL + 0.02 + splashed * 0.001, z, at + late * 0.35], [1.1 + weight * 1.3, late ? 0.6 : 1, 0, 2.2], [0, 0, 0, 0]);
+    }
+  }
+
+  /** Lays a shade under each piece of wood, darker the nearer it is to the deck. */
+  function shade(): void {
+    let used = 0;
+    bodies.forEach(({ source }, i) => {
+      const block = debris!.world.blocks[i]!;
+      if (block.flutter || source === chips || used >= SHADES) return;
+      debris!.pose(i, sinceBlast.value, place, facing);
+      const long = block.half.x > block.half.z ? 0 : 2;
+      const way = along.set(long ? 0 : 1, 0, long ? 1 : 0).applyQuaternion(facing);
+      const wide = Math.min(block.half.x, block.half.z);
+      const over = place.x > DECK.left && place.x < DECK.right && place.z > DECK.back;
+      const dark = over ? 0.75 * Math.max(0, 1 - (place.y - 0.13) / 0.9) : 0;
+      shades.set(used++, [place.x, place.z, Math.atan2(-way.z, way.x), dark], [Math.max(block.half.x, block.half.z) * Math.hypot(way.x, way.z) + 0.16, wide + 0.22, 0, 0], [0, 0, 0, 0]);
+    });
+    for (; used < SHADES; used++) shades.set(used, [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]);
   }
 
   function burnFuse(delta: number): void {
@@ -686,7 +828,7 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
       length = burnFrom + (FUSE[strikes]! - burnFrom) * burn * burn * (3 - 2 * burn);
     } else if (strikes === STRIKES) clock += delta;
     const lit = clock === 0;
-    show(burning, lit);
+    reveal(burning, lit);
     // The fountain leaps up while the fuse burns down.
     const leap = Math.sin(Math.min(1, burn) * Math.PI);
     sputter.value = size * 2.6 * (1 + leap * 1.3);
@@ -713,7 +855,7 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
     sinceBlast.value = -1;
     dark.value = 0;
     shake.set(0, 0, 0);
-    show([...blast, scorch, veil], false);
+    reveal([...blast, ...lying, veil], false);
     showPieces(false);
     body.visible = true;
     for (const { object, visible } of hidden) object.visible = visible;
@@ -721,6 +863,7 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
     // Their own positions were never touched, so they go back exactly.
     for (const { object, source } of bodies) if (object === source) object.matrixWorldAutoUpdate = object.matrixWorldNeedsUpdate = true;
     bodies = [];
+    debris = undefined;
   }
 
   const bomb: Bomb = {
@@ -731,10 +874,15 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
     get exploded() {
       return exploded;
     },
+    get debris() {
+      return debris;
+    },
     shake,
     place(x, y, z, radius) {
       body.position.set(x, y, z);
       size = radius;
+      // Everything may have moved, so it has to be worked out again.
+      if (!exploded) debris = undefined;
     },
     strike() {
       if (strikes === STRIKES) return;
@@ -757,13 +905,17 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
       // Draws everything once, too small to see, so the blast doesn't wait for shaders to compile.
       if (frame === 0) breakBases();
       if (frame < 2) {
-        show([...blast, scorch, puffs.mesh, veil], frame === 0);
+        reveal([...blast, ...lying, puffs.mesh, veil], frame === 0);
         showPieces(frame === 0);
       }
       frame++;
       if (settled) return;
       if (!exploded) {
         burnFuse(delta);
+        if (strikes === STRIKES) {
+          if (!debris) prepare();
+          workAhead(0);
+        }
         if (clock > 0 && clock <= delta) gentle = still();
         if (clock < BEAT) {
           if (gentle) {
@@ -777,17 +929,29 @@ export function makeBomb({ table, loose, still, onExplode, onReset }: BombOption
       } else sinceBlast.value += delta;
 
       const age = sinceBlast.value;
-      for (const item of bodies) pose(item, age);
+      workAhead(gentle ? Infinity : age + 0.1);
+      bodies.forEach((item, i) => {
+        debris!.pose(i, age, place, facing);
+        show(item);
+      });
+      splash();
+      shade();
       ring.scale.setScalar(0.5 + 8 * (1 - Math.exp(-age * 4)));
       // One flash that only fades.
-      light.intensity = gentle ? 0 : 46 * Math.exp(-age * 3.2);
+      const fading = gentle ? 0 : Math.exp(-age * 3.2);
+      light.intensity = 60 * fading + (gentle ? 0 : 7 * Math.exp(-age * 0.9));
+      // The mist and the lake catch it too.
+      if (fading > 0.02 && fading > flash.color.value.r) flash.position.value.copy(light.position);
+      flash.color.value.r += fading * 0.7;
+      flash.color.value.g += fading * 0.3;
+      flash.color.value.b += fading * 0.08;
       const jolt = gentle ? 0 : 0.13 * Math.exp(-age * 4.5);
       shake.set(Math.sin(age * 47) * jolt, Math.sin(age * 61 + 1) * jolt, 0);
       if (gentle) dark.value = 1 - (age - SETTLED) / BEAT;
       if (age < SETTLED + (gentle ? BEAT : 0)) return;
       settled = true;
       light.intensity = dark.value = 0;
-      show([...blast, veil], false);
+      reveal([...blast, veil], false);
     },
   };
   restore();

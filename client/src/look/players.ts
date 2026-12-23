@@ -2,6 +2,7 @@ import { Box3, CapsuleGeometry, Group, type Intersection, Mesh, type Raycaster }
 import { type ActionId, ACTIONS, type Avatar, type AvatarName, AVATARS, makeAvatar } from './avatars';
 import { type Label, makeLabel } from './label';
 import type { Layout } from './layout';
+import type { Solid } from './shared';
 
 /** The animal after `current` that isn't already at the table. */
 export function nextAnimal(current: AvatarName, seated: readonly AvatarName[]): AvatarName {
@@ -26,6 +27,8 @@ export interface Players {
   arrange(layout: Layout, pixel: number): void;
   /** `resting` holds back what they do by themselves. */
   update(seconds: number, resting: boolean): void;
+  /** Where the animals stand and how big they are, for whatever must not pass through them. */
+  solids(): Solid[];
   /** Player 0 is you, and the rest follow clockwise. */
   rename(player: number, name: string): void;
   /** Lights the name of the player whose turn it is. */
@@ -37,14 +40,15 @@ export interface Players {
 
 export function makePlayers(names: string[]): Players {
   // Kept once built, so that swapping back and forth costs nothing. An animal is only ever in one place.
-  const avatars = new Map<AvatarName, Avatar & { top: number }>();
-  const avatarOf = (name: AvatarName): Avatar & { top: number } => {
+  const avatars = new Map<AvatarName, Avatar & { top: number; radius: number }>();
+  const avatarOf = (name: AvatarName): Avatar & { top: number; radius: number } => {
     let found = avatars.get(name);
     if (!found) {
       const avatar = makeAvatar(name);
       // Standing still, ears and antlers included, so that its name doesn't move with it.
       avatar.group.updateMatrixWorld(true);
-      found = { ...avatar, top: new Box3().setFromObject(avatar.group).max.y };
+      const { min, max } = new Box3().setFromObject(avatar.group);
+      found = { ...avatar, top: max.y, radius: Math.max(max.x, -min.x, max.z, -min.z) };
       avatars.set(name, found);
     }
     return found;
@@ -107,6 +111,11 @@ export function makePlayers(names: string[]): Players {
       });
       for (const { animal } of players) avatarOf(animal).update(seconds);
     },
+    solids: () =>
+      players.map(({ place, body, animal }) => {
+        const { top, radius } = avatarOf(animal);
+        return { x: place.position.x, z: place.position.z, radius: radius * body.scale.x, bottom: 0, top: top * body.scale.y };
+      }),
     rename(i, name) {
       names[i] = name;
       write(i);

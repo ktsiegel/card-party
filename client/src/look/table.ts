@@ -52,7 +52,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Layout } from './layout';
-import { type Float, nightLift, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec2, type Vec3 } from './shared';
+import { DECK, type Float, nightLift, noise, ON_TABLE, seededRandom, type Solid, UNREFLECTED, type Vec2, type Vec3 } from './shared';
 
 export const TABLE_TOP = 0.86;
 /** The table is built round, at this radius, then stretched into an oval. */
@@ -309,7 +309,7 @@ function topShape(): BufferGeometry {
 
 /** Where the dock's boards rest on beams, and are nailed to them. The first is by the water. */
 const BEAMS = [-6, -3.35, -0.7, 1.95, 4.6, 7.25];
-const DOCK = { halfWidth: 8.4375, start: -6.3, end: 11, pitch: 0.375 };
+const DOCK = { halfWidth: DECK.right, start: DECK.back, end: DECK.front, pitch: 0.375 };
 
 /** A round pile, its top at height 0, with texture coordinates like a hewn beam's. */
 function pileShape(): BufferGeometry {
@@ -323,7 +323,7 @@ function pileShape(): BufferGeometry {
 }
 
 /** The dock: separate weathered boards laid side by side, and the piles that stand in the lake. */
-function makeDock(renderer: WebGPURenderer, wood: MeshStandardNodeMaterial, shade: Float): { boards: InstancedMesh; piles: InstancedMesh } {
+function makeDock(renderer: WebGPURenderer, wood: MeshStandardNodeMaterial, shade: Float): { boards: InstancedMesh; piles: InstancedMesh; solids: Solid[] } {
   const random = seededRandom(2);
   const places: Matrix4[] = [];
   const looks: number[] = [];
@@ -391,12 +391,15 @@ function makeDock(renderer: WebGPURenderer, wood: MeshStandardNodeMaterial, shad
   }
   const piles = new InstancedMesh(pileShape(), wood, spots.length);
   const lean = new Euler();
+  const solids: Solid[] = [];
   spots.forEach(([x, z], i) => {
     lean.set((random() - 0.5) * 0.07, random() * 6.28, (random() - 0.5) * 0.07);
     const place = new Matrix4().makeRotationFromEuler(lean).setPosition(x, 0.1 + random() ** 1.5 * 0.34, z);
-    piles.setMatrixAt(i, place.scale(new Vector3().setScalar(0.9 + random() * 0.3)));
+    const size = 0.9 + random() * 0.3;
+    piles.setMatrixAt(i, place.scale(new Vector3().setScalar(size)));
+    solids.push({ x, z, radius: 0.115 * size, bottom: -1.2, top: place.elements[13]! });
   });
-  return { boards, piles };
+  return { boards, piles, solids };
 }
 
 export interface Furniture {
@@ -405,6 +408,8 @@ export interface Furniture {
   darkWood: MeshStandardNodeMaterial;
   /** The table's own parts. The apron is the frame of beams that holds the legs together. */
   table: { top: Mesh; apron: Mesh; legs: InstancedMesh };
+  /** The dock's piles. */
+  piles: Solid[];
   arrange(layout: Layout): void;
 }
 
@@ -478,7 +483,7 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   // Darkest close round the feet, so that they stand on the dock.
   const foot = positionWorld.xz.abs().sub(size.mul(vec2(STANCE.x, STANCE.z))).abs().sub(vec2(0.17, 0.15)).max(0).length();
   const contact = smoothstep(-0.05, 0.4, foot).mul(0.85).add(0.15);
-  const { boards, piles } = makeDock(renderer, timber(tableWood, 0.36), underTable.mul(contact));
+  const { boards, piles, solids } = makeDock(renderer, timber(tableWood, 0.36), underTable.mul(contact));
   group.add(boards, piles);
 
   for (const mesh of group.children) mesh.receiveShadow = mesh.castShadow = true;
@@ -489,6 +494,7 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
     group,
     darkWood,
     table: { top, apron, legs },
+    piles: solids,
     arrange({ table }) {
       size.value.set(table.x, table.z);
       top.scale.set(table.x / RADIUS, 1, table.z / RADIUS);

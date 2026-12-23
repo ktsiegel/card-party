@@ -59,7 +59,7 @@ if (stage) {
   const water = makeWater(camera);
   scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, players.group, lanterns.group, fireworks.group);
 
-  const bomb = makeBomb({ table: Object.values(furniture.table), loose: [cards.group], still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
+  const bomb = makeBomb({ table: Object.values(furniture.table), loose: [cards.group], animals: players.solids, posts: furniture.piles, still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
   scene.add(bomb.group);
 
   // A lantern hanging over the table, just above the frame.
@@ -197,13 +197,13 @@ if (stage) {
     const seconds = now / 1000;
     time.value = seconds;
     moveCamera(seconds);
+    // After a pause, such as a hidden tab, carry on from where the fireworks were.
+    fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
     bomb.update(Math.min(elapsed, 100) / 1000);
     camera.position.add(bomb.shake);
     water.follow(camera);
     lanterns.update(seconds);
     players.update(seconds, bomb.exploded || stillCamera.matches);
-    // After a pause, such as a hidden tab, carry on from where the fireworks were.
-    fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
     burstLight.position.copy(flash.position.value);
     burstLight.color.copy(flash.color.value);
     burstLight.intensity = 1.1;
