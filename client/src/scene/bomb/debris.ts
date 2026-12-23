@@ -21,8 +21,12 @@ const MARGIN = 0.03;
 const SLOP = 0.002;
 /** Seconds until pieces notice each other, and until those that were still tangled up do. */
 const [APART, UNTANGLED] = [0.25, 0.6];
-/** Seconds after which everything has stopped. */
-const LONGEST = 5;
+/** A block that moves and turns slower than this is braked, once the worst is over, and sleeps after a while. */
+const SLOW = { speed: 0.11, spin: 0.28, from: 1.5, sleep: 0.4 };
+/** A sleeping block wakes when something this fast touches it. */
+const WAKING = 0.4;
+/** Seconds after which it ends in any case. */
+const LONGEST = 7;
 
 const UP = new Vector3(0, 1, 0);
 const turned = new Matrix4();
@@ -32,6 +36,7 @@ const nextTurn = new Quaternion();
 const way = new Vector3();
 const lever = new Vector3();
 const speed = new Vector3();
+const near = new Box3();
 
 /** A convex block: two outlines with as many corners each, joined by flat sides. */
 export type Shape = [bottom: Vector3[], top: Vector3[]];
@@ -74,14 +79,19 @@ export class Block {
   readonly sides: number[][];
   /** It has fallen in the water. */
   wet = false;
+  /** It touches something or floats, and for how many seconds it has hardly moved. */
+  held = false;
+  resting = 0;
   private readonly localCorners: Vector3[];
   private readonly localNormals: Vector3[];
   private readonly inverseInertia = new Vector3();
 
-  constructor({ shape: [bottom, top], position, turn, density = 0, friction = 0.6, flutter = 0 }: BlockOptions) {
+  constructor({ shape: [bottom, top], position, turn, density, friction = 0.6, flutter = 0 }: BlockOptions) {
     const n = bottom.length;
     const points = [...bottom, ...top];
     new Box3().setFromPoints(points).getSize(this.half).multiplyScalar(0.5);
+    // Any of these would end in places that aren't numbers, for everything it touches.
+    if (!(Math.min(...this.half.toArray()) > 0) || (density !== undefined && !(density > 0))) throw new Error('A block needs a length, a width, a height and a density above 0.');
     const order = [0, 1, 2].sort((a, b) => this.half.getComponent(a) - this.half.getComponent(b));
     [this.thin, this.long] = [order[0]!, order[2]!];
     // The middle of the outline, weighed by area. Uneven planks tip over their heavier end.
@@ -107,8 +117,8 @@ export class Block {
     this.corners = points.map(() => new Vector3());
     this.normals = this.sides.map(() => new Vector3());
 
-    this.mass = density * area * bottom[0]!.distanceTo(top[0]!);
-    this.inverseMass = density && 1 / this.mass;
+    this.mass = (density ?? 0) * area * bottom[0]!.distanceTo(top[0]!);
+    this.inverseMass = density ? 1 / this.mass : 0;
     // Thin cards are given a little more turning weight than they have, or they would tremble.
     const [x, y, z] = this.half.toArray().map((size) => Math.max(size, 0.05) ** 2) as [number, number, number];
     this.inverseInertia.set(3 / (y + z), 3 / (x + z), 3 / (x + y)).multiplyScalar(this.inverseMass);
@@ -137,6 +147,16 @@ export class Block {
     return target.set(0, 0, 0).setComponent(axis, 1).applyQuaternion(this.q);
   }
 
+  /** It lies still until something hits it. */
+  get asleep(): boolean {
+    return this.resting > SLOW.sleep;
+  }
+
+  /** How far any of it can come in a step. */
+  get reach(): number {
+    return (this.v.length() + this.w.length() * this.half.length()) * STEP;
+  }
+
   move(): void {
     const { p, q, v, w } = this;
     p.addScaledVector(v, H);
@@ -146,14 +166,14 @@ export class Block {
   }
 
   kick(at: Vector3, impulse: Vector3, sign: number): void {
-    if (!this.inverseMass) return;
+    if (!this.inverseMass || this.asleep) return;
     this.v.addScaledVector(impulse, sign * this.inverseMass);
     this.w.addScaledVector(lever.crossVectors(at, impulse).applyMatrix3(this.inertia), sign);
   }
 
   /** How easily it moves at a point, along `along`. */
   give(at: Vector3, along: Vector3): number {
-    if (!this.inverseMass) return 0;
+    if (!this.inverseMass || this.asleep) return 0;
     next.copy(lever.crossVectors(at, along)).applyMatrix3(this.inertia);
     return this.inverseMass + next.dot(lever);
   }
@@ -177,8 +197,11 @@ export interface Meeting {
   touches: Touch[];
 }
 
-/** Compares the blocks' sides only. Where just two edges cross, they stop up to a few centimeters early, which doesn't show. */
-export function meet(a: Block, b: Block): Meeting | undefined {
+/**
+ * Finds where two blocks touch, or are less than `margin` apart. It compares their sides only: where just two
+ * edges cross, blocks may stop a little early or slip into each other a little, which hardly shows.
+ */
+export function meet(a: Block, b: Block, margin = MARGIN): Meeting | undefined {
   // The side of either that the other is furthest from.
   let gap = -Infinity;
   let [owner, other, side] = [a, b, 0];
@@ -192,7 +215,7 @@ export function meet(a: Block, b: Block): Meeting | undefined {
         // Another side is further off already.
         if (apart <= gap) break;
       }
-      if (apart > MARGIN) return;
+      if (apart > margin) return;
       // Keeps to the first of two sides that are as good, so contacts don't flicker.
       if (apart > gap + (one === b ? SLOP : 0)) [gap, owner, other, side] = [apart, one, two, i];
     }
@@ -220,7 +243,7 @@ export function meet(a: Block, b: Block): Meeting | undefined {
   const level = owner.corners[face[0]!]!.dot(normal);
   const touches = outline
     .map((point) => ({ point, gap: point.dot(normal) - level }))
-    .filter((touch) => touch.gap <= MARGIN)
+    .filter((touch) => touch.gap <= margin)
     .map(({ point, gap }) => {
       point.addScaledVector(normal, -gap / 2);
       return { a: point.clone().sub(a.p), b: point.sub(b.p), gap };
@@ -257,17 +280,27 @@ class Contact {
   constructor(readonly a: Block, readonly b: Block, readonly normal: Vector3, touches: Touch[], before?: Contact) {
     this.friction = Math.sqrt(a.friction * b.friction);
     this.touches = touches.map((touch) => {
-      const slip = this.slip(touch).clone();
-      const parting = slip.dot(normal);
+      const parting = this.slip(touch).dot(normal);
       // Starts from what held the same point a step ago.
-      const same = before?.touches.find((other) => other.a.distanceToSquared(touch.a) < 0.003);
-      slip.projectOnPlane(normal).normalize();
-      return { ...touch, push: same?.push ?? 0, drag: new Vector3(), pressed: false, parting, weight: this.weigh(touch, normal), weightAcross: this.weigh(touch, slip) };
+      const far = (other: Touch): number => other.a.distanceToSquared(touch.a);
+      const nearest = before?.touches.reduce((best, other) => (far(other) < far(best) ? other : best));
+      const same = nearest && far(nearest) < 0.003 ? nearest : undefined;
+      const drag = same?.drag.clone().projectOnPlane(normal) ?? new Vector3();
+      return { ...touch, push: same?.push ?? 0, drag, pressed: false, parting, weight: 1 / this.give(touch, normal), weightAcross: 1 / this.giveAcross(touch) };
     });
   }
 
-  private weigh({ a, b }: Touch, along: Vector3): number {
-    return 1 / (this.a.give(a, along) + this.b.give(b, along));
+  private give({ a, b }: Touch, along: Vector3): number {
+    return this.a.give(a, along) + this.b.give(b, along);
+  }
+
+  /** The most that the blocks can give in any direction across. A plank may give twice as easily one way as the other. */
+  private giveAcross(touch: Touch): number {
+    const { a, b, normal } = this;
+    const across = new Vector3().setComponent(Math.abs(normal.x) > 0.7 ? 1 : 0, 1).projectOnPlane(normal).normalize();
+    const other = new Vector3().crossVectors(normal, across);
+    const twice = (a.asleep ? 0 : a.inverseMass) + (b.asleep ? 0 : b.inverseMass);
+    return this.give(touch, across) + this.give(touch, other) - twice;
   }
 
   /** The speed of b's surface against a's. */
@@ -335,6 +368,7 @@ export class Debris {
   readonly fixed: Block[];
   /** Every block's place and turn after each step. */
   private readonly record: Float32Array[] = [];
+  private readonly woken: Block[] = [];
   private contacts = new Map<string, Contact>();
 
   /** `animals` and the landing's posts are in the way and never move. */
@@ -363,9 +397,10 @@ export class Debris {
 
   /** Works out one more step. */
   step(): void {
+    if (this.done) return;
     const time = this.steps * STEP;
-    const moving = this.blocks.filter(({ delay }) => time >= delay);
-    const contacts = this.findContacts(moving, time);
+    const contacts = this.findContacts(this.blocks.filter(({ delay }) => time >= delay), time);
+    const moving = this.blocks.filter((block) => time >= block.delay && !block.asleep);
     for (let i = 0; i < SUBSTEPS; i++) {
       for (const block of moving) this.pull(block, time);
       for (const contact of contacts) contact.warm();
@@ -374,11 +409,20 @@ export class Debris {
       for (const contact of contacts) contact.follow();
       for (const contact of contacts) contact.settle(false);
     }
-    for (const contact of contacts) contact.bounce();
-    for (const block of moving) block.refresh();
+    // Several times, or a piece that lands flat would tip over the corner that comes first.
+    for (let i = 0; i < 4; i++) for (const contact of contacts) contact.bounce();
+    for (const block of moving) {
+      block.refresh();
+      const slow = time > SLOW.from && block.held && block.v.length() < SLOW.speed && block.w.length() < SLOW.spin;
+      block.resting = slow ? block.resting + STEP : 0;
+      if (!block.asleep) continue;
+      block.v.set(0, 0, 0);
+      block.w.set(0, 0, 0);
+    }
+    // Only now, as the contacts were worked out for blocks that don't give way.
+    for (const block of this.woken.splice(0)) block.resting = 0;
     this.write();
-    const still = this.blocks.every(({ v, w }) => v.lengthSq() < 0.0004 && w.lengthSq() < 0.0009);
-    this.done = (still && time > 1.5) || time > LONGEST;
+    this.done = this.blocks.every(({ asleep }) => asleep) || time > LONGEST;
   }
 
   /** Gravity, air and water. */
@@ -410,25 +454,34 @@ export class Debris {
       const length = block.direction(block.long, way);
       if (Math.abs(length.y) > 0.45) w.addScaledVector(lever.crossVectors(length, next.set(length.x, 0, length.z + 1e-4).normalize()), 20 * H);
     }
-    w.multiplyScalar(1 - 0.5 * H).clampLength(0, 16);
+    const brake = block.resting ? 14 * H : 0;
+    v.multiplyScalar(1 - brake);
+    w.multiplyScalar(1 - 0.5 * H - brake).clampLength(0, 16);
   }
 
   private findContacts(moving: Block[], time: number): Contact[] {
     const all = [...this.blocks, ...this.fixed].map((block, i) => ({ block, i }));
     const found = new Map<string, Contact>();
+    for (const block of moving) block.held = block.wet;
     moving.forEach((a) => {
-      const near = a.bounds.clone().expandByScalar(MARGIN);
       const i = this.blocks.indexOf(a);
       for (const { block: b, i: j } of all) {
         if (b.inverseMass && (j <= i || time < APART || time < b.delay)) continue;
-        if (!near.intersectsBox(b.bounds)) continue;
-        const meeting = meet(a, b);
+        if (a.asleep && (b.asleep || !b.inverseMass)) continue;
+        // Further for fast ones, or they would pass through thin ones between two steps.
+        const margin = MARGIN + a.reach + b.reach;
+        if (!near.copy(a.bounds).expandByScalar(margin).intersectsBox(b.bounds)) continue;
+        const meeting = meet(a, b, margin);
         if (!meeting) continue;
         const key = `${i} ${j}`;
         const before = this.contacts.get(key);
         // Pieces of one plank interlock, so they pass through each other as they fly apart.
         if (b.inverseMass && time < UNTANGLED && !before && meeting.touches.some(({ gap }) => gap < -0.01)) continue;
-        if (this.landing.deck && j === all.length - 1 && a.v.y < -2.5 && a.mass > 0.08) this.thuds.push({ time, x: a.p.x, z: a.p.z, weight: Math.min(1, a.mass) });
+        if (this.landing.deck && j === all.length - 1 && !before && a.v.y < -2.5 && a.mass > 0.08) this.thuds.push({ time, x: a.p.x, z: a.p.z, weight: Math.min(1, a.mass) });
+        if (meeting.touches.some(({ gap }) => gap < MARGIN)) {
+          a.held = b.held = true;
+          for (const [one, other] of [[a, b], [b, a]] as const) if (one.asleep && other.reach > WAKING * STEP) this.woken.push(one);
+        }
         found.set(key, new Contact(a, b, meeting.normal, meeting.touches, before));
       }
     });
