@@ -19,13 +19,16 @@ import {
   Vector2,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { bumpMap, cameraPosition, float, hash, luminance, mix, mx_noise_float, normalize, normalWorldGeometry, positionWorld, reflector, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { bumpMap, cameraPosition, float, hash, luminance, mix, mx_noise_float, normalize, normalWorldGeometry, positionGeometry, positionWorld, reflector, screenUV, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import type { Layout } from './layout';
 import { LANTERNS, ON_TABLE, seededRandom, UNREFLECTED, type Vec2 } from './shared';
 
 export const TABLE_TOP = 0.86;
 /** The table is built round, at this radius, then stretched into an oval. */
 const RADIUS = 3;
+const THICKNESS = 0.21;
+/** Where the legs stand round the oval, in turns from its right end. */
+const LEGS = [0.18, 0.32, 0.5, 0.68, 0.82, 1];
 /** World size covered by one wood texture. */
 const WOOD_SPAN = 6;
 
@@ -69,6 +72,20 @@ function bakeWood(renderer: WebGPURenderer, boardWidth: number): Texture {
   return map;
 }
 
+/** A square leg that curves outwards (+z) to its foot, like those of a low Japanese table. */
+function legShape(): BoxGeometry {
+  const height = TABLE_TOP - THICKNESS + 0.02;
+  const shape = new BoxGeometry(0.34, height, 0.34, 1, 10, 1);
+  const at = shape.getAttribute('position');
+  for (let i = 0; i < at.count; i++) {
+    const down = Math.max(0, 0.5 - at.getY(i) / height);
+    const width = 1 - 0.45 * Math.sin(down * Math.PI * 0.75) ** 2;
+    at.setXYZ(i, at.getX(i) * width, (1 - down) * height, at.getZ(i) * width - 0.22 + 0.62 * down ** 1.6);
+  }
+  shape.computeVertexNormals();
+  return shape;
+}
+
 /** Bare wood: the caller sets the color, starting from the sample it returns. */
 function woodMaterial(map: Texture, at: Vec2, roughness: number) {
   const material = new MeshStandardNodeMaterial();
@@ -81,6 +98,8 @@ function woodMaterial(map: Texture, at: Vec2, roughness: number) {
 export interface Furniture {
   group: Group;
   darkWood: MeshStandardNodeMaterial;
+  /** The table's own parts. */
+  table: { top: Mesh; apron: Mesh; legs: InstancedMesh };
   arrange(layout: Layout): void;
 }
 
@@ -118,12 +137,23 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
     const angle = (i / 10) * Math.PI * 0.5;
     rim.push(new Vector2(RADIUS - 0.05 + Math.sin(angle) * 0.05, -0.05 + Math.cos(angle) * 0.05));
   }
-  rim.push(new Vector2(RADIUS - 0.02, -0.17), new Vector2(RADIUS - 0.14, -0.21), new Vector2(0, -0.21));
+  rim.push(new Vector2(RADIUS - 0.02, -0.17), new Vector2(RADIUS - 0.14, -THICKNESS), new Vector2(0, -THICKNESS));
   const top = new Mesh(new LatheGeometry(rim.reverse(), 160), tableMaterial);
   top.position.y = TABLE_TOP;
-  const foot = new Mesh(new CylinderGeometry(0.85, 1.15, TABLE_TOP - 0.2, 64), darkWood);
-  foot.position.y = (TABLE_TOP - 0.2) / 2;
-  group.add(top, foot);
+  top.name = 'tabletop';
+
+  // Grain along the leg. A little light of its own, as the tabletop keeps the lanterns off it.
+  const along = vec2(positionGeometry.y, positionGeometry.x.add(positionGeometry.z));
+  const { material: legMaterial, sample: legGrain } = woodMaterial(tableWood, along, 0.7);
+  legMaterial.colorNode = legGrain.rgb;
+  legMaterial.emissiveNode = legGrain.rgb.mul(0.12);
+  const legs = new InstancedMesh(legShape(), legMaterial, LEGS.length);
+  legs.name = 'legs';
+  legs.frustumCulled = false;
+  const apron = new Mesh(new CylinderGeometry(RADIUS - 0.2, RADIUS - 0.2, 0.2, 96, 1, true), legMaterial);
+  apron.name = 'apron';
+  apron.position.y = TABLE_TOP - THICKNESS - 0.1;
+  group.add(top, apron, legs);
 
   // Boards run away from the viewer, leading the eye out to the water.
   const { material: deckMaterial, sample: boards } = woodMaterial(bakeWood(renderer, 0.375), positionWorld.zx, 0.62);
@@ -161,13 +191,21 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   // The overhead light's shadow map barely reaches the posts and would cut them in half.
   for (const mesh of posts) mesh.receiveShadow = mesh.castShadow = false;
   // Hidden from the lake's low viewpoint, or too dark to matter in it.
-  for (const mesh of [top, foot, deck]) mesh.layers.set(UNREFLECTED);
+  for (const mesh of [top, apron, legs, deck]) mesh.layers.set(UNREFLECTED);
   return {
     group,
     darkWood,
+    table: { top, apron, legs },
     arrange({ table }) {
       size.value.set(table.x, table.z);
-      for (const mesh of [top, foot]) mesh.scale.set(table.x / RADIUS, 1, table.z / RADIUS);
+      for (const mesh of [top, apron]) mesh.scale.set(table.x / RADIUS, 1, table.z / RADIUS);
+      LEGS.forEach((turn, i) => {
+        const [x, z] = [Math.cos(turn * 2 * Math.PI) * table.x, Math.sin(turn * 2 * Math.PI) * table.z];
+        // Facing straight out from the rim.
+        const outwards = Math.atan2(x / table.x ** 2, z / table.z ** 2);
+        legs.setMatrixAt(i, new Matrix4().makeRotationY(outwards).setPosition(x, 0, z));
+      });
+      legs.instanceMatrix.needsUpdate = true;
     },
   };
 }
