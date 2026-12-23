@@ -46,6 +46,15 @@
         display: flex;
         gap: 0.35rem;
       }
+      /* Two rows, clear of the buttons under your last card. */
+      @media (min-width: 1151px) {
+        #actions div {
+          flex-wrap: wrap;
+          justify-content: end;
+          max-width: 19rem;
+          margin-left: auto;
+        }
+      }
       #actions button {
         padding: 0.3rem 0.65rem;
         border-radius: 1rem;
@@ -580,6 +589,7 @@
       }
       #card-actions {
         position: fixed;
+        z-index: 1;
         top: 0;
         left: 0;
         display: flex;
@@ -607,6 +617,7 @@
       #card-actions button {
         flex: 1 0 2.5rem;
         min-height: 2.25rem;
+        padding: 0;
         border-radius: 0.4rem;
         background: rgb(255 255 255 / 0.14);
         color: inherit;
