@@ -37,7 +37,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { placeBoats, WANDER } from './fleet';
-import { type Lantern, LANTERNS, nightLift, noise, seededRandom, time, UNREFLECTED, WATER_LEVEL, postOf } from './shared';
+import { type Lantern, LANTERNS, nightLift, noise, seededRandom, time, UNREFLECTED, WATER_LEVEL, postOf, standIn } from './shared';
 
 /** Tall enough to read as a paper lantern: a barrel shape with fine bamboo ribs. */
 const HEIGHT = 2.35;
@@ -206,7 +206,7 @@ export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
     // Nearer than the lantern, so that it isn't cut through, yet behind the cards.
     halo.position.set(0, -drop, 1.15);
     pivot.add(body, halo);
-    const light = new PointLight('#ff9a4c', 56 * lantern.brightness, 0, 2);
+    const light = standIn(new PointLight('#ff9a4c', 56 * lantern.brightness, 0, 2));
     light.position.copy(lantern.position);
     group.add(pivot, light);
     return pivot;

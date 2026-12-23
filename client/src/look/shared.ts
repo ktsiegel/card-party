@@ -3,14 +3,16 @@ import {
   DataTexture,
   DataUtils,
   HalfFloatType,
+  type Light,
   LinearFilter,
   LinearMipmapLinearFilter,
   type Node,
   RepeatWrapping,
   RGBAFormat,
   Vector3,
+  Vector4,
 } from 'three/webgpu';
-import { float, smoothstep, texture, uniform, vec3 } from 'three/tsl';
+import { float, smoothstep, texture, uniform, uniformArray, vec3 } from 'three/tsl';
 
 /** A fixed color for use in shaders. */
 export function tint(color: string, strength = 1): Vec3 {
@@ -48,8 +50,59 @@ export const LANTERNS: readonly Lantern[] = [
   { position: new Vector3(6.05, 2.68, -5.06), radius: 0.47, brightness: 0.72 },
 ];
 
+/**
+ * The lights that the animals work out for themselves, in `makeMaterial` in avatars.ts. A setting without
+ * lanterns can move, tint or dim them. Lights that these stand in for are marked with `standIn`.
+ */
+export const LAMPS = LANTERNS.map(({ position, brightness }) => ({
+  position: uniform(position),
+  color: uniform(new Color(1, 0.6, 0.28).multiplyScalar(brightness)),
+}));
+
+/** Keeps a renderer's light off the animals, whose own material already has it. */
+export function standIn<L extends Light>(light: L): L {
+  light.userData.standIn = true;
+  return light;
+}
+
 /** Where each lantern's post stands, `side` units further out than the lantern. */
 export const postOf = ({ position }: Lantern) => ({ x: position.x + Math.sign(position.x) * 1.15, z: position.z });
+
+/**
+ * The animals as simple upright shapes, to shade the lanterns' light cheaply: x, z, radius and height.
+ * Real shadows from two point lights would draw the scene twelve more times.
+ */
+export const BODIES = Array.from({ length: 5 }, () => new Vector4(0, 99, 0.1, 0));
+const bodies = uniformArray(BODIES, 'vec4');
+
+/** How much light gets past the animals from a lamp to a point: 1 in the open, 0 in full shadow. */
+export function pastBodies(point: Vec3, lamp: Vec3): Float {
+  const way = lamp.sub(point);
+  const across = way.xz.length();
+  let open: Float = float(1);
+  BODIES.forEach((_, i) => {
+    const body = bodies.element(i) as unknown as Node<'vec4'>;
+    const offset = body.xy.sub(point.xz);
+    const along = offset.dot(way.xz).div(across.mul(across).max(0.01)).clamp(0, 1);
+    const miss = offset.sub(way.xz.mul(along)).length();
+    // The further off the body, the softer its shadow.
+    const soft = body.z.mul(0.3).add(along.mul(across).mul(0.09));
+    const covered = smoothstep(body.z.add(soft), body.z.sub(soft), miss);
+    const under = smoothstep(body.w.add(0.2), body.w.sub(0.25), point.y.add(way.y.mul(along)));
+    open = open.mul(covered.mul(under).mul(smoothstep(0, 0.06, along)).oneMinus());
+  });
+  return open;
+}
+
+/** Darkness gathered round the animals' feet, 1 far from any. */
+export function atFeet(point: Vec2): Float {
+  let open: Float = float(1);
+  BODIES.forEach((_, i) => {
+    const body = bodies.element(i) as unknown as Node<'vec4'>;
+    open = open.mul(smoothstep(body.z.mul(0.25), body.z.mul(1.55), point.sub(body.xy).length()).mul(0.72).add(0.28));
+  });
+  return open;
+}
 
 /** Something upright that nothing may pass through, such as an animal. */
 export interface Solid {

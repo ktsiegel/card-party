@@ -2,7 +2,7 @@ import { DirectionalLight, Group, HemisphereLight, SpotLight } from 'three/webgp
 import { makeLanterns } from './lanterns';
 import { makeMist } from './mist';
 import type { MakeSetting } from './setting';
-import { DECK, LANTERNS, postOf, WATER_LEVEL } from './shared';
+import { DECK, LANTERNS, postOf, standIn, WATER_LEVEL } from './shared';
 import { makeSurroundings } from './surroundings';
 import { makeFurniture } from './table';
 import { makeWater } from './water';
@@ -21,12 +21,14 @@ export const makeDock: MakeSetting = (renderer, camera) => {
   overhead.shadow.mapSize.set(2048, 2048);
   overhead.shadow.radius = 5;
   overhead.shadow.bias = -0.0004;
-  const moonlight = new DirectionalLight('#6fb0e8', 0.3);
+  // Drawn once a frame, however many reflections there are.
+  overhead.shadow.autoUpdate = false;
+  const moonlight = standIn(new DirectionalLight('#6fb0e8', 0.3));
   moonlight.position.set(8, 6, -16);
 
   const group = new Group();
   group.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, lanterns.group);
-  group.add(overhead, overhead.target, moonlight, new HemisphereLight('#2f6284', '#120a08', 0.5));
+  group.add(overhead, overhead.target, moonlight, standIn(new HemisphereLight('#2f6284', '#120a08', 0.5)));
   const hanging = LANTERNS.flatMap((lantern) => {
     const { position: { x, y, z }, radius } = lantern;
     return [{ ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 }, { x, z, radius, bottom: y - radius * 1.25, top: y + radius * 1.25 }];
@@ -40,6 +42,7 @@ export const makeDock: MakeSetting = (renderer, camera) => {
     update(seconds, current) {
       water.follow(current);
       lanterns.update(seconds);
+      overhead.shadow.needsUpdate = true;
     },
   };
 };

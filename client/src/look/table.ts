@@ -52,7 +52,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Layout } from './layout';
-import { DECK, type Float, nightLift, noise, ON_TABLE, seededRandom, type Solid, UNREFLECTED, type Vec2, type Vec3 } from './shared';
+import { atFeet, DECK, type Float, LANTERNS, nightLift, noise, ON_TABLE, pastBodies, seededRandom, type Solid, UNREFLECTED, type Vec2, type Vec3 } from './shared';
 
 export const TABLE_TOP = 0.86;
 /** The table is built round, at this radius, then stretched into an oval. */
@@ -378,9 +378,21 @@ function makeDock(renderer: WebGPURenderer, wood: MeshStandardNodeMaterial, shad
 
   const nailed = mix(bare.mul(tone), vec3(0.012, 0.009, 0.008), head.mul(0.9).max(rust.mul(0.6)));
   const damp = nailed.mul(lakeside.mul(0.45).oneMinus());
-  material.colorNode = mix(damp, vec3(0.026, 0.058, 0.014).mul(tuft.mul(1.6).add(0.3)), moss.mul(0.8)).mul(gap);
+  const board = mix(damp, vec3(0.026, 0.058, 0.014).mul(tuft.mul(1.6).add(0.3)), moss.mul(0.8)).mul(gap);
+  material.colorNode = board;
+  // A warm pool under each lantern, with the long shadows of whoever stands in it.
+  let pool: Vec3 = vec3(0);
+  let open: Float = float(1);
+  for (const { position, brightness } of LANTERNS) {
+    const way = vec3(position).sub(positionWorld);
+    const past = pastBodies(positionWorld, vec3(position));
+    const reach = float(brightness).div(way.dot(way).mul(way.dot(way)).mul(0.0022).add(1));
+    pool = pool.add(vec3(1, 0.5, 0.25).mul(reach.mul(past).mul(way.normalize().y.mul(0.8).add(0.2))));
+    open = open.mul(mix(1, past, reach.mul(0.75)));
+  }
   // Shadow on the finished light rather than the color, or the lamp's sheen would still show in it.
-  material.outputNode = vec4(output.rgb.add(nightLift(output.rgb).mul(0.7)).mul(shade), output.a);
+  const dimmed = output.rgb.add(nightLift(output.rgb).mul(0.7)).mul(shade).mul(open);
+  material.outputNode = vec4(dimmed.add(board.mul(pool).mul(1.7)).mul(atFeet(positionWorld.xz)), output.a);
   const boards = new InstancedMesh(shape, material, places.length);
   places.forEach((place, i) => boards.setMatrixAt(i, place));
 

@@ -1,15 +1,18 @@
 import {
   DirectionalLight,
+  Light,
+  type MeshStandardNodeMaterial,
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   Raycaster,
   RenderPipeline,
   Scene,
+  SkinnedMesh,
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
+import { interleavedGradientNoise, lights, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { startStage } from '../stage';
 import { ACTIONS } from './avatars';
@@ -22,7 +25,7 @@ import { summarise } from './frame-stats';
 import { layoutFor } from './layout';
 import { makePlayers } from './players';
 import { sampleGame } from './sample';
-import { flash, time, UNREFLECTED } from './shared';
+import { BODIES, flash, standIn, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { TABLE_TOP } from './table';
 import { runSample } from './turns';
@@ -60,8 +63,25 @@ if (stage) {
   const bomb = makeBomb({ table: setting.table, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: explode, onReset: showStrikes });
   scene.add(bomb.group);
 
-  const burstLight = new DirectionalLight('#ffffff', 0);
+  const burstLight = standIn(new DirectionalLight('#ffffff', 0));
   scene.add(burstLight);
+
+  // The animals leave out the lights whose work their own material does.
+  const forAnimals: Light[] = [];
+  scene.traverse((object) => {
+    if (object instanceof Light && !object.userData.standIn) forAnimals.push(object);
+  });
+  const animalLights = lights(forAnimals);
+  players.group.traverse((object) => {
+    if (object instanceof SkinnedMesh) (object.material as MeshStandardNodeMaterial).lightsNode = animalLights;
+  });
+  /** Tells the shadows where the animals stand, and how big they are. */
+  function placeBodies(): void {
+    layout.players.forEach(({ x, z }, i) => {
+      const size = players.group.children[i]!.children[0]!.scale.y;
+      BODIES[i]!.set(x, z, size * 0.56, size * 2.1);
+    });
+  }
 
   const scenePass = pass(scene, camera);
   const seen = scenePass.getTextureNode('output');
@@ -148,7 +168,8 @@ if (stage) {
   canvas.addEventListener('click', (event) => {
     if (pickCard(event)) return;
     ray.setFromCamera(new Vector2((event.clientX / canvas.clientWidth) * 2 - 1, 1 - (event.clientY / canvas.clientHeight) * 2), camera);
-    if (!players.swap(ray)) launch();
+    if (players.swap(ray)) placeBodies();
+    else launch();
   });
   const actions = document.querySelector<HTMLElement>('#actions')!;
   for (const { id, label } of ACTIONS) {
@@ -195,6 +216,7 @@ if (stage) {
       camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
       camera.updateProjectionMatrix();
       players.arrange(layout, (2 * Math.max(up, across / camera.aspect)) / resized.height);
+      placeBodies();
     }
     const seconds = now / 1000;
     time.value = seconds;
