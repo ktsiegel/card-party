@@ -44,6 +44,8 @@ const MOON_PLACES = [0.27, 0.32, 0.22, 0.37, 0.17, 0.42, -0.3].flatMap((x) => [0
 
 /** Puts the moon where no panel covers it. If there is no such place, it stands just above the picture. */
 export function placeMoon(camera: PerspectiveCamera, width: number, height: number): void {
+  // The first time is before the first picture, which would otherwise be what updates the camera.
+  camera.updateMatrixWorld();
   const covers = panels();
   const seen = new Vector3();
   const look = (x: number, y: number): Vector3 => {

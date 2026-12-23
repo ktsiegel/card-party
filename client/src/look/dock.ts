@@ -48,7 +48,8 @@ export const makeDock: MakeSetting = (renderer, camera) => {
     const { position: { x, y, z }, radius } = lantern;
     return [{ ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 }, { x, z, radius, bottom: y - radius * 1.25, top: y + radius * 1.25 }];
   });
-  let moonPlaced = false;
+  /** Frames left in which to place the moon. The panels settle a frame after the window changes. */
+  let moonFrames = 0;
   return {
     group,
     darkWood: furniture.darkWood,
@@ -57,11 +58,11 @@ export const makeDock: MakeSetting = (renderer, camera) => {
     aim,
     arrange(layout) {
       furniture.arrange(layout);
-      moonPlaced = false;
+      moonFrames = 3;
     },
     update(seconds, current) {
-      if (!moonPlaced) placeMoon(current, innerWidth, innerHeight);
-      moonPlaced = true;
+      if (moonFrames > 0) placeMoon(current, innerWidth, innerHeight);
+      moonFrames--;
       water.follow(current);
       lanterns.update(seconds);
       overhead.shadow.needsUpdate = true;
