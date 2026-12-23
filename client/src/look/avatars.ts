@@ -972,9 +972,9 @@ interface Action {
   end: number;
 }
 
-/** Turned partly side on, so that the club swings along the table and not into it. */
-const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 0.65, lean: 0.12, nod: 0.34 };
-const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.2, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** Side on, so that the club swings along the table and not into it. */
+const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 1.5, lean: 0.12, nod: 0.34 };
+const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.25, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
 /** When the club comes down to the ball. */
 const IMPACT = 1.45;
 
@@ -1001,11 +1001,11 @@ const MOVES: Record<ActionId, Action> = {
     still: 5,
     end: 3,
     poses: [
-      [0, ADDRESS],
+      [0, { ...ADDRESS, speed: 9 }],
       [0.5, { ...ADDRESS, shake: [['swing', 0.07, 2.4]] }],
       [0.9, { ...ADDRESS, swing: -1, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
       [IMPACT, { ...ADDRESS, squash: 0.05, speed: 22 }],
-      [IMPACT + 0.2, { ...FOLLOW, speed: 15 }],
+      [IMPACT + 0.2, { ...FOLLOW, speed: 12 }],
       [2.05, { ...FOLLOW, joy: 1, laugh: 0.7 }],
       [2.75, { hands: 'low' }],
     ],
@@ -1371,7 +1371,7 @@ export function makeAvatar(name: AvatarName): Avatar {
 
     const golfing = action === moves.golf && elapsed < action.end;
     const pop = (size: number, shown: boolean): number => size + MathUtils.clamp(+shown - size, -delta / 0.05, delta / 0.05);
-    clubSize = pop(clubSize, golfing && pose.grip === 1);
+    clubSize = pop(clubSize, golfing && pose.grip === 1 && now('grip') > 0.9);
     if (golfing && !calm.matches && elapsed > IMPACT && now('swing') > -0.03 && !flight) flight = 1e-6;
     if (flight) flight += delta;
     ballSize = pop(ballSize, flight ? flight < 0.7 : golfing && elapsed > 0.4 && !calm.matches);
