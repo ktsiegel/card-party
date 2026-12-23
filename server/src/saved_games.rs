@@ -11,8 +11,6 @@
 //! For later parts:
 //! - The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake,
 //!   and the errors here never quote a row.
-//! - C15: these calls block, so run them in `tokio::task::spawn_blocking` with the store in an
-//!   same `Arc<Mutex<_>>` as the rooms, so that rooms and saves always agree.
 //! - C15: a damaged page can make saves fail, even of other games. If `open` fails, or a save fails
 //!   because the file is corrupt, log that clearly. The owner then moves the file aside and restarts.
 
@@ -127,7 +125,6 @@ impl From<rusqlite::Error> for Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 struct Row {
-    status: String,
     format: i64,
     game: String,
 }
@@ -191,15 +188,14 @@ impl SavedGames {
         self.read(code)?.map(|row| row.parse()).transpose()
     }
 
-    /// Every unfinished game with its room code, for when the server starts. Report the ones that
-    /// are errors, and carry on with the others. Unreadable rows of finished games are also listed.
-    pub fn unfinished(&self) -> Result<Vec<(String, Result<SavedGame>)>> {
+    /// Every game with its room code, for when the server starts. Report the ones that are errors, and
+    /// carry on with the others.
+    pub fn all(&self) -> Result<Vec<(String, Result<SavedGame>)>> {
         let mut games = vec![];
         // SQLite reads the codes from the primary key's index, not from the rows, so a damaged row
         // can't end the list early.
         for (_, code) in self.codes("SELECT rowid, code FROM games ORDER BY code", [])? {
             let game = match self.read(&code) {
-                Ok(Some(row)) if row.status == Status::Finished.as_str() => continue,
                 Ok(Some(row)) => row.parse(),
                 Ok(None) => Err(Error::Damaged), // The code itself is damaged.
                 Err(error) => Err(error),
@@ -249,12 +245,11 @@ impl SavedGames {
     }
 
     fn read(&self, code: &str) -> Result<Option<Row>> {
-        let sql = "SELECT status, format, game FROM games WHERE code = ?1";
+        let sql = "SELECT format, game FROM games WHERE code = ?1";
         let row = self.db.query_row(sql, [code], |row| {
             Ok(Row {
-                status: row.get(0)?,
-                format: row.get(1)?,
-                game: row.get(2)?,
+                format: row.get(0)?,
+                game: row.get(1)?,
             })
         });
         Ok(row.optional()?)
@@ -314,13 +309,12 @@ mod tests {
     fn a_new_game_replaces_the_rooms_old_one() {
         let store = store();
         store.save("A", Status::Finished, &game(), at(0)).unwrap();
-        assert!(store.unfinished().unwrap().is_empty());
         let new = SavedGame {
             moves: vec![],
             ..game()
         };
         store.save("A", Status::Playing, &new, at(1)).unwrap();
-        let games = store.unfinished().unwrap();
+        let games = store.all().unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(json(games[0].1.as_ref().ok().unwrap()), json(&new));
     }
@@ -362,7 +356,7 @@ mod tests {
             let sql = format!("UPDATE games SET {change} WHERE code = 'B'");
             assert_eq!(store.db.execute(&sql, []).unwrap(), 1);
 
-            let games = store.unfinished().unwrap();
+            let games = store.all().unwrap();
             let bad: Vec<_> = games
                 .iter()
                 .filter_map(|(_, game)| game.as_ref().err())
@@ -379,7 +373,7 @@ mod tests {
                 .delete_expired(at(EXPIRY.as_secs()), |_| false)
                 .unwrap();
             assert_eq!(expired.len(), 3, "{change}");
-            assert!(store.unfinished().unwrap().is_empty(), "{change}");
+            assert!(store.all().unwrap().is_empty(), "{change}");
         }
     }
 
