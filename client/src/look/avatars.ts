@@ -917,7 +917,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
   sheep() {
     const wool: Paint = { color: '#fff4de', roughness: 0.95 };
     const shade = '#cfae98';
-    const skin: Paint = { color: '#a87f74' };
+    const skin: Paint = { color: '#ba9084' };
     const hoof = '#4a3038';
     const pink = '#ffa3a6';
     /** Which ways the curls of wool lie: in wavy rings from the top down, the same on both sides. */
@@ -930,7 +930,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     /** Covers a shape in curls, with shade between them. */
     const woolly = (clay: Clay) => {
       const center = new Vector3(...clay.lumps[0]![0]);
-      const geometry = clay.mesh(51);
+      const geometry = clay.mesh(47);
       const position = geometry.getAttribute('position');
       const normals = geometry.getAttribute('normal');
       let i = 0;
@@ -946,13 +946,18 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         return [shade, (rim - 0.6) / 0.6];
       });
     };
-    const body = new Clay(wool, [[[0, 0.45, 0], [0.56, 0.5, 0.49]], [[0, 0.84, 0], [0.42, 0.26, 0.38]]]);
+    const body = new Clay(wool, [[[0, 0.45, 0], [0.52, 0.5, 0.46]], [[0, 0.84, 0], [0.36, 0.26, 0.33]]]);
     const face = new Clay(skin, [[[0, 1.4, 0.08], [0.42, 0.42, 0.42]], [[0, 1.24, 0.34], [0.25, 0.2, 0.22]]]);
     const cap = new Clay(wool, [[[0, 1.5, -0.13], [0.56, 0.5, 0.47]]]);
     /** What hands have to stay out of: the shape with its curls. */
     const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.08, h + 0.05, d + 0.08]]);
-    // They point back a little, out of the way of a waving arm.
-    const ear = lined(limb(skin, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
+    // They point back a little, out of the way of a waving arm, and are darker, to tell them from it.
+    const ear = lined(limb({ color: '#8a625a' }, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
+    const arm = bent(body, skin, [0.42, 0.8, 0.05], [0.63, 0.58, 0.1], [0.57, 0.34, 0.26], [0.12, 0.12, 0.1]);
+    // Woolly at the shoulder, where it goes in and out of the fleece.
+    repaint(arm.parts[0]!, ({ x, y }) => [wool.color, (Math.hypot(x - 0.42, y - 0.8) - 0.24) / -0.06]);
+    arm.parts.push(ball({ color: hoof, roughness: 0.5 }, [0.56, 0.32, 0.28], [0.12, 0.12, 0.12]));
+    const tail = mergeGeometries([[0, 0.22, -0.52], [-0.08, 0.13, -0.52], [0.08, 0.13, -0.52], [0, 0.12, -0.59]].map((at) => ball(wool, at as Point, [0.09, 0.09, 0.09])));
     return {
       bodyClay: new Clay(wool, thick(body)),
       headClay: new Clay(skin, [...face.lumps, ...thick(cap)]),
@@ -972,21 +977,20 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       ],
       mouth: face.smile(1.26, 0.1, 0.045),
       eye: [0.2, 1.47, 0.105],
-      arm: bent(body, skin, [0.42, 0.8, 0.05], [0.63, 0.58, 0.1], [0.57, 0.34, 0.26], [0.12, 0.12, 0.115], { paw: hoof }),
+      arm,
       loose: [
         ...ears(ear, [0.48, 1.54, -0.12], [0.9, 1.4, -0.25], -0.25),
-        // A tail low enough for flossing arms to miss.
-        { part: ball(wool, [0, 0.05, -0.49], [0.13, 0.14, 0.13]), on: 'hips', pivot: [0, 0.07, -0.38], tip: [0, 0.05, -0.62], twitch: 0.5 },
+        { part: tail, on: 'hips', pivot: [0, 0.16, -0.42], tip: [0, 0.14, -0.66], twitch: 0.5 },
       ],
-      // Soft all through, and a little late with everything.
-      manner: { pace: 0.95, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
+      // Springy, and soft all through.
+      manner: { pace: 1.05, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
     };
   },
 
   fox() {
     const fur: Paint = { color: '#f5792a' };
     const white = '#fff6e8';
-    const dark = '#40231f';
+    const dark = '#4d2a24';
     const body = new Clay(
       fur,
       [
@@ -1002,18 +1006,20 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       [
         [[0, 1.45, 0], [0.52, 0.45, 0.45]],
         ...sides([0.33, 1.3, 0.08], [0.24, 0.18, 0.26]),
-        ...sides([0.53, 1.27, 0.02], [0.12, 0.08, 0.13]),
+        ...sides([0.5, 1.27, 0.02], [0.14, 0.11, 0.15]),
         [[0, 1.27, 0.44], [0.14, 0.115, 0.28]],
         ...sides([0.08, 1.2, 0.41], [0.11, 0.085, 0.18]),
       ],
       [[white, [0, 1.12, 0.6], [0.26, 0.17, 0.4]], ...sides([0.36, 1.17, 0.32], [0.3, 0.19, 0.32]).map((lump): [string, ...Lump] => [white, ...lump])],
     );
-    const ear = head.join(
-      repaint(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42), ({ x, y }, { z }) => {
-        const [lining, tip] = [(z - 0.76) / 0.16, (y + x * 0.27 - 2.12) / 0.05];
-        return tip > lining || tip > 1 ? [dark, tip] : [white, lining];
-      }),
-    );
+    // Each ear has a smaller white one set into its front.
+    const ear = mergeGeometries([
+      repaint(
+        head.join(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42)),
+        ({ x, y }) => [dark, (y + x * 0.27 - 2.12) / 0.05],
+      ),
+      limb({ color: white }, [[0.3, 1.7, 0.02], [0.35, 1.88, 0.005], [0.4, 2.07, 0]], [0.16, 0.14, 0.04], 0.42),
+    ]);
     // It leaves low, so that flossing arms pass over it, then curls up behind.
     const tail = repaint(
       body.join(limb(fur, [[0, 0.14, -0.2], [0.08, 0, -0.6], [0.3, 0.1, -0.9], [0.48, 0.42, -0.98], [0.52, 0.72, -0.95], [0.46, 1.02, -0.85]], [0.12, 0.15, 0.24, 0.27, 0.19, 0.03])),
@@ -1032,7 +1038,8 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         head.dot(NOSE, 0, 1.33, [0.07, 0.055, 0.055]),
         ...head.blush(0, 1.27, 0.75),
       ],
-      mouth: head.smile(1.245, 0.1, 0.04),
+      // Its mouth opens higher than most, to stay on the slim muzzle.
+      mouth: [...head.smile(1.245, 0.1, 0.04).slice(0, 2), head.open(1.2, 0.065, 0.08, 1.19)],
       eye: [0.22, 1.5, 0.1],
       arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark }),
       loose: [
