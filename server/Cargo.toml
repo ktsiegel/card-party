@@ -10,7 +10,7 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-# The operating system's secure random numbers, for shuffling.
+# The operating system's secure random numbers.
 getrandom = "0.4"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
 hanabi-protocol = { path = "../vendor/hanabi-live/server/protocol" }
