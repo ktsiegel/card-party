@@ -354,6 +354,16 @@ test('forgets the seat when asked, also between retries', () => {
   expect(connection.view()).toEqual({ status: 'connected' });
 });
 
+test('a page opened in a hidden tab leaves the seat alone until it is seen', () => {
+  page.hidden = true;
+  connect(URL);
+  vi.advanceTimersByTime(60_000);
+  expect(FakeSocket.all).toHaveLength(0);
+  page.hidden = false;
+  page.dispatchEvent(new Event('visibilitychange'));
+  expect(FakeSocket.all).toHaveLength(1);
+});
+
 test('a hidden tab waits until it is seen before it reconnects', () => {
   const connection = join();
   FakeSocket.last.close();
