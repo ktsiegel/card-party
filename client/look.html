@@ -580,6 +580,29 @@
           height: 2.4rem;
         }
       }
+      #setting {
+        position: fixed;
+        bottom: calc(4.9rem + env(safe-area-inset-bottom));
+        left: 1.25rem;
+        font-size: 0.8125rem;
+        text-shadow: 0 0 0.4rem #060b1a;
+      }
+      #setting a {
+        /* Big enough to tap. */
+        padding: 0.6rem 0.1rem;
+        color: inherit;
+      }
+      #setting a[aria-current] {
+        color: #ffcf87;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      @media (max-width: 1150px) {
+        #setting {
+          bottom: calc(1.6rem + env(safe-area-inset-bottom));
+          left: 0.75rem;
+        }
+      }
       #moves {
         display: none;
       }
@@ -720,6 +743,7 @@
       <button id="moves" type="button">Moves</button>
       <div></div>
     </div>
+    <nav id="setting" aria-label="Setting" hidden>Setting: <a data-setting="dock">Dock</a> / <a data-setting="river">River</a></nav>
     <p id="strikes" aria-live="polite"></p>
     <div id="controls" role="group" aria-label="Launch a firework" hidden></div>
     <script type="module" src="/src/look/main.ts"></script>

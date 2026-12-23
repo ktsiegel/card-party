@@ -82,6 +82,8 @@ export interface Landing {
 export interface BombOptions {
   /** The parts of the table, tabletop first. They are swapped for broken pieces. The top's planks are told apart by `aPlank`. */
   table: Mesh[];
+  /** Its planks end square, and not along an oval. */
+  square?: boolean;
   /** Whatever else the blast throws about, on its own or in groups. Labels on it disappear. */
   loose: Object3D[];
   /** The animals round the table, which the pieces go round. */
@@ -302,7 +304,7 @@ function makePuffs(count: number, elapsed: Float, glow: Float, core: Vec3, groun
 }
 
 /** Rings spreading over the lake where something fell in. From: position and birth. Move: size and life. */
-function makeRings(count: number, elapsed: Float) {
+function makeRings(count: number, elapsed: Float, brightness: number) {
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   const t = elapsed.div(aMove.w).clamp(0, 1);
   const alive = elapsed.greaterThan(0).and(elapsed.lessThan(aMove.w)).select(float(1), float(0));
@@ -311,7 +313,7 @@ function makeRings(count: number, elapsed: Float) {
   const reach = varying(positionGeometry.xy).length();
   const [grown, strength] = [varying(t), varying(aMove.y)];
   const waves = reach.mul(17).sub(grown.mul(6)).sin().mul(0.5).add(0.5).pow(4);
-  material.colorNode = vec3(0.22, 0.3, 0.4).mul(waves.mul(smoothstep(1, 0.7, reach)).mul(smoothstep(0.05, 0.3, reach)).mul(grown.oneMinus().pow(1.5)).mul(strength));
+  material.colorNode = vec3(0.22, 0.3, 0.4).mul(brightness).mul(waves.mul(smoothstep(1, 0.7, reach)).mul(smoothstep(0.05, 0.3, reach)).mul(grown.oneMinus().pow(1.5)).mul(strength));
   return makeSwarm(count, material);
 }
 
@@ -328,23 +330,24 @@ function makeShades(count: number) {
 
 // ---- Breaking the table.
 
-/** Snaps each plank of the oval top across in a few jagged places. Groups: faces, then edges. */
-function breakTop(top: Mesh, random: () => number): BufferGeometry[] {
+/** Snaps each plank of the top across in a few jagged places. Groups: faces, then edges. */
+function breakTop(top: Mesh, square: boolean, random: () => number): BufferGeometry[] {
   top.geometry.computeBoundingBox();
   const { min, max } = top.geometry.boundingBox!;
   const position = top.geometry.getAttribute('position');
   const look = top.geometry.getAttribute('aPlank');
-  const planks = new Map<number, { from: number; to: number; look: number[] }>();
+  const planks = new Map<number, { from: number; to: number; long: number; look: number[] }>();
   for (let i = 0; i < position.count; i++) {
-    const plank = planks.get(look.getY(i)) ?? { from: Infinity, to: -Infinity, look: [look.getX(i), look.getY(i), look.getZ(i), look.getW(i)] };
+    const plank = planks.get(look.getY(i)) ?? { from: Infinity, to: -Infinity, long: 0, look: [look.getX(i), look.getY(i), look.getZ(i), look.getW(i)] };
     plank.from = Math.min(plank.from, position.getZ(i));
     plank.to = Math.max(plank.to, position.getZ(i));
+    plank.long = Math.max(plank.long, position.getX(i));
     planks.set(look.getY(i), plank);
   }
   const teeth = 6;
-  return [...planks.values()].flatMap(({ from, to, look }, row) => {
+  return [...planks.values()].flatMap(({ from, to, long, look }, row) => {
     const depths = Array.from({ length: teeth + 1 }, (_, i) => from + ((to - from) * i) / teeth);
-    const reach = depths.map((z) => max.x * Math.sqrt(Math.max(0, 1 - (z / max.z) ** 2)));
+    const reach = depths.map((z) => square ? long : max.x * Math.sqrt(Math.max(0, 1 - (z / max.z) ** 2)));
     const longest = Math.max(...reach);
     const count = longest < max.x * 0.8 ? 3 : 4 + (row % 2);
     const breaks = Array.from({ length: count + 1 }, (_, i) => {
@@ -503,12 +506,13 @@ function launch(block: Block, index: number, lift: number, blast: Vector3, solid
 const [FLAMES, SMOKES, DUSTS] = [25, 16, 12];
 const PUFFS = FLAMES + SMOKES + DUSTS;
 const SPARKS = 340;
-const SPLASHES = 14;
-const DROPS = SPLASHES * 16;
 const SHADES = 64;
 const CHIPS = 34;
 
-export function makeBomb({ table, loose, animals, landing: { water, deck, posts, rock }, still, onExplode, onReset }: BombOptions): Bomb {
+export function makeBomb({ table, square = false, loose, animals, landing: { water, deck, posts, rock }, still, onExplode, onReset }: BombOptions): Bomb {
+  // Everything falls in the water where there is no deck.
+  const SPLASHES = deck ? 14 : 44;
+  const DROPS = SPLASHES * 16;
   const group = new Group();
   const { body, collar, heat, cut } = makeBombBody();
   group.add(body);
@@ -541,7 +545,7 @@ export function makeBomb({ table, loose, animals, landing: { water, deck, posts,
   const fire = makePuffs(PUFFS, sinceBlast.sub(aFrom.w), exp(sinceBlast.max(0).mul(-1.7)).mul(1.5), core, deck ? 0 : water, round);
   const sparks = makeSparks(SPARKS, sinceBlast.sub(aFrom.w), vec3(0), float(1), deck);
   const drops = makeSparks(DROPS, sinceBlast.sub(aFrom.w), vec3(0), float(1));
-  const rings = makeRings(SPLASHES * 2, sinceBlast.sub(aFrom.w));
+  const rings = makeRings(SPLASHES * 2, sinceBlast.sub(aFrom.w), deck ? 1 : 0.35);
   const shades = makeShades(SHADES);
   const flat = new PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
   const ringMaterial = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
@@ -586,7 +590,7 @@ export function makeBomb({ table, loose, animals, landing: { water, deck, posts,
     }
   };
   let pieces: Thrown[] = [];
-  const tops = breakTop(top, seededRandom(11));
+  const tops = breakTop(top, square, seededRandom(11));
   const wood = brokenWood(top, placed, core, sinceBlast.max(0));
   for (const piece of tops) addPiece(new Mesh(piece, wood), top);
   addPiece(new Mesh(collar.geometry, collar.material), collar);
