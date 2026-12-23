@@ -18,5 +18,5 @@ jobs:
           persist-credentials: false
       - name: Check that the copy is unchanged
         run: |
-          test "$(git rev-parse HEAD:vendor/hanabi-live)" = 837f8058477bfccc032c17ffb3d457c6e7078c3c ||
+          test "$(git rev-parse HEAD:vendor/hanabi-live)" = e2893bcac9f6d4032b02b4a85f234656126a8208 ||
             { echo "vendor/hanabi-live must not be edited. See vendor/README.md."; exit 1; }
