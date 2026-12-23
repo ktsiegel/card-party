@@ -174,11 +174,11 @@ if (mode === 'hole') {
     }
     const order = signOf(recipe, played, suit);
     if (order) {
-      const board = new Mesh(new PlaneGeometry(1.03, innerWidth < innerHeight ? 0.52 : 0.36), new MeshBasicMaterial({ transparent: true, map: plain((context, width, height) => drawSign(context, width, height, order, lookOf(recipe, suit).lights[0]![0], innerWidth < innerHeight), 515, innerWidth < innerHeight ? 260 : 180) }));
+      const board = new Mesh(new PlaneGeometry(innerWidth < innerHeight ? 0.8 : 1.03, innerWidth < innerHeight ? 0.44 : 0.36), new MeshBasicMaterial({ transparent: true, map: plain((context, width, height) => drawSign(context, width, height, order, lookOf(recipe, suit).lights[0]![0], innerWidth < innerHeight), 515, innerWidth < innerHeight ? 260 : 180) }));
       // Leaning back like a name card, so that it faces the camera.
       board.rotation.x = -0.85;
       // In a tall window there is room behind the stacks. In a wide one it covers a card's lower corner.
-      if (innerWidth < innerHeight) board.position.set(0, 0.2, -1.02);
+      if (innerWidth < innerHeight) board.position.set(0, 0.15, -0.93);
       else board.position.set(0, 0.2, 0.95);
       board.layers.set(UNREFLECTED);
       place.add(board);
@@ -228,7 +228,7 @@ if (mode === 'hole') {
 const unknown = makeLabel(2);
 if (mode === 'hole') {
   unknown.write('?', true);
-  unknown.resize(0.62);
+  unknown.resize(0.3);
   scene.add(unknown.sprite);
 }
 
@@ -261,7 +261,7 @@ middle.position.set(0, TABLE_TOP, layout.stacks + (mode === 'hole' ? 0.15 : 0));
 middle.scale.setScalar(layout.card);
 quiet.resize(0.42);
 quiet.sprite.position.set(0, TABLE_TOP + 0.1, layout.stacks + 0.2);
-unknown.sprite.position.set(layout.bomb.x, TABLE_TOP + 1.25, layout.bomb.z);
+unknown.sprite.position.set(layout.bomb.x, TABLE_TOP + layout.bomb.size, layout.bomb.z + layout.bomb.size);
 layout.players.forEach(({ x, z }, i) => BODIES[i]!.set(x, z, players.group.children[i]!.children[0]!.scale.y * 0.56, 2));
 for (const [bubble, player] of bubbles) {
   const { x, z } = layout.players[player]!;

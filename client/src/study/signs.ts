@@ -51,13 +51,13 @@ export function drawSign(context: CanvasRenderingContext2D, width: number, heigh
   const choices = next.flatMap(({ rank, way }, i): Tile[] => [...(i ? [{ rank: 0, kind: 'or' } as const] : []), { rank, way, kind: 'next' }]);
   const tiles: Tile[] = brief ? choices : [...done.map((rank): Tile => ({ rank, kind: 'done' })), ...choices, ...later.map((rank): Tile => ({ rank, kind: 'later' }))];
   const big = next.length > 3 ? 1.35 : next.length > 1 ? 1.6 : 2.3;
-  const share = (kind: Tile['kind'], rank: number): number => (kind === 'or' ? 0.62 : kind === 'next' ? big * (rank === START ? 1.5 : 1) : 1);
-  const unit = Math.min((width - 36) / tiles.reduce((sum, { kind, rank }) => sum + share(kind, rank), 0), brief ? 130 : 76);
-  let x = (width - unit * tiles.reduce((sum, { kind, rank }) => sum + share(kind, rank), 0)) / 2;
+  const share = (kind: Tile['kind']): number => (kind === 'or' ? 0.62 : kind === 'next' ? big : 1);
+  const unit = Math.min((width - 36) / tiles.reduce((sum, { kind }) => sum + share(kind), 0), brief ? 130 : 76);
+  let x = (width - unit * tiles.reduce((sum, { kind }) => sum + share(kind), 0)) / 2;
   context.textAlign = 'center';
   context.textBaseline = 'alphabetic';
   for (const { rank, kind, way } of tiles) {
-    const wide = unit * share(kind, rank);
+    const wide = unit * share(kind);
     if (kind === 'or') {
       context.fillStyle = '#fff3dc';
       context.font = `800 ${Math.min(44, wide * 0.85)}px ${FONT}`;
@@ -75,13 +75,24 @@ export function drawSign(context: CanvasRenderingContext2D, width: number, heigh
       context.strokeStyle = '#7f8bb0';
       context.stroke();
     }
-    const size = kind === 'next' ? (rank === START ? 44 : 128) : 62;
+    if (rank === START) {
+      // The start card's own sign.
+      const [cx, cy, reach] = [x + wide / 2, height / 2, tall * 0.4];
+      const head = Math.min(reach * 0.62, wide * 0.3);
+      context.lineWidth = Math.max(7, reach * 0.24);
+      context.lineJoin = context.lineCap = 'round';
+      context.strokeStyle = '#0a0f26';
+      context.stroke(new Path2D(`M ${cx},${cy - reach} V ${cy + reach} M ${cx - head},${cy - reach + head} L ${cx},${cy - reach} L ${cx + head},${cy - reach + head} M ${cx - head},${cy + reach - head} L ${cx},${cy + reach} L ${cx + head},${cy + reach - head}`));
+      x += wide;
+      continue;
+    }
+    const size = kind === 'next' ? 128 : 62;
     context.fillStyle = kind === 'later' ? '#c4ccda' : '#0a0f26';
     context.font = `900 ${size}px ${FONT}`;
     const middle = x + wide / 2;
     // The way the stack goes from here.
     const shift = way && kind === 'next' ? unit * 0.3 : 0;
-    context.fillText(rank === START ? 'START' : String(rank), middle - shift, height / 2 + size * 0.36, wide - 14 - shift * 1.4);
+    context.fillText(String(rank), middle - shift, height / 2 + size * 0.36, wide - 14 - shift * 1.4);
     if (shift) {
       const [cx, sign] = [middle + wide * 0.27, way === 'up' ? -1 : 1];
       context.beginPath();
@@ -162,7 +173,7 @@ export function drawBubble(context: CanvasRenderingContext2D, width: number, hei
   context.save();
   context.translate(142, tall / 2 + 10);
   if (said === 'cow' || said === 'pig' || said === 'duck') {
-    context.scale(1.28, 1.28);
+    context.scale(1.02, 1.02);
     animal(context, said);
     context.restore();
     text({ cow: 'Moo!', pig: 'Oink!', duck: 'Quack!' }[said], tall / 2 + 14, 116);
@@ -188,6 +199,6 @@ export function drawBubble(context: CanvasRenderingContext2D, width: number, hei
     context.fillText('4', 0, 54);
   }
   context.restore();
-  text(said === 'blind-color' ? 'Red' : '4', tall / 2 + 4, 116);
-  text('1 or more', tall / 2 + 76, 58, '#7a4a1c');
+  text('At least', tall / 2 - 4, 84);
+  text('one card', tall / 2 + 76, 84);
 }

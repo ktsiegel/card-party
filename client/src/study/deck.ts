@@ -6,15 +6,15 @@ import { HOLED, type Look, type Marks, START, STYLES } from './art';
 /** Symbols for the new suits, drawn like those of the standard five: centered on 0, about 125 units across. */
 export const NEW_SYMBOLS = {
   fan: 'M 0,60 L -64,-10 Q -64,-38 -46,-38 Q -36,-61 -17,-52 Q 0,-69 17,-52 Q 36,-61 46,-38 Q 64,-38 64,-10 Z M -4,36 L -40,-20 L -32,-26 Z M -2,32 L -14,-38 L -5,-40 Z M 2,32 L 5,-40 L 14,-38 Z M 4,36 L 32,-26 L 40,-20 Z',
-  mountain: 'M -66,54 L -20,-44 Q 0,-56 20,-44 L 66,54 Z M -19,-26 L -30,0 L -15,-8 L 0,8 L 15,-8 L 30,0 L 19,-26 Q 0,-36 -19,-26 Z',
+  mountain: 'M -66,54 L -10,-60 L 0,-52 L 10,-60 L 66,54 Z M -14,-32 L -32,4 L -16,-6 L -6,10 L 6,-4 L 18,10 L 32,4 L 14,-32 L 0,-26 Z',
   fish: 'M -62,-34 C -44,-26 -34,-16 -26,-8 C -6,-42 40,-42 62,0 C 40,42 -6,42 -26,8 C -34,16 -44,26 -62,34 C -52,12 -52,-12 -62,-34 Z M 34,-14 A 8,8 0 1 0 34.1,-14 Z',
   leaf: 'M -52,56 L -38,34 C -66,-10 -26,-58 56,-56 C 62,18 14,62 -26,44 L -40,62 Z M -22,30 L 34,-34 L 26,-38 L -28,22 Z',
   flame: 'M 4,-66 C 14,-34 52,-22 52,18 C 52,48 28,62 0,62 C -30,62 -52,46 -52,16 C -52,-6 -38,-18 -32,-36 C -22,-30 -16,-22 -14,-10 C 2,-24 8,-44 4,-66 Z M 0,8 C -10,20 -18,26 -18,38 C -18,50 -8,54 0,54 C 12,54 20,48 20,36 C 20,24 8,20 0,8 Z',
   crescent: 'M 22,-60 C -78,-58 -78,58 22,60 C 40,58 52,48 58,38 C -6,46 -20,-40 46,-50 C 38,-56 30,-60 22,-60 Z',
-  infinity: 'M 0,-12 C 20,-46 66,-40 66,0 C 66,40 20,46 0,12 C -20,46 -66,40 -66,0 C -66,-40 -20,-46 0,-12 Z M 14,0 C 28,22 44,18 44,0 C 44,-18 28,-22 14,0 Z M -14,0 C -28,22 -44,18 -44,0 C -44,-18 -28,-22 -14,0 Z',
-  empty: 'M 0,-58 A 58,58 0 1 0 0.1,-58 Z M 0,-36 A 36,36 0 1 1 -0.1,-36 Z M 46,-66 L 62,-52 L -46,66 L -62,52 Z',
+  star: 'M 0,-64 L 19,-23 L 65,-17 L 31,14 L 40,59 L 0,37 L -40,59 L -31,14 L -65,-17 L -19,-23 Z',
+  ghost: 'M 0,-64 C 34,-64 50,-40 50,-6 V 58 C 40,66 32,42 18,54 C 10,64 -10,64 -18,54 C -32,42 -40,66 -50,58 V -6 C -50,-40 -34,-64 0,-64 Z M -18,-28 A 10,14 0 1 0 -17.9,-28 Z M 18,-28 A 10,14 0 1 0 18.1,-28 Z',
   arch: 'M -66,44 C -66,-68 66,-68 66,44 H 46 C 46,-42 -46,-42 -46,44 Z M -36,44 C -36,-28 36,-28 36,44 H 16 C 16,-2 -16,-2 -16,44 Z',
-  prism: 'M 0,-58 L 66,54 H -66 Z M 0,-18 L -32,34 H 32 Z',
+  prism: 'M 0,-62 L 68,56 H -68 Z M 0,-2 L -20,32 H 20 Z',
   tomato: 'M 0,-34 C 16,-48 62,-44 62,6 C 62,46 30,60 0,60 C -30,60 -62,46 -62,6 C -62,-44 -16,-48 0,-34 Z M -4,-64 L 4,-64 L 6,-44 L 30,-46 L 14,-32 L 22,-14 L 0,-28 L -22,-14 L -14,-32 L -30,-46 L -6,-44 Z',
   tree: 'M 0,-66 L 32,-30 H 18 L 46,4 H 26 L 60,42 H 10 V 64 H -10 V 42 H -60 L -26,4 H -46 L -18,-30 H -32 Z',
   carrot: 'M -30,-20 C -20,-36 20,-36 30,-20 C 26,14 12,48 0,66 C -12,48 -26,14 -30,-20 Z M -4,-34 C -34,-44 -30,-62 -26,-64 C -14,-60 -8,-52 0,-66 C 8,-52 14,-60 26,-64 C 30,-62 34,-44 4,-34 Z',
@@ -61,8 +61,8 @@ export const LOOKS: Record<string, Look> = {
   pi: { symbol: S.fish, lights: [['#19d6c4', '#d8fffa']], style: STYLES.green },
   wh: { symbol: S.crescent, lights: [['#e6ecf8', '#ffffff']], style: STYLES.red, ink: ['#ffffff', '#cdd6e6'] },
   br: { symbol: S.leaf, lights: [['#c58a4e', '#ffe2bd']], style: STYLES.green },
-  om: { symbol: S.infinity, lights: five, style: STYLES.blue, ink: ['#ffffff', '#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff', '#ffffff'] },
-  nu: { symbol: S.empty, lights: [['#aeb8ca', '#ffffff']], style: { rays: 14, inner: 0.62, width: 0.14, spread: 0, droop: 0, tip: 0, shells: 1 }, sky: soot, ink: ['#ffffff', '#cdd6e6'] },
+  om: { symbol: S.star, lights: five, style: STYLES.blue, ink: ['#ffffff', '#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff', '#ffffff'] },
+  nu: { symbol: S.ghost, lights: [['#aeb8ca', '#ffffff']], style: { rays: 14, inner: 0.62, width: 0.14, spread: 0, droop: 0, tip: 0, shells: 1 }, sky: soot, ink: ['#ffffff', '#cdd6e6'] },
   brra: { symbol: S.arch, lights: MUD, style: STYLES.green, sky: ['#8a7a5c', '#6a5a44', '#46382c', '#2c221c', '#1a1412'], ink: [...MUD, ...MUD].map(([spark]) => spark) },
   whpi: { symbol: S.fish, lights: [['#d3f2ee', '#ffffff']], style: STYLES.green, ink: ['#ffffff', '#c4ebe6'] },
   pr: { symbol: S.prism, lights: [['#e6ecf8', '#ffffff']], style: STYLES.yellow, ink: ['#ffffff', '#cdd6e6'] },
@@ -160,6 +160,7 @@ export function marksOf(recipe: string, suitIndex: number, rank: number): Marks 
   const said = clueRanksOf(recipe);
   if (typeof marks.number === 'string') marks.range = `${said[0]}-${said.at(-1)}`;
   if (suit.inverted || special?.inverted) marks.swap = true;
+  if (suits[suitIndex]!.flags.includes('rev')) marks.down = true;
   const copies = copiesOf(recipe, suitIndex, rank);
   if (rank !== START && copies !== USUAL[rank]) marks.copies = copies;
   // Of two suits with the same pair of colors, the second in the recipe is the darker.

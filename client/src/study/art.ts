@@ -221,6 +221,8 @@ export interface Marks {
   range?: string;
   /** Play and discard trade places. */
   swap?: boolean;
+  /** Its suit is built from 5 down to 1. */
+  down?: boolean;
   /** How many copies the deck has, where it is not the usual number. */
   copies?: number;
   /** Which of two suits that the same clues touch. */
@@ -399,7 +401,7 @@ function drawMarks(context: Context, marks: Marks): void {
       write(context, `“${marks.number}”`, x, at + 17, 47, '#1a0d04');
     }
   }
-  if (marks.swap) {
+  if (marks.swap || marks.down) {
     const at = next();
     for (const [color, r] of [['#04082a', 46], ['#ffffff', 41], ['#1a0d04', 35]] as const) {
       context.fillStyle = color;
@@ -407,8 +409,11 @@ function drawMarks(context: Context, marks: Marks): void {
       context.arc(x, at, r, 0, 7);
       context.fill();
     }
-    drawSymbol(context, SWAP[0], x, at, 0.86, '#ffffff');
-    drawSymbol(context, SWAP[1], x, at, 0.86, '#ffb347');
+    if (marks.down) drawSymbol(context, 'M -10,-32 H 10 V 0 H 30 L 0,34 L -30,0 H -10 Z', x, at, 0.86, '#ffd23e');
+    else {
+      drawSymbol(context, SWAP[0], x, at, 0.86, '#ffffff');
+      drawSymbol(context, SWAP[1], x, at, 0.86, '#ffb347');
+    }
   }
   if (marks.copies !== undefined) {
     // A paper tag.
