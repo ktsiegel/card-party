@@ -24,7 +24,16 @@ cd server
 cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
 ```
 
-The `-p` flags are needed because plain `cargo test` skips the engine's own tests.
+To run it, build the client first. The server then has the whole site.
+
+```sh
+cd server
+cargo run          # http://127.0.0.1:8080, this computer only
+```
+
+Its settings are at the top of `server/src/main.rs`.
+
+The `-p` flags in the tests are needed because plain `cargo test` skips the engine's own tests.
 
 ## Rules agreement test
 

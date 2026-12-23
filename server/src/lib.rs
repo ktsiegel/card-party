@@ -3,6 +3,7 @@ pub mod join_limiter;
 pub mod messages;
 pub mod rooms;
 pub mod saved_games;
+pub mod site;
 pub mod variants;
 
 #[cfg(test)]
