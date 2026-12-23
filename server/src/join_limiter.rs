@@ -16,63 +16,48 @@
 //! }
 //! ```
 //!
-//! For the caller:
-//! - A code is right if its room exists, even if the room is full or has started.
-//! - Don't use this for players reconnecting with a seat token. They then keep their
-//!   seats even while the total limit is refusing new joins.
-//! - Behind Fly.io's proxy, the connection's own address is the proxy's. The player's is
-//!   in the `Fly-Client-IP` header. Trust it only on connections from that proxy, because
-//!   anyone who reaches the server another way can put any address there.
+//! For C13 (rooms), because the limits below only work if codes are hard to guess:
+//! - Codes need at least 6 characters from about 31, chosen by a secure random source.
+//! - Cap the number of live rooms. Each one makes a guess more likely to be right.
+//!
+//! For C15 (live server):
+//! - Anything that reveals whether a code exists goes through here, invite links
+//!   included. A code is right if its room exists, even if it is full or has started.
+//! - A reconnecting player may skip this only if the answer reveals nothing about codes.
+//!   Either find the seat by its token alone, or answer an unknown room and a wrong token
+//!   identically. Otherwise, made-up tokens would allow unlimited guessing.
+//! - Behind Fly.io's proxy, the player's address is in the `Fly-Client-IP` header. Trust
+//!   it only from that proxy. If it is missing, repeated or not an address, refuse the
+//!   join: the connection's own address is the proxy's, which all players share.
+//! - It is unconfirmed that Fly.io overwrites a `Fly-Client-IP` sent by the player. Test
+//!   that on the deployed app with a forged header.
 //! - Keep one limiter behind a lock, and read the clock while holding it.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::{Duration, Instant};
 
-/// Counts start at the first attempt and are forgotten this much later.
+/// How long wrong codes stay counted. All counts restart together when it ends.
 pub const WINDOW: Duration = Duration::from_secs(10 * 60);
 /// Wrong codes from one IPv4 address or IPv6 /64, which is one home. Five players can
 /// make five typos each and still have room to join together.
 pub const PER_ADDRESS: u32 = 30;
-/// Wrong codes from one IPv4 /24 or IPv6 /48. A single customer can own a whole /48, so
-/// without this they could use up `TOTAL` alone.
+/// Wrong codes from one IPv4 /24 or IPv6 /48. One customer can own a whole /48, so
+/// without this they could use up `TOTAL` alone. A guesser can lock out their /24 (their
+/// neighbours, or phones sharing a carrier's addresses) until the window ends.
 pub const PER_NETWORK: u32 = 100;
-/// Wrong codes from everyone. This also caps memory: see [`JoinLimiter::counts`].
+/// Wrong codes from everyone. Guessers on 10 or more networks can use this up and lock
+/// out all new joins until the window ends, and can do so again in the next one.
 pub const TOTAL: u32 = 1000;
 
 /// An IPv6 prefix and its length. IPv4 is stored in its IPv4-mapped form.
 type Prefix = (u128, u32);
 
-#[derive(Debug)]
-struct Count {
-    start: Instant,
-    used: u32,
-}
-
-impl Count {
-    fn new(start: Instant) -> Self {
-        Self { start, used: 0 }
-    }
-
-    /// Time until this count is forgotten; zero if that has passed.
-    fn time_left(&self, now: Instant) -> Duration {
-        WINDOW.saturating_sub(now.saturating_duration_since(self.start))
-    }
-
-    /// Takes one attempt off, unless it belonged to an earlier window.
-    fn refund(&mut self, start: Instant) {
-        if self.start == start {
-            self.used = self.used.saturating_sub(1);
-        }
-    }
-}
-
 /// An attempt that may go ahead. It can't be copied, so it can't be refunded twice.
 #[derive(Debug)]
 pub struct Attempt {
-    /// Each prefix, with the start of the window it was counted in.
-    counted: [(Prefix, Instant); 2],
-    total_start: Instant,
+    prefixes: [Prefix; 2],
+    window_start: Instant,
 }
 
 /// The attempt must be refused without saying whether its code is right.
@@ -83,68 +68,59 @@ pub struct Blocked {
 
 #[derive(Debug)]
 pub struct JoinLimiter {
-    /// Holds at most `4 * TOTAL` entries, with no need to evict any. An entry needs an
-    /// attempt that is in `total`, and an attempt adds at most two. When `total` starts
-    /// again, only entries from the window just ended can remain.
-    counts: HashMap<Prefix, Count>,
-    total: Count,
+    window_start: Instant,
+    total: u32,
+    /// Holds at most `2 * TOTAL` entries, so none is ever evicted: an entry needs an
+    /// attempt that is in `total`, and an attempt adds at most two.
+    counts: HashMap<Prefix, u32>,
 }
 
 impl JoinLimiter {
     pub fn new(now: Instant) -> Self {
         Self {
+            window_start: now,
+            total: 0,
             counts: HashMap::new(),
-            total: Count::new(now),
         }
     }
 
     /// Call before looking up the code. A blocked attempt isn't counted, so an address
-    /// that keeps trying neither extends its own wait nor uses up the shared limits.
+    /// that keeps trying doesn't use up the shared limits.
     pub fn start_attempt(&mut self, address: IpAddr, now: Instant) -> Result<Attempt, Blocked> {
-        if self.total.time_left(now).is_zero() {
-            self.total = Count::new(now);
-            self.counts
-                .retain(|_, count| !count.time_left(now).is_zero());
+        if now.saturating_duration_since(self.window_start) >= WINDOW {
+            *self = Self::new(now);
         }
 
-        let [home, network] = prefixes(address);
-        let retry_after = [
-            (self.counts.get(&home), PER_ADDRESS),
-            (self.counts.get(&network), PER_NETWORK),
-            (Some(&self.total), TOTAL),
-        ]
-        .into_iter()
-        .filter_map(|(count, limit)| count.filter(|count| count.used >= limit))
-        .map(|count| count.time_left(now))
-        .max()
-        .unwrap_or_default();
-        if !retry_after.is_zero() {
-            return Err(Blocked { retry_after });
+        let prefixes = prefixes(address);
+        let [home, network] = prefixes.map(|prefix| self.counts.get(&prefix).copied().unwrap_or(0));
+        if home >= PER_ADDRESS || network >= PER_NETWORK || self.total >= TOTAL {
+            let elapsed = now.saturating_duration_since(self.window_start);
+            return Err(Blocked {
+                retry_after: WINDOW - elapsed,
+            });
         }
 
-        self.total.used += 1;
-        let counted = [home, network].map(|prefix| {
-            let count = self.counts.entry(prefix).or_insert(Count::new(now));
-            if count.time_left(now).is_zero() {
-                *count = Count::new(now);
-            }
-            count.used += 1;
-            (prefix, count.start)
-        });
+        self.total += 1;
+        for prefix in prefixes {
+            *self.counts.entry(prefix).or_default() += 1;
+        }
         Ok(Attempt {
-            counted,
-            total_start: self.total.start,
+            prefixes,
+            window_start: self.window_start,
         })
     }
 
     /// Takes a right code off the count. It leaves earlier wrong codes counted, so an
     /// attacker can't clear them by joining a room of their own.
     pub fn code_was_right(&mut self, attempt: Attempt) {
-        self.total.refund(attempt.total_start);
-        for (prefix, start) in attempt.counted {
+        if attempt.window_start != self.window_start {
+            return; // Its count is already gone.
+        }
+        self.total -= 1;
+        for prefix in attempt.prefixes {
             if let Some(count) = self.counts.get_mut(&prefix) {
-                count.refund(start);
-                if count.used == 0 {
+                *count -= 1;
+                if *count == 0 {
                     self.counts.remove(&prefix);
                 }
             }
@@ -237,7 +213,7 @@ mod tests {
         guess(&mut limiter, guesser, start + WINDOW, PER_ADDRESS);
         limiter.code_was_right(late);
         assert_eq!(guess(&mut limiter, guesser, start + WINDOW, 1), 0);
-        assert_eq!(limiter.total.used, PER_ADDRESS);
+        assert_eq!(limiter.total, PER_ADDRESS);
     }
 
     #[test]
@@ -284,27 +260,29 @@ mod tests {
     }
 
     #[test]
-    fn memory_is_capped_and_a_flood_does_not_free_a_blocked_address() {
-        let start = Instant::now();
-        let mut limiter = JoinLimiter::new(start);
-        let guesser = ip("203.0.113.7");
-        let late = start + WINDOW - Duration::from_secs(1);
-        guess(&mut limiter, guesser, late, PER_ADDRESS);
-
-        // The worst case: one full window just before the total starts again, one after.
-        let mut most = 0;
-        for n in 0..20_000 {
-            let now = if n < 10_000 { late } else { start + WINDOW };
-            guess(&mut limiter, stranger(n), now, 1);
-            most = most.max(limiter.counts.len() as u32);
+    fn right_codes_are_free_and_leave_nothing_behind() {
+        let now = Instant::now();
+        let mut limiter = JoinLimiter::new(now);
+        for n in 0..2 * TOTAL {
+            let attempt = limiter.start_attempt(stranger(n), now).unwrap();
+            limiter.code_was_right(attempt);
         }
-        assert!((3 * TOTAL..=4 * TOTAL).contains(&most), "{most}");
-        assert_eq!(guess(&mut limiter, guesser, start + WINDOW, 1), 0);
-
-        // Right codes leave nothing behind, and old entries are dropped.
-        let later = start + WINDOW * 3;
-        let attempt = limiter.start_attempt(guesser, later).unwrap();
-        limiter.code_was_right(attempt);
         assert!(limiter.counts.is_empty());
+    }
+
+    #[test]
+    fn a_flood_is_capped_in_memory_and_does_not_free_a_blocked_address() {
+        let now = Instant::now();
+        let mut limiter = JoinLimiter::new(now);
+        let guesser = ip("203.0.113.7");
+        guess(&mut limiter, guesser, now, PER_ADDRESS);
+        for n in 0..5000 {
+            guess(&mut limiter, stranger(n), now, 1);
+        }
+        // The guesser has 2 entries, and each stranger let through has 2 more.
+        let expected = 2 + 2 * (TOTAL - PER_ADDRESS);
+        assert_eq!(limiter.counts.len() as u32, expected);
+        assert_eq!(limiter.counts[&prefixes(guesser)[0]], PER_ADDRESS);
+        assert_eq!(guess(&mut limiter, guesser, now, 1), 0);
     }
 }
