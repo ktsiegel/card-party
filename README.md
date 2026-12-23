@@ -14,3 +14,10 @@ npm run typecheck
 npm test
 npm run build      # type-checks, then writes client/dist
 ```
+
+Deploy only builds of a clean commit. Those include a zip of their exact source,
+which the GPL requires us to offer to players. Other builds print a warning.
+
+## License
+
+GPL-3.0-only. See `LICENSE` and `CREDITS.md`.
