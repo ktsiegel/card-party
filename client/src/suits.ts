@@ -66,7 +66,7 @@ const SYMBOLS: Record<Variant['pips'][number], string> = {
   hanabiAltBlue7: 'M -45,-60 H 45 V -30 H 18 V 60 H -18 V -30 H -45 Z',
   katakanaHe: 'M -64,22 L -20,-42 L 64,32 L 46,52 L -18,-6 L -44,40 Z',
   katakanaNu: 'M 0,-64 L 50,0 L 0,64 L -50,0 Z',
-  rainbow: 'M -64,38 A 64,64 0 0 1 64,38 H 30 A 30,30 0 0 0 -30,38 Z',
+  rainbow: 'M -66,44 C -66,-68 66,-68 66,44 H 46 C 46,-42 -46,-42 -46,44 Z M -36,44 C -36,-28 36,-28 36,44 H 16 C 16,-2 -16,-2 -16,44 Z',
   hashtag:
     'M -36,-60 H -12 V -34 H 12 V -60 H 36 V -34 H 60 V -10 H 36 V 10 H 60 V 34 H 36 V 60 H 12 V 34 H -12 ' +
     'V 60 H -36 V 34 H -60 V 10 H -36 V -10 H -60 V -34 H -36 Z',
@@ -77,28 +77,71 @@ const SYMBOLS: Record<Variant['pips'][number], string> = {
   unoReverse: 'M -62,-18 H 6 V -54 L 64,0 L 6,54 V 18 H -62 Z',
 };
 
-/** Brighter versions of hanabi-live's five main colors and Dark Pink, for cards that show a night sky. */
-const BRIGHT: Record<string, string> = {
-  '#e60000': '#ff2a1c',
-  '#e6e600': '#ffe01a',
-  '#02ec00': '#1ff03a',
-  '#0037ff': '#3585ff',
-  '#6600cc': '#ab4dff',
-  '#800040': '#e0218a',
-};
+/**
+ * How a suit's fireworks burst on its cards. Lengths are fractions of the firework's reach: `inner` is where
+ * the rays start, `spread` how unequal they are, `droop` how far they sag, and `tip` the size of the spark on the end.
+ */
+export interface Firework {
+  rays: number;
+  inner: number;
+  width: number;
+  spread: number;
+  droop: number;
+  tip: number;
+  /** Rings of rays, one inside the other. */
+  shells: number;
+}
+
+export const DOUBLE: Firework = { rays: 20, inner: 0.45, width: 0.1, spread: 0.16, droop: 0, tip: 0, shells: 2 };
+const SPRAY: Firework = { rays: 22, inner: 0.05, width: 0.075, spread: 0.55, droop: 0, tip: 0.05, shells: 1 };
+export const PALM: Firework = { rays: 13, inner: 0, width: 0.1, spread: 0.2, droop: 0.5, tip: 0.07, shells: 1 };
+export const RINGS: Firework = { rays: 18, inner: 0.74, width: 0.12, spread: 0.02, droop: 0, tip: 0, shells: 3 };
+export const PEONY: Firework = { rays: 34, inner: 0.1, width: 0.04, spread: 0.14, droop: 0.12, tip: 0.05, shells: 1 };
 
 export interface SuitLook {
   symbol: string;
-  /** More than one for suits such as Rainbow. */
+  /** Bright enough for a night sky. Fireworks take them in turn, for suits such as Rainbow. */
   colors: readonly string[];
+  /** The hotter color at the heart of a firework of each color. */
+  hearts: readonly string[];
+  firework: Firework;
+  /** Colors of the number and symbol from top to bottom, if they aren't shades of the first color. */
+  ink?: readonly string[];
   /** The color can be as dark as the background, so it needs a light edge. */
   special: boolean;
 }
 
+type Style = Omit<SuitLook, 'symbol' | 'special'>;
+
+const RED: Style = { colors: ['#ff2a1c'], hearts: ['#ffc08a'], firework: DOUBLE };
+const YELLOW: Style = { colors: ['#ffe01a'], hearts: ['#fffbd2'], firework: SPRAY };
+const GREEN: Style = { colors: ['#1ff03a'], hearts: ['#eaffb4'], firework: PALM };
+const BLUE: Style = { colors: ['#3585ff'], hearts: ['#d6f5ff'], firework: RINGS };
+const PURPLE: Style = { colors: ['#ab4dff'], hearts: ['#f3d6ff'], firework: PEONY };
+const FIVE = [RED, YELLOW, GREEN, BLUE, PURPLE];
+const STRIPES = ['#ff4a36', '#ffe01a', '#1ff03a', '#3fa0ff', '#c070ff'];
+
+/** By hanabi-live's name for the suit. C33 adds the rest, which have its colors until then. */
+const STYLES: Record<string, Style> = {
+  Red: RED,
+  Yellow: YELLOW,
+  Green: GREEN,
+  Blue: BLUE,
+  Purple: PURPLE,
+  Rainbow: {
+    colors: FIVE.flatMap(({ colors }) => colors),
+    hearts: FIVE.flatMap(({ hearts }) => hearts),
+    firework: PEONY,
+    ink: [...STRIPES, ...STRIPES], // Once for the number and once for the symbol.
+  },
+  'Dark Pink': { colors: ['#e0218a'], hearts: ['#ffffff'], firework: PALM },
+};
+
 export function suitLook({ suits, pips }: Variant, suitIndex: number): SuitLook {
-  const { fill, fillColors, pip } = suits[suitIndex]!;
+  const { name, fill, fillColors } = suits[suitIndex]!;
   const symbol = SYMBOLS[pips[suitIndex]!];
-  // Brighter, Berry would look like Sky. Suits that come in shades of a color have the pip `auto`.
-  const bright = fill && pip !== 'auto' && BRIGHT[fill];
-  return { symbol, colors: bright ? [bright] : (fillColors ?? [fill]), special: !bright };
+  const style = STYLES[name];
+  if (style) return { symbol, special: false, ...style };
+  const colors = fillColors ?? [fill];
+  return { symbol, special: true, colors, hearts: colors.map(() => '#ffffff'), firework: PEONY };
 }
