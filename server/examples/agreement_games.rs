@@ -1,9 +1,6 @@
 //! Plays seeded random games with the Rust engine, for `client/rules-agreement.js` to check against
 //! the TypeScript rules. Prints one line of JSON per game: the events that each player is sent, and
 //! what the engine says after each move.
-//!
-//! Arguments: how many games to play of No Variant and of Rainbow, how many to play of each curated
-//! variant.
 
 use hanabi_engine::{
     EngineCard, EngineState, Interpretation, Options, PlayerAction, Recipient, RecordedActionType,
@@ -27,22 +24,14 @@ const CURATED: &str =
 const CARELESSNESS: [u64; 4] = [0, 5, 20, 60];
 
 fn main() -> Result<()> {
-    let args: Vec<usize> = std::env::args()
-        .skip(1)
-        .map(|arg| arg.parse())
-        .collect::<std::result::Result<_, _>>()?;
-    let [main_games, curated_games] = args[..] else {
-        panic!("usage: agreement_games <main games> <curated games>");
-    };
-
     let groups: Value = serde_json::from_str(CURATED)?;
     let curated = groups
         .as_array()
         .into_iter()
         .flatten()
         .flat_map(|group| group["recipes"].as_array().expect("a group has recipes"))
-        .map(|recipe| (recipe.as_str().expect("a recipe"), curated_games));
-    let main = ["r-y-g-b-p", "r-y-g-b-ra"].map(|recipe| (recipe, main_games));
+        .map(|recipe| (recipe.as_str().expect("a recipe"), 20));
+    let main = ["r-y-g-b-p", "r-y-g-b-ra"].map(|recipe| (recipe, 500));
 
     let mut out = std::io::stdout().lock();
     let mut seed = 0;

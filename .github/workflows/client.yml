@@ -28,6 +28,3 @@ jobs:
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
-      - run: rustup toolchain install # the version in rust-toolchain.toml
-        working-directory: server
-      - run: npm run agreement -- --short

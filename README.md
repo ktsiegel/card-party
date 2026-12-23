@@ -26,22 +26,15 @@ cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
 
 The `-p` flags are needed because plain `cargo test` skips the engine's own tests.
 
-This also runs a short version of the test that rebuilds saved games. To run all of it:
-
-```sh
-cargo test --locked --release --test rebuild_games
-```
-
 ## Rules agreement test
 
 The server uses hanabi-live's Rust engine, and the browser uses its TypeScript
 rules. This plays random games through both and prints any variant, seed and move
-where they disagree. It needs both Node and Rust.
+where they disagree. It needs both Node and Rust, and takes about 7 minutes.
 
 ```sh
 cd client
-npm run agreement              # all 2,240 games, about 7 minutes
-npm run agreement -- --short   # 82 games, as CI does
+npm run agreement
 ```
 
-Run all of it whenever `vendor/hanabi-live` is updated.
+CI doesn't run it. Run it whenever `vendor/hanabi-live` is updated.

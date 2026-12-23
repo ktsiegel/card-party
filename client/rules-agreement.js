@@ -2,23 +2,17 @@
 // games (server/examples/agreement_games.rs). For each player, this feeds the events that the player
 // is sent to the TypeScript rules, and compares the two after every move. It also does so for a view
 // with nothing hidden. It prints every disagreement, and fails if there are any.
-//
-//   npm run agreement              1,000 standard and rainbow games, and 20 of each curated variant
-//   npm run agreement -- --short   a few games of each
 
-import { execFileSync, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 import { createServer } from 'vite';
 
-const CURATED_VARIANTS = 62;
-const [mainGames, curatedGames] = process.argv.includes('--short') ? [10, 1] : [500, 20];
+// 500 each of No Variant and Rainbow, and 20 of each of the 62 curated variants.
+const EXPECTED_GAMES = 2 * 500 + 62 * 20;
 
-const cwd = new URL('../server/', import.meta.url);
-const cargo = ['--locked', '--release', '--example', 'agreement_games'];
-execFileSync('cargo', ['build', ...cargo], { cwd, stdio: 'inherit' });
-const engine = spawn('cargo', ['run', '--quiet', ...cargo, '--', `${mainGames}`, `${curatedGames}`], {
-  cwd,
+const engine = spawn('cargo', ['run', '--locked', '--release', '--example', 'agreement_games'], {
+  cwd: new URL('../server/', import.meta.url),
   stdio: ['ignore', 'pipe', 'inherit'],
 });
 const engineExit = new Promise((resolve) => engine.once('close', resolve));
@@ -32,8 +26,6 @@ const vite = await createServer({
 const rules = await vite.ssrLoadModule('@hanabi-live/game');
 
 let [games, moves, comparisons, disagreements] = [0, 0, 0, 0];
-const playerCounts = {};
-const endings = {};
 for await (const line of createInterface({ input: engine.stdout })) {
   const game = JSON.parse(line);
   games++;
@@ -48,26 +40,15 @@ for await (const line of createInterface({ input: engine.stdout })) {
       console.log(differences.map((difference) => `  ${difference}`).join('\n'));
     }
   }
-  const { ending, score, turn, endTurn } = game.moves.at(-1).state;
-  let how = ending;
-  if (score === game.moves[0].state.maxScore) {
-    how = 'perfect score';
-  } else if (ending === 'normal') {
-    how = turn === endTurn ? 'last turn' : 'nothing left to play';
-  }
-  endings[how] = (endings[how] ?? 0) + 1;
-  playerCounts[game.numPlayers] = (playerCounts[game.numPlayers] ?? 0) + 1;
 }
 await vite.close();
 
 console.log(`${games} games, ${moves} moves, ${comparisons} comparisons, ${disagreements} views disagree`);
-console.log('Games by number of players:', playerCounts);
-console.log('Games by ending:', endings);
+const exitCode = await engineExit;
 // A run that stopped early or skipped games must not pass.
-const expectedGames = 2 * mainGames + CURATED_VARIANTS * curatedGames;
-const complete = (await engineExit) === 0 && games === expectedGames;
+const complete = exitCode === 0 && games === EXPECTED_GAMES;
 if (!complete) {
-  console.log(`FAILED: expected ${expectedGames} games`);
+  console.log(`FAILED: ${games} of ${EXPECTED_GAMES} games, and the engine exited with ${exitCode}`);
 }
 process.exitCode = complete && disagreements === 0 ? 0 : 1;
 
