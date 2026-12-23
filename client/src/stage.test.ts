@@ -9,6 +9,7 @@ vi.mock('./renderer', () => ({
 }));
 
 test('resize keeps one object until the canvas changes, and a second scene on the same stage draws too', async () => {
+  vi.useFakeTimers();
   vi.stubGlobal('window', { devicePixelRatio: 1 });
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const render = vi.spyOn(RenderPipeline.prototype, 'render').mockImplementation(() => {});
@@ -23,6 +24,14 @@ test('resize keeps one object until the canvas changes, and a second scene on th
   const before = stage.resize();
   expect(stage.resize()).toBe(before);
   expect(stage.renderer.setDrawingBufferSize).toHaveBeenCalledTimes(1);
-  canvas.clientWidth = 500;
+
+  // A window's edge is dragged: nothing changes until it rests.
+  for (canvas.clientWidth = 700; canvas.clientWidth > 500; canvas.clientWidth -= 50) {
+    expect(stage.resize()).toBe(before);
+    vi.advanceTimersByTime(100);
+  }
+  expect(stage.resize()).toBe(before);
+  vi.advanceTimersByTime(250);
   expect(stage.resize()).toMatchObject({ width: 500, height: 400 });
+  expect(stage.renderer.setDrawingBufferSize).toHaveBeenCalledTimes(2);
 });

@@ -2,7 +2,7 @@ import { Group, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipel
 import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Stage } from '../stage';
-import { FULL, type Quality } from './quality';
+import { firstLevel, LEVELS, type Quality, watchFrames } from './quality';
 import type { Frame, MakeSetting, Setting } from './setting';
 import { time, UNREFLECTED } from './shared';
 
@@ -16,6 +16,7 @@ export interface GameScene {
   effects: Group;
   /** Runs a step in every frame, before the setting's own. Steps run in the order they were added. */
   onFrame(step: (frame: Frame) => void): void;
+  /** Fixes the quality. Without it, the scene picks a level for the device and lowers it if frames are slow. */
   setQuality(quality: Quality): void;
 }
 
@@ -43,7 +44,7 @@ function makePipeline(renderer: Stage['renderer'], scene: Scene, camera: Perspec
  * Sets up the scene and runs the game's only animation loop. Call it once per page: nothing it makes is
  * ever freed, so changing the setting means loading the page again.
  */
-export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FULL): GameScene {
+export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
   const { renderer } = stage;
   renderer.toneMapping = NeutralToneMapping;
   renderer.shadowMap.enabled = true;
@@ -52,25 +53,37 @@ export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FUL
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
   const setting = makeSetting(camera, renderer);
-  setting.setQuality(quality);
   const [cards, animals, effects] = [new Group(), new Group(), new Group()];
   const scene = new Scene();
   scene.add(setting.group, cards, animals, effects);
   const pipeline = makePipeline(renderer, scene, camera);
+
+  let quality: Quality;
+  function setQuality(next: Quality): void {
+    quality = next;
+    setting.setQuality(next);
+  }
+  const level = firstLevel();
+  let watch: ReturnType<typeof watchFrames> | undefined = watchFrames(level);
+  setQuality(LEVELS[level]);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const steps: ((frame: Frame) => void)[] = [];
   let seconds = START;
   let previous: number | undefined;
   void renderer.setAnimationLoop((now) => {
-    const viewport = stage.resize();
+    if (previous !== undefined) {
+      const lower = watch?.(now - previous);
+      if (lower) setQuality(LEVELS[lower]);
+    }
+    const viewport = stage.resize(quality);
     camera.aspect = viewport.width / viewport.height;
     const delta = Math.min(now - (previous ?? now), 100) / 1000;
     previous = now;
     const still = calm.matches;
     if (!still) seconds += delta;
     time.value = seconds;
-    const frame = { seconds, delta, still, viewport };
+    const frame = { seconds, delta, still, viewport, quality };
     for (const step of steps) step(frame);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
@@ -85,6 +98,9 @@ export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FUL
     animals,
     effects,
     onFrame: (step) => void steps.push(step),
-    setQuality: setting.setQuality,
+    setQuality(fixed) {
+      watch = undefined;
+      setQuality(fixed);
+    },
   };
 }

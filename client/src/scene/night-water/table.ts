@@ -15,13 +15,11 @@ import {
   attribute,
   cameraPosition,
   exp,
-  float,
   luminance,
   mix,
   normalize,
   normalWorldGeometry,
   positionWorld,
-  reflector,
   screenUV,
   smoothstep,
   uniform,
@@ -29,6 +27,7 @@ import {
   vec3,
 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { makeMirror } from '../mirror';
 import type { Quality } from '../quality';
 import { type Arrangement, TABLE_TOP } from '../setting';
 import { type Float, noise, ON_TABLE, seededRandom, UNREFLECTED } from '../shared';
@@ -164,14 +163,14 @@ export function makeTable(boards: Boards, camera: PerspectiveCamera): Table {
   tableMaterial.colorNode = wooden;
 
   // A faint, blurred glow of the cards and fireworks on the wood, broken up by the grain.
-  const mirror = reflector({ bounces: false, generateMipmaps: true });
-  mirror.target.rotation.x = -Math.PI / 2;
-  mirror.target.position.y = TABLE_TOP;
-  mirror.reflector.getVirtualCamera(camera).layers.set(ON_TABLE);
+  const mirror = makeMirror(camera, TABLE_TOP, 1, true);
+  mirror.camera.layers.set(ON_TABLE);
+  /** Which mipmap to read. Smaller reflections need a larger one to look as blurred. */
+  const blur = uniform(3);
   const wobble = vec2(grain.r.sub(0.12).mul(0.07), grain.a.sub(0.9).mul(0.06));
   const polish = normalize(cameraPosition.sub(positionWorld)).y.oneMinus().pow(3).mul(0.13).add(0.015).mul(grain.a);
   const facingUp = smoothstep(0.9, 0.99, normalWorldGeometry.y);
-  const reflected = mirror.sample(screenUV.flipX().add(wobble)).level(float(3)).rgb;
+  const reflected = mirror.image.sample(screenUV.flipX().add(wobble)).level(blur).rgb;
   tableMaterial.emissiveNode = reflected.mul(polish).mul(facingUp).add(sideLight(wooden).mul(facingUp.oneMinus()));
 
   const top = new Mesh(topShape(), tableMaterial);
@@ -195,10 +194,12 @@ export function makeTable(boards: Boards, camera: PerspectiveCamera): Table {
   }
   return {
     parts,
-    mirror: mirror.target,
+    mirror: mirror.image.target,
     shade: underTable.mul(contact),
-    setQuality({ reflections }) {
-      mirror.reflector.resolutionScale = reflections;
+    setQuality(quality) {
+      // Cards are sharp but seen here only as a blur, so half the lake's size is plenty.
+      mirror.setQuality({ ...quality, reflections: quality.reflections / 2 });
+      blur.value = 3 + Math.log2(quality.reflections);
     },
     arrange(table) {
       size.value.set(table.x, table.z);

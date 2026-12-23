@@ -19,10 +19,8 @@ function makeLamp(): SpotLight {
   lamp.position.set(-1.1, 7.2, 2.6);
   lamp.target.position.set(0, 0.8, -0.2);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
-  lamp.shadow.radius = 5;
   lamp.shadow.bias = -0.0004;
-  // Drawn once a frame, however many reflections there are.
+  // Drawn when `update` says so, and not again for every reflection.
   lamp.shadow.autoUpdate = false;
   return lamp;
 }
@@ -65,6 +63,9 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
     setQuality(quality) {
       water.setQuality(quality);
       table.setQuality(quality);
+      lamp.shadow.mapSize.setScalar(quality.shadows);
+      // In the map's own pixels, so that edges stay equally soft.
+      lamp.shadow.radius = (quality.shadows / 2048) * 5;
     },
     arrange(arrangement) {
       table.arrange(arrangement.table);
@@ -76,6 +77,7 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
       moonlit = viewport;
       water.follow(camera);
       lanterns.update(seconds);
+      // In every frame, or whatever moves would fall into the shadow it cast in the last one.
       lamp.shadow.needsUpdate = true;
     },
   };

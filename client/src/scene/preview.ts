@@ -2,6 +2,7 @@
 import { startStage } from '../stage';
 import type { Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
+import { type Level, LEVELS } from './quality';
 import { startScene } from './scene';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -9,6 +10,9 @@ const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: location.search.includes('webgl') });
 if (stage) {
   const view = startScene(stage, makeNightWater);
+  // ?high, ?medium or ?low fixes the quality.
+  const level = /high|medium|low/.exec(location.search)?.[0] as Level | undefined;
+  if (level) view.setQuality(LEVELS[level]);
   canvas.setAttribute('aria-label', view.setting.description);
   // The look test's tables and views for four players. C20 brings the real camera.
   let shown: Viewport | undefined;

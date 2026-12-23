@@ -16,6 +16,8 @@ export interface Frame {
   still: boolean;
   /** Another object once the picture's size has changed. */
   viewport: Viewport;
+  /** Another object once it has changed. Effects can draw less at a lower one. */
+  quality: Quality;
 }
 
 /** Something on the page that covers part of the picture, in CSS pixels. A DOMRect will do. */
