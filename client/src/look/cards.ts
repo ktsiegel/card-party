@@ -213,10 +213,10 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Group {
   };
 
   seat('yours', 0, 2.3);
-  // The side hands turn most of the way towards you: seen from the side, they couldn't be read.
-  seat([['green', 1], ['purple', 3], ['yellow', 4], ['red', 2]], -2.25, -0.35, 0.6);
+  // The side hands sit near the table's ends and turn towards you: seen from the side, they couldn't be read.
+  seat([['green', 1], ['purple', 3], ['yellow', 4], ['red', 2]], -3.35, -0.4, 0.45);
   seat([['green', 2], ['purple', 4], ['red', 1], ['blue', 3]], 0, -1.9);
-  seat([['blue', 5], ['yellow', 1], ['green', 3], ['purple', 1]], 2.25, -0.35, -0.6);
+  seat([['blue', 5], ['yellow', 1], ['green', 3], ['purple', 1]], 3.35, -0.4, -0.45);
 
   // The top card of each stack, larger than the cards in hand because it lies flat.
   const stacks: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
