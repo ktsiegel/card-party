@@ -48,6 +48,7 @@ if (stage) {
 
   const furniture = makeFurniture(renderer, camera);
   const cards = makeCards(furniture.darkWood);
+  cards.setLeft(50 - DECK.length);
   const lanterns = makeLanterns(furniture.darkWood);
   const fireworks = makeFireworks();
   const water = makeWater(camera);

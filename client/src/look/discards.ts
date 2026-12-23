@@ -5,13 +5,13 @@ const DISCARDS: Card[] = [
   ['red', 1], ['red', 4], ['yellow', 3], ['green', 1], ['blue', 1], ['blue', 1], ['blue', 4], ['purple', 2],
 ];
 
-/** Fills the panel with small card fronts, with a gap where the suit changes. */
+/** Fills the panel with small card fronts, grouped by suit. */
 export function showDiscards(panel: HTMLElement): void {
   panel.setAttribute('aria-label', `Discards: ${DISCARDS.map((card) => card.join(' ')).join(', ')}`);
-  DISCARDS.forEach((card, i) => {
-    const face = printFace(card, 144);
-    if (i > 0 && card[0] !== DISCARDS[i - 1]![0]) face.className = 'next-suit';
-    panel.querySelector('div')!.append(face);
-  });
+  for (const suit of new Set(DISCARDS.map(([name]) => name))) {
+    const group = document.createElement('span');
+    group.append(...DISCARDS.filter(([name]) => name === suit).map((card) => printFace(card, 144)));
+    panel.querySelector('div')!.append(group);
+  }
   panel.hidden = false;
 }

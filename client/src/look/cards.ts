@@ -4,12 +4,17 @@ import {
   Color,
   ExtrudeGeometry,
   Group,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   MeshStandardMaterial,
   type MeshStandardNodeMaterial,
+  RingGeometry,
   Shape,
   SRGBColorSpace,
+  Vector3,
 } from 'three/webgpu';
+import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 import { type SuitName, SUITS } from './suits';
@@ -21,6 +26,8 @@ const CORNER = 0.063;
 const THICKNESS = 0.02;
 const SPACING = 0.9;
 const HAND = 4;
+/** How far apart cards lie in the draw pile. */
+const PILED = 0.014;
 
 export type Card = [suit: SuitName, rank: number];
 
@@ -336,6 +343,8 @@ function printBack(): HTMLCanvasElement {
 export interface Cards {
   group: Group;
   arrange(layout: Layout): void;
+  /** How many cards are left in the draw pile. */
+  setLeft(count: number): void;
 }
 
 /** Four hands of four and the five stacks, as in a four-player game. */
@@ -398,9 +407,41 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     card.scale.setScalar(1.25);
     card.position.set((i - 2) * 1.09, THICKNESS / 2 + 0.004, 0);
   });
+
+  // The draw pile, never quite straight.
+  const pile = new Group();
+  const undrawn = new InstancedMesh(face, [back, edge], 50);
+  const random = seededRandom(8);
+  const flat = new Matrix4().makeRotationX(-Math.PI / 2).scale(new Vector3(1, 1, PILED / THICKNESS));
+  for (let i = 0; i < 50; i++) {
+    const askew = new Matrix4().makeRotationY((random() - 0.5) * 0.09);
+    askew.setPosition((random() - 0.5) * 0.035, (i + 0.5) * PILED, (random() - 0.5) * 0.035);
+    undrawn.setMatrixAt(i, askew.multiply(flat));
+  }
+  undrawn.castShadow = undrawn.receiveShadow = true;
+  undrawn.layers.set(UNREFLECTED);
+  undrawn.layers.enable(ON_TABLE);
+  // Marks the place when the pile runs out.
+  const outline = new Mesh(new RingGeometry(0.46, 0.5, 4, 1, Math.PI / 4), edge);
+  outline.scale.set(WIDTH * Math.SQRT2, HEIGHT * Math.SQRT2, 1);
+  outline.rotation.x = -Math.PI / 2;
+  outline.position.y = 0.004;
+  outline.layers.set(UNREFLECTED);
+  const number = makeLabel(0.4);
+  pile.add(undrawn, outline, number.sprite);
+  group.add(pile);
+
   return {
     group,
+    setLeft(count) {
+      undrawn.count = count;
+      undrawn.visible = count > 0;
+      outline.visible = count === 0;
+      number.sprite.position.y = count * PILED + 0.1;
+      number.write(String(count));
+    },
     arrange(layout) {
+      pile.position.set(layout.pile.x, TABLE_TOP, layout.pile.z);
       yours.position.set(0, TABLE_TOP, layout.yours);
       stacks.position.set(0, TABLE_TOP, layout.stacks);
       far.position.set(0, TABLE_TOP, layout.far);

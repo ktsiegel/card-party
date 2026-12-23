@@ -87,31 +87,33 @@
         font-size: 0.8125rem;
         opacity: 0.8;
       }
-      #discards div {
+      #discards div,
+      #discards span {
         display: flex;
         flex-wrap: wrap;
         gap: 0.25rem;
+      }
+      #discards div {
+        column-gap: 0.65rem;
       }
       #discards canvas {
         width: 2.75rem;
         height: auto;
         border-radius: 0.2rem;
       }
-      #discards .next-suit {
-        margin-left: 0.4rem;
-      }
       @media (max-width: 600px) {
         #discards {
           left: 0.75rem;
         }
-        #discards div {
+        #discards div,
+        #discards span {
           gap: 0.15rem;
+        }
+        #discards div {
+          column-gap: 0.35rem;
         }
         #discards canvas {
           width: 2rem;
-        }
-        #discards .next-suit {
-          margin-left: 0.2rem;
         }
       }
       #discards canvas {

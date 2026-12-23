@@ -8,6 +8,8 @@ export interface Layout {
   yours: number;
   stacks: number;
   far: number;
+  /** The draw pile. */
+  pile: { x: number; z: number };
   /** The right hand, turned in towards the middle but not all the way to you. The left one mirrors it. */
   side: { x: number; z: number; turn: number };
   /** `aim` is the height it looks at, above the far side of the table. */
@@ -21,6 +23,7 @@ const WIDE: Layout = {
   yours: 2.22,
   stacks: -1.21,
   far: -2.22,
+  pile: { x: -2.75, z: 1.2 },
   side: { x: 4.38, z: -0.7, turn: 0.745 },
   camera: { y: 6.6, z: 10.46, aim: 2.05 },
   view: { up: 0.46, across: 0.735 },
@@ -32,6 +35,7 @@ const NARROW: Layout = {
   yours: 2.46,
   stacks: 0.43,
   far: -2.46,
+  pile: { x: -3.35, z: 1.25 },
   side: { x: 3.36, z: -0.42, turn: 0.71 },
   camera: { y: 8.52, z: 8.8, aim: 3.1 },
   view: { up: 0.72, across: 0.5 },
