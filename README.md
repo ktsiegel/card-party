@@ -31,6 +31,13 @@ cd server
 cargo run          # http://127.0.0.1:8080, this computer only
 ```
 
+Open exactly that address: the server refuses connections from pages of any
+other. To use it with `npm run dev` instead, name that page's address:
+
+```sh
+HANABI_ORIGIN=http://127.0.0.1:5173 cargo run
+```
+
 Its settings are at the top of `server/src/main.rs`.
 
 The `-p` flags in the tests are needed because plain `cargo test` skips the engine's own tests.
