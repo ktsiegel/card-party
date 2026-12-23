@@ -51,7 +51,10 @@ export interface Setting {
   landing: Landing;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
-  /** Call this whenever the layout, the panels or the place where the camera rests change. The moon is placed anew. */
+  /**
+   * Call this before the first frame, and again whenever the layout, the panels or the place where the camera
+   * rests change. The moon is placed anew.
+   */
   arrange(arrangement: Arrangement): void;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
