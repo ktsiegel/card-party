@@ -72,8 +72,8 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): vo
         waiting = false;
         history.replaceState(null, '', location.pathname); // The link has done its work.
       }
-      // For C38: the lobby goes here, with "that's not me". If `location.hash` still has a code, this
-      // browser came back to its seat through a link, perhaps to another room.
+      // For C38: the lobby goes here, with "that's not me". A code in `location.hash` can be from a link
+      // to another room, but also from an old one, after the browser's Back button.
       const reconnecting = status === 'connecting' ? ' Reconnecting…' : '';
       say(`You’re in room ${code}. The lobby isn’t built yet.${reconnecting}`);
     } else if (status === 'connecting') {
@@ -83,7 +83,7 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): vo
     } else {
       waiting = false;
       const [field, problem] = error ? problemWith(error) : [];
-      say(problem ?? (unanswered ? 'The connection dropped before the server answered. Try again.' : ''), field);
+      say(problem ?? (unanswered ? 'The connection dropped. Try again. If your name is taken, wait a minute.' : ''), field);
       unanswered = false;
       if (appears && !fields.name.value) {
         fields.name.focus();
@@ -116,11 +116,18 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): vo
     waiting = true;
     // If this can't be sent, the connection is closing, and `update` soon says so.
     connection.send(joining ? { type: 'joinRoom', code, name } : { type: 'createRoom', name });
-    say(joining ? 'Joining the room…' : 'Creating a room…');
+    say(`${joining ? 'Joining the' : 'Creating a'} room… If this takes long, reload the page.`);
   }
 
   const useLink = () => {
-    fields.code.value = readCode(location.hash) || fields.code.value;
+    const code = readCode(location.hash);
+    if (!roomCodeSchema.safeParse(code).success) {
+      return;
+    }
+    fields.code.value = code;
+    if (!form.hidden && !waiting && connection.view().status === 'connected') {
+      say(''); // The last problem was with another code.
+    }
   };
   useLink();
   // Opening a link in a tab that already shows the site doesn't load the page again.

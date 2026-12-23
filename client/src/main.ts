@@ -1,3 +1,4 @@
+import './zod-setup';
 import { connect } from './connection';
 import { useFirstView } from './scene/first-view';
 import { makeNightWater } from './scene/night-water/night-water';

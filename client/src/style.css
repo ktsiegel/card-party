@@ -133,6 +133,17 @@ body {
 #reload {
   margin-top: 0.75rem;
 }
+/* A phone on its side: its keyboard covers all but the top. */
+@media (max-height: 480px) {
+  #start section {
+    display: flex;
+    flex-direction: column;
+  }
+  #enter:not([hidden]) + #note {
+    order: -1;
+    margin: 0 0 0.5rem;
+  }
+}
 /* Narrow like a phone: everything is above the lake, where an on-screen keyboard doesn't cover it. */
 @media (max-width: 600px) {
   #start {

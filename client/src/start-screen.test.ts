@@ -37,7 +37,7 @@ let page: Record<'enter' | 'name' | 'code' | 'create' | 'join' | 'note' | 'reloa
 let socket: { onmessage(event: { data: string }): void; onclose(): void };
 let sent: object[];
 const stored = new Map<string, string>();
-const address = { hash: '', pathname: '/' };
+const address = { hash: '', pathname: '/', reload: vi.fn() };
 const say = (message: ServerMessage) => socket.onmessage({ data: JSON.stringify(message) });
 
 /** Opens the site. The server hasn't said anything yet. */
@@ -51,7 +51,15 @@ function open(hash = '') {
   return connection;
 }
 const create = () => page.create.listeners.get('click')!({});
-const join = () => page.enter.listeners.get('submit')!({ preventDefault() {} });
+const join = () => {
+  const preventDefault = vi.fn();
+  page.enter.listeners.get('submit')!({ preventDefault });
+  expect(preventDefault).toHaveBeenCalled(); // Otherwise the page loads again.
+};
+const openLink = (hash: string) => {
+  address.hash = hash;
+  window.dispatchEvent(new Event('hashchange'));
+};
 const busy = () => [page.create, page.join].map((button) => button.attributes.get('aria-disabled'));
 const invalid = () => (['name', 'code'] as const).filter((id) => page[id].attributes.get('aria-invalid') === 'true');
 
@@ -99,7 +107,7 @@ test('creating a room asks for a name first, and remembers it', () => {
   create();
   create(); // An impatient second click.
   expect(sent).toEqual([{ type: 'createRoom', name: 'Ana' }]);
-  expect([page.note.textContent, busy()]).toEqual(['Creating a room…', ['true', 'true']]);
+  expect([page.note.textContent, busy()]).toEqual(['Creating a room… If this takes long, reload the page.', ['true', 'true']]);
   say(joined);
   expect(page.enter.hidden).toBe(true);
   expect(page.note.textContent).toContain('H7KM2X');
@@ -116,10 +124,14 @@ test('a link fills in the code, also in a page that is already open', () => {
   expect(page.code.value).toBe('H7KM2X');
   join();
   expect([page.note.textContent, sent]).toEqual(['Enter your name first.', []]);
-  address.hash = '#abcdef';
-  window.dispatchEvent(new Event('hashchange'));
+  openLink('#abcdef');
+  expect([page.code.value, page.note.textContent, invalid()]).toEqual(['ABCDEF', '', []]);
+  openLink('#<b>call me</b>');
+  expect(page.code.value).toBe('ABCDEF');
   page.name.value = 'Ana';
   join();
+  openLink('#abcdef');
+  expect(page.note.textContent).toContain('Joining');
   expect(sent).toEqual([{ type: 'joinRoom', code: 'ABCDEF', name: 'Ana' }]);
   say(joined);
   expect(address.hash).toBe('');
@@ -161,7 +173,7 @@ test.for<[ErrorCode, string, string[]]>([
   page.name.value = 'Ana';
   for (const _ of [1, 2]) {
     join();
-    expect([page.note.textContent, invalid()]).toEqual(['Joining the room…', []]);
+    expect([page.note.textContent, invalid()]).toEqual(['Joining the room… If this takes long, reload the page.', []]);
     say(refused(code));
     expect(page.note.textContent).toContain(message);
     expect([invalid(), busy()]).toEqual([fields, ['false', 'false']]);
@@ -212,9 +224,18 @@ test('a dropped connection keeps what was typed, and asks to try again', () => {
   expect(page.note.textContent).toContain('Connecting…');
   create();
   vi.advanceTimersToNextTimer();
+  socket.onclose(); // The first retry fails too.
+  vi.advanceTimersToNextTimer();
   say(hello);
   expect(page.note.textContent).toContain('connection dropped');
+  expect(page.note.textContent).toContain('If your name is taken, wait a minute');
   expect([page.name.value, busy(), sent.length]).toEqual(['Ana', ['false', 'false'], 2]);
+
+  // Nothing was waiting this time.
+  socket.onclose();
+  vi.advanceTimersToNextTimer();
+  say(hello);
+  expect([page.note.textContent, busy()]).toEqual(['', ['false', 'false']]);
 });
 
 test('a page that can’t go on offers a reload', () => {
@@ -223,4 +244,6 @@ test('a page that can’t go on offers a reload', () => {
   say(refused('openedElsewhere'));
   expect([page.enter.hidden, page.reload.hidden]).toEqual([true, false]);
   expect(page.note.textContent).toContain('another tab');
+  page.reload.listeners.get('click')!({});
+  expect(address.reload).toHaveBeenCalled();
 });

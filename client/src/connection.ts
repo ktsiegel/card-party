@@ -226,7 +226,7 @@ export function connect(
     return { latest: error };
   }
 
-  open();
+  openWhenVisible();
   return {
     view: () => view,
     subscribe(listener) {
