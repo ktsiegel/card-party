@@ -1,3 +1,5 @@
+pub mod join_limiter;
+
 #[cfg(test)]
 mod tests {
     use hanabi_engine::{GameSetup, Interpretation, Options, create_game};
