@@ -60,6 +60,7 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
     darkWood,
     table: table.parts,
     landing: { water: WATER_LEVEL, deck: DECK, posts: [...HANGING, ...dock.posts] },
+    bursts: [0.38, 0.62, 0.45, 0.55],
     setQuality(quality) {
       water.setQuality(quality);
       table.setQuality(quality);

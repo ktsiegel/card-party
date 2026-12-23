@@ -268,5 +268,7 @@ test('every suit of every variant has its own symbol', () => {
     for (const color of looks.flatMap(({ colors }) => colors)) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/i); // The drawing adds two digits for how clear it is.
     }
+    // One for each color, or a firework has none.
+    for (const { colors, hearts } of looks) expect(hearts, recipe).toHaveLength(colors.length);
   }
 });

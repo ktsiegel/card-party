@@ -18,8 +18,8 @@ export default defineConfig({
     proxy: { '/socket': { target: 'ws://127.0.0.1:8080', ws: true } },
   },
   preview: { host: '127.0.0.1' },
-  // Three.js's WebGPU build is one large chunk, above Vite's 500 kB default.
-  build: { chunkSizeWarningLimit: 1000 },
+  // Three.js's WebGPU build and the rules are one large chunk, above Vite's 500 kB default.
+  build: { chunkSizeWarningLimit: 1200 },
   test: {
     projects: [
       { extends: true, test: { name: 'client', include: ['src/**/*.test.ts'] } },

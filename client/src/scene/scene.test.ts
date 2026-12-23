@@ -30,6 +30,7 @@ const makeSetting: MakeSetting = (camera) => ({
   darkWood: new MeshStandardNodeMaterial(),
   table: [],
   landing: { water: 0, posts: [] },
+  bursts: [],
   setQuality: ({ reflections }) => calls.push(`quality ${reflections}`),
   arrange: () => {},
   update: () => calls.push(`setting sees camera at ${camera.matrixWorld.elements[12]}`),

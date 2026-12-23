@@ -1,4 +1,4 @@
-// The discards and the list of turns, over the picture. index.html has their elements and style.
+// The discards and the list of turns, over the picture. index.html has their elements, and style.css their style.
 
 import { getCardName, getClueName, getRankName, type LogEntry } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
@@ -52,7 +52,7 @@ function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void
       return [];
     }
     names.push(...cards.map(({ suitIndex, rank }) => getCardName(suitIndex, rank, variant)));
-    const faces = cards.map(({ suitIndex, rank }) => drawCard(suitLook(variant, suitIndex), rank, pixels));
+    const faces = cards.map((card) => drawCard(variant, card, pixels));
     return [element('span', ...faces)];
   });
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
