@@ -1,4 +1,4 @@
-import type { Variant } from '@hanabi-live/game';
+import type { Rank, Variant } from '@hanabi-live/game';
 import {
   AdditiveBlending,
   Color,
@@ -27,6 +27,10 @@ export const MOST = 5;
 /** Seconds from launch to burst, and from launch until the last ember is out. */
 const RISE = 1.35;
 const LIFETIME = 7;
+/** Seconds between launches, at least. More than three flashes a second can set off seizures. */
+export const GAP = 0.4;
+/** How old a firework must be before another takes its place, so that none is cut off while it is bright. */
+export const SPENT = RISE + 2;
 /** The moment that is shown, standing still, to someone who prefers reduced motion. */
 const STILL_AGE = RISE + 1;
 /** How far a burst of size 1 reaches. */
@@ -58,7 +62,7 @@ interface Style {
   shape: 'ball' | 'ring' | 'palm';
 }
 
-/** One for each suit of a variant, in order, so that they can be told apart without color. */
+/** One for each suit of a variant, in order, so that they can be told apart without color. The last is the neutral one's. */
 const STYLES: readonly Style[] = [
   { shell: 0.56, heart: 0.2, reach: 8.2, spread: 0.1, life: 2.7, tail: 0.95, width: 0.07, brightness: 0.8, twinkle: 0.25, shape: 'ball' },
   { shell: 0.42, heart: 0.12, reach: 6.9, spread: 0.35, life: 2.5, tail: 0.6, width: 0.066, brightness: 1, twinkle: 0.9, shape: 'ball' },
@@ -66,6 +70,7 @@ const STYLES: readonly Style[] = [
   { shell: 0.5, heart: 0.26, reach: 8, spread: 0.05, life: 2.8, tail: 0.34, width: 0.08, brightness: 1.35, twinkle: 0.2, shape: 'ring' },
   { shell: 0.72, heart: 0.08, reach: 7, spread: 0.24, life: 4.3, tail: 1.25, width: 0.05, brightness: 0.55, twinkle: 0.5, shape: 'ball' },
   { shell: 0.6, heart: 0.1, reach: 8, spread: 0.6, life: 3, tail: GLITTER_TAIL, width: 0.14, brightness: 2.2, twinkle: 0.3, shape: 'ball' },
+  { shell: 0.3, heart: 0.6, reach: 7.4, spread: 0, life: 3, tail: 0.18, width: 0.12, brightness: 1.6, twinkle: 0.2, shape: 'ball' },
 ];
 
 /** Works out the speed, timing and look of every spark of a style. The GPU does the rest. */
@@ -114,9 +119,11 @@ function makeSparks(style: Style, trail: PlaneGeometry): InstancedBufferGeometry
       life = style.life * (1 + random() * 0.55);
       [tail, width, heat, twinkle, brightness] = [GLITTER_TAIL, 0.075, 0.35 + random() * 0.65, 1, 2.1];
     }
+    // All are out before their firework is taken down.
+    life = Math.min(life!, LIFETIME - birth);
     direction.multiplyScalar(reach! * drag);
     velocity.setXYZW(place, direction.x, direction.y, direction.z, drag);
-    timing.setXYZW(place, birth, life!, tail!, random());
+    timing.setXYZW(place, birth, life, tail!, random());
     look.setXYZW(place, width!, heat!, twinkle!, brightness!);
   }
 
@@ -172,11 +179,11 @@ export function setSparkColors(color: string, spark: Color, heart: Color): void 
 }
 
 /** For variants that hide the result. */
-const NEUTRAL = { colors: ['#e8ecff'], style: STYLES[3]!, size: 0.8 };
+const NEUTRAL = { colors: ['#e8ecff'], style: STYLES[6]!, size: 0.8 };
 /** Omni has the most. */
 const MOST_COLORS = 7;
 /** Every firework's spark colors, then its heart colors. */
-const palette = Array.from({ length: MOST * MOST_COLORS * 2 }, () => new Color(0, 0, 0));
+export const palette = Array.from({ length: MOST * MOST_COLORS * 2 }, () => new Color(0, 0, 0));
 const paletteNode = uniformArray(palette, 'color');
 
 /** One firework in the air. */
@@ -288,9 +295,16 @@ function makeGlowMaterial(): SpriteNodeMaterial {
 }
 
 export interface Fireworks {
-  /** For a card that was played, bigger the higher it is. Nothing happens before the scene's first frame. */
+  /**
+   * For a card that was played, bigger the higher it is. Nothing happens before the scene's first frame, or
+   * when launches come faster than people play, as when a hidden tab catches up. That also keeps the flashes
+   * within the limit of three a second, which the bomb's flash counts towards too.
+   */
   launch(variant: Variant, suitIndex: number, rank: number): void;
-  /** Always the same, for variants that hide which card was played. */
+  /**
+   * Always the same, for variants that hide the result. There, a failed play must launch it too, at the same
+   * moment as a successful one would, and without the bomb.
+   */
   launchNeutral(): void;
   /** What new fireworks should burst clear of. Call it whenever the page's panels change. */
   arrange(panels: readonly Panel[]): void;
@@ -326,12 +340,15 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
   });
   /** Lights the table and the cards. The animals' own material already has this light. */
   const light = standIn(new DirectionalLight('#ffffff', 1.1));
+  // The same objects, so that the light also follows what later steps, such as the bomb's, do to the flash.
   light.color = flash.color.value;
+  flash.position.value = light.position;
   effects.add(light);
 
   let viewport: Viewport | undefined;
   let panels: readonly Panel[] = [];
   let launches = 0;
+  let sinceLaunch = GAP;
 
   /** Finds a place below the panels and above the water, and answers with the size there of a burst that fills it. */
   function aim({ width, height }: Viewport, target: Vector3): number {
@@ -343,7 +360,10 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     });
     const highest = Math.min(...places.map(({ y }) => y));
     const open = places.filter(({ y }) => y === highest);
-    const { x, y } = open[launches++ % open.length]!;
+    // Level with the camera is the horizon. A burst that is all below it would be beside the table.
+    const horizon = ((1 - camera.getWorldDirection(target).setY(0).add(camera.position).project(camera).y) / 2) * height;
+    // If the panels reach that far down, more of it shows at the right, as they are at the left.
+    const { x, y } = highest > horizon + radius ? { x: width - radius, y: horizon } : open[launches % open.length]!;
     target.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     // As far off as a burst of that size on screen can be with its lowest sparks at the water.
     const spread = (radius * 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / height;
@@ -353,8 +373,9 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
   }
 
   function launch({ colors, style, size }: { colors: readonly string[]; style: Style; size: number }): void {
-    if (!viewport) return;
-    const { shot, sparks, glow } = slots.reduce((oldest, next) => (next.shot.time > oldest.shot.time ? next : oldest));
+    const { shot, sparks, glow } = slots[launches % MOST]!;
+    if (!viewport || sinceLaunch < GAP || shot.time < SPENT) return;
+    sinceLaunch = 0;
     shot.time = 0;
     shot.size = aim(viewport, shot.to) * size;
     shot.from.set(shot.to.x * 0.8, setting.landing.water, shot.to.z);
@@ -371,12 +392,14 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     shot.heart.multiplyScalar(1 / colors.length);
     sparks.geometry = geometries[STYLES.indexOf(style)]!;
     sparks.visible = glow.visible = true;
+    launches++;
   }
 
   const thrown = new Color();
   let started = false;
   onFrame((frame) => {
     viewport = frame.viewport;
+    sinceLaunch += frame.delta;
     pixelAngle.value = (2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / viewport.height;
     for (const geometry of geometries) geometry.instanceCount = Math.round((SPARKS + EMBERS) * frame.quality.particles);
     // Whatever else flashes adds to this in a later step.
@@ -405,12 +428,12 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     // Many bursts at once would turn the whole night grey.
     const { r, g, b } = flash.color.value;
     flash.color.value.multiplyScalar(BRIGHTEST / Math.max(BRIGHTEST, r, g, b));
-    light.position.copy(flash.position.value);
     started = true;
   });
 
   return {
     launch(variant, suitIndex, rank) {
+      if (!variant.suits[suitIndex] || !variant.ranks.includes(rank as Rank)) return launch(NEUTRAL);
       // Ranks above 5 are START cards, which begin a stack as a 1 does.
       const step = rank > 5 ? 1 : rank;
       launch({ colors: suitLook(variant, suitIndex).colors, style: STYLES[suitIndex]!, size: 0.4 + step * 0.12 });
