@@ -11,7 +11,7 @@ import {
   SRGBColorSpace,
 } from 'three/webgpu';
 import type { Layout } from './layout';
-import { ON_TABLE, UNREFLECTED } from './shared';
+import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 import { type SuitName, SUITS } from './suits';
 import { TABLE_TOP } from './table';
 
@@ -67,107 +67,269 @@ function printed(canvas: HTMLCanvasElement, glow: number, shade: number): MeshSt
   });
 }
 
-/** Where each rank's symbols go: offset from the card's center, size, and whether it is upside down. */
-type Pip = [x: number, y: number, size: number, flipped?: boolean];
-const ENDS: Pip[] = [[0, -120, 1], [0, 120, 1, true]];
-const SIDES: Pip[] = [[-90, 0, 1], [90, 0, 1, true]];
-const CENTER: Pip = [0, 0, 1.2];
-const PIPS: Record<number, Pip[]> = {
-  1: [[0, 0, 1.8]],
-  2: [[0, -90, 1.4], [0, 90, 1.4, true]],
-  3: [...ENDS, CENTER],
-  4: [...ENDS, ...SIDES],
-  5: [...ENDS, ...SIDES, CENTER],
+/** Everything on a card is drawn from its center, in hanabi-live's units of 286 by 406. */
+type Context = CanvasRenderingContext2D;
+
+/** Slanted brush numbers, about 52 by 90. */
+const NUMBERS: Record<number, string> = {
+  1: 'M 8,24 C 18,19 27,12 33,1 V 90',
+  2: 'M 5,24 C 8,8 17,1 29,1 C 43,1 51,10 51,23 C 51,45 26,62 3,88 C 20,82 38,92 57,84',
+  3: 'M 6,15 C 12,5 19,1 29,1 C 42,1 49,9 49,20 C 49,33 38,41 22,43 C 42,42 54,50 54,65 C 54,81 42,90 26,90 C 14,90 6,85 1,76',
+  4: 'M 34,1 C 26,25 14,46 0,62 C 20,58 40,63 61,58 M 43,30 V 91',
+  5: 'M 53,2 C 40,6 28,1 16,4 L 11,41 C 17,35 23,33 30,33 C 45,33 54,44 54,60 C 54,79 42,90 26,90 C 14,90 6,85 1,76',
 };
 
-/** The classic card face from hanabi-live's drawCards.ts (GPL-3.0), in its units of 286 by 406. */
-export function printFace([name, rank]: Card, pixels?: number): HTMLCanvasElement {
-  const suit = SUITS[name];
-  return print((context, width, height) => {
-    context.fillStyle = '#ffffff';
-    context.fillRect(0, 0, width, height);
-    const scale = width / 286;
-    context.scale(scale, scale);
-    context.fillStyle = context.strokeStyle = suit.fill;
+/** Where each rank's fireworks burst, and how far they reach. They keep clear of the numbers. */
+const BURSTS: Record<number, [x: number, y: number, reach: number][]> = {
+  1: [[16, -34, 90]],
+  2: [[50, -104, 76], [-46, 46, 76]],
+  3: [[60, -124, 60], [10, -32, 54], [-68, 58, 56]],
+  4: [[20, -144, 44], [84, -92, 48], [4, -36, 48], [-64, 56, 58]],
+  5: [[18, -148, 40], [88, -122, 40], [32, -62, 44], [-84, 46, 44], [-10, 54, 44]],
+};
+
+/**
+ * How each suit bursts, in the manner of its firework over the lake. Lengths are fractions of the reach:
+ * `inner` is where rays start, `spread` how unequal they are, and `tip` the size of the spark on the end.
+ */
+interface Style {
+  rays: number;
+  inner: number;
+  width: number;
+  spread: number;
+  droop: number;
+  tip: number;
+  shells: number;
+}
+const STYLES: Record<SuitName, Style> = {
+  red: { rays: 20, inner: 0.45, width: 0.1, spread: 0.16, droop: 0, tip: 0, shells: 2 },
+  yellow: { rays: 22, inner: 0.05, width: 0.075, spread: 0.55, droop: 0, tip: 0.05, shells: 1 },
+  green: { rays: 13, inner: 0, width: 0.1, spread: 0.2, droop: 0.5, tip: 0.07, shells: 1 },
+  blue: { rays: 18, inner: 0.74, width: 0.12, spread: 0.02, droop: 0, tip: 0, shells: 3 },
+  purple: { rays: 34, inner: 0.1, width: 0.04, spread: 0.14, droop: 0.12, tip: 0.05, shells: 1 },
+};
+
+/** Each suit's firelight: its card color made bright enough for a night sky, and the hotter color at its heart. */
+const LIGHT: Record<SuitName, [string, string]> = {
+  red: ['#ff2a1c', '#ffc08a'],
+  yellow: ['#ffe01a', '#fffbd2'],
+  green: ['#1ff03a', '#eaffb4'],
+  blue: ['#3585ff', '#d6f5ff'],
+  purple: ['#ab4dff', '#f3d6ff'],
+};
+const SILVER: [string, string] = ['#c4ccda', '#ffffff'];
+
+/** Fills a circle with colors that fade outwards. */
+function glow(context: Context, x: number, y: number, reach: number, ...colors: string[]): void {
+  const light = context.createRadialGradient(x, y, 0, x, y, reach);
+  colors.forEach((color, i) => light.addColorStop(i / (colors.length - 1), color));
+  context.fillStyle = light;
+  context.fillRect(x - reach, y - reach, reach * 2, reach * 2);
+}
+
+function burst(context: Context, style: Style, [spark, heart]: [string, string], [x, y, reach]: [number, number, number], random: () => number): void {
+  // The light it throws on the smoke around it.
+  glow(context, x, y, reach * 1.7, `${spark}b8`, `${spark}78`, `${spark}2c`, `${spark}00`);
+  const { rays, inner, width, spread, droop, tip, shells } = style;
+  const trail = context.createRadialGradient(x, y, 0, x, y, reach * 1.1);
+  trail.addColorStop(0, '#ffffff');
+  trail.addColorStop(0.35, heart);
+  trail.addColorStop(0.75, `color-mix(in srgb, ${spark}, ${heart} 20%)`);
+  trail.addColorStop(1, `color-mix(in srgb, ${spark}, ${heart} 45%)`);
+  context.fillStyle = trail;
+  for (let shell = 0; shell < shells; shell++) {
+    const size = reach * (1 - shell * 0.34);
+    for (let i = 0; i < rays; i++) {
+      const angle = ((i + shell / 2 + (random() - 0.5) * 0.5) / rays) * Math.PI * 2;
+      const length = size * (1 - random() * spread);
+      const thick = size * width * (0.7 + random() * 0.6);
+      // Along the ray, sagging as sparks fall.
+      const at = (t: number): [number, number] => [x + Math.cos(angle) * length * t, y + Math.sin(angle) * length * t + droop * size * t * t];
+      const [tailX, tailY] = at(inner);
+      const [bendX, bendY] = at((inner + 1) / 2);
+      const [headX, headY] = at(1 - tip);
+      const [offX, offY] = [(-Math.sin(angle) * thick) / 2, (Math.cos(angle) * thick) / 2];
+      context.globalAlpha = 0.65 + random() * 0.35;
+      context.beginPath();
+      context.moveTo(tailX, tailY);
+      context.quadraticCurveTo(bendX + offX, bendY + offY, headX + offX, headY + offY);
+      context.lineTo(headX - offX, headY - offY);
+      context.quadraticCurveTo(bendX - offX, bendY - offY, tailX, tailY);
+      context.fill();
+      context.beginPath();
+      context.arc(headX, headY, Math.max(thick / 2, size * tip * (0.7 + random() * 0.6)), 0, 7);
+      context.fill();
+    }
+  }
+  context.globalAlpha = 1;
+  glow(context, x, y, reach * 0.42, '#ffffff', `${heart}a0`, `${heart}00`);
+}
+
+/** The white card, its edges shaded, and the night sky that the rest is drawn into. */
+function night(context: Context, width: number, colors: string[], random: () => number): void {
+  context.scale(width / 286, width / 286);
+  context.translate(143, 203);
+  context.fillStyle = '#f6f3ec';
+  context.fillRect(-143, -203, 286, 406);
+  context.save();
+  context.beginPath();
+  context.rect(-129, -189, 258, 378);
+  context.clip();
+  context.fillStyle = colors.at(-1)!;
+  context.fillRect(-143, -203, 286, 406);
+  context.save();
+  context.scale(0.74, 1);
+  glow(context, 0, -10, 245, ...colors);
+  context.restore();
+  // Drifting smoke, then stars.
+  for (let i = 0; i < 7; i++) glow(context, random() * 220 - 110, random() * 260 - 130, 40 + random() * 50, '#ffffff16', '#ffffff0a', '#ffffff00');
+  context.fillStyle = '#ffffff';
+  for (let i = 0; i < 60; i++) {
+    context.globalAlpha = 0.25 + random() * 0.6;
     context.beginPath();
-    context.roundRect(4, 4, 278, 398, 23);
-    context.globalAlpha = 0.3;
+    context.arc(random() * 258 - 129, random() * 300 - 189, 0.5 + random() ** 4 * 1.3, 0, 7);
     context.fill();
-    context.globalAlpha = 0.7;
-    context.lineWidth = 8;
+  }
+  context.globalAlpha = 1;
+}
+
+/** A pagoda above a wall and trees, its roofs lit from the sky in `light`. */
+function skyline(context: Context, light: string, dark: string): void {
+  const roof = (x: number, y: number, half: number, rise: number): void => {
+    const shape = new Path2D(
+      `M ${-half * 0.4},${-rise} C ${-half * 0.55},${-rise * 0.35} ${-half * 0.8},${-rise * 0.1} ${-half * 1.12},${-rise * 0.32} ` +
+        `Q ${-half * 0.98},${rise * 0.12} ${-half * 0.8},${rise * 0.2} H ${half * 0.8} Q ${half * 0.98},${rise * 0.12} ${half * 1.12},${-rise * 0.32} ` +
+        `C ${half * 0.8},${-rise * 0.1} ${half * 0.55},${-rise * 0.35} ${half * 0.4},${-rise} Z`,
+    );
+    context.save();
+    context.translate(x, y);
+    const lit = context.createLinearGradient(0, -rise, 0, rise * 0.25);
+    lit.addColorStop(0, light);
+    lit.addColorStop(0.45, `color-mix(in srgb, ${light}, ${dark} 35%)`);
+    lit.addColorStop(1, dark);
+    context.fillStyle = lit;
+    context.fill(shape);
+    context.clip(shape);
+    // Rows of tiles.
+    context.strokeStyle = `${dark}90`;
+    context.lineWidth = 1.6;
+    context.beginPath();
+    for (let i = -8; i <= 8; i++) {
+      context.moveTo((i / 8) * half * 0.4, -rise);
+      context.quadraticCurveTo((i / 8) * half * 0.6, -rise * 0.2, (i / 8) * half * 1.15, rise * 0.3);
+    }
     context.stroke();
-    context.globalAlpha = 1;
+    context.restore();
+  };
+  // Treetops.
+  context.fillStyle = dark;
+  context.beginPath();
+  for (let x = -140; x < 150; x += 11) context.arc(x, 180 - 10 * Math.cos(x * 0.045) - 4 * Math.sin(x * 0.9), 15, 0, 7);
+  context.fill();
+  context.fillRect(-143, 176, 286, 30);
+  context.fillRect(-72, 60, 3, 50);
+  for (const [y, half] of [[104, 34], [130, 42], [158, 50]] as const) {
+    context.fillStyle = dark;
+    context.fillRect(-70 - half * 0.62, y, half * 1.24, 30);
+    roof(-70, y, half, 17);
+  }
+  roof(60, 172, 84, 17);
+  context.fillStyle = dark;
+  context.fillRect(-20, 175, 170, 20);
+}
 
-    context.strokeStyle = '#000000';
-    context.lineJoin = 'round';
-    // Canvas shadows ignore the scale.
-    context.shadowBlur = 10 * scale;
-    // Shadow under the fill, then an outline without one.
-    const ink = (fill: () => void, outline: () => void): void => {
-      context.shadowColor = 'rgba(0, 0, 0, 0.9)';
-      fill();
-      context.shadowColor = 'transparent';
-      outline();
-    };
+/** Closes the picture, and gives the card the fine weave and shaded edge of a printed one. */
+function finish(context: Context): void {
+  context.restore();
+  context.strokeStyle = '#0006';
+  context.lineWidth = 1.2;
+  context.strokeRect(-129, -189, 258, 378);
+  context.beginPath();
+  for (let x = -143; x < 143; x += 2.4) context.rect(x, -203, 0.8, 406);
+  for (let y = -203; y < 203; y += 2.4) context.rect(-143, y, 286, 0.8);
+  context.fillStyle = '#00000012';
+  context.fill();
+  const edge = context.createLinearGradient(-143, -203, 143, 203);
+  edge.addColorStop(0, '#ffffff');
+  edge.addColorStop(1, '#8d8778');
+  context.strokeStyle = edge;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.roundRect(-143, -203, 286, 406, 23);
+  context.stroke();
+}
 
-    const label = String(rank);
-    context.font = 'bold 128px Arial, sans-serif';
-    for (const turn of [0, Math.PI]) {
+/** A night sky with as many fireworks as the card's rank, in the format of the published game's cards. */
+export function printFace([name, rank]: Card, pixels = 384): HTMLCanvasElement {
+  const light = LIGHT[name];
+  return print((context, width) => {
+    const random = seededRandom(rank * 10 + name.length);
+    night(context, width, ['#44bcf4', '#2790e2', '#1552b4', '#0a1f62', '#060d36'], random);
+    // Darker sky where the numbers go.
+    for (const side of [-1, 1]) {
       context.save();
-      context.translate(143, 203);
-      context.rotate(turn);
-      context.lineWidth = 2;
-      ink(
-        () => context.fillText(label, 19 - 143, 110 - 203),
-        () => context.strokeText(label, 19 - 143, 110 - 203),
-      );
+      context.scale(0.5, 1);
+      glow(context, side * 144, side * 100, 165, '#050a30e0', '#050a30b0', '#050a3000');
       context.restore();
     }
-    const symbol = new Path2D(suit.symbol);
-    for (const [x, y, size, flipped] of PIPS[rank]!) {
+    for (const place of BURSTS[rank]!) burst(context, STYLES[name], light, place, random);
+    skyline(context, light[0], '#070b2a');
+    finish(context);
+
+    context.lineJoin = context.lineCap = 'round';
+    const number = new Path2D();
+    // A slanted brush: thick one way and thin the other.
+    for (let i = -9; i <= 9; i++) number.addPath(new Path2D(NUMBERS[rank]), new DOMMatrix([1.1, 0, -0.17, 1.08, i, i * -0.55]));
+    const badge = new Path2D();
+    badge.addPath(new Path2D(SUITS[name].symbol), new DOMMatrix([0.55, 0, 0, 0.55, 24, 148]));
+    const ink = context.createLinearGradient(0, 0, 0, 180);
+    ink.addColorStop(0, `color-mix(in srgb, ${light[0]}, #fff 40%)`);
+    ink.addColorStop(0.5, light[0]);
+    ink.addColorStop(0.56, `color-mix(in srgb, ${light[0]}, #fff 25%)`);
+    ink.addColorStop(1, light[0]);
+    // A pale outline would only blur the smallest cards.
+    const rim = width < 200 ? ink : `color-mix(in srgb, ${light[0]}, #fff 75%)`;
+    for (const turn of [0, Math.PI]) {
       context.save();
-      context.translate(143 + x, 203 + y);
-      context.scale(0.4 * size, 0.4 * size);
-      if (flipped) context.rotate(Math.PI);
-      context.lineWidth = 5;
-      ink(
-        () => context.fill(symbol),
-        () => context.stroke(symbol),
-      );
+      context.rotate(turn);
+      context.translate(-97, -171);
+      for (const [color, extra] of [['#04082a', 13], [rim, 6], [ink, 0]] as const) {
+        context.strokeStyle = context.fillStyle = color;
+        context.lineWidth = 8 + extra;
+        context.stroke(number);
+        context.lineWidth = extra;
+        if (extra) context.stroke(badge);
+        context.fill(badge);
+      }
       context.restore();
     }
   }, pixels);
 }
 
 function printBack(): HTMLCanvasElement {
-  return print((context, width, height) => {
-    context.fillStyle = '#f4ead6';
-    context.fillRect(0, 0, width, height);
-    context.beginPath();
-    context.roundRect(20, 20, width - 40, height - 40, 26);
-    context.fillStyle = '#1a2c5c';
-    context.fill();
-    context.clip();
-    context.strokeStyle = '#d9a441';
+  return print((context, width) => {
+    const random = seededRandom(5);
+    night(context, width, ['#8791a6', '#5f6a82', '#3d465d', '#262d42', '#171c2e'], random);
+    burst(context, STYLES.purple, SILVER, [-52, -112, 74], random);
+    burst(context, STYLES.red, SILVER, [40, 0, 88], random);
+    burst(context, STYLES.green, SILVER, [74, -130, 56], random);
+    burst(context, STYLES.blue, SILVER, [-72, 48, 48], random);
+    skyline(context, '#9aa3b5', '#0e1222');
+    // A plum branch in front, coming into flower.
+    context.strokeStyle = context.fillStyle = '#0e1222';
     context.lineCap = 'round';
-    // One large firework in gold thread.
-    for (let i = 0; i < 32; i++) {
-      const angle = (i / 32) * Math.PI * 2;
-      const reach = i % 2 ? 0.36 : 0.45;
-      context.lineWidth = i % 2 ? 4 : 7;
-      context.beginPath();
-      context.moveTo(width / 2 + Math.cos(angle) * width * 0.1, height / 2 + Math.sin(angle) * width * 0.1);
-      context.lineTo(width / 2 + Math.cos(angle) * width * reach * 0.84, height / 2 + Math.sin(angle) * width * reach * 0.84);
-      context.stroke();
-      context.beginPath();
-      context.arc(width / 2 + Math.cos(angle) * width * reach, height / 2 + Math.sin(angle) * width * reach, i % 2 ? 5 : 9, 0, 7);
-      context.fillStyle = '#f0c465';
-      context.fill();
+    [[9, 'M 140,-62 C 110,-52 96,-70 66,-56'], [5, 'M 70,-57 C 44,-46 34,-60 4,-38 M 104,-60 C 92,-84 70,-86 58,-104'], [3, 'M 36,-52 C 22,-66 8,-64 -4,-74 M 84,-60 C 74,-40 56,-34 50,-16 M 78,-86 C 76,-100 84,-108 82,-120']].forEach(([thick, path]) => {
+      context.lineWidth = thick as number;
+      context.stroke(new Path2D(path as string));
+    });
+    for (const [x, y] of [[4, -38], [-4, -74], [22, -64], [50, -16], [66, -36], [58, -104], [82, -120], [70, -88], [44, -52]] as const) {
+      for (let i = 0; i < 5; i++) {
+        context.beginPath();
+        context.arc(x + 4.5 * Math.cos(i * 1.257), y + 4.5 * Math.sin(i * 1.257), 3.6, 0, 7);
+        context.fill();
+      }
     }
-    context.lineWidth = 5;
-    context.beginPath();
-    context.roundRect(40, 40, width - 80, height - 80, 16);
-    context.stroke();
+    finish(context);
   });
 }
 
