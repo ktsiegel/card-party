@@ -214,6 +214,54 @@
           max-height: 100%;
         }
       }
+      /* Starts below the panels, which stay in use. */
+      #ending {
+        position: fixed;
+        inset: 45dvh 0 auto;
+        box-sizing: border-box;
+        width: min(22rem, 100vw - 1.5rem);
+        max-height: 53dvh;
+        padding: 1rem 1.5rem 1.25rem;
+        overflow-y: auto;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 1rem;
+        background: rgb(6 11 26 / 0.85);
+        color: inherit;
+        text-align: center;
+        text-wrap: balance;
+      }
+      #ending h2 {
+        margin: 0;
+        outline: none;
+        font-size: 1.25rem;
+        font-weight: 500;
+      }
+      #ending p {
+        margin: 0 0 0.75rem;
+      }
+      #ending b {
+        color: #ffcf87;
+        font-size: 3rem;
+        font-weight: 300;
+        line-height: 1.2;
+      }
+      #ending-note:empty {
+        display: none;
+      }
+      #ending button {
+        height: 2.75rem;
+        padding: 0 1.25rem;
+        border: 1px solid rgb(255 207 135 / 0.5);
+        border-radius: 0.6rem;
+        background: none;
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      #ending button:focus-visible {
+        outline: 2px solid #ffcf87;
+        outline-offset: 2px;
+      }
       [hidden] {
         display: none !important;
       }
@@ -231,6 +279,12 @@
         <ol></ol>
       </details>
     </div>
+    <dialog id="ending" aria-labelledby="ending-how" aria-describedby="ending-score ending-note">
+      <h2 id="ending-how" tabindex="-1" autofocus></h2>
+      <p id="ending-score"><b></b><span></span></p>
+      <p id="ending-note"></p>
+      <button type="button">Back to start</button>
+    </dialog>
     <p id="message" role="alert" hidden></p>
     <script type="module" src="/src/main.ts"></script>
   </body>
