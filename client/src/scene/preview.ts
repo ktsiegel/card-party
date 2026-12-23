@@ -1,5 +1,6 @@
 // The scene by itself, for working on it: `npm run dev`, then /scene.html. The build leaves this page out.
 import { startStage } from '../stage';
+import type { Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
 import { startScene } from './scene';
 
@@ -9,10 +10,15 @@ const stage = await startStage(canvas, document.querySelector<HTMLElement>('#mes
 if (stage) {
   const view = startScene(stage, makeNightWater);
   canvas.setAttribute('aria-label', view.setting.description);
-  // The look test's views for four players. C20 brings the real camera.
-  view.onFrame(({ viewport: { width, height } }) => {
+  // The look test's tables and views for four players. C20 brings the real camera.
+  let shown: Viewport | undefined;
+  view.onFrame(({ viewport }) => {
+    if (viewport === shown) return;
+    shown = viewport;
     const { camera } = view;
-    const [y, z, aim, up, across] = width < height * 1.1 ? [8.52, 8.8, 3.1, 0.72, 0.5] : [6.6, 10.46, 2.05, 0.46, 0.735];
+    const narrow = viewport.width < viewport.height * 1.1;
+    view.setting.arrange({ table: narrow ? { x: 5.1, z: 2.83 } : { x: 6.1, z: 2.5 }, panels: [] });
+    const [y, z, aim, up, across] = narrow ? [8.52, 8.8, 3.1, 0.72, 0.5] : [6.6, 10.46, 2.05, 0.46, 0.735];
     camera.position.set(0, y, z);
     camera.lookAt(0, aim, -4);
     camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;

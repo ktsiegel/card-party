@@ -1,11 +1,11 @@
-import { Group, RenderPipeline } from 'three/webgpu';
+import { Box3, Group, MeshStandardNodeMaterial, QuadMesh, RenderPipeline } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
 import type { Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
 import { FULL } from './quality';
 import { startScene } from './scene';
-import type { Frame, MakeSetting } from './setting';
+import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
 
 const calm = { matches: false };
 /** What happened, in order. */
@@ -14,13 +14,16 @@ let sizes: (Viewport | null)[] = [];
 let frame: (now: number) => void;
 
 const stage = {
-  renderer: { shadowMap: {}, setAnimationLoop: async (loop: typeof frame) => (frame = loop) },
+  renderer: { shadowMap: {}, getRenderTarget() {}, setRenderTarget() {}, setAnimationLoop: async (loop: typeof frame) => (frame = loop) },
   resize: () => sizes.shift() ?? null,
 } as unknown as Stage;
 
 const makeSetting: MakeSetting = (camera) => ({
   description: 'A test',
   group: new Group(),
+  darkWood: new MeshStandardNodeMaterial(),
+  table: [],
+  landing: { water: 0, posts: [] },
   setQuality: ({ reflections }) => calls.push(`quality ${reflections}`),
   arrange: () => {},
   update: () => calls.push(`setting sees camera at ${camera.matrixWorld.elements[12]}`),
@@ -31,6 +34,8 @@ beforeEach(() => {
   calm.matches = false;
   sizes = [{ width: 800, height: 400, pixelRatio: 1 }];
   vi.stubGlobal('matchMedia', () => calm);
+  // The wood is drawn once, into a texture.
+  vi.spyOn(QuadMesh.prototype, 'render').mockImplementation(() => {});
   vi.spyOn(RenderPipeline.prototype, 'render').mockImplementation(() => void calls.push('render'));
 });
 
@@ -71,11 +76,26 @@ test('steps can tell when the picture changes size', () => {
   expect(seen[2]).not.toBe(seen[0]);
 });
 
-test('the lake works as a setting', () => {
-  const view = startScene(stage, makeNightWater);
-  view.setting.arrange({ table: { x: 6, z: 2.5 }, panels: [] });
+test('the dock holds its table, whatever its size, and tells others what stands on it', () => {
+  const { setting } = startScene(stage, makeNightWater);
+  const { deck, posts } = setting.landing;
+  // The widest and the deepest tables of the look test, both for five players.
+  for (const table of [{ x: 7.29, z: 2.77 }, { x: 5.85, z: 2.97 }]) {
+    setting.arrange({ table, panels: [] });
+    setting.group.updateMatrixWorld(true);
+    const [top, ...rest] = setting.table.map((mesh) => new Box3().setFromObject(mesh, true));
+    expect(top!.max.y).toBeCloseTo(TABLE_TOP, 1);
+    expect(top!.max.x).toBeCloseTo(table.x, 0);
+    expect(top!.max.z).toBeCloseTo(table.z, 0);
+    for (const { min, max } of rest) {
+      // The frame and the legs are under the top, and on the dock.
+      expect(max.y).toBeLessThan(TABLE_TOP);
+      expect(min.x > deck!.left && max.x < deck!.right && min.z > deck!.back && max.z < deck!.front).toBe(true);
+    }
+    // Neither the posts nor the lanterns touch the table.
+    for (const { x, z, radius } of posts) expect((x / (table.x + radius)) ** 2 + (z / (table.z + radius)) ** 2).toBeGreaterThan(1);
+  }
   frame(0);
-  view.setQuality({ reflections: 0.25 });
+  setting.setQuality({ reflections: 0.25 });
   expect(calls).toEqual(['render']);
-  expect(view.setting.description).not.toBe('');
 });

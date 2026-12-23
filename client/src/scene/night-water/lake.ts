@@ -5,6 +5,9 @@ import { flash, type Float, tint, type Vec3 } from '../shared';
 /** The dock lies at height 0, and the lake a little below it. */
 export const WATER_LEVEL = -0.6;
 
+/** The edges of the dock's walking surface. */
+export const DECK = { left: -8.4375, right: 8.4375, back: -6.3, front: 11 };
+
 /** The pale blue that distance fades into. Sky, ridges, mist and water all meet in it. */
 export const HAZE = tint('#2a4b7c', 0.5);
 
@@ -19,6 +22,9 @@ export const LANTERNS: readonly Lantern[] = [
   { position: new Vector3(-6.02, 3.24, -5.33), radius: 0.661, brightness: 1 },
   { position: new Vector3(6.05, 2.68, -5.06), radius: 0.47, brightness: 0.72 },
 ];
+
+/** Where each lantern's post stands, `side` units further out than the lantern. */
+export const postOf = ({ position }: Lantern) => ({ x: position.x + Math.sign(position.x) * 1.15, z: position.z });
 
 /** How much lantern and firework light reaches a point in the air, used to light mist and water. */
 export function lightInAir(point: Vec3): Vec3 {
