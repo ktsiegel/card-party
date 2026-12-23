@@ -1,0 +1,113 @@
+import { AdditiveBlending, Group, MathUtils, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
+import { exp, smoothstep, uniform, uv, vec3 } from 'three/tsl';
+import { type Frame, TABLE_TOP } from '../setting';
+import { seededRandom, time, UNREFLECTED } from '../shared';
+import { makeBody } from './body';
+import { makeFountain, makeSmoke } from './particles';
+
+/** How much of the fuse is left after 0, 1, 2 and 3 wrong cards. The last bit is inside the collar. */
+const FUSE = [1, 0.4, 0.15, 0.04] as const;
+/** This many wrong cards end the game. */
+export const STRIKES = 3;
+/** Seconds for the fuse to burn to its next length. */
+const BURN = 1;
+/** Longer than any smoke lasts, in seconds. */
+const LONG_AGO = 99;
+const SPARKS = 34;
+const PUFFS = 9;
+
+export interface Bomb {
+  group: Group;
+  readonly strikes: number;
+  /** Stands it on the table. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
+  place(spot: { x: number; z: number; size: number }): void;
+  /** Plays a wrong card: the fuse burns down to its next length. */
+  strike(): void;
+  /** Shows a number of wrong cards at once, as after a reconnect. 0 starts again. */
+  show(strikes: number): void;
+  /** Called every frame, after `place`. */
+  update(frame: Frame): void;
+}
+
+export function makeBomb(): Bomb {
+  const { body, cut, fuseEnd } = makeBody();
+
+  // At the tip: a fountain of small sparks for as long as the fuse burns, and its glow.
+  const tip = uniform(new Vector3());
+  const sputter = uniform(1);
+  const fountain = makeFountain(SPARKS, time.mul(1.7), tip, sputter);
+  const spray = seededRandom(3);
+  for (let i = 0; i < SPARKS; i++) {
+    const angle = spray() * 6.28;
+    const speed = 0.5 + spray() * 0.9;
+    fountain.set(i, [0, 0, 0, i / SPARKS], [Math.cos(angle) * speed, 0.4 + spray() * 1.1, Math.sin(angle) * speed, 0.16 + spray() * 0.26], [1, 0.62, 0.2, 0.008]);
+  }
+  const glowMaterial = new SpriteNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
+  const reach = uv().sub(0.5).length().mul(2);
+  glowMaterial.colorNode = vec3(1, 0.5, 0.14).mul(exp(reach.mul(-6)).sub(Math.exp(-6)).max(0)).mul(2.4).add(vec3(1.4, 1.1, 0.6).mul(smoothstep(0.16, 0.05, reach)));
+  const glow = new Sprite(glowMaterial);
+  glow.layers.set(UNREFLECTED);
+  // Only ever dimmed, as hiding a light recompiles every material.
+  const light = new PointLight('#ff9d4a', 0);
+
+  /** Seconds since the last wrong card. */
+  const sinceStrike = uniform(LONG_AGO);
+  // Always drawn, too small to see until there is some, so that its shader is ready for the first wrong card.
+  const smoke = makeSmoke(PUFFS, sinceStrike);
+
+  const group = new Group();
+  group.add(body, fountain.mesh, glow, light, smoke.mesh);
+
+  let size = 1;
+  let strikes = 0;
+  /** The share of the fuse that was left at the last wrong card. */
+  let before = 1;
+  const burnt = (): number => Math.min(1, sinceStrike.value / BURN);
+  const lengthNow = (): number => before + (FUSE[strikes]! - before) * MathUtils.smoothstep(burnt(), 0, 1);
+  return {
+    group,
+    get strikes() {
+      return strikes;
+    },
+    place(spot) {
+      size = spot.size;
+      body.position.set(spot.x, TABLE_TOP, spot.z);
+      body.scale.setScalar(size);
+    },
+    strike() {
+      if (strikes === STRIKES) return;
+      before = lengthNow();
+      strikes++;
+      sinceStrike.value = 0;
+      // Smoke rises from where the fuse was, behind the running flame.
+      const random = seededRandom(strikes);
+      const at = new Vector3();
+      for (let i = 0; i < PUFFS; i++) {
+        fuseEnd(before + (FUSE[strikes]! - before) * (i / (PUFFS - 1)), at);
+        smoke.set(i, [at.x, at.y + size * 0.15, at.z, i * 0.11], [random() - 0.5, 0.5 + random() * 0.6, 0, 0.9 + random() * 0.7], [size * (0.38 + random() * 0.3), 1.2, random()]);
+      }
+    },
+    show(next) {
+      strikes = next;
+      before = FUSE[strikes]!;
+      sinceStrike.value = LONG_AGO;
+    },
+    update({ seconds, delta, still }) {
+      sinceStrike.value += delta;
+      const burn = burnt();
+      const length = lengthNow();
+      cut(length);
+      fuseEnd(length, tip.value);
+      // The flame leaps up while the fuse burns down.
+      const leap = still ? 0 : Math.sin(burn * Math.PI);
+      const flicker = 1 + Math.sin(seconds * 11) * 0.06 + Math.sin(seconds * 17.3) * 0.05;
+      const lit = strikes < STRIKES || burn < 1;
+      fountain.mesh.visible = glow.visible = lit;
+      sputter.value = size * 2.6 * (1 + leap * 1.3);
+      glow.scale.setScalar(size * (2.1 + leap * 1.4) * flicker);
+      glow.position.copy(tip.value);
+      light.position.copy(tip.value).y += size * 0.5;
+      light.intensity = lit ? size * size * (3 + leap * 3) * flicker : 0;
+    },
+  };
+}
