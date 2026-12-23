@@ -25,9 +25,3 @@ cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
 ```
 
 The `-p` flags are needed because plain `cargo test` skips the engine's own tests.
-
-This also runs a short version of the test that rebuilds saved games. To run all of it:
-
-```sh
-cargo test --locked --release --test rebuild_games
-```

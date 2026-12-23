@@ -1,4 +1,5 @@
 pub mod join_limiter;
+pub mod saved_games;
 
 #[cfg(test)]
 mod tests {
