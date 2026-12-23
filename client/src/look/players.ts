@@ -39,6 +39,8 @@ export interface Players {
   /** Lights the name of the player whose turn it is. */
   setTurn(player: number): void;
   play(action: ActionId): void;
+  /** Everyone is shocked, one after another. */
+  upset(): void;
   /** Swaps the animal that the ray meets for the next one. False if it meets none. */
   swap(ray: Raycaster): boolean;
 }
@@ -138,6 +140,9 @@ export function makePlayers(names: string[], sit?: Sit): Players {
       avatarOf(players[0]!.animal).play(action);
       // Let it finish before any swing.
       nextSwing[0] = Math.max(nextSwing[0]!, now + 8);
+    },
+    upset() {
+      players.forEach(({ animal }, i) => setTimeout(() => avatarOf(animal).play(i % 2 ? 'nope' : 'sob'), 400 + i * 230));
     },
     swap(ray) {
       const hit: Intersection | undefined = ray.intersectObjects(players.map(({ body }) => body.children[0]!), false)[0];

@@ -111,6 +111,60 @@
         color: #ffcf87;
         font-variant-numeric: tabular-nums;
       }
+      #counts {
+        position: fixed;
+        top: calc(var(--discards, 0px) + 0.5rem);
+        left: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 0.2rem;
+        font-size: 0.8125rem;
+      }
+      #counts a {
+        width: 1.75rem;
+        border-radius: 0.875rem;
+        color: inherit;
+        line-height: 1.75rem;
+        text-align: center;
+        text-decoration: none;
+      }
+      #counts a:first-of-type {
+        margin-left: 0.3rem;
+      }
+      #counts a:hover,
+      #counts a[aria-current] {
+        background: rgb(255 207 135 / 0.25);
+      }
+      #counts a:focus-visible {
+        outline: 2px solid #ffcf87;
+      }
+      /* Beside the panels, which fill the space below the discards. */
+      @media (max-width: 1150px) {
+        #counts {
+          left: 23.75rem;
+          flex-wrap: wrap;
+          width: 3.75rem;
+        }
+        #counts a:first-of-type {
+          margin-left: 0;
+        }
+      }
+      @media (max-width: 780px) {
+        #counts {
+          top: 3.75rem;
+          left: auto;
+          right: 0.75rem;
+        }
+      }
+      @media (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        #counts {
+          top: calc(var(--discards, 0px) + 0.5rem);
+          left: 1.25rem;
+          right: auto;
+          flex-wrap: wrap;
+          width: 3.75rem;
+        }
+      }
       #discards {
         position: fixed;
         top: 1rem;
@@ -681,6 +735,7 @@
       <p>Discards</p>
       <div></div>
     </div>
+    <nav id="counts" aria-label="Number of players" hidden>Players</nav>
     <section id="clues" aria-label="Clues given" hidden>
       <button type="button">Clues</button>
       <p role="status"></p>

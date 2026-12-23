@@ -20,7 +20,7 @@ export interface Giver {
 }
 
 /** The panel for giving a clue, and the count of clues left. `send` receives each clue you give. */
-export function makeGiver(history: ClueHistory, deck: readonly Card[], send: (choice: ClueChoice) => void): Giver {
+export function makeGiver(history: ClueHistory, deck: readonly Card[], players: number, send: (choice: ClueChoice) => void): Giver {
   const form = document.querySelector<HTMLFormElement>('#giver')!;
   const toggle = form.querySelector('button')!;
   const note = form.querySelector('p')!;
@@ -38,7 +38,7 @@ export function makeGiver(history: ClueHistory, deck: readonly Card[], send: (ch
     parent.append(label);
     return label;
   };
-  PLAYERS.forEach((player, i) => {
+  PLAYERS.slice(0, players).forEach((player, i) => {
     if (i > 0) addOption(people, 'player', i).lastElementChild!.textContent = player;
   });
   const labels = CHOICES.map(({ type, value }, i) => {

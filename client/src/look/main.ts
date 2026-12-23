@@ -21,6 +21,7 @@ import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
 import { layoutFor } from './layout';
 import { makePlayers } from './players';
+import { sampleGame } from './sample';
 import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { TABLE_TOP } from './table';
@@ -33,6 +34,9 @@ const readout = document.querySelector<HTMLButtonElement>('#fps')!;
 
 // ?webgl checks the fallback renderer.
 const query = new URLSearchParams(location.search);
+/** From links such as #3-players. Only the hash of a page's address works where the look test is hosted. */
+const count = [2, 3, 5].find((players) => location.hash.includes(`${players}-players`)) ?? 4;
+addEventListener('hashchange', () => location.reload());
 
 const stage = await startStage(canvas, message, { forceWebGL: query.has('webgl') });
 if (stage) {
@@ -47,12 +51,13 @@ if (stage) {
   camera.layers.enable(UNREFLECTED);
 
   const setting = makeDock(renderer, camera);
-  const cards = makeCards(setting.darkWood);
-  const players = makePlayers([...PLAYERS], setting.sit);
+  const sample = sampleGame(count);
+  const cards = makeCards(setting.darkWood, sample.start.hands.map((hand) => hand.map((order) => sample.deck[order]!)));
+  const players = makePlayers(PLAYERS.slice(0, count), setting.sit);
   const fireworks = makeFireworks();
   scene.add(setting.group, cards.group, players.group, fireworks.group);
 
-  const bomb = makeBomb({ table: setting.table, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
+  const bomb = makeBomb({ table: setting.table, loose: [cards.group], animals: players.solids, landing: setting.landing, still: () => stillCamera.matches, onExplode: explode, onReset: showStrikes });
   scene.add(bomb.group);
 
   const burstLight = new DirectionalLight('#ffffff', 0);
@@ -74,7 +79,7 @@ if (stage) {
   pipeline.outputNode = vec4(renderOutput(vec4(graded, 1)).rgb.add(vec3(dither)), 1);
 
   const stillCamera = matchMedia('(prefers-reduced-motion: reduce)');
-  let layout = layoutFor(1);
+  let layout = layoutFor(1, count);
   const eye = new Vector3();
   const aim = new Vector3();
   function moveCamera(seconds: number): void {
@@ -118,13 +123,27 @@ if (stage) {
 
   controls.hidden = readout.hidden = false;
   const discards = document.querySelector<HTMLElement>('#discards')!;
+  // Each number of players is a page of its own, so nothing is left over from the last.
+  const counts = document.querySelector<HTMLElement>('#counts')!;
+  for (const players of [2, 3, 4, 5]) {
+    const link = document.createElement('a');
+    link.href = `#${players}-players`;
+    link.textContent = String(players);
+    if (players === count) link.setAttribute('aria-current', 'page');
+    counts.append(link);
+  }
+  counts.hidden = false;
   const pickCard = cardPicker(cards.group, camera, canvas);
   const history = showClues(document.querySelector<HTMLElement>('#clues')!, discards, cards.group, pickCard);
+  function explode(): void {
+    showStrikes();
+    players.upset();
+  }
   const strike = (): void => {
     bomb.strike();
     showStrikes();
   };
-  runSample({ history, cards, discards, camera, players, bomb, strike, pickCard, launch });
+  runSample({ sample, history, cards, discards, camera, players, bomb, strike, pickCard, launch });
   const ray = new Raycaster();
   canvas.addEventListener('click', (event) => {
     if (pickCard(event)) return;
@@ -168,7 +187,7 @@ if (stage) {
     const resized = stage.resize();
     if (resized) {
       camera.aspect = resized.width / resized.height;
-      layout = layoutFor(camera.aspect);
+      layout = layoutFor(camera.aspect, count);
       setting.arrange(layout);
       cards.arrange(layout);
       bomb.place(layout.bomb.x, TABLE_TOP, layout.bomb.z, layout.bomb.size);

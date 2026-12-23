@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import type { Card } from './cards';
 import { DECK, describeCards, replay, takeTurn, TURNS } from './clues';
 import { cluesFor } from './giving';
+import { sampleGame } from './sample';
 
 test('a clue touches all matching cards in the hand at that time, and only those', () => {
   const { hands, clues } = replay(
@@ -18,10 +19,18 @@ test('a clue touches all matching cards in the hand at that time, and only those
   expect(hands).toEqual([[0, 1, 2], [3, 5, 6]]);
 });
 
-test('the sample game follows the rules, from a whole deck', () => {
+test.each([2, 3, 4, 5])('the sample game for %i players follows the rules, and it is your turn', (players) => {
   // It throws if a turn isn't allowed.
-  const { playStacks } = replay(DECK, TURNS);
-  for (const stack of playStacks) expect(stack.map((order) => DECK[order]![1])).toEqual(stack.map((_, i) => i + 1));
+  const { deck, start } = sampleGame(players);
+  for (const stack of start.playStacks) {
+    expect(stack.map((order) => deck[order]![1])).toEqual(stack.map((_, i) => i + 1));
+    expect(stack).not.toEqual([]);
+  }
+  expect(start.turn % players).toBe(0);
+  expect(start.hands.map((hand) => hand.length)).toEqual(Array(players).fill(players < 4 ? 5 : 4));
+});
+
+test('the deck is whole', () => {
   const copies = [0, 3, 2, 2, 2, 1];
   for (const card of DECK) expect(DECK.filter((other) => other.join() === card.join())).toHaveLength(copies[card[1]]!);
   expect(DECK).toHaveLength(50);

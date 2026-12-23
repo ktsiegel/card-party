@@ -1,10 +1,11 @@
 import { type Camera, Object3D, Vector3 } from 'three/webgpu';
 import { type Bomb, STRIKES } from './bomb';
 import type { Cards } from './cards';
-import { type Action, type ClueHistory, DECK, type Game, MOST_CLUES, type PickCard, PLAYERS, replay, takeTurn, TURNS } from './clues';
+import { type Action, type ClueHistory, type Game, MOST_CLUES, type PickCard, PLAYERS, takeTurn } from './clues';
 import { showDiscards } from './discards';
 import { makeGiver } from './giving';
 import type { Players } from './players';
+import type { Sample } from './sample';
 import type { SuitName } from './suits';
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -173,6 +174,7 @@ function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickC
 }
 
 interface Table {
+  sample: Sample;
   history: ClueHistory;
   cards: Cards;
   discards: HTMLElement;
@@ -186,16 +188,16 @@ interface Table {
 }
 
 /** Stands in for the server in the look test. You take real turns, and your teammates only pass. */
-export function runSample({ history, cards, discards, camera, players, bomb, strike, pickCard, launch }: Table): void {
+export function runSample({ sample: { deck, start }, history, cards, discards, camera, players, bomb, strike, pickCard, launch }: Table): void {
   const find = (name: string): Object3D => cards.group.getObjectByName(name)!;
-  const slots = [0, 1, 2, 3].map((i) => find(`hand 0 ${i}`));
+  const slots = start.hands[0]!.map((_, i) => find(`hand 0 ${i}`));
   let game: Game;
   let passing = 0;
   /** The card on its way from your hand. */
   let flying: Object3D | undefined;
 
   function startTurn(): void {
-    const player = game.turn % PLAYERS.length;
+    const player = game.turn % start.hands.length;
     const over = bomb.strikes === STRIKES;
     players.setTurn(player);
     giver.startTurn(game, over ? 'The table blew up. Restart to play again' : player === 0 ? undefined : `${PLAYERS[player]}'s turn`);
@@ -210,8 +212,8 @@ export function runSample({ history, cards, discards, camera, players, bomb, str
 
   function show(now: Game): void {
     game = now;
-    showDiscards(discards, game.discardStacks.flat().map((order) => DECK[order]!));
-    cards.setLeft(DECK.length - game.drawn);
+    showDiscards(discards, game.discardStacks.flat().map((order) => deck[order]!));
+    cards.setLeft(deck.length - game.drawn);
     history.update(game);
     startTurn();
   }
@@ -219,7 +221,7 @@ export function runSample({ history, cards, discards, camera, players, bomb, str
   /** Turns over the card in a slot and moves it to its stack, or up and away to the discards. */
   function reveal(order: number, slot: Object3D, done: () => void): void {
     const stack = game.playStacks.findIndex((orders) => orders.includes(order));
-    const card = (flying = cards.reveal(DECK[order]!));
+    const card = (flying = cards.reveal(deck[order]!));
     const from = poseOf(slot);
     card.position.copy(from.position);
     card.quaternion.copy(from.quaternion);
@@ -230,21 +232,21 @@ export function runSample({ history, cards, discards, camera, players, bomb, str
     }
     glide(card, to, () => {
       card.removeFromParent();
-      if (stack >= 0) cards.setTop(DECK[order]!);
+      if (stack >= 0) cards.setTop(deck[order]!);
       done();
     });
   }
 
   function act(action: Action): void {
-    const next = takeTurn(game, DECK, action);
-    if (!next || game.turn % PLAYERS.length !== 0 || bomb.strikes === STRIKES) return;
+    const next = takeTurn(game, deck, action);
+    if (!next || game.turn % start.hands.length !== 0 || bomb.strikes === STRIKES) return;
     const slot = 'order' in action ? game.hands[0]!.indexOf(action.order) : -1;
     show(next);
     if (!('order' in action)) return history.preview(next.clues.at(-1), 3000);
     const { type, order } = action;
     reveal(order, slots[slot]!, () => {
       if (type === 'discard') return;
-      if (next.playStacks.flat().includes(order)) return launch(DECK[order]![0]);
+      if (next.playStacks.flat().includes(order)) return launch(deck[order]![0]);
       strike();
       // The third wrong card ends the game.
       if (bomb.strikes === STRIKES) startTurn();
@@ -252,14 +254,14 @@ export function runSample({ history, cards, discards, camera, players, bomb, str
     hand.refill(slot, slots[0]!.parent!.worldToLocal(poseOf(find('pile')).position));
   }
 
-  const giver = makeGiver(history, DECK, act);
+  const giver = makeGiver(history, deck, start.hands.length, act);
   const hand = makeHand(slots, camera, history, pickCard, giver.clear, act);
 
   function restart(): void {
     if (flying) stop(flying);
     flying?.removeFromParent();
-    show(replay(DECK, TURNS));
-    for (const stack of game.playStacks) cards.setTop(DECK[stack.at(-1)!]!);
+    show(start);
+    for (const stack of game.playStacks) cards.setTop(deck[stack.at(-1)!]!);
   }
   // Anything on the page that a restart should put back can listen for this event.
   addEventListener('restart', restart);

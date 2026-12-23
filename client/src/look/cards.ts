@@ -27,7 +27,6 @@ const HEIGHT = (WIDTH * 406) / 286;
 const CORNER = 0.063;
 const THICKNESS = 0.02;
 const SPACING = 0.9;
-const HAND = 4;
 /** How far apart cards lie in the draw pile. */
 const PILED = 0.014;
 
@@ -386,8 +385,8 @@ export interface Cards {
   reveal(card: Card): Mesh;
 }
 
-/** Four hands of four and the five stacks, as in a four-player game. */
-export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
+/** Everyone's hands, clockwise from yours, whose cards show only their backs. */
+export function makeCards(darkWood: MeshStandardNodeMaterial, hands: Card[][]): Cards {
   const body = cardBody();
   const edge = new MeshStandardMaterial({ color: '#e2dccd', roughness: 0.7, emissive: '#e2dccd', emissiveIntensity: 0.2 });
   const back = printed(printBack, 0.25, 1);
@@ -440,13 +439,12 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
    * their holder sits behind them, at -z. Each holder's
    * newest card is on their own right, so teammates' hands run the other way from yours.
    */
-  const seat = (hand: Card[] | 'yours'): Group => {
+  const seats = hands.map((hand, player) => {
     const place = new Group();
-    const cards = hand === 'yours' ? Array.from({ length: HAND }, () => add(place, back)) : hand.map((card) => add(place, front(card)));
-    // For finding cards in the scene. Hands are added clockwise from yours.
-    const player = group.children.length;
+    const cards = hand.map((card) => add(place, player ? front(card) : back));
+    // For finding cards in the scene.
     cards.forEach((card, i) => (card.name = `hand ${player} ${i}`));
-    const step = hand === 'yours' ? SPACING : -SPACING;
+    const step = player ? -SPACING : SPACING;
     // High enough in the rail that the bottom numbers show.
     cards.forEach((card, i) => {
       const x = (i - (cards.length - 1) / 2) * step;
@@ -454,7 +452,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
       // Upright, but never quite in line, as cards stood by hand.
       card.rotation.set(0, jitter(0.05), jitter(0.007));
       // Its own light spills onto the table.
-      if (hand !== 'yours') lay(place, LIGHT[hand[i]![0]][0], 0.04, x, 0.003, 0.5, WIDTH * 1.9, 1.5);
+      if (player) lay(place, LIGHT[hand[i]![0]][0], 0.04, x, 0.003, 0.5, WIDTH * 1.9, 1.5);
     });
     lay(place, '#000000', 1, 0, 0.004, 0.03, cards.length * SPACING * 1.5, 0.55);
     lay(place, '#000000', 0.9, 0, 0.128, 0.01, cards.length * SPACING * 1.3, 0.13);
@@ -467,12 +465,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     place.add(rail);
     group.add(place);
     return place;
-  };
-
-  const yours = seat('yours');
-  const left = seat([['green', 1], ['purple', 3], ['yellow', 4], ['red', 2]]);
-  const far = seat([['green', 2], ['purple', 4], ['red', 1], ['blue', 3]]);
-  const right = seat([['blue', 5], ['yellow', 1], ['green', 3], ['purple', 1]]);
+  });
 
   // The top card of each stack, larger than the cards in hand because it lies flat.
   const stacks = new Group();
@@ -540,15 +533,12 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     reveal: (card) => add(group, front(card)),
     arrange(layout) {
       pile.position.set(layout.pile.x, TABLE_TOP, layout.pile.z);
-      yours.position.set(layout.yours.x, TABLE_TOP, layout.yours.z);
       stacks.position.set(0, TABLE_TOP, layout.stacks);
-      far.position.set(0, TABLE_TOP, layout.far);
-      // Square to the table's ends, the side hands couldn't be read.
-      const { x, z, turn } = layout.side;
-      left.position.set(-x, TABLE_TOP, z);
-      left.rotation.y = turn;
-      right.position.set(x, TABLE_TOP, z);
-      right.rotation.y = -turn;
+      layout.hands.forEach(({ x, z, turn }, i) => {
+        seats[i]!.position.set(x, TABLE_TOP, z);
+        seats[i]!.rotation.y = turn;
+      });
+      for (const part of [...seats, stacks, pile]) part.scale.setScalar(layout.card);
     },
   };
 }
