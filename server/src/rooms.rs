@@ -16,9 +16,8 @@
 //! host means nothing.
 //!
 //! A room is only deleted while nobody is connected: a lobby after `EMPTY_LOBBY`, a finished game
-//! after `EMPTY_FINISHED` and an unfinished one after `EXPIRY`. If there are `MAX_ROOMS`, an
-//! empty room makes way for a new one: a lobby if there is one, or else a finished game, or else an
-//! unfinished one. Of those, it is the one that has been empty the longest.
+//! after `EMPTY_FINISHED` and an unfinished one after `EXPIRY`. If there are `MAX_ROOMS`, the room that
+//! has been empty the longest makes way for a new one.
 //!
 //! A room's saved game is deleted just before the room, so it can't come back. After the server
 //! restarts, `restore` rebuilds the rooms of all saved games, and players reconnect with their tokens.
@@ -295,13 +294,9 @@ impl<G> Rooms<G> {
         self.creations.start_attempt(address, now)?;
         let mut replaced = None;
         if self.rooms.len() >= MAX_ROOMS {
-            // Lobbies go first, so that nobody can push out paused games by creating rooms.
+            // The room that has been empty the longest makes way, even an unfinished game.
             let empty = self.rooms.iter().filter(|(_, room)| room.is_empty());
-            let oldest = empty.min_by_key(|(_, room)| {
-                let game = room.game.as_ref();
-                let is_unfinished = game.map(|game| !(self.is_finished)(&game.state));
-                (is_unfinished, room.emptied) // `None` is the least, and then `false`.
-            });
+            let oldest = empty.min_by_key(|(_, room)| room.emptied);
             replaced = Some(oldest.ok_or(ErrorCode::ServerFull)?.0.clone());
         }
         let is_saved = |code: &RoomCode| !matches!(store.load(code.as_str()), Ok(None));
@@ -1279,23 +1274,14 @@ mod tests {
         let now = now + WINDOW;
         assert_eq!(error(create(&mut rooms, 0, now)), Some(ServerFull.into()));
 
-        // Room 1 is a lobby, 2 an unfinished game, 3 a finished one, and 4 a lobby again.
-        let mut now = now;
-        for (n, game) in [
-            (2, Some("unfinished")),
-            (3, Some("finished")),
-            (1, None),
-            (4, None),
-        ] {
-            now += Duration::from_secs(1); // The next one empties later.
-            if let Some(game) = game {
-                let ana = join(&mut rooms, first[n].code(), "Ana", now);
-                let deal = |_| Ok(vec![game.to_owned()]);
-                rooms.start(&first[n], now, deal).unwrap();
-                rooms.disconnect(&ana.ok().unwrap(), now);
-            }
-            rooms.disconnect(&first[n], now);
-        }
+        // The room that emptied first makes way, even if it is an unfinished game that was used last.
+        let second = Duration::from_secs(1);
+        let ana = join(&mut rooms, first[2].code(), "Ana", now);
+        rooms.start(&first[2], now + second, deal).unwrap();
+        rooms.disconnect(&ana.ok().unwrap(), now + second);
+        rooms.disconnect(&first[2], now + second);
+        rooms.disconnect(&first[1], now + 2 * second);
+        let now = now + 2 * second;
         let unreadable = rooms.create(name("A"), address(0), now, &broken_store(DROP));
         assert_eq!(error(unreadable), Some(ServerError.into()));
         assert_eq!(rooms.rooms.len(), MAX_ROOMS);
@@ -1307,7 +1293,7 @@ mod tests {
             deck: vec![],
             moves: vec![],
         };
-        let code = first[1].code().as_str();
+        let code = first[2].code().as_str();
         let time = SystemTime::now();
         store.save(code, &saved, time).unwrap();
         let undeletable =
@@ -1319,18 +1305,14 @@ mod tests {
         assert_eq!(rooms.rooms.len(), MAX_ROOMS);
         let exists = |rooms: &Test, n: usize| rooms.room_by_code(first[n].code()).is_some();
         create(&mut rooms, 0, now).ok().unwrap();
-        assert!(!exists(&rooms, 1));
+        assert_eq!([1, 2].map(|n| exists(&rooms, n)), [true, false]);
         assert!(store.load(code).ok().unwrap().is_none());
         // If its save can't be deleted, a room stays.
         let far = now + 9 * EXPIRY;
         assert!(rooms.delete_expired(far, &broken_store(DROP)).is_err());
-        // Lobbies make way first, then finished games, and unfinished ones last.
-        for (gone, left) in [(4, vec![2, 3]), (3, vec![2]), (2, vec![])] {
-            assert!(exists(&rooms, gone));
-            create(&mut rooms, 0, now).ok().unwrap();
-            assert!(!exists(&rooms, gone), "{gone}");
-            assert!(left.iter().all(|&n| exists(&rooms, n)), "{gone}");
-        }
+        assert!(exists(&rooms, 1));
+        create(&mut rooms, 0, now).ok().unwrap();
+        assert_eq!([0, 1].map(|n| exists(&rooms, n)), [true, false]);
         assert_eq!(error(create(&mut rooms, 0, now)), Some(ServerFull.into()));
 
         // One home can't make rooms quickly, even if it leaves them.

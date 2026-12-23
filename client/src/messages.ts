@@ -101,7 +101,6 @@ export const roomPlayerSchema = z.strictObject({
 
 export const serverMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('hello'), version: z.literal(VERSION) }),
-  z.strictObject({ type: z.literal('alive') }),
   z.strictObject({
     type: z.literal('joined'),
     code: roomCodeSchema,

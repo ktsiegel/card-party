@@ -415,8 +415,6 @@ dependencies = [
  "getrandom 0.4.3",
  "hanabi-engine",
  "hanabi-protocol",
- "hyper",
- "hyper-util",
  "rusqlite",
  "schemars",
  "serde",

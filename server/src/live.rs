@@ -10,7 +10,6 @@
 //! sender, in `Player`. With a seat, `Live` has it, so that it can end the connection.
 
 use crate::game_session::GameSession;
-use crate::limits::{Allowance, Limit};
 use crate::messages::{Audience, ClientMessage, ErrorCode, RoomCode, SeatToken, ServerMessage};
 use crate::messages::{VERSION, read_client_message};
 use crate::rooms::{Connection, ConnectionId, NewGame, Refused, Room, Rooms};
@@ -19,24 +18,16 @@ use axum::extract::ws::Utf8Bytes;
 use hanabi_protocol::PlayerIndex;
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Instant, SystemTime};
 use tokio::sync::mpsc;
 
 /// How many messages can wait for a slow browser. With more, its connection ends, and it gets the
 /// whole game again when it reconnects.
 const QUEUE: usize = 32;
 
-/// Wrong codes from one connection. It is less than the limit for a home, `join_limiter::PER_ADDRESS`,
-/// so that one player's mistakes don't lock out the others there.
-const WRONG_CODES: Limit = Limit {
-    burst: 10,
-    refill: Duration::from_secs(60),
-};
-
 /// A browser, with or without a seat.
 pub struct Player {
     address: IpAddr,
-    wrong_codes: Allowance,
     seat: Option<Connection>,
     /// `None` once it has a seat: then it is in `Live::queues`.
     queue: Option<mpsc::Sender<Utf8Bytes>>,
@@ -44,13 +35,12 @@ pub struct Player {
 
 impl Player {
     /// Also returns the messages to send to the browser. When they end, close the connection.
-    pub fn new(address: IpAddr, now: Instant) -> (Self, mpsc::Receiver<Utf8Bytes>) {
+    pub fn new(address: IpAddr) -> (Self, mpsc::Receiver<Utf8Bytes>) {
         let (sender, receiver) = mpsc::channel(QUEUE);
         let hello = ServerMessage::Hello { version: VERSION };
         let _ = sender.try_send(hello.to_json().into());
         let player = Self {
             address,
-            wrong_codes: Allowance::new(now),
             seat: None,
             queue: Some(sender),
         };
@@ -123,14 +113,7 @@ impl Live {
                     })?
             }
             ClientMessage::JoinRoom { code, name } => {
-                if let Some(wait) = player.wrong_codes.wait(WRONG_CODES, now) {
-                    return Err(Refused::For(wait));
-                }
-                let joined = self.rooms.join(code, name, player.address, now);
-                if matches!(joined, Err(Refused::Because(ErrorCode::WrongCode))) {
-                    player.wrong_codes.take(WRONG_CODES, now);
-                }
-                joined?
+                self.rooms.join(code, name, player.address, now)?
             }
             ClientMessage::Reconnect { token } if seat.is_none() => {
                 let (connection, replaced) = self.rooms.reconnect(&token)?;
@@ -338,8 +321,8 @@ mod tests {
         let now = Instant::now();
         let store = SavedGames::open(Path::new(":memory:")).unwrap();
         let mut live = Live::restore(store, now).unwrap();
-        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into(), now);
-        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into());
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into());
         live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
         let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
         let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
@@ -356,7 +339,7 @@ mod tests {
         assert_eq!(live.queues.len(), 1);
 
         // The same without a seat.
-        let (mut eve, mut to_eve) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut eve, mut to_eve) = Player::new([192, 0, 2, 1].into());
         for _ in 0..QUEUE {
             live.receive(&mut eve, "", now);
         }

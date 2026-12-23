@@ -10,12 +10,13 @@
 use axum::Router;
 use axum::middleware::map_response;
 use axum::routing::get;
-use hanabi_server::http;
+use axum::serve::ListenerExt;
 use hanabi_server::live::Live;
 use hanabi_server::saved_games::SavedGames;
 use hanabi_server::site;
 use hanabi_server::socket::{self, Server};
 use std::error::Error;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -54,7 +55,6 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let server = Arc::new(Server {
         live: Mutex::new(live),
-        doors: Mutex::default(),
         origin: setting("HANABI_ORIGIN", &format!("http://{address}"))?,
         behind_fly,
     });
@@ -64,9 +64,12 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .route("/socket", get(socket::open))
         .fallback_service(site)
         .layer(map_response(site::add_security_headers))
-        .with_state(server);
+        .with_state(server)
+        .into_make_service_with_connect_info::<SocketAddr>();
     eprintln!("Listening on http://{address}");
-    http::serve(listener, router).await;
+    // Otherwise, a small message can wait until the browser has confirmed the one before.
+    let listener = listener.tap_io(|connection| drop(connection.set_nodelay(true)));
+    axum::serve(listener, router).await?;
     Ok(())
 }
 
