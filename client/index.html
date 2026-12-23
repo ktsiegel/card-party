@@ -22,12 +22,14 @@
         margin: 20vh auto 0;
         padding: 0 1.5rem;
       }
-      #source {
+      footer {
         position: fixed;
         right: 0.75rem;
         bottom: 0.5rem;
-        color: inherit;
         font-size: 0.8rem;
+      }
+      a {
+        color: inherit;
       }
       [hidden] {
         display: none !important;
@@ -37,7 +39,7 @@
   <body>
     <canvas id="scene" role="img" aria-label="Test scene: a lit red shape on a table"></canvas>
     <p id="message" role="alert" hidden></p>
-    <a id="source" href="%SOURCE_ARCHIVE%">Source code</a>
+    <footer><a href="/hanabi-source.zip">Source code</a> · <a href="/licenses.txt">Licenses</a></footer>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

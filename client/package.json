@@ -9,7 +9,8 @@
     "dev": "vite",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "build": "npm run typecheck && vite build"
+    "build": "npm run typecheck && vite build",
+    "release": "rm -rf dist && npm run build && test \"$(git rev-parse --show-prefix)\" = client/ && changes=$(git status --porcelain --untracked-files=normal) && (test -z \"$changes\" || ! echo \"Uncommitted changes: $changes\") && git -C .. archive --format=zip --prefix=hanabi/ -o client/dist/hanabi-source.zip HEAD"
   },
   "dependencies": {
     "three": "0.187.0"

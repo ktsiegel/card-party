@@ -7,6 +7,9 @@
 .env
 .env.*
 !.env.example
+*.pem
+*.key
+*.sqlite
 
 # Dependencies and build output
 node_modules/

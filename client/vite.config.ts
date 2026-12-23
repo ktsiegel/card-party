@@ -1,8 +1,6 @@
 import { defineConfig } from 'vite';
-import { sourceArchive } from './source-archive.js';
 
 export default defineConfig({
-  plugins: [sourceArchive()],
   // Loopback only: the dev server must not be reachable from the network.
   server: { host: '127.0.0.1' },
   preview: { host: '127.0.0.1' },
