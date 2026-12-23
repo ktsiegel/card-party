@@ -1,0 +1,17 @@
+{
+  "$schema": "https://raw.githubusercontent.com/complete-ts/complete/main/packages/complete-tsconfig/schemas/tsconfig-strict-schema.json",
+
+  "extends": [
+    "complete-tsconfig/tsconfig.base.json",
+    "../../tsconfig.monorepo.json",
+  ],
+
+  "compilerOptions": {
+    // The published package is an ES module for Node.js, so relative imports need extensions.
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+  },
+
+  // The test helpers load the variants that the engine builds for the tests.
+  "include": ["src/**/*.ts", "test/**/*.ts"],
+}

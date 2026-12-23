@@ -1,0 +1,65 @@
+// Converts the game events that the server sends into the actions that the game state applies.
+
+import type { z } from "zod";
+import type {
+  gameEventSchema,
+  visibleClueSchema,
+} from "./generated/protocol.ts";
+import type { ClueType } from "./types/ClueType.ts";
+import type { GameAction } from "./types/gameActions.ts";
+import type { HiddenClue, MsgClue } from "./types/HiddenClue.ts";
+
+type GameEvent = z.output<typeof gameEventSchema>;
+
+/**
+ * Converts the clue of a game event into the clue that the game state keeps. The server omits a
+ * clue that the recipient may not see, and the clue's value when the recipient may see only its
+ * type. The game state keeps its giver.
+ */
+export function eventClueToClue(
+  clue: z.output<typeof visibleClueSchema> | undefined,
+): HiddenClue | MsgClue {
+  if (clue === undefined) {
+    return hiddenClue(undefined);
+  }
+  switch (clue.type) {
+    case "color": {
+      return clue.color === undefined
+        ? hiddenClue("color")
+        : {
+            type: "color",
+            color: clue.color,
+          };
+    }
+
+    case "rank": {
+      return clue.rank === undefined
+        ? hiddenClue("rank")
+        : {
+            type: "rank",
+            rank: clue.rank,
+          };
+    }
+  }
+}
+
+function hiddenClue(visibleType: ClueType | undefined): HiddenClue {
+  return {
+    type: undefined,
+    value: undefined,
+    visibleType,
+  };
+}
+
+/** Converts a game event into the action that the game state applies. */
+export function toGameAction(event: GameEvent): GameAction {
+  if (event.type !== "clue") {
+    return event;
+  }
+  const { clue, ...rest } = event;
+  return {
+    ...rest,
+    clue: eventClueToClue(clue),
+    ignoreNegative: false,
+  };
+}
