@@ -1,3 +1,14 @@
+interface Stand {
+  x: number;
+  z: number;
+  turn: number;
+  size: number;
+  /** The height that nothing may pass, even in a jump, so that you can see over it. Shrinks animals with tall ears. */
+  below?: number;
+  /** Where its name goes. Above the tips of its ears unless `y` is given. */
+  name?: { x: number; y?: number };
+}
+
 /**
  * Where things go for one shape of window. Distances are from the middle of the table, x to the right
  * and z towards you.
@@ -5,15 +16,15 @@
 export interface Layout {
   /** Half the table's width and depth. */
   table: { x: number; z: number };
-  yours: number;
+  yours: { x: number; z: number };
   stacks: number;
   far: number;
   /** The draw pile. */
   pile: { x: number; z: number };
   /** The right hand, turned in towards the middle but not all the way to you. The left one mirrors it. */
   side: { x: number; z: number; turn: number };
-  /** Where each player stands, clockwise from you, which way they face and how big they are. `lift` raises a name, to keep long ones apart. */
-  players: { x: number; z: number; turn: number; size: number; lift?: number }[];
+  /** The players, clockwise from you, each right behind their hand and facing the same way as its cards. */
+  players: Stand[];
   /** The height of the letters of their names, in pixels. */
   letters: number;
   /** `aim` is the height it looks at, above the far side of the table. */
@@ -24,16 +35,16 @@ export interface Layout {
 
 const WIDE: Layout = {
   table: { x: 6.1, z: 2.5 },
-  yours: 2.22,
+  yours: { x: 1, z: 2.07 },
   stacks: -1.21,
   far: -2.22,
-  pile: { x: -2.75, z: 1.2 },
+  pile: { x: -3.95, z: 1.25 },
   side: { x: 4.38, z: -0.7, turn: 0.745 },
   players: [
-    { x: -5.45, z: 2.85, turn: 2.4, size: 0.82 },
-    { x: -3.5, z: -3.3, turn: 0.4, size: 1.35 },
+    { x: -1.88, z: 3.25, turn: Math.PI, size: 0.92, below: 2.6 },
+    { x: -5.63, z: -2.05, turn: 0.745, size: 1.2 },
     { x: 0, z: -3.85, turn: 0, size: 1.35 },
-    { x: 3.5, z: -3.3, turn: -0.4, size: 1.35 },
+    { x: 5.63, z: -2.05, turn: -0.745, size: 1.2 },
   ],
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05 },
@@ -43,16 +54,16 @@ const WIDE: Layout = {
 /** Seen from higher up, so that the side hands can come further in without covering the far one. */
 const NARROW: Layout = {
   table: { x: 5.1, z: 2.83 },
-  yours: 2.46,
+  yours: { x: 0.8, z: 2.3 },
   stacks: 0.43,
   far: -2.46,
-  pile: { x: 0, z: -1.05 },
+  pile: { x: -3.7, z: 1.2 },
   side: { x: 3.36, z: -0.42, turn: 0.71 },
   players: [
-    { x: -3.05, z: 3.22, turn: 2.5, size: 0.84 },
-    { x: -3.1, z: -3.3, turn: 0.35, size: 1.25 },
-    { x: 0, z: -4, turn: 0, size: 1.25, lift: 1 },
-    { x: 3.1, z: -3.3, turn: -0.35, size: 1.25 },
+    { x: -2.2, z: 3.4, turn: Math.PI, size: 0.88, below: 2.4 },
+    { x: -4.6, z: -1.86, turn: 0.71, size: 1.05, name: { x: 0.45 } },
+    { x: 0, z: -4.1, turn: 0, size: 1.25 },
+    { x: 4.6, z: -1.86, turn: -0.71, size: 1.05, name: { x: -0.45 } },
   ],
   letters: 12,
   camera: { y: 8.52, z: 8.8, aim: 3.1 },

@@ -443,7 +443,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     },
     arrange(layout) {
       pile.position.set(layout.pile.x, TABLE_TOP, layout.pile.z);
-      yours.position.set(0, TABLE_TOP, layout.yours);
+      yours.position.set(layout.yours.x, TABLE_TOP, layout.yours.z);
       stacks.position.set(0, TABLE_TOP, layout.stacks);
       far.position.set(0, TABLE_TOP, layout.far);
       // Square to the table's ends, the side hands couldn't be read.

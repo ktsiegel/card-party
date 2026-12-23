@@ -11,11 +11,9 @@ export function nextAnimal(current: AvatarName, seated: readonly AvatarName[]): 
 
 interface Player {
   place: Group;
-  /** Holds the avatar at its size. */
+  /** Holds the avatar at its size, and turned. */
   body: Group;
   label: Label;
-  /** From the tips of its ears to its name. */
-  lift: number;
   animal: AvatarName;
 }
 
@@ -54,7 +52,7 @@ export function makePlayers(names: string[]): Players {
   const start: AvatarName[] = ['dog', 'bunny', 'bear', 'penguin', 'hippo'];
   let current = 0;
   const players = names.map((_, i): Player => {
-    const player = { place: new Group(), body: new Group(), label: makeLabel(12, true), lift: 0, animal: start[i]! };
+    const player = { place: new Group(), body: new Group(), label: makeLabel(12, true), animal: start[i]! };
     const target = new Mesh(reach);
     target.visible = false;
     target.name = String(i);
@@ -65,23 +63,27 @@ export function makePlayers(names: string[]): Players {
   });
   const write = (i: number): void => players[i]!.label.write(names[i]!, i === current);
   players.forEach((_, i) => write(i));
-  const settle = ({ body, label, animal, lift }: Player): void => {
-    label.sprite.position.y = avatarOf(animal).top * body.scale.y + lift;
+  /** Sizes an animal for where it stands, and puts its name in place. */
+  const settle = ({ body, label, animal }: Player, { size, below = Infinity, name = { x: 0 } }: Layout['players'][number]): void => {
+    const { top } = avatarOf(animal);
+    // Raised arms and jumps reach a little above the ears.
+    body.scale.setScalar(Math.min(size, below / (top * 1.09)));
+    label.sprite.position.set(name.x, name.y ?? top * body.scale.y + 0.2, 0);
   };
+  let spots: Layout['players'];
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let nextAct = 8;
   return {
     group,
-    arrange({ players: spots, letters }, pixel) {
+    arrange({ players: stands, letters }, pixel) {
+      spots = stands;
       players.forEach((player, i) => {
-        const { x, z, turn, size, lift = 0.2 } = spots[i]!;
-        player.lift = lift;
+        const { x, z, turn } = spots[i]!;
         player.place.position.set(x, 0, z);
         player.body.rotation.y = turn;
-        player.body.scale.setScalar(size);
         player.label.resize(letters * pixel);
-        settle(player);
+        settle(player, spots[i]!);
       });
     },
     update(seconds) {
@@ -111,7 +113,7 @@ export function makePlayers(names: string[]): Players {
       player.body.remove(avatarOf(player.animal).group);
       player.animal = nextAnimal(player.animal, players.map(({ animal }) => animal));
       player.body.add(avatarOf(player.animal).group);
-      settle(player);
+      settle(player, spots[players.indexOf(player)]!);
       return true;
     },
   };
