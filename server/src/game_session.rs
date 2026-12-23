@@ -17,8 +17,8 @@
 //! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
 //! so the room must put the players in a random order first.
 
-use crate::messages::{ErrorCode, GameStart, Name, PlayerEvents, ServerMessage};
-use crate::saved_games::{Error, SavedGame, SavedMove, Status};
+use crate::messages::{ErrorCode, GameStart, PlayerEvents, ServerMessage};
+use crate::saved_games::{Error, SavedGame, SavedMove, SavedSeat, Status};
 use crate::variants::CuratedVariant;
 use hanabi_engine::{
     DeckCard, EngineState, GameSetup, Interpretation, Options, apply_action, create_deck,
@@ -37,14 +37,14 @@ pub struct GameSession {
 
 impl GameSession {
     /// Deals a new game to these players, in seat order.
-    pub fn start(variant: CuratedVariant, players: &[Name]) -> Result<Self, ErrorCode> {
-        if players.len() < MIN_PLAYERS {
+    pub fn start(variant: CuratedVariant, seats: Vec<SavedSeat>) -> Result<Self, ErrorCode> {
+        if seats.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers);
         }
         let saved = SavedGame {
             variant: variant.engine_variant().recipe.clone(),
             time_control: None,
-            player_names: players.iter().map(|name| name.as_str().into()).collect(),
+            seats,
             deck: new_deck(variant).map_err(|_| ErrorCode::ServerError)?,
             moves: vec![],
         };
@@ -59,20 +59,19 @@ impl GameSession {
     /// The engine's errors are dropped, because they can quote the save.
     fn replay(saved: SavedGame) -> Option<Self> {
         let variant = CuratedVariant::find(&saved.variant)?.engine_variant();
-        let mut names = saved.player_names.iter().cloned();
         if saved.time_control.is_some()
-            || !names.all(|name| Name::try_from(name).is_ok())
             || custom_deck_cards(variant, saved.deck.iter().copied()).is_some()
         {
             return None;
         }
+        let names = saved.seats.iter().map(|seat| seat.name.as_str().into());
         let mut state = create_game(GameSetup {
             options: Options {
-                num_players: saved.player_names.len(),
+                num_players: saved.seats.len(),
                 variant_id: variant.id,
                 time_control: None,
             },
-            player_names: saved.player_names.clone(),
+            player_names: names.collect(),
             seed: None,
             deck: Some(saved.deck.clone()),
             interpretation: Interpretation::Live,
@@ -164,6 +163,8 @@ mod helpers;
 mod tests {
     use super::helpers::Random;
     use super::*;
+    use crate::messages::{Avatar, Name, SeatToken};
+    use crate::saved_games::TokenHash;
     use hanabi_engine::{CompletionTiming, EndCondition, create_shuffled_deck};
     use serde_json::{Value, from_value, json, to_value};
     use std::collections::{BTreeMap, HashSet};
@@ -196,12 +197,21 @@ mod tests {
         serde_json::from_str(&message.unwrap().to_json()).unwrap()
     }
 
+    fn seats(count: usize) -> Vec<SavedSeat> {
+        let seat = |i| SavedSeat {
+            name: Name::try_from(format!("P{i}")).unwrap(),
+            avatar: Avatar::Fox,
+            token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
+        };
+        (0..count).map(seat).collect()
+    }
+
     /// A game that is the same in every run, unlike those of `start`.
     fn fixed_save(variant: &str, players: usize, seed: usize) -> SavedGame {
         SavedGame {
             variant: variant.into(),
             time_control: None,
-            player_names: (0..players).map(|i| format!("P{i}")).collect(),
+            seats: seats(players),
             deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
             moves: vec![],
         }
@@ -436,12 +446,11 @@ mod tests {
         while game.status() == Status::Playing {
             game = random_move(&game, &mut random, 60);
         }
-        let damages: [fn(&mut SavedGame); 14] = [
+        let damages: [fn(&mut SavedGame); 13] = [
             |save| save.variant = "r-y".into(), // A real variant, but not a curated one.
             |save| save.variant = "?".into(),
-            |save| save.player_names[0] = String::new(),
-            |save| save.player_names.truncate(1),
-            |save| save.player_names = vec!["A".into(); 6],
+            |save| save.seats.truncate(1),
+            |save| save.seats = seats(6),
             |save| save.deck.clear(),
             |save| save.deck.truncate(49),
             |save| save.deck[0].suit_index = 99,
@@ -486,12 +495,11 @@ mod tests {
 
     #[test]
     fn start_deals_every_curated_variant() {
-        let names = |count| vec![Name::try_from("A".to_owned()).unwrap(); count];
         assert_eq!(curated_recipes().len(), 62);
         let mut decks = HashSet::new();
         for recipe in curated_recipes() {
             for players in 2..=5 {
-                let game = GameSession::start(find(&recipe), &names(players))
+                let game = GameSession::start(find(&recipe), seats(players))
                     .ok()
                     .unwrap();
                 assert_eq!(game.status(), Status::Playing);
@@ -500,7 +508,7 @@ mod tests {
                 assert!(decks.insert(deck), "{recipe}: the same deck again");
             }
         }
-        let error = GameSession::start(find("r-y-g-b-p"), &names(1)).err();
+        let error = GameSession::start(find("r-y-g-b-p"), seats(1)).err();
         assert_eq!(error, Some(ErrorCode::NotEnoughPlayers));
     }
 
