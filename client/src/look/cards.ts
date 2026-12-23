@@ -1,5 +1,4 @@
 import {
-  BoxGeometry,
   CanvasTexture,
   Color,
   ExtrudeGeometry,
@@ -18,7 +17,7 @@ import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 import { type SuitName, SUITS } from './suits';
-import { TABLE_TOP } from './table';
+import { hewnBeam, TABLE_TOP } from './table';
 
 const WIDTH = 0.79;
 const HEIGHT = (WIDTH * 406) / 286;
@@ -381,7 +380,8 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     const step = hand === 'yours' ? SPACING : -SPACING;
     // High enough in the rail that the bottom numbers show.
     cards.forEach((card, i) => card.position.set((i - (cards.length - 1) / 2) * step, 0.1 + HEIGHT / 2, 0));
-    const rail = new Mesh(new BoxGeometry(cards.length * SPACING + 0.06, 0.12, 0.2), darkWood);
+    const end = new Vector3(cards.length * SPACING * 0.5 + 0.03, 0, 0);
+    const rail = new Mesh(hewnBeam(end.clone().negate(), end, [0.2, 0.12], 1, group.children.length + 20), darkWood);
     rail.position.y = 0.06;
     rail.castShadow = rail.receiveShadow = true;
     rail.layers.set(UNREFLECTED);
