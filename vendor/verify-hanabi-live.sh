@@ -43,18 +43,26 @@ upstream history merge-base --is-ancestor "$commit" refs/heads/main 2> /dev/null
   { echo "FAIL: $commit is not in the history of upstream main" >&2; exit 1; }
 
 upstream tree fetch -q --no-tags --depth 1 --filter=blob:none "$url" "$commit"
+: > "$tmp/expected"
 while read -r key path; do
   [[ $key == path ]] || continue
   upstream tree ls-tree -r "$commit" -- "$path" > "$tmp/entries"
   [[ -s $tmp/entries ]] || { echo "not in the upstream commit: $path" >&2; exit 2; }
   sed -E 's/^([0-9]+) [a-z]+ /\1 /' "$tmp/entries" >> "$tmp/expected"
 done < "$record"
+[[ -s $tmp/expected ]] || { echo "$record has no path lines" >&2; exit 2; }
 
 git -c core.quotePath=false ls-files -s -- "$copy" |
   sed -E "s|^([0-9]+ [0-9a-f]+) [0-9]	$copy/|\1	|" > "$tmp/index"
 
+status=0
 find "$copy" ! -type d -print0 > "$tmp/files"
 while IFS= read -r -d '' file; do
+  if [[ $file == *[$'\t\n']* ]]; then
+    printf 'disk: unsupported file name %q\n' "$file" >&2
+    status=1
+    continue
+  fi
   if [[ -L $file ]]; then
     mode=120000 hash=$(readlink -n "$file" | git hash-object --stdin)
   elif [[ -f $file ]]; then
@@ -81,7 +89,6 @@ compare() { # <name> <listing>
       exit bad
     }' "$tmp/expected" "$2"
 }
-status=0
 compare disk "$tmp/disk" || status=1
 compare index "$tmp/index" || status=1
 if ((status)); then
