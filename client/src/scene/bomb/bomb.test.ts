@@ -29,7 +29,7 @@ function setUp(still = false) {
     });
     return JSON.parse(JSON.stringify([...seen, light.intensity], (_, value) => (typeof value === 'number' ? +value.toFixed(6) : value)));
   };
-  return { bomb, run, reach, picture };
+  return { bomb, light, run, reach, picture };
 }
 
 test('each wrong card burns the fuse clearly shorter, and the third puts it out', () => {
@@ -49,6 +49,30 @@ test('each wrong card burns the fuse clearly shorter, and the third puts it out'
   expect(last).toBe(0);
   bomb.strike();
   expect(bomb.strikes).toBe(STRIKES);
+});
+
+test('a second wrong card carries on from where the fuse is, and ends in the same place', () => {
+  const { bomb, light, run, picture } = setUp();
+  bomb.strike();
+  run(0.4);
+  const halfway = light.position.clone();
+  bomb.strike();
+  run(1 / 30);
+  expect(light.position.distanceTo(halfway) / SPOT.size).toBeLessThan(0.1);
+  run(2);
+  const end = picture();
+  bomb.show(2);
+  run(1 / 30);
+  expect(end).toEqual(picture());
+});
+
+test('a count that makes no sense shows the nearest that does', () => {
+  const { bomb, run } = setUp();
+  for (const [count, shown] of [[4, 3], [-1, 0], [1.5, 1], [NaN, 0]] as const) {
+    bomb.show(count);
+    expect(run(0.1).every(Number.isFinite)).toBe(true);
+    expect(bomb.strikes).toBe(shown);
+  }
 });
 
 test('after a reconnect or a restart, the bomb looks as it did to those who watched', () => {
@@ -73,13 +97,15 @@ test('after a reconnect or a restart, the bomb looks as it did to those who watc
   }
 });
 
-test('the flame leaps up as the fuse burns, but not with reduced motion', () => {
+test('the flame leaps up and smokes as the fuse burns, but not with reduced motion', () => {
   const [normal, calm] = [false, true].map((still) => {
     const { bomb, run } = setUp(still);
     const [steady] = run(1);
     bomb.strike();
-    return Math.max(...run(1)) / steady!;
+    const leap = Math.max(...run(1)) / steady!;
+    return { leap, shown: bomb.group.children.filter(({ visible }) => visible).length };
   });
-  expect(normal).toBeGreaterThan(1.5);
-  expect(calm).toBeCloseTo(1);
+  expect(normal!.leap).toBeGreaterThan(1.5);
+  expect(calm!.leap).toBeCloseTo(1);
+  expect(calm!.shown).toBe(normal!.shown - 1);
 });

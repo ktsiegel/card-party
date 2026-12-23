@@ -88,7 +88,8 @@ export function makeBomb(): Bomb {
       }
     },
     show(next) {
-      strikes = next;
+      // Nothing here may fail, as that would stop the whole picture.
+      strikes = MathUtils.clamp(Math.trunc(next) || 0, 0, STRIKES);
       sinceStrike.value = LONG_AGO;
     },
     update({ seconds, delta, still }) {
@@ -102,6 +103,7 @@ export function makeBomb(): Bomb {
       const flicker = 1 + Math.sin(seconds * 11) * 0.06 + Math.sin(seconds * 17.3) * 0.05;
       const lit = strikes < STRIKES || burn < 1;
       fountain.mesh.visible = glow.visible = lit;
+      smoke.mesh.visible = !still;
       sputter.value = size * 2.6 * (1 + leap * 1.3);
       glow.scale.setScalar(size * (2.1 + leap * 1.4) * flicker);
       glow.position.copy(tip.value);
