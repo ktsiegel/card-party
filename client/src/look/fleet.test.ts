@@ -16,7 +16,7 @@ test('floating lanterns stay apart as they drift, on the water and on screen', (
           const across = Math.abs(a.x / near - b.x / far) - 0.26 * (1 / near + 1 / far);
           const down = (CAMERA.y - WATER_LEVEL - 0.2) * Math.abs(1 / near - 1 / far) - 0.25 * (1 / near + 1 / far);
           expect(Math.max(across, down)).toBeGreaterThan(0);
-          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(0.8);
+          expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.8);
         }
       }
     }
