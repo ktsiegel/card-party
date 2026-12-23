@@ -70,6 +70,8 @@ pub enum Avatar {
     Reindeer,
     TRex,
     Hippo,
+    Sheep,
+    Fox,
 }
 
 /// Something that an avatar acts out for everyone. It never changes the game and is never saved.
@@ -181,7 +183,7 @@ pub enum ServerMessage {
 #[serde(deny_unknown_fields)]
 pub struct RoomPlayer {
     pub name: Name,
-    /// Absent until they choose one.
+    /// Absent until they choose one, or the game starts and the server gives them a free one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub avatar: Option<Avatar>,
     pub connected: bool,

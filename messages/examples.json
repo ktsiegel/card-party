@@ -11,6 +11,8 @@
     {"type": "chooseAvatar", "avatar": "reindeer"},
     {"type": "chooseAvatar", "avatar": "tRex"},
     {"type": "chooseAvatar", "avatar": "hippo"},
+    {"type": "chooseAvatar", "avatar": "sheep"},
+    {"type": "chooseAvatar", "avatar": "fox"},
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
     {"type": "startGame"},
     {"type": "move", "action": {"type": "play", "order": 0}},

@@ -31,7 +31,17 @@ export const roomCodeSchema = z.string().regex(/^[2-9A-HJKMNP-Z]{6}$/);
 const seatTokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
 const recipeSchema = z.string().regex(/^[a-z0-9._-]{1,100}$/);
 
-export const avatarSchema = z.enum(['penguin', 'bear', 'bunny', 'dog', 'reindeer', 'tRex', 'hippo']);
+export const avatarSchema = z.enum([
+  'penguin',
+  'bear',
+  'bunny',
+  'dog',
+  'reindeer',
+  'tRex',
+  'hippo',
+  'sheep',
+  'fox',
+]);
 export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss']);
 
 // The rules package doesn't export hanabi-live's own schema for this.
