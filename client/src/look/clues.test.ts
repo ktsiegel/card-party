@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { DECK, replay, TURNS } from './clues';
+import { DECK, describeCards, replay, TURNS } from './clues';
+import { cluesFor } from './giving';
 
 test('a clue touches all matching cards in the hand at that time, and only those', () => {
   const { hands, clues } = replay(
@@ -28,4 +29,14 @@ test('the sample game follows the rules', () => {
     if (action === 'discard') expect(tokens++).toBeLessThan(8);
     if (action === 'clue') expect(tokens--).toBeGreaterThan(0);
   }
+});
+
+test('the sample leaves 5 clues, and a clue that touches no card is not on offer', () => {
+  const game = replay(DECK, TURNS);
+  expect(game.clueTokens).toBe(5);
+  // Sam holds green 1, purple 3, yellow 4 and red 2.
+  expect(cluesFor(game, DECK, 1).map(describeCards)).toEqual([
+    'one red card', 'one yellow card', 'one green card', 'no blue cards', 'one purple card', 'one 1', 'one 2', 'one 3', 'one 4', 'no 5s',
+  ]);
+  expect(cluesFor({ ...game, clueTokens: 0 }, DECK, 1)).toEqual([]);
 });

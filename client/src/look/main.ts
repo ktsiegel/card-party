@@ -17,10 +17,11 @@ import { startStage } from '../stage';
 import { ACTIONS } from './avatars';
 import { makeBomb, STRIKES } from './bomb';
 import { makeCards } from './cards';
-import { cardPicker, DECK, PLAYERS, replay, showClues, TURNS } from './clues';
+import { cardPicker, DECK, PLAYERS, showClues } from './clues';
 import { showDiscards } from './discards';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
+import { runSample } from './giving';
 import { makeLanterns } from './lanterns';
 import { layoutFor } from './layout';
 import { makeMist } from './mist';
@@ -135,17 +136,21 @@ if (stage) {
     document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The table blew up.' : ''}`;
   }
   strike.addEventListener('click', () => {
-    if (bomb.exploded) return bomb.reset();
+    if (bomb.exploded) {
+      dispatchEvent(new Event('restart'));
+      return;
+    }
     bomb.strike();
     showStrikes();
   });
+  addEventListener('restart', () => bomb.reset());
   strike.hidden = false;
 
   controls.hidden = readout.hidden = false;
   const discards = document.querySelector<HTMLElement>('#discards')!;
   showDiscards(discards);
   const pickCard = cardPicker(cards.group, camera, canvas);
-  showClues(document.querySelector<HTMLElement>('#clues')!, discards, replay(DECK, TURNS), cards.group, pickCard);
+  runSample(showClues(document.querySelector<HTMLElement>('#clues')!, discards, cards.group, pickCard));
   const ray = new Raycaster();
   canvas.addEventListener('click', (event) => {
     if (pickCard(event)) return;

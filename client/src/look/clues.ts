@@ -6,6 +6,8 @@ import { SUIT_NAMES, SUITS } from './suits';
 
 /** Clockwise from you, which is also the order of turns. */
 export const PLAYERS = ['You', 'Sam', 'Maya', 'Alexandria'];
+/** Windows with room for only one open panel at a time. Matches look.html. */
+export const CRAMPED = '(max-width: 780px), (max-height: 500px)';
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five'];
 
 /** The parts of hanabi-live's StateClue that the panel needs. `list` holds the cards touched, by their order in the deck. */
@@ -17,30 +19,49 @@ export interface Game {
   playStacks: number[][];
   discardStacks: number[][];
   clues: Clue[];
+  /** Clues left to give, at most 8. */
+  clueTokens: number;
+}
+
+/** A clue as a player gives it. `value` is the number, or the suit's place in SUIT_NAMES. */
+export interface ClueChoice {
+  type: Clue['type'];
+  target: number;
+  value: number;
+}
+
+/** Works out what a clue touches: every matching card in the target's hand. */
+export function makeClue(game: Game, deck: readonly Card[], giver: number, { type, target, value }: ClueChoice): Clue {
+  const touches = (order: number) => (type === 'color' ? deck[order]![0] === SUIT_NAMES[value] : deck[order]![1] === value);
+  const clue = { giver, target, list: game.hands[target]!.filter(touches) };
+  return type === 'color' ? { ...clue, type, color: value } : { ...clue, type, rank: value };
 }
 
 type Turn = ['play' | 'discard', order: number] | ['clue', target: number, value: Card[number]];
 
-/** Plays out a game from its deck. Clues touch every matching card in the target's hand at that time. */
+/** Plays out a game from its deck. */
 export function replay(deck: readonly Card[], turns: readonly Turn[], players = 4, handSize = 4): Game {
   const game: Game = {
     hands: Array.from({ length: players }, (_, player) => Array.from({ length: handSize }, (_, i) => player * handSize + i)),
     playStacks: SUIT_NAMES.map(() => []),
     discardStacks: SUIT_NAMES.map(() => []),
     clues: [],
+    clueTokens: 8,
   };
   let next = players * handSize;
   turns.forEach(([action, which, value], turn) => {
     const giver = turn % players;
     if (action === 'clue') {
-      const list = game.hands[which]!.filter((order) => deck[order]!.includes(value));
-      const clue = { giver, target: which, list };
-      game.clues.push(typeof value === 'number' ? { ...clue, type: 'rank', rank: value } : { ...clue, type: 'color', color: SUIT_NAMES.indexOf(value) });
+      const choice = typeof value === 'number' ? { type: 'rank' as const, value } : { type: 'color' as const, value: SUIT_NAMES.indexOf(value) };
+      game.clues.push(makeClue(game, deck, giver, { ...choice, target: which }));
+      game.clueTokens--;
       return;
     }
     const hand = game.hands[giver]!;
     hand.splice(hand.indexOf(which), 1);
     if (next < deck.length) hand.push(next++);
+    // Finishing a suit would win a clue back too, but the sample never plays a 5.
+    if (action === 'discard') game.clueTokens++;
     game[action === 'play' ? 'playStacks' : 'discardStacks'][SUIT_NAMES.indexOf(deck[which]![0])]!.push(which);
   });
   for (const stack of game.discardStacks) stack.sort((a, b) => deck[a]![1] - deck[b]![1]);
@@ -141,22 +162,38 @@ function makePointer(): { clear(): void; mark(card: Object3D, how: 'clued' | 'ho
   };
 }
 
-function describe(clue: Clue): string {
-  const { giver, target, list } = clue;
-  const many = list.length === 1 ? '' : 's';
-  const what = clue.type === 'color' ? `${SUIT_NAMES[clue.color]} card${many}` : `${clue.rank}${many}`;
-  return `${PLAYERS[giver]} told ${target === 0 ? 'you' : PLAYERS[target]}: ${COUNTS[list.length]} ${what}`;
+/** Such as "two 3s" or "no red cards". */
+export function describeCards(clue: Clue): string {
+  const count = clue.list.length;
+  return `${COUNTS[count]} ${clue.type === 'color' ? `${SUIT_NAMES[clue.color]} card` : clue.rank}${count === 1 ? '' : 's'}`;
+}
+
+export function describe(clue: Clue): string {
+  return `${PLAYERS[clue.giver]} told ${clue.target === 0 ? 'you' : PLAYERS[clue.target]}: ${describeCards(clue)}`;
+}
+
+/** A suit's symbol on its color. */
+export function suitIcon(color: number): string {
+  const suit = SUIT_NAMES[color]!;
+  return `<svg viewBox="-75 -75 150 150" style="background: ${LIGHT[suit][0]}" aria-hidden="true"><path d="${SUITS[suit].symbol}"/></svg>`;
 }
 
 function makeRow(clue: Clue, index: number): HTMLLIElement {
   const row = document.createElement('li');
-  const suit = clue.type === 'color' ? SUIT_NAMES[clue.color]! : undefined;
-  const value = suit ? `<svg viewBox="-75 -75 150 150" style="background: ${LIGHT[suit][0]}"><path d="${SUITS[suit].symbol}"/></svg>` : `<b>${(clue as { rank: number }).rank}</b>`;
+  const value = clue.type === 'color' ? suitIcon(clue.color) : `<b>${clue.rank}</b>`;
   row.innerHTML = `<button type="button"><small>${index + 1}</small><span class="player"></span>→<span class="player"></span>${value}<small>×${clue.list.length}</small></button>`;
   // Names come from other players, so they must never be read as HTML.
   row.querySelectorAll('.player').forEach((name, i) => (name.textContent = PLAYERS[i ? clue.target : clue.giver]!));
   row.firstElementChild!.setAttribute('aria-label', describe(clue));
   return row;
+}
+
+export interface ClueHistory {
+  /** Shows the game as it is now. */
+  update(game: Game): void;
+  /** Points at a clue's cards when nothing else is pointed at, until the next call or for some milliseconds. */
+  preview(clue: Clue | undefined, duration?: number): void;
+  fold(folded: boolean): void;
 }
 
 /**
@@ -165,27 +202,23 @@ function makeRow(clue: Clue, index: number): HTMLLIElement {
  *
  * Cards in the scene are found by name: "hand 0 2" is your third oldest card, and "stack 1" the second stack.
  */
-export function showClues(panel: HTMLElement, discards: HTMLElement, game: Game, cards: Object3D, pickCard: PickCard): void {
+export function showClues(panel: HTMLElement, discards: HTMLElement, cards: Object3D, pickCard: PickCard): ClueHistory {
   const toggle = panel.querySelector('button')!;
   const status = panel.querySelector('p')!;
   const list = panel.querySelector('ol')!;
-  const rows = game.clues.map(makeRow);
-  list.append(...rows);
+  const faces = discards.querySelectorAll('canvas');
+  let clues: Clue[] = [];
+  let rows: HTMLLIElement[] = [];
 
   type Place = Object3D | Element | undefined;
   /** What to show for each thing on the page: a clue, or the order of a card. */
-  const targets = new Map<Place, Clue | number>(rows.map((row, i) => [row, game.clues[i]!]));
+  const targets = new Map<Place, Clue | number>();
   const places = new Map<number, Place>();
   const place = (order: number, at: Place): void => {
     places.set(order, at);
     // The last card put on a stack is the one that shows.
     targets.set(at, order);
   };
-  game.hands.forEach((hand, player) => hand.forEach((order, i) => place(order, cards.getObjectByName(`hand ${player} ${i}`))));
-  game.playStacks.forEach((stack, i) => stack.forEach((order) => place(order, cards.getObjectByName(`stack ${i}`))));
-  const faces = discards.querySelectorAll('canvas');
-  game.discardStacks.flat().forEach((order, i) => place(order, faces[i]));
-  targets.delete(undefined);
 
   const pointer = makePointer();
   const mark = (at: Place, how: 'clued' | 'hovered'): void => {
@@ -196,10 +229,11 @@ export function showClues(panel: HTMLElement, discards: HTMLElement, game: Game,
   let hovered: Clue | number | undefined;
   /** Focused or tapped, so it stays when nothing is hovered. */
   let held: Clue | number | undefined;
+  let previewed: Clue | undefined;
   let shown: Clue | number | undefined;
   let scroll = 0;
   function show(): void {
-    const target = hovered ?? held;
+    const target = hovered ?? held ?? previewed;
     if (target === shown) return;
     const wasCard = typeof shown === 'number';
     const isCard = typeof target === 'number';
@@ -216,8 +250,8 @@ export function showClues(panel: HTMLElement, discards: HTMLElement, game: Game,
       list.style.minHeight = `${list.offsetHeight}px`;
     }
     rows.forEach((row, i) => {
-      row.classList.toggle('pointing', game.clues[i] === target);
-      row.hidden = isCard && !game.clues[i]!.list.includes(target);
+      row.classList.toggle('pointing', clues[i] === target);
+      row.hidden = isCard && !clues[i]!.list.includes(target);
     });
     panel.classList.toggle('on-card', isCard);
     const count = rows.filter((row) => !row.hidden).length;
@@ -281,8 +315,33 @@ export function showClues(panel: HTMLElement, discards: HTMLElement, game: Game,
     list.scrollTop = list.scrollHeight;
   };
   toggle.addEventListener('click', () => fold(!panel.classList.contains('folded')));
-  // On narrow windows the panel goes below the discards, however many rows they take.
-  new ResizeObserver(() => panel.style.setProperty('--discards', `${discards.getBoundingClientRect().bottom}px`)).observe(discards);
+  // On narrow windows the panels go below the discards, however many rows they take.
+  new ResizeObserver(() => document.documentElement.style.setProperty('--discards', `${discards.getBoundingClientRect().bottom}px`)).observe(discards);
   panel.hidden = false;
-  fold(matchMedia('(max-width: 600px)').matches);
+  fold(matchMedia(CRAMPED).matches);
+
+  let previewing = 0;
+  return {
+    update(game) {
+      hovered = held = previewed = undefined;
+      show();
+      clues = game.clues;
+      rows = clues.map(makeRow);
+      list.replaceChildren(...rows);
+      list.scrollTop = list.scrollHeight;
+      targets.clear();
+      rows.forEach((row, i) => targets.set(row, clues[i]!));
+      game.hands.forEach((hand, player) => hand.forEach((order, i) => place(order, cards.getObjectByName(`hand ${player} ${i}`))));
+      game.playStacks.forEach((stack, i) => stack.forEach((order) => place(order, cards.getObjectByName(`stack ${i}`))));
+      game.discardStacks.flat().forEach((order, i) => place(order, faces[i]));
+      targets.delete(undefined);
+    },
+    preview(clue, duration) {
+      clearTimeout(previewing);
+      previewed = clue;
+      show();
+      if (duration) previewing = setTimeout(() => this.preview(undefined), duration);
+    },
+    fold,
+  };
 }
