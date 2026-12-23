@@ -13,8 +13,8 @@ export default defineConfig({
   // Loopback only: the dev server must not be reachable from the network.
   server: { host: '127.0.0.1', fs: { allow: ['.', `${rules}/src`] } },
   preview: { host: '127.0.0.1' },
-  // Three.js's WebGPU build is one large chunk, above Vite's 500 kB default.
-  build: { chunkSizeWarningLimit: 1000 },
+  // Three.js's WebGPU build and the rules are one large chunk, above Vite's 500 kB default.
+  build: { chunkSizeWarningLimit: 1200 },
   test: {
     projects: [
       { extends: true, test: { name: 'client', include: ['src/**/*.test.ts'] } },

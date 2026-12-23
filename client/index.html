@@ -8,11 +8,12 @@
     <style>
       body {
         margin: 0;
-        background: #10131f;
+        background: #060b1a;
         color: #f4ead8;
         font: 1rem/1.5 system-ui, sans-serif;
       }
-      canvas {
+      #scene {
+        position: fixed;
         display: block;
         width: 100vw;
         height: 100dvh;
@@ -21,6 +22,148 @@
         max-width: 32rem;
         margin: 20vh auto 0;
         padding: 0 1.5rem;
+      }
+      #start {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+        padding: 2.5rem 1rem;
+        overflow-y: auto;
+      }
+      /* Without graphics there is no game to join. */
+      #message:not([hidden]) ~ #start {
+        display: none;
+      }
+      #start h1 {
+        margin: 0;
+        /* Balances the space after the last letter. */
+        padding-left: 0.3em;
+        font-size: 3.5rem;
+        font-weight: 300;
+        letter-spacing: 0.3em;
+        line-height: 1.2;
+        text-shadow: 0 0 1.5rem rgb(255 170 80 / 0.7);
+      }
+      #start section {
+        box-sizing: border-box;
+        width: min(100%, 40rem);
+        padding: 1.25rem 1.5rem;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 1rem;
+        background: rgb(6 11 26 / 0.75);
+      }
+      #enter {
+        display: grid;
+        grid-template-columns: 1fr auto 1.4fr;
+        align-items: end;
+        gap: 1rem;
+      }
+      #enter label {
+        display: grid;
+        gap: 0.25rem;
+      }
+      #enter > label {
+        grid-column: 1 / -1;
+      }
+      #enter > span {
+        line-height: 3rem;
+        opacity: 0.8;
+      }
+      #enter div {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        align-items: end;
+        gap: 0.5rem;
+      }
+      #start :is(input, button) {
+        box-sizing: border-box;
+        width: 100%;
+        height: 3rem;
+        border: 1px solid rgb(255 207 135 / 0.5);
+        border-radius: 0.6rem;
+        background: rgb(6 11 26 / 0.6);
+        color: inherit;
+        /* Any smaller, and an iPhone zooms in on a field. */
+        font: inherit;
+      }
+      #start input {
+        padding: 0 0.8rem;
+      }
+      #start input::placeholder {
+        color: inherit;
+        opacity: 0.6;
+      }
+      #start input[aria-invalid='true'] {
+        border-color: #ff9d80;
+      }
+      #code:not(:placeholder-shown) {
+        letter-spacing: 0.15em;
+        text-transform: uppercase;
+      }
+      #start button {
+        padding: 0 1.25rem;
+        cursor: pointer;
+        font-weight: 600;
+      }
+      /* The likely next step: joining once there is a code, and creating until then. */
+      #enter:has(#code:placeholder-shown) #create,
+      #enter:has(#code:not(:placeholder-shown)) #join,
+      #start #reload {
+        border-color: transparent;
+        background: #ffcf87;
+        color: #060b1a;
+      }
+      #start button[aria-disabled='true'] {
+        opacity: 0.5;
+        cursor: default;
+      }
+      #start :is(input, button):focus-visible {
+        outline: 2px solid #ffcf87;
+        outline-offset: 2px;
+      }
+      #note {
+        margin: 0;
+        text-align: center;
+        text-wrap: balance;
+      }
+      #enter:has([aria-invalid='true']) + #note {
+        color: #ffbfa8;
+      }
+      /* Kept free, so that a message doesn't move the form. */
+      #enter:not([hidden]) + #note {
+        min-height: 1.5rem;
+        margin-top: 0.75rem;
+      }
+      #reload {
+        margin-top: 0.75rem;
+      }
+      /* Narrow like a phone: everything is above the lake, where an on-screen keyboard doesn't cover it. */
+      @media (max-width: 600px) {
+        #start {
+          justify-content: start;
+          padding-top: 1.5rem;
+        }
+        #start h1 {
+          font-size: 2.5rem;
+        }
+        #start section {
+          padding: 1rem;
+        }
+        #enter {
+          grid-template-columns: 1fr;
+          gap: 0.6rem;
+        }
+        #enter > span {
+          line-height: 1;
+          text-align: center;
+        }
+        #enter:not([hidden]) + #note {
+          min-height: 3rem;
+        }
       }
       #panels {
         position: fixed;
@@ -220,7 +363,7 @@
     </style>
   </head>
   <body>
-    <canvas id="scene" role="img" aria-label="Test scene: a lit red shape on a table"></canvas>
+    <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
@@ -232,6 +375,25 @@
       </details>
     </div>
     <p id="message" role="alert" hidden></p>
+    <main id="start">
+      <h1>Hanabi</h1>
+      <section>
+        <form id="enter" novalidate hidden>
+          <label>Your name <input id="name" autocomplete="nickname" spellcheck="false" aria-describedby="note" /></label>
+          <button id="create" type="button">Create a room</button>
+          <span>or</span>
+          <div>
+            <label>
+              Room code
+              <input id="code" placeholder="From your friend" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-describedby="note" />
+            </label>
+            <button id="join">Join</button>
+          </div>
+        </form>
+        <p id="note" role="status">Connecting…</p>
+        <button id="reload" type="button" hidden>Reload</button>
+      </section>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

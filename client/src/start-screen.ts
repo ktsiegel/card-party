@@ -1,0 +1,147 @@
+// The first screen: your name, then a new room or a friend's. index.html has its elements and style.
+
+import { type Connection, useStorage, type View } from './connection.ts';
+import { type ErrorCode, nameSchema, roomCodeSchema, type ServerMessage } from './messages.ts';
+
+const NAME_KEY = 'hanabi-name';
+
+/** After these, only a reload helps. */
+const STOPPED: Partial<Record<View['status'], string>> = {
+  openedElsewhere: 'You opened this game in another tab or window. Go on there, or reload to play here.',
+  outdated: 'This page is out of date. Reload to get the new one.',
+};
+
+/** Which field to correct, if any, and what to say. */
+const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>> = {
+  invalidName: ['name', 'Some characters in that name don’t work here. Try only letters and numbers.'],
+  nameTaken: ['name', 'Someone in that room already has this name. Choose another.'],
+  wrongCode: ['code', 'No room has that code. Check it, or ask your friend for it again.'],
+  roomFull: ['code', 'That room is full. Join another, or create your own.'],
+  gameAlreadyStarted: ['code', 'That game has already started. Join another room, or create your own.'],
+  serverFull: [undefined, 'There are too many rooms right now. Try again in a few minutes.'],
+  seatNotFound: [undefined, 'You no longer have a seat in your last room. Create a room, or join one.'],
+};
+
+/**
+ * Reads the code from what someone typed, a whole invite link, or `location.hash`. An invite link is
+ * the site's address with `#` and the code: browsers never send that part to any server.
+ */
+export function readCode(text: string): string {
+  return text.replace(/^.*#/, '').replace(/[\s-]/g, '').toUpperCase();
+}
+
+/** Shows the screen whenever this browser has no seat. */
+export function showStartScreen(connection: Connection, screen: HTMLElement): void {
+  const find = <E extends HTMLElement>(id: string) => screen.querySelector<E>(`#${id}`)!;
+  const [form, note, reload] = [find<HTMLFormElement>('enter'), find('note'), find('reload')];
+  const fields = { name: find<HTMLInputElement>('name'), code: find<HTMLInputElement>('code') };
+  const buttons = [find('create'), find('join')];
+  let handled: View['latest'];
+  /** The server hasn't answered yet. */
+  let waiting = false;
+  /** The connection dropped while waiting. */
+  let unanswered = false;
+
+  function say(text: string, field?: 'name' | 'code'): void {
+    note.textContent = text;
+    fields.name.setAttribute('aria-invalid', `${field === 'name'}`);
+    fields.code.setAttribute('aria-invalid', `${field === 'code'}`);
+    if (field) {
+      fields[field].focus();
+    }
+    // Not `disabled`, which would lose the keyboard's place.
+    const busy = waiting || connection.view().status !== 'connected';
+    buttons.forEach((button) => button.setAttribute('aria-disabled', `${busy}`));
+  }
+
+  function update(): void {
+    const { status, code, latest } = connection.view();
+    const error = latest !== handled && latest?.type === 'error' ? latest : undefined;
+    handled = latest;
+    const stopped = STOPPED[status];
+    reload.hidden = !stopped;
+    // Someone with a seat goes back to it, so the form first waits for a connection without one.
+    const hidden = !!stopped || !!code || (form.hidden && status !== 'connected');
+    const appears = form.hidden && !hidden;
+    form.hidden = hidden;
+
+    if (stopped) {
+      say(stopped);
+    } else if (code) {
+      if (waiting) {
+        waiting = false;
+        history.replaceState(null, '', location.pathname); // The link has done its work.
+      }
+      // For C38: the lobby goes here, with "that's not me". If `location.hash` still has a code, this
+      // browser came back to its seat through a link, perhaps to another room.
+      const reconnecting = status === 'connecting' ? ' Reconnecting…' : '';
+      say(`You’re in room ${code}. The lobby isn’t built yet.${reconnecting}`);
+    } else if (status === 'connecting') {
+      unanswered ||= waiting;
+      waiting = false;
+      say('Connecting… If this takes long, check your internet connection.');
+    } else {
+      waiting = false;
+      const [field, problem] = error ? problemWith(error) : [];
+      say(problem ?? (unanswered ? 'The connection dropped before the server answered. Try again.' : ''), field);
+      unanswered = false;
+      if (appears && !fields.name.value) {
+        fields.name.focus();
+      }
+    }
+  }
+
+  function enter(joining: boolean): void {
+    if (waiting || connection.view().status !== 'connected') {
+      return;
+    }
+    const name = fields.name.value.trim();
+    const code = readCode(fields.code.value);
+    if (!name) {
+      return say('Enter your name first.', 'name');
+    }
+    if ([...name].length > 12) {
+      return say('That name is too long. Use up to 12 characters.', 'name');
+    }
+    if (!nameSchema.safeParse(name).success) {
+      return say(PROBLEMS.invalidName![1], 'name');
+    }
+    if (joining && !code) {
+      return say('Enter your friend’s room code, or create a room.', 'code');
+    }
+    if (joining && !roomCodeSchema.safeParse(code).success) {
+      return say('A room code has 6 letters and numbers, but never 0, 1, I, L or O. Check yours.', 'code');
+    }
+    useStorage((storage) => storage.setItem(NAME_KEY, name));
+    waiting = true;
+    // If this can't be sent, the connection is closing, and `update` soon says so.
+    connection.send(joining ? { type: 'joinRoom', code, name } : { type: 'createRoom', name });
+    say(joining ? 'Joining the room…' : 'Creating a room…');
+  }
+
+  const useLink = () => {
+    fields.code.value = readCode(location.hash) || fields.code.value;
+  };
+  useLink();
+  // Opening a link in a tab that already shows the site doesn't load the page again.
+  window.addEventListener('hashchange', useLink);
+  fields.name.value = useStorage((storage) => storage.getItem(NAME_KEY)) ?? '';
+  // The Enter key always means joining, so nobody creates a room by accident.
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    enter(true);
+  });
+  find('create').addEventListener('click', () => enter(false));
+  reload.addEventListener('click', () => location.reload());
+  connection.subscribe(update);
+  update();
+}
+
+function problemWith(error: Extract<ServerMessage, { type: 'error' }>): ['name' | 'code' | undefined, string] {
+  if (error.code === 'tooManyAttempts') {
+    const seconds = error.retryAfterSeconds ?? 60;
+    const wait = seconds > 90 ? `${Math.ceil(seconds / 60)} minutes` : `${seconds} second${seconds === 1 ? '' : 's'}`;
+    return [undefined, `Too many tries. Wait ${wait}, then try again.`];
+  }
+  return PROBLEMS[error.code] ?? [undefined, 'Something went wrong. Try again.'];
+}
