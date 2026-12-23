@@ -1,0 +1,807 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hanabi: look test</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #060b1a;
+        color: #f4ead8;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+      #scene {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+      }
+      #message {
+        max-width: 32rem;
+        margin: 20vh auto 0;
+        padding: 0 1.5rem;
+      }
+      #controls {
+        position: fixed;
+        right: 1.25rem;
+        bottom: 1.25rem;
+        display: flex;
+        gap: 0.5rem;
+      }
+      #actions {
+        position: fixed;
+        right: 1.25rem;
+        /* Above the suit buttons. */
+        bottom: 4.5rem;
+        text-align: right;
+      }
+      #actions p {
+        margin: 0 0 0.3rem;
+        font-size: 0.8125rem;
+        opacity: 0.8;
+      }
+      #actions div {
+        display: flex;
+        gap: 0.35rem;
+      }
+      /* Two rows, clear of the buttons under your last card. */
+      @media (min-width: 1151px) {
+        #actions div {
+          flex-wrap: wrap;
+          justify-content: end;
+          max-width: 19rem;
+          margin-left: auto;
+        }
+      }
+      #actions button {
+        padding: 0.3rem 0.65rem;
+        border-radius: 1rem;
+        background: rgb(6 11 26 / 0.7);
+        box-shadow: 0 0 0 1px rgb(255 207 135 / 0.4);
+        color: inherit;
+        font-size: 0.875rem;
+        white-space: nowrap;
+      }
+      #actions button:hover {
+        background: rgb(255 207 135 / 0.25);
+      }
+      button {
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:focus-visible {
+        outline: 2px solid #ffcf87;
+        outline-offset: 3px;
+      }
+      #strikes {
+        position: fixed;
+        clip-path: inset(50%);
+      }
+      .suit {
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0.5rem;
+        border-radius: 50%;
+        background: var(--suit);
+        opacity: 0.72;
+      }
+      .suit:hover,
+      .suit[aria-pressed='true'] {
+        opacity: 1;
+      }
+      .suit[aria-pressed='true'] {
+        box-shadow: 0 0 0 2px #060b1a, 0 0 0 4px #ffcf87;
+      }
+      .suit svg {
+        display: block;
+        fill: #fff;
+        stroke: #000;
+        stroke-width: 5;
+      }
+      #fps {
+        position: fixed;
+        /* Above the action buttons. */
+        bottom: 8.75rem;
+        right: 1.25rem;
+        padding: 0;
+        background: none;
+        color: #ffcf87;
+        font-variant-numeric: tabular-nums;
+      }
+      #counts {
+        position: fixed;
+        top: calc(var(--discards, 0px) + 0.5rem);
+        left: 1.25rem;
+        display: flex;
+        align-items: center;
+        gap: 0.2rem;
+        font-size: 0.8125rem;
+      }
+      #counts a {
+        width: 1.75rem;
+        border-radius: 0.875rem;
+        color: inherit;
+        line-height: 1.75rem;
+        text-align: center;
+        text-decoration: none;
+      }
+      #counts a:first-of-type {
+        margin-left: 0.3rem;
+      }
+      #counts a:hover,
+      #counts a[aria-current] {
+        background: rgb(255 207 135 / 0.25);
+      }
+      #counts a:focus-visible {
+        outline: 2px solid #ffcf87;
+      }
+      /* Beside the panels, which fill the space below the discards. */
+      @media (max-width: 1150px) {
+        #counts {
+          left: 23.75rem;
+          flex-wrap: wrap;
+          width: 3.75rem;
+        }
+        #counts a:first-of-type {
+          margin-left: 0;
+        }
+      }
+      @media (max-width: 780px) {
+        #counts {
+          top: 3.75rem;
+          left: auto;
+          right: 0.75rem;
+        }
+      }
+      @media (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        #counts {
+          top: calc(var(--discards, 0px) + 0.5rem);
+          left: 1.25rem;
+          right: auto;
+          flex-wrap: wrap;
+          width: 3.75rem;
+        }
+      }
+      #discards {
+        position: fixed;
+        top: 1rem;
+        left: 1.25rem;
+        box-sizing: border-box;
+        max-width: min(27rem, 100vw - 7rem);
+        padding: 0.4rem 0.6rem 0.6rem;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 0.6rem;
+        background: rgb(6 11 26 / 0.6);
+        /* Clicks pass through and still launch fireworks. */
+        pointer-events: none;
+      }
+      #discards p {
+        margin: 0 0 0.2rem;
+        font-size: 0.8125rem;
+        opacity: 0.8;
+      }
+      #discards div,
+      #discards span {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+      }
+      #discards div {
+        column-gap: 0.65rem;
+      }
+      #discards canvas {
+        width: 2.75rem;
+        height: auto;
+        border-radius: 0.2rem;
+      }
+      @media (max-width: 600px) {
+        #discards {
+          left: 0.75rem;
+        }
+        #discards div,
+        #discards span {
+          gap: 0.15rem;
+        }
+        #discards div {
+          column-gap: 0.35rem;
+        }
+        #discards canvas {
+          width: 2rem;
+        }
+      }
+      /* Two rows still end above the teammates' names. */
+      @media (max-height: 640px) {
+        #discards canvas {
+          width: 1.6rem;
+        }
+      }
+      #discards canvas {
+        cursor: pointer;
+        pointer-events: auto;
+      }
+      #discards .hovered {
+        outline: 2px solid #fff;
+      }
+      #discards .clued {
+        outline: 3px solid #ffd23e;
+        outline-offset: 1px;
+      }
+      #discards:has(.clued) canvas:not(.clued) {
+        opacity: 0.4;
+      }
+      #clues {
+        position: fixed;
+        top: 1rem;
+        right: 1.25rem;
+        display: flex;
+        flex-direction: column;
+        box-sizing: border-box;
+        width: 18.5rem;
+        /* Stops above the teammates' cards. */
+        max-height: calc(40dvh - 1rem);
+        padding: 0.4rem 0;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 0.6rem;
+        background: rgb(6 11 26 / 0.6);
+        font-size: 0.8125rem;
+      }
+      #clues button {
+        width: 100%;
+        padding: 0 0.6rem;
+        background: none;
+        color: inherit;
+        text-align: left;
+      }
+      #clues button:focus-visible {
+        outline-offset: -2px;
+      }
+      #clues > button::after,
+      #giver > button:first-child::after {
+        content: ' ▾';
+      }
+      #clues.folded > button::after,
+      #giver.folded > button::after {
+        content: ' ▸';
+      }
+      #clues p {
+        margin: 0;
+        padding: 0 0.6rem;
+        color: #ffcf87;
+      }
+      #clues p:empty,
+      #clues.on-card > button,
+      #clues.folded:not(.on-card) ol {
+        display: none;
+      }
+      #clues ol {
+        box-sizing: border-box;
+        margin: 0.2rem 0 0;
+        padding: 0;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        list-style: none;
+        scrollbar-width: thin;
+        scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+      }
+      #clues li button {
+        display: grid;
+        grid-template-columns: 1rem 1fr auto 1fr 1.35rem 1.1rem;
+        align-items: center;
+        gap: 0.35rem;
+        height: 1.8rem;
+      }
+      #clues .pointing {
+        background: rgb(255 207 135 / 0.25);
+      }
+      #clues .player {
+        /* Room for a small avatar beside the name. */
+        padding-left: 1.1rem;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #clues small {
+        opacity: 0.75;
+        font-variant-numeric: tabular-nums;
+      }
+      #clues :is(b, svg),
+      #giver :is(b, svg) {
+        box-sizing: border-box;
+        width: 1.35rem;
+        height: 1.35rem;
+        border-radius: 0.3rem;
+      }
+      #clues b,
+      #giver b {
+        background: #f4ead8;
+        color: #060b1a;
+        font-size: 1rem;
+        line-height: 1.35rem;
+        text-align: center;
+      }
+      #clues svg,
+      #giver svg {
+        padding: 0.12rem;
+        fill: #fff;
+        stroke: #000;
+        stroke-width: 9;
+        paint-order: stroke;
+      }
+      #clues.folded:not(.on-card) {
+        width: auto;
+      }
+      #giver {
+        position: fixed;
+        top: 1rem;
+        /* Between the discards and the clue history. */
+        left: 28.5rem;
+        right: 20.25rem;
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 0.35rem 0.5rem;
+        box-sizing: border-box;
+        width: fit-content;
+        margin: 0 auto;
+        padding: 0.4rem 0.6rem 0.6rem;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 0.6rem;
+        background: rgb(6 11 26 / 0.6);
+        font-size: 0.8125rem;
+        line-height: 1.2;
+        animation: appear 0.3s;
+      }
+      @keyframes appear {
+        from {
+          opacity: 0;
+        }
+      }
+      #giver > button:first-child {
+        grid-area: 1 / 1;
+        justify-self: start;
+        padding: 0;
+        background: none;
+        color: inherit;
+        line-height: 1.5;
+      }
+      #giver.folded > :not(:first-child) {
+        display: none;
+      }
+      #giver.waiting > :not(p) {
+        display: none;
+      }
+      #giver.waiting p {
+        margin: 0;
+        contain: none;
+      }
+      #giver p {
+        /* Beside the heading. Its text must not widen the panel. */
+        grid-area: 1 / 1 / 2 / -1;
+        align-self: center;
+        contain: inline-size;
+        margin: 0 0 0 6rem;
+        color: #ffcf87;
+        text-align: right;
+      }
+      #giver fieldset {
+        display: grid;
+        gap: 0.25rem;
+        min-width: 0;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      #giver .people {
+        grid-column: 1 / -1;
+        grid-auto-columns: minmax(0, 1fr);
+        grid-auto-flow: column;
+      }
+      #giver .options {
+        grid-template-columns: repeat(10, minmax(0, 2.25rem));
+      }
+      #giver label {
+        position: relative;
+        display: grid;
+        place-items: center;
+        height: 2.25rem;
+        border-radius: 0.4rem;
+        background: rgb(255 255 255 / 0.1);
+        cursor: pointer;
+      }
+      #giver label:hover {
+        background: rgb(255 255 255 / 0.2);
+      }
+      #giver input {
+        position: absolute;
+        inset: 0;
+        margin: 0;
+        opacity: 0;
+        cursor: inherit;
+      }
+      #giver label span {
+        display: block;
+        box-sizing: border-box;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      #giver :is(b, svg) {
+        display: block;
+      }
+      #giver label:has(:checked) {
+        background: #ffcf87;
+        color: #060b1a;
+      }
+      #giver label:has(:focus-visible) {
+        outline: 2px solid #fff;
+        outline-offset: 1px;
+      }
+      #giver label:has(:disabled) {
+        background: none;
+        cursor: not-allowed;
+      }
+      #giver label:has(:disabled) span {
+        opacity: 0.3;
+      }
+      #giver [type='submit'],
+      #confirm-restart button:first-child {
+        padding: 0 0.7rem;
+        border-radius: 0.4rem;
+        background: #ffcf87;
+        color: #060b1a;
+        font-weight: 600;
+      }
+      #giver [type='submit']:disabled {
+        background: rgb(255 255 255 / 0.1);
+        color: rgb(244 234 216 / 0.5);
+        cursor: default;
+      }
+      #corner {
+        position: fixed;
+        bottom: calc(1.25rem + env(safe-area-inset-bottom));
+        left: 1.25rem;
+        display: flex;
+        align-items: end;
+        gap: 1rem;
+        font-size: 0.8125rem;
+      }
+      #tokens {
+        line-height: 1;
+        text-shadow: 0 0 0.4rem #060b1a;
+      }
+      #tokens b {
+        font-size: 1.75rem;
+      }
+      #tokens div {
+        display: flex;
+        gap: 0.25rem;
+        margin-top: 0.4rem;
+      }
+      /* Small paper lanterns, dark once spent. */
+      #tokens i {
+        box-sizing: border-box;
+        width: 0.6rem;
+        height: 0.85rem;
+        border: 1px solid #ffb45c;
+        border-radius: 40%;
+        background: #ffb45c;
+        box-shadow: 0 0 0.4rem #ff8a2c;
+      }
+      #tokens .spent {
+        background: none;
+        box-shadow: none;
+        opacity: 0.45;
+      }
+      #corner button {
+        height: 2.25rem;
+      }
+      #corner > button,
+      #confirm-restart button:last-child {
+        padding: 0 0.7rem;
+        border-radius: 0.4rem;
+        background: rgb(6 11 26 / 0.6);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+        color: inherit;
+      }
+      #corner svg {
+        vertical-align: -2px;
+      }
+      #confirm-restart {
+        inset: auto auto calc(5rem + env(safe-area-inset-bottom)) 1.25rem;
+        margin: 0;
+        padding: 0.6rem;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 0.6rem;
+        background: #0b1226;
+        color: inherit;
+      }
+      @media (max-width: 1150px) {
+        #giver {
+          top: calc(var(--discards) + 0.5rem);
+          left: 1.25rem;
+          right: auto;
+        }
+        #giver .options {
+          grid-template-columns: repeat(5, 2.75rem);
+        }
+        /* On the right, as your avatar stands on the left. */
+        #corner {
+          left: auto;
+          right: 1.25rem;
+          bottom: 8rem;
+          gap: 0.4rem;
+        }
+        #confirm-restart {
+          inset: auto 1.25rem 11.5rem auto;
+        }
+        #corner .wide {
+          display: none;
+        }
+        #tokens div {
+          gap: 0.15rem;
+        }
+        #tokens i {
+          width: 0.45rem;
+        }
+      }
+      @media (max-width: 1150px), (max-height: 500px), (pointer: coarse) {
+        #giver label,
+        #corner button {
+          height: 2.75rem;
+        }
+      }
+      @media (max-width: 780px) {
+        #clues {
+          top: calc(var(--discards) + 0.5rem);
+          right: 0.75rem;
+          /* Stops above the avatars. */
+          max-height: calc(43dvh - var(--discards) - 0.5rem);
+        }
+        #clues.folded:not(.on-card) {
+          top: 1rem;
+        }
+        #clues li button {
+          height: 2.25rem;
+        }
+        #giver {
+          left: 0.75rem;
+          right: 0.75rem;
+          width: auto;
+          grid-template-columns: 1fr auto;
+        }
+        #giver.folded {
+          right: auto;
+        }
+        #giver .options {
+          grid-template-columns: repeat(5, minmax(0, 1fr));
+        }
+        #corner {
+          right: 6rem;
+          bottom: 4.5rem;
+        }
+        #giver.waiting {
+          right: auto;
+        }
+      }
+      @media (max-width: 780px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        /* Looking up a card's clues covers the discards for a moment, not the clue you're giving. */
+        #clues.on-card {
+          top: 0.5rem;
+          z-index: 1;
+          background: #0b1226;
+        }
+      }
+      /* Short windows: only the discards' heading shows while you give a clue. */
+      @media (max-width: 780px) and (max-height: 700px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        body:has(#giver:not(.folded, .waiting, [hidden])) #discards div {
+          display: none;
+        }
+      }
+      @media (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        #clues.folded:not(.on-card) {
+          top: 0.5rem;
+        }
+        #corner {
+          left: 1.25rem;
+          right: auto;
+          bottom: 1.25rem;
+        }
+        #confirm-restart {
+          inset: auto auto 5rem 1.25rem;
+        }
+        #giver {
+          top: 0.5rem;
+          left: 7.5rem;
+          right: 7rem;
+          width: fit-content;
+          grid-template-columns: auto auto;
+          padding: 0.3rem 0.6rem 0.4rem;
+        }
+        #giver .options {
+          grid-template-columns: repeat(10, minmax(0, 2.75rem));
+        }
+      }
+      @media (max-height: 500px) {
+        #giver {
+          top: 0.25rem;
+          gap: 0.25rem 0.5rem;
+          padding: 0.2rem 0.5rem 0.3rem;
+        }
+        #giver label {
+          height: 2.4rem;
+        }
+      }
+      #setting {
+        position: fixed;
+        bottom: calc(4.9rem + env(safe-area-inset-bottom));
+        left: 1.25rem;
+        font-size: 0.8125rem;
+        text-shadow: 0 0 0.4rem #060b1a;
+      }
+      #setting a {
+        /* Big enough to tap. */
+        padding: 0.6rem 0.1rem;
+        color: inherit;
+      }
+      #setting a[aria-current] {
+        color: #ffcf87;
+        font-weight: 600;
+        text-decoration: none;
+      }
+      /* The clue count is above it, or beside it on a phone. */
+      @media (max-width: 1150px) and (orientation: portrait) {
+        #setting {
+          bottom: calc(1.6rem + env(safe-area-inset-bottom));
+          left: 0.75rem;
+        }
+      }
+      #moves {
+        display: none;
+      }
+      #hand {
+        position: fixed;
+        clip-path: inset(50%);
+      }
+      #card-actions {
+        position: fixed;
+        z-index: 1;
+        top: 0;
+        left: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 0.5rem;
+        width: 6rem;
+        box-sizing: border-box;
+        padding: 0.4rem;
+        border: 1px solid rgb(255 255 255 / 0.2);
+        border-radius: 0.6rem;
+        background: #0b1226;
+        font-size: 0.875rem;
+      }
+      /* Points at the card. */
+      #card-actions::before {
+        position: absolute;
+        top: -0.35rem;
+        left: calc(var(--tip) - 0.35rem);
+        width: 0.7rem;
+        height: 0.7rem;
+        background: inherit;
+        content: '';
+        rotate: 45deg;
+      }
+      #card-actions button {
+        flex: 1 0 2.5rem;
+        min-height: 2.25rem;
+        padding: 0;
+        border-radius: 0.4rem;
+        background: rgb(255 255 255 / 0.14);
+        color: inherit;
+      }
+      #card-actions button:first-child {
+        background: #ffcf87;
+        color: #060b1a;
+        font-weight: 600;
+      }
+      #card-actions button:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+      #card-actions small {
+        display: block;
+        font-size: 0.6875rem;
+      }
+      /* No room below the cards for one above the other. */
+      @media (max-height: 560px) {
+        #card-actions {
+          flex-direction: row;
+          width: 11rem;
+        }
+      }
+      @media (max-width: 780px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+        #moves {
+          display: inline;
+        }
+        #actions p,
+        #actions:not(.open) div {
+          display: none;
+        }
+        #actions {
+          display: flex;
+          flex-direction: column-reverse;
+          align-items: flex-end;
+          gap: 0.4rem;
+        }
+        #actions button {
+          min-height: 2.25rem;
+          padding: 0 0.5rem;
+          font-size: 0.8125rem;
+        }
+        #actions #moves {
+          min-height: 2.75rem;
+          padding: 0 0.7rem;
+        }
+        /* The choice for your card takes their place. */
+        body:has(#card-actions:not([hidden])) :is(#actions, #corner, #controls) {
+          visibility: hidden;
+        }
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" role="img" aria-label="A lantern-lit table beside a lake at night. Click an animal to change it, or the lake to launch a firework."></canvas>
+    <div id="discards" role="img" hidden>
+      <p>Discards</p>
+      <div></div>
+    </div>
+    <nav id="counts" aria-label="Number of players" hidden>Players</nav>
+    <section id="clues" aria-label="Clues given" hidden>
+      <button type="button">Clues</button>
+      <p role="status"></p>
+      <ol></ol>
+    </section>
+    <form id="giver" aria-label="Give a clue" hidden>
+      <button type="button">Give a clue</button>
+      <p role="status"></p>
+      <fieldset class="people" aria-label="Player"></fieldset>
+      <fieldset class="options" aria-label="Color or number"></fieldset>
+      <button type="submit">Give clue</button>
+    </form>
+    <div id="hand" role="group" aria-label="Your cards"></div>
+    <div id="card-actions" role="group" aria-label="This card" hidden>
+      <button type="button">Play</button>
+      <button type="button">Discard<small></small></button>
+    </div>
+    <div id="corner" hidden>
+      <div id="tokens" role="img">
+        <b></b> clues <span class="wide">left</span>
+        <div><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+      <button type="button" popovertarget="confirm-restart" aria-label="Restart">
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.6-5.9M18 1v6h-6" /></svg>
+        <span class="wide">Restart</span>
+      </button>
+      <div id="confirm-restart" popover role="dialog" aria-label="Restart the game?">
+        Restart the game?
+        <button type="button" popovertarget="confirm-restart" popovertargetaction="hide">Restart</button>
+        <button type="button" popovertarget="confirm-restart" popovertargetaction="hide">Cancel</button>
+      </div>
+    </div>
+    <p id="message" role="alert" hidden></p>
+    <button id="fps" type="button" title="Hide (press F to bring it back)" hidden></button>
+    <div id="actions" role="group" aria-label="Actions for your animal" hidden>
+      <p>Tap an animal to change it</p>
+      <button id="moves" type="button">Moves</button>
+      <div></div>
+    </div>
+    <nav id="setting" aria-label="Setting" hidden>Setting: <a data-setting="dock">Dock</a> / <a data-setting="river">River</a></nav>
+    <p id="strikes" aria-live="polite"></p>
+    <div id="controls" role="group" aria-label="Launch a firework" hidden></div>
+    <script type="module" src="/src/look/main.ts"></script>
+  </body>
+</html>
