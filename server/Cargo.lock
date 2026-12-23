@@ -217,7 +217,9 @@ name = "hanabi-server"
 version = "0.1.0"
 dependencies = [
  "hanabi-engine",
+ "hanabi-protocol",
  "rusqlite",
+ "schemars",
  "serde",
  "serde_json",
 ]

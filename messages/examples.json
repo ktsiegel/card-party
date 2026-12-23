@@ -1,0 +1,286 @@
+{
+  "client": [
+    {"type": "createRoom", "name": "Ana"},
+    {"type": "createRoom", "name": "🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖"},
+    {"type": "joinRoom", "code": "H7KM2X", "name": "Zoë B. 2"},
+    {"type": "reconnect", "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "chooseAvatar", "avatar": "penguin"},
+    {"type": "chooseAvatar", "avatar": "bear"},
+    {"type": "chooseAvatar", "avatar": "bunny"},
+    {"type": "chooseAvatar", "avatar": "dog"},
+    {"type": "chooseAvatar", "avatar": "reindeer"},
+    {"type": "chooseAvatar", "avatar": "tRex"},
+    {"type": "chooseAvatar", "avatar": "hippo"},
+    {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
+    {"type": "startGame"},
+    {"type": "move", "action": {"type": "play", "order": 0}},
+    {"type": "move", "action": {"type": "discard", "order": 127}},
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "color": 0}}
+    },
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 4, "clue": {"type": "rank", "rank": 5}}
+    },
+    {"type": "avatarAction", "action": "nope"},
+    {"type": "avatarAction", "action": "yay"},
+    {"type": "avatarAction", "action": "golf"},
+    {"type": "avatarAction", "action": "sob"},
+    {"type": "avatarAction", "action": "wave"},
+    {"type": "avatarAction", "action": "hmm"},
+    {"type": "avatarAction", "action": "floss"},
+    {"type": "restart"}
+  ],
+  "server": [
+    {"type": "hello", "version": 1},
+    {"type": "joined", "code": "H7KM2X", "seat": 1, "token": "0123456789abcdef0123456789abcdef"},
+    {
+      "type": "room",
+      "players": [{"name": "Ana", "avatar": "tRex", "connected": true}],
+      "host": 0,
+      "variant": "r-y-g-b-p"
+    },
+    {
+      "type": "room",
+      "players": [
+        {"name": "Ana", "avatar": "tRex", "connected": true},
+        {"name": "Ben", "avatar": "hippo", "connected": false},
+        {"name": "Zoë B. 2", "connected": true}
+      ],
+      "host": 0,
+      "variant": "r-y-g-b-ra"
+    },
+    {
+      "type": "gameStarted",
+      "variant": {
+        "variant": {
+          "id": 0,
+          "recipe": "r-y-g-b-p",
+          "name": "No Variant",
+          "suits": ["Red", "Yellow", "Green", "Blue", "Purple"]
+        },
+        "suits": [
+          {"name": "Red", "id": "r", "pip": "hanabiRed1"},
+          {"name": "Yellow", "id": "y", "pip": "hanabiYellow2"},
+          {"name": "Green", "id": "g", "pip": "hanabiGreen3"},
+          {"name": "Blue", "id": "b", "pip": "hanabiBlue4"},
+          {"name": "Purple", "id": "p", "pip": "hanabiWhite5"}
+        ],
+        "colors": [
+          {"name": "Red", "fill": "#e60000"},
+          {"name": "Yellow", "fill": "#e6e600"},
+          {"name": "Green", "fill": "#02ec00", "fillColorblind": "#00aa00"},
+          {"name": "Blue", "fill": "#0037ff", "fillColorblind": "#0055ff"},
+          {"name": "Purple", "fill": "#6600cc", "fillColorblind": "#8800aa"}
+        ]
+      },
+      "players": ["Ana", "Ben"],
+      "seat": 1,
+      "events": [
+        {"type": "draw", "playerIndex": 0, "order": 0, "identity": {"suitIndex": 2, "rank": 2}},
+        {"type": "draw", "playerIndex": 0, "order": 1, "identity": {"suitIndex": 1, "rank": 4}},
+        {"type": "draw", "playerIndex": 0, "order": 2, "identity": {"suitIndex": 1, "rank": 5}},
+        {"type": "draw", "playerIndex": 0, "order": 3, "identity": {"suitIndex": 1, "rank": 1}},
+        {"type": "draw", "playerIndex": 0, "order": 4, "identity": {"suitIndex": 3, "rank": 1}},
+        {"type": "draw", "playerIndex": 1, "order": 5},
+        {"type": "draw", "playerIndex": 1, "order": 6},
+        {"type": "draw", "playerIndex": 1, "order": 7},
+        {"type": "draw", "playerIndex": 1, "order": 8},
+        {"type": "draw", "playerIndex": 1, "order": 9}
+      ]
+    },
+    {
+      "type": "gameEvents",
+      "events": [
+        {
+          "type": "clue",
+          "clue": {"type": "rank", "rank": 1},
+          "playerIndex": 0,
+          "receiverIndex": 1,
+          "orders": [7, 9]
+        },
+        {"type": "turn", "turn": 1, "currentPlayerIndex": 1}
+      ]
+    },
+    {
+      "type": "gameEvents",
+      "events": [
+        {"type": "play", "playerIndex": 1, "order": 7, "identity": {"suitIndex": 1, "rank": 1}},
+        {"type": "draw", "playerIndex": 1, "order": 10},
+        {"type": "turn", "turn": 2, "currentPlayerIndex": 0}
+      ]
+    },
+    {
+      "type": "gameEvents",
+      "events": [
+        {"type": "clue", "playerIndex": 0, "receiverIndex": 2, "orders": []},
+        {"type": "turn", "turn": 512}
+      ]
+    },
+    {
+      "type": "gameEvents",
+      "events": [
+        {
+          "type": "clue",
+          "clue": {"type": "color"},
+          "playerIndex": 0,
+          "receiverIndex": 2,
+          "orders": [127]
+        },
+        {"type": "discard", "playerIndex": 4, "order": 3, "identity": {"suitIndex": 7, "rank": 5}}
+      ]
+    },
+    {
+      "type": "gameEvents",
+      "events": [
+        {"type": "misplay", "playerIndex": 0, "order": 3, "identity": {"suitIndex": 0, "rank": 5}},
+        {"type": "gameOver", "endCondition": "strikeout", "playerIndex": 0, "voters": []}
+      ]
+    },
+    {"type": "avatarAction", "seat": 2, "action": "golf"},
+    {"type": "restarted", "seat": 4},
+    {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 600},
+    {"type": "error", "code": "invalidMessage"},
+    {"type": "error", "code": "invalidName"},
+    {"type": "error", "code": "nameTaken"},
+    {"type": "error", "code": "wrongCode"},
+    {"type": "error", "code": "roomFull"},
+    {"type": "error", "code": "serverFull"},
+    {"type": "error", "code": "gameAlreadyStarted"},
+    {"type": "error", "code": "seatNotFound"},
+    {"type": "error", "code": "openedElsewhere"},
+    {"type": "error", "code": "avatarTaken"},
+    {"type": "error", "code": "hostOnly"},
+    {"type": "error", "code": "unknownVariant"},
+    {"type": "error", "code": "notEnoughPlayers"},
+    {"type": "error", "code": "gameNotStarted"},
+    {"type": "error", "code": "notYourTurn"},
+    {"type": "error", "code": "illegalMove"},
+    {"type": "error", "code": "serverError"}
+  ],
+  "badClient": [
+    {},
+    {"type": "cheat"},
+    {"type": 1},
+    {"name": "Ana"},
+    {"type": "createRoom"},
+    {"type": "startGame", "extra": 1},
+    {"type": "restart", "seat": 0},
+    {"type": "createRoom", "name": "Ana", "seat": 0},
+    {"type": "joinRoom", "name": "Ana"},
+    {"type": "joinRoom", "code": "h7km2x", "name": "Ana"},
+    {"type": "joinRoom", "code": "H7KM20", "name": "Ana"},
+    {"type": "joinRoom", "code": "H7KM2", "name": "Ana"},
+    {"type": "joinRoom", "code": "H7KM2X\n", "name": "Ana"},
+    {"type": "reconnect", "token": "0123456789abcdef0123456789abcde"},
+    {"type": "reconnect", "token": "0123456789ABCDEF0123456789ABCDEF"},
+    {"type": "reconnect", "token": null},
+    {"type": "chooseAvatar", "avatar": "cat"},
+    {"type": "chooseVariant", "variant": ""},
+    {
+      "type": "chooseVariant",
+      "variant": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
+    },
+    {"type": "chooseVariant", "variant": 0},
+    {"type": "move"},
+    {"type": "move", "action": {"type": "play"}},
+    {"type": "move", "action": {"type": "play", "order": -1}},
+    {"type": "move", "action": {"type": "play", "order": 128}},
+    {"type": "move", "action": {"type": "play", "order": 1.5}},
+    {"type": "move", "action": {"type": "play", "order": "1"}},
+    {"type": "move", "action": {"type": "play", "order": 1, "seat": 0}},
+    {"type": "move", "action": {"type": "gameOver", "endCondition": "normal"}},
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 5, "clue": {"type": "rank", "rank": 1}}
+    },
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "rank", "rank": 6}}
+    },
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "color": 10}}
+    },
+    {
+      "type": "move",
+      "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "rank": 1}}
+    },
+    {"type": "avatarAction", "action": "dance"},
+    {"type": "hello", "version": 1}
+  ],
+  "badServer": [
+    {"type": "hello", "version": 2},
+    {"type": "restart"},
+    {"type": "joined", "code": "H7KM2X", "seat": 5, "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "room", "players": [], "host": 0, "variant": "r-y-g-b-p"},
+    {
+      "type": "room",
+      "players": [
+        {"name": "Ana", "connected": true},
+        {"name": "Ana", "connected": true},
+        {"name": "Ana", "connected": true},
+        {"name": "Ana", "connected": true},
+        {"name": "Ana", "connected": true},
+        {"name": "Ana", "connected": true}
+      ],
+      "host": 0,
+      "variant": "r-y-g-b-p"
+    },
+    {
+      "type": "room",
+      "players": [{"name": "Ana", "connected": true, "token": "0123456789abcdef0123456789abcdef"}],
+      "host": 0,
+      "variant": "r-y-g-b-p"
+    },
+    {
+      "type": "room",
+      "players": [{"name": "Ana", "connected": true, "avatar": null}],
+      "host": 0,
+      "variant": "r-y-g-b-p"
+    },
+    {
+      "type": "gameEvents",
+      "events": [{"type": "draw", "playerIndex": 0, "order": 1, "identity": {"suitIndex": 8, "rank": 1}}]
+    },
+    {
+      "type": "gameEvents",
+      "events": [{"type": "draw", "playerIndex": 0, "order": 1, "suitIndex": 1, "rank": 1}]
+    },
+    {"type": "gameEvents", "events": [{"type": "turn", "turn": 513}]},
+    {"type": "gameEvents", "events": [], "deck": []},
+    {"type": "error", "code": "oops"},
+    {"type": "error", "code": "wrongCode", "message": "No room X"},
+    {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 0},
+    {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 3601}
+  ],
+  "badNames": [
+    "",
+    " ",
+    " Ana",
+    "Ana ",
+    "thirteen char",
+    "A\tB",
+    "A\nB",
+    "Ana\n",
+    "A\u0000",
+    "A\u0085B",
+    "A\u00a0B",
+    "A\u3000B",
+    "A\u2028B",
+    "A\u200bB",
+    "A\u200dB",
+    "\u202eAna",
+    "\ufeffAna",
+    "A\u00adB",
+    "A\u3164B",
+    "A\u034fB",
+    "❤\ufe0f",
+    "A\u2800B",
+    "A\ue000B",
+    "A\udb40\udc41B",
+    7,
+    null
+  ]
+}

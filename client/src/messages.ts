@@ -1,0 +1,135 @@
+// Every message between the browser and the server. server/src/messages.rs has the same types and
+// explains them, and messages/examples.json keeps the two the same.
+
+import {
+  cardOrderSchema,
+  clueSchema,
+  gameEventSchema,
+  MAX_PLAYERS,
+  MIN_PLAYERS,
+  playerIndexSchema,
+  variantRulesSchema,
+} from '@hanabi-live/game';
+import * as z from 'zod';
+
+const VERSION = 1;
+export const MAX_CLIENT_BYTES = 1024;
+/** The longest of 2,240 random games had 17 KB of events. */
+export const MAX_SERVER_BYTES = 64 * 1024;
+
+/**
+ * Trim what the player typed before checking it with this. `Cs` is half an emoji, which an input's
+ * `maxlength` can leave behind.
+ */
+export const nameSchema = z
+  .string()
+  .regex(
+    /^(?! )(?!.* $)(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]){1,12}$/u,
+  );
+/** Put what the player typed in capitals before checking it with this. */
+export const roomCodeSchema = z.string().regex(/^[2-9A-HJKMNP-Z]{6}$/);
+const seatTokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
+const recipeSchema = z.string().regex(/^[a-z0-9._-]{1,100}$/);
+
+export const avatarSchema = z.enum(['penguin', 'bear', 'bunny', 'dog', 'reindeer', 'tRex', 'hippo']);
+export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss']);
+
+// The rules package doesn't export hanabi-live's own schema for this.
+const playerActionSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('play'), order: cardOrderSchema }),
+  z.strictObject({ type: z.literal('discard'), order: cardOrderSchema }),
+  z.strictObject({ type: z.literal('clue'), receiverIndex: playerIndexSchema, clue: clueSchema }),
+]);
+
+export const clientMessageSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('createRoom'), name: nameSchema }),
+  z.strictObject({ type: z.literal('joinRoom'), code: roomCodeSchema, name: nameSchema }),
+  z.strictObject({ type: z.literal('reconnect'), token: seatTokenSchema }),
+  z.strictObject({ type: z.literal('chooseAvatar'), avatar: avatarSchema }),
+  z.strictObject({ type: z.literal('chooseVariant'), variant: recipeSchema }),
+  z.strictObject({ type: z.literal('startGame') }),
+  z.strictObject({ type: z.literal('move'), action: playerActionSchema }),
+  z.strictObject({ type: z.literal('avatarAction'), action: avatarActionSchema }),
+  z.strictObject({ type: z.literal('restart') }),
+]);
+export type ClientMessage = z.infer<typeof clientMessageSchema>;
+
+export const errorCodeSchema = z.enum([
+  'invalidMessage',
+  'invalidName',
+  'nameTaken',
+  'wrongCode',
+  'roomFull',
+  'serverFull',
+  'gameAlreadyStarted',
+  'tooManyAttempts',
+  'seatNotFound',
+  'openedElsewhere',
+  'avatarTaken',
+  'hostOnly',
+  'unknownVariant',
+  'notEnoughPlayers',
+  'gameNotStarted',
+  'notYourTurn',
+  'illegalMove',
+  'serverError',
+]);
+
+const roomPlayerSchema = z.strictObject({
+  name: nameSchema,
+  avatar: avatarSchema.optional(),
+  connected: z.boolean(),
+});
+
+export const serverMessageSchema = z.discriminatedUnion('type', [
+  z.strictObject({ type: z.literal('hello'), version: z.literal(VERSION) }),
+  z.strictObject({
+    type: z.literal('joined'),
+    code: roomCodeSchema,
+    seat: playerIndexSchema,
+    token: seatTokenSchema,
+  }),
+  z.strictObject({
+    type: z.literal('room'),
+    players: z.array(roomPlayerSchema).min(1).max(MAX_PLAYERS),
+    host: playerIndexSchema,
+    variant: recipeSchema,
+  }),
+  z.strictObject({
+    type: z.literal('gameStarted'),
+    variant: variantRulesSchema,
+    players: z.array(nameSchema).min(MIN_PLAYERS).max(MAX_PLAYERS),
+    seat: playerIndexSchema,
+    events: z.array(gameEventSchema),
+  }),
+  z.strictObject({ type: z.literal('gameEvents'), events: z.array(gameEventSchema) }),
+  z.strictObject({
+    type: z.literal('avatarAction'),
+    seat: playerIndexSchema,
+    action: avatarActionSchema,
+  }),
+  z.strictObject({ type: z.literal('restarted'), seat: playerIndexSchema }),
+  z.strictObject({
+    type: z.literal('error'),
+    code: errorCodeSchema,
+    retryAfterSeconds: z.int().min(1).max(3600).optional(),
+  }),
+]);
+export type ServerMessage = z.infer<typeof serverMessageSchema>;
+
+/** Reads a message from the server. If this is undefined, the page is old: ask for a reload. */
+export function readServerMessage(text: string): ServerMessage | undefined {
+  return read(serverMessageSchema, text, MAX_SERVER_BYTES);
+}
+
+/** Exported for the tests. */
+export function read<T>(schema: z.ZodType<T>, text: string, maxBytes: number): T | undefined {
+  if (new TextEncoder().encode(text).length > maxBytes) {
+    return undefined;
+  }
+  try {
+    return schema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return undefined; // Not JSON.
+  }
+}
