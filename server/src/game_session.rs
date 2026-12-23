@@ -1,0 +1,562 @@
+//! Runs one game: starts it, applies moves, and makes the messages that show it to each player.
+//!
+//! `apply` saves a move before the game changes, so a move that can't be saved never happened:
+//!
+//! ```ignore
+//! game.apply(seat, action, |status, saved| store.save(code, status, saved, now))?;
+//! // Send each seat `game.last_move(seat)`.
+//! ```
+//!
+//! For C15 (live server):
+//! - Hold the room's lock from its check of the game's number until `apply` returns. A restart must
+//!   save its new game under the same lock, or the old game's save could replace the new one's.
+//! - Don't let `apply` be cancelled halfway. In an async handler, run it inside one `spawn_blocking`.
+//! - Save a new game with `status` and `saved` before showing it to anyone.
+//! - `apply` answers a failed save with `ServerError` only, so log the reason in `save`.
+//!
+//! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
+//! so the room must put the players in a random order first.
+
+use crate::messages::{ErrorCode, GameStart, Name, PlayerEvents, ServerMessage};
+use crate::saved_games::{Error, SavedGame, SavedMove, Status};
+use crate::variants::CuratedVariant;
+use hanabi_engine::{
+    DeckCard, EngineState, GameSetup, Interpretation, Options, apply_action, create_deck,
+    create_game, custom_deck_cards,
+};
+use hanabi_protocol::{MIN_PLAYERS, PlayerAction, PlayerIndex};
+
+/// A game in progress or finished. It has no `Debug`, because it holds every card, and no `Clone`,
+/// so that two moves can't start from the same state.
+pub struct GameSession {
+    saved: SavedGame,
+    state: EngineState,
+    /// How many events came before the last move.
+    events_before: usize,
+}
+
+impl GameSession {
+    /// Deals a new game to these players, in seat order.
+    pub fn start(variant: CuratedVariant, players: &[Name]) -> Result<Self, ErrorCode> {
+        if players.len() < MIN_PLAYERS {
+            return Err(ErrorCode::NotEnoughPlayers);
+        }
+        let saved = SavedGame {
+            variant: variant.engine_variant().recipe.clone(),
+            time_control: None,
+            player_names: players.iter().map(|name| name.as_str().into()).collect(),
+            deck: new_deck(variant).map_err(|_| ErrorCode::ServerError)?,
+            moves: vec![],
+        };
+        Self::rebuild(saved).map_err(|_| ErrorCode::ServerError)
+    }
+
+    /// Replays a saved game. Fails with `Error::Damaged` if `start` and `apply` can't have made it.
+    pub fn rebuild(saved: SavedGame) -> Result<Self, Error> {
+        Self::replay(saved).ok_or(Error::Damaged)
+    }
+
+    /// The engine's errors are dropped, because they can quote the save.
+    fn replay(saved: SavedGame) -> Option<Self> {
+        let variant = CuratedVariant::find(&saved.variant)?.engine_variant();
+        let mut names = saved.player_names.iter().cloned();
+        if saved.time_control.is_some()
+            || !names.all(|name| Name::try_from(name).is_ok())
+            || custom_deck_cards(variant, saved.deck.iter().copied()).is_some()
+        {
+            return None;
+        }
+        let mut state = create_game(GameSetup {
+            options: Options {
+                num_players: saved.player_names.len(),
+                variant_id: variant.id,
+                time_control: None,
+            },
+            player_names: saved.player_names.clone(),
+            seed: None,
+            deck: Some(saved.deck.clone()),
+            interpretation: Interpretation::Live,
+        })
+        .ok()?;
+        let mut events_before = state.events.len();
+        for saved_move in &saved.moves {
+            let SavedMove::Action(action, None) = saved_move else {
+                return None; // We have no clocks, and no votes to end a game.
+            };
+            events_before = state.events.len();
+            let player = state.active_player_index;
+            apply_action(&mut state, player, action, None).ok()?;
+        }
+        Some(Self {
+            saved,
+            state,
+            events_before,
+        })
+    }
+
+    /// Makes this player's move, once `save` has saved the game as it is after it. If the move is
+    /// refused or `save` fails, the game stays as it was.
+    pub fn apply(
+        &mut self,
+        seat: PlayerIndex,
+        action: PlayerAction,
+        save: impl FnOnce(Status, &SavedGame) -> Result<(), Error>,
+    ) -> Result<(), ErrorCode> {
+        if self.state.end.is_none() && seat.index() != self.state.active_player_index {
+            return Err(ErrorCode::NotYourTurn);
+        }
+        let mut next = Self {
+            saved: self.saved.clone(),
+            state: self.state.clone(),
+            events_before: self.state.events.len(),
+        };
+        apply_action(&mut next.state, seat.index(), &action, None)
+            .map_err(|_| ErrorCode::IllegalMove)?;
+        next.saved.moves.push(SavedMove::Action(action, None));
+        save(next.status(), &next.saved).map_err(|_| ErrorCode::ServerError)?;
+        *self = next;
+        Ok(())
+    }
+
+    /// `gameStarted`: everything that this player may see of the game so far. `number` is the
+    /// room's number for this game. Fails if the game has no such seat.
+    pub fn view(&self, seat: PlayerIndex, number: u32) -> hanabi_engine::Result<ServerMessage> {
+        let start = GameStart::for_player(&self.state, seat, number)?;
+        Ok(ServerMessage::GameStarted(start))
+    }
+
+    /// `gameEvents`: what this player may see of the last move. Fails if the game has no such seat.
+    pub fn last_move(&self, seat: PlayerIndex) -> hanabi_engine::Result<ServerMessage> {
+        let events = PlayerEvents::for_player(&self.state, seat, self.events_before)?;
+        Ok(ServerMessage::GameEvents { events })
+    }
+
+    /// What to save. It reveals every card.
+    pub fn saved(&self) -> &SavedGame {
+        &self.saved
+    }
+
+    pub fn status(&self) -> Status {
+        match self.state.end {
+            None => Status::Playing,
+            Some(_) => Status::Finished,
+        }
+    }
+}
+
+/// The variant's cards in an order that nobody can predict: each gets a secure random number, and
+/// they are sorted by it. Never use the engine's own shuffle instead: see `SavedGame::deck`.
+fn new_deck(variant: CuratedVariant) -> Result<Vec<DeckCard>, getrandom::Error> {
+    let cards = create_deck(variant.engine_variant()).into_iter();
+    let numbered = cards.map(|card| Ok((getrandom::u64()?, card)));
+    let mut numbered = numbered.collect::<Result<Vec<_>, _>>()?;
+    numbered.sort_by_key(|(number, _)| *number);
+    Ok(numbered.into_iter().map(|(_, card)| card).collect())
+}
+
+// Upstream's own test helpers.
+#[cfg(test)]
+#[path = "../../vendor/hanabi-live/server/engine/tests/support/helpers.rs"]
+#[expect(dead_code, reason = "The tests use only some of the helpers.")]
+mod helpers;
+
+#[cfg(test)]
+mod tests {
+    use super::helpers::Random;
+    use super::*;
+    use hanabi_engine::{CompletionTiming, EndCondition, create_shuffled_deck};
+    use serde_json::{Value, from_value, json, to_value};
+    use std::collections::{BTreeMap, HashSet};
+
+    fn seat(index: usize) -> PlayerIndex {
+        PlayerIndex::new(index).unwrap()
+    }
+
+    fn action(json: Value) -> PlayerAction {
+        from_value(json).unwrap()
+    }
+
+    fn find(recipe: &str) -> CuratedVariant {
+        CuratedVariant::find(recipe).unwrap()
+    }
+
+    fn curated_recipes() -> Vec<String> {
+        let json =
+            include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
+        let groups: Vec<Value> = serde_json::from_str(json).unwrap();
+        let recipes = groups
+            .iter()
+            .flat_map(|group| group["recipes"].as_array().unwrap());
+        recipes
+            .map(|recipe| recipe.as_str().unwrap().into())
+            .collect()
+    }
+
+    fn json(message: hanabi_engine::Result<ServerMessage>) -> Value {
+        serde_json::from_str(&message.unwrap().to_json()).unwrap()
+    }
+
+    /// A game that is the same in every run, unlike those of `start`.
+    fn fixed_save(variant: &str, players: usize, seed: usize) -> SavedGame {
+        SavedGame {
+            variant: variant.into(),
+            time_control: None,
+            player_names: (0..players).map(|i| format!("P{i}")).collect(),
+            deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
+            moves: vec![],
+        }
+    }
+
+    fn copy(game: &GameSession) -> GameSession {
+        GameSession {
+            saved: game.saved.clone(),
+            state: game.state.clone(),
+            events_before: game.events_before,
+        }
+    }
+
+    /// The game after a move that is saved.
+    fn after(
+        game: &GameSession,
+        seat: PlayerIndex,
+        action: PlayerAction,
+    ) -> Result<GameSession, ErrorCode> {
+        let mut next = copy(game);
+        next.apply(seat, action, |_, _| Ok(())).map(|()| next)
+    }
+
+    /// The game after a random legal move. It is mostly a sensible one, unless they are careless.
+    fn random_move(game: &GameSession, random: &mut Random, careless: u64) -> GameSession {
+        let state = &game.state;
+        let player = state.active_player_index;
+        let mut actions = vec![];
+        for order in &state.players[player].hand {
+            actions.push(json!({ "type": "play", "order": order }));
+            actions.push(json!({ "type": "discard", "order": order }));
+        }
+        let variant = state.options.variant().unwrap();
+        let colors = (0..variant.clue_colors.len()).map(|i| json!({ "type": "color", "color": i }));
+        let ranks = variant.clue_ranks.iter();
+        let ranks = ranks.map(|rank| json!({ "type": "rank", "rank": rank }));
+        for clue in colors.chain(ranks) {
+            for to in 0..state.players.len() {
+                actions.push(json!({ "type": "clue", "receiverIndex": to, "clue": clue }));
+            }
+        }
+        let actions = actions.into_iter().map(action);
+        let nexts = actions.filter_map(|action| after(game, seat(player), action).ok());
+        let nexts: Vec<_> = nexts.collect();
+        let (mut good, mut safe) = (vec![], vec![]);
+        if !random.chance(careless) {
+            for next in &nexts {
+                if next.state.score > state.score {
+                    good.push(next);
+                } else if (next.state.strikes, next.state.max_score)
+                    == (state.strikes, state.max_score)
+                {
+                    safe.push(next);
+                }
+            }
+        }
+        let choices = [good, safe, nexts.iter().collect()];
+        let choices = choices.iter().find(|choices| !choices.is_empty()).unwrap();
+        copy(random.pick(choices).unwrap())
+    }
+
+    fn keys(json: &Value) -> Vec<&str> {
+        let mut keys: Vec<_> = json.as_object().unwrap().keys().collect();
+        keys.sort();
+        keys.into_iter().map(String::as_str).collect()
+    }
+
+    /// Checks what each player would be sent now, and on most turns skips the slower full view.
+    fn check_views(game: &GameSession) {
+        for player in 0..game.state.players.len() {
+            let last_move = json(game.last_move(seat(player)));
+            assert_eq!(keys(&last_move), ["events", "type"]);
+            let new = last_move["events"].as_array().unwrap();
+            check_events(game, player, new);
+            if game.state.turn % 5 == 0 || game.status() == Status::Finished {
+                let view = json(game.view(seat(player), 7));
+                let start_keys = ["events", "game", "players", "seat", "type", "variant"];
+                assert_eq!(keys(&view), start_keys);
+                assert_eq!(view["seat"], player);
+                assert_eq!(view["game"], 7);
+                let all = view["events"].as_array().unwrap();
+                assert!(all.ends_with(new));
+                check_events(game, player, all);
+            }
+        }
+    }
+
+    /// A player's own draws must have no identity, even once played. Nor may anything about a card
+    /// in their hand. Everyone else's draws must have the right one. In "Throw It in a Hole", nobody
+    /// may learn what was played, or whether it worked.
+    fn check_events(game: &GameSession, player: usize, events: &[Value]) {
+        let in_a_hole = game.saved.variant.ends_with("t_hole");
+        for event in events {
+            let Some(order) = event["order"].as_u64() else {
+                continue;
+            };
+            let card = &game.state.deck[usize::try_from(order).unwrap()];
+            let draw = event["type"] == "draw";
+            let in_hand = game.state.players[player].hand.contains(&card.order);
+            let hidden_play = in_a_hole && event["type"] == "play";
+            assert!(!in_a_hole || event["type"] != "misplay", "{event}");
+            if in_hand || hidden_play || (draw && event["playerIndex"] == player) {
+                assert_eq!(keys(event), ["order", "playerIndex", "type"]);
+            } else if draw {
+                let identity = json!({ "suitIndex": card.suit_index, "rank": card.rank });
+                assert_eq!(event["identity"], identity);
+            }
+        }
+    }
+
+    fn assert_same(a: &GameSession, b: &GameSession) {
+        assert!(a.state == b.state);
+        assert_eq!(a.events_before, b.events_before);
+        assert_eq!(to_value(&a.saved).unwrap(), to_value(&b.saved).unwrap());
+    }
+
+    #[test]
+    fn full_games_reach_every_ending_and_hide_own_cards() {
+        let mut endings = BTreeMap::new();
+        for (index, recipe) in curated_recipes().iter().enumerate() {
+            // "Throw It in a Hole" needs mistakes, as it must hide them.
+            let hole = recipe.ends_with("t_hole");
+            let careless = if hole { 60 } else { [0, 5, 60][index % 3] };
+            let mut random = Random(index as u64 + 1);
+            let save = fixed_save(recipe, 2 + index % 4, index);
+            let mut game = GameSession::rebuild(save).ok().unwrap();
+            check_views(&game);
+            while game.status() == Status::Playing {
+                let next = random_move(&game, &mut random, careless);
+                assert_eq!(next.events_before, game.state.events.len());
+                game = next;
+                check_views(&game);
+            }
+
+            let state = &game.state;
+            assert!(!hole || state.strikes > 0);
+            let last_events = json(game.last_move(seat(0)))["events"].clone();
+            let events = last_events.as_array().unwrap();
+            let over = events.iter().find(|event| event["type"] == "gameOver");
+            let condition = state.end.unwrap().condition;
+            assert_eq!(over.unwrap()["endCondition"], to_value(condition).unwrap());
+            let variant = state.options.variant().unwrap();
+            let ending = match condition {
+                EndCondition::Strikeout => {
+                    assert_eq!((state.strikes, state.score), (3, 0));
+                    "three strikes"
+                }
+                EndCondition::Normal if state.score == variant.max_score => "perfect score",
+                EndCondition::Normal if Some(state.turn) == state.end_turn => "deck ran out",
+                EndCondition::Normal => "no more points possible",
+                other => panic!("{recipe}: {other:?}"),
+            };
+            *endings.entry(ending).or_insert(0) += 1;
+
+            // Nobody can move after the end.
+            let player = seat(state.active_player_index);
+            let order = state.players[player.index()].hand[0];
+            let play = action(json!({ "type": "play", "order": order }));
+            assert_eq!(
+                after(&game, player, play).err(),
+                Some(ErrorCode::IllegalMove)
+            );
+
+            let save = serde_json::to_string(game.saved()).unwrap();
+            let rebuilt = GameSession::rebuild(serde_json::from_str(&save).unwrap());
+            let rebuilt = rebuilt.ok().unwrap();
+            assert_same(&rebuilt, &game);
+        }
+        println!("{endings:?}");
+        assert_eq!(endings.len(), 4, "{endings:?}");
+    }
+
+    #[test]
+    fn refused_moves_change_nothing() {
+        let save = fixed_save("r-y-g-b-p", 2, 0);
+        let mut game = GameSession::rebuild(save).ok().unwrap();
+        let before = copy(&game);
+        let play = |order| action(json!({ "type": "play", "order": order }));
+        let clue = |to, rank| {
+            let clue = json!({ "type": "rank", "rank": rank });
+            action(json!({ "type": "clue", "receiverIndex": to, "clue": clue }))
+        };
+        let discard = action(json!({ "type": "discard", "order": 0 }));
+        for (seat_index, action, error) in [
+            (1, play(5), ErrorCode::NotYourTurn),
+            (4, play(0), ErrorCode::NotYourTurn),
+            (0, play(5), ErrorCode::IllegalMove), // The other player's card.
+            (0, play(49), ErrorCode::IllegalMove), // Still in the deck.
+            (0, clue(0, 1), ErrorCode::IllegalMove), // To themselves.
+            (0, clue(4, 1), ErrorCode::IllegalMove), // To nobody.
+            (0, discard, ErrorCode::IllegalMove), // With all 8 clues left.
+        ] {
+            let result = game.apply(seat(seat_index), action, |_, _| panic!("saved"));
+            assert_eq!(result, Err(error));
+            assert_same(&game, &before);
+        }
+        assert!(game.view(seat(2), 7).is_err() && game.last_move(seat(2)).is_err());
+    }
+
+    #[test]
+    fn a_move_counts_only_once_saved() {
+        let mut game = GameSession::rebuild(fixed_save("r-y-g-b-p", 2, 0))
+            .ok()
+            .unwrap();
+        let before = copy(&game);
+        let play = |order| action(json!({ "type": "play", "order": order }));
+        let failed = game.apply(seat(0), play(0), |_, _| Err(Error::Damaged));
+        assert_eq!(failed, Err(ErrorCode::ServerError));
+        assert_same(&game, &before);
+
+        // It is still their turn, and they can choose another card.
+        let mut saves = vec![];
+        let mut save = |status, saved: &SavedGame| {
+            assert_eq!(status, Status::Playing);
+            saves.push(to_value(saved).unwrap());
+            Ok(())
+        };
+        assert_eq!(game.apply(seat(0), play(1), &mut save), Ok(()));
+        // The same player can't also play the first card.
+        let again = game.apply(seat(0), play(0), &mut save);
+        assert_eq!(again, Err(ErrorCode::NotYourTurn));
+        assert_eq!(saves, [to_value(game.saved()).unwrap()]);
+        assert_same(&game, &after(&before, seat(0), play(1)).ok().unwrap());
+    }
+
+    #[test]
+    fn damaged_saves_are_errors() {
+        let mut game = GameSession::rebuild(fixed_save("r-y-g-b-p", 2, 0))
+            .ok()
+            .unwrap();
+        let mut random = Random(1);
+        while game.status() == Status::Playing {
+            game = random_move(&game, &mut random, 60);
+        }
+        let damages: [fn(&mut SavedGame); 14] = [
+            |save| save.variant = "r-y".into(), // A real variant, but not a curated one.
+            |save| save.variant = "?".into(),
+            |save| save.player_names[0] = String::new(),
+            |save| save.player_names.truncate(1),
+            |save| save.player_names = vec!["A".into(); 6],
+            |save| save.deck.clear(),
+            |save| save.deck.truncate(49),
+            |save| save.deck[0].suit_index = 99,
+            |save| {
+                save.deck[0] = save
+                    .deck
+                    .iter()
+                    .copied()
+                    .find(|c| *c != save.deck[0])
+                    .unwrap()
+            },
+            |save| save.moves.push(save.moves[0].clone()), // After the end.
+            |save| {
+                let play = json!({ "type": "play", "order": 49 });
+                save.moves[0] = SavedMove::Action(from_value(play).unwrap(), None);
+            },
+            // The engine would accept the rest, but nothing here makes them.
+            |save| {
+                save.time_control =
+                    from_value(json!({ "baseSeconds": 60, "perTurnSeconds": 5 })).unwrap()
+            },
+            |save| {
+                let SavedMove::Action(_, timing) = &mut save.moves[0] else {
+                    panic!()
+                };
+                *timing = CompletionTiming::new(&[1, 1], 2).ok();
+            },
+            |save| {
+                let end =
+                    json!({ "actorIndex": 0, "condition": "terminatedByVote", "votes": [0, 1] });
+                *save.moves.last_mut().unwrap() =
+                    SavedMove::Terminate(from_value(end).unwrap(), None);
+            },
+        ];
+        for (index, damage) in damages.iter().enumerate() {
+            let mut save = game.saved().clone();
+            damage(&mut save);
+            let result = GameSession::rebuild(save);
+            assert!(matches!(result, Err(Error::Damaged)), "damage {index}");
+        }
+    }
+
+    #[test]
+    fn start_deals_every_curated_variant() {
+        let names = |count| vec![Name::try_from("A".to_owned()).unwrap(); count];
+        assert_eq!(curated_recipes().len(), 62);
+        let mut decks = HashSet::new();
+        for recipe in curated_recipes() {
+            for players in 2..=5 {
+                let game = GameSession::start(find(&recipe), &names(players))
+                    .ok()
+                    .unwrap();
+                assert_eq!(game.status(), Status::Playing);
+                assert_eq!(game.state.seed, None);
+                let deck = to_value(&game.saved.deck).unwrap().to_string();
+                assert!(decks.insert(deck), "{recipe}: the same deck again");
+            }
+        }
+        let error = GameSession::start(find("r-y-g-b-p"), &names(1)).err();
+        assert_eq!(error, Some(ErrorCode::NotEnoughPlayers));
+    }
+
+    /// The engine can only make 2^31 - 1 decks, so about 5 of 150,000 would be repeats.
+    #[test]
+    fn decks_are_random_and_do_not_come_from_an_engine_seed() {
+        let variant = find("r-y-g-b-p");
+        let red_5 = DeckCard {
+            suit_index: 0,
+            rank: 5,
+        };
+        let make_decks = || {
+            let decks = (0..50_000).map(|_| new_deck(variant).unwrap());
+            let summaries = decks.map(|deck| {
+                // The first 24 cards, which is enough to tell any two decks apart.
+                let start = deck[..24].iter().fold(0, |start: u128, card| {
+                    start << 5 | (card.suit_index as u128 * 5 + card.rank as u128 - 1)
+                });
+                (start, deck.iter().position(|card| *card == red_5).unwrap())
+            });
+            summaries.collect::<Vec<_>>()
+        };
+        let decks: Vec<_> = std::thread::scope(|scope| {
+            let threads = [(); 3].map(|()| scope.spawn(make_decks));
+            threads
+                .into_iter()
+                .flat_map(|thread| thread.join().unwrap())
+                .collect()
+        });
+
+        let different: HashSet<_> = decks.iter().map(|(start, _)| start).collect();
+        assert_eq!(different.len(), decks.len(), "a deck came twice");
+        // The only red 5 is in each of the 50 places 3000 times, give or take 7 standard deviations.
+        let mut places = [0; 50];
+        decks.iter().for_each(|(_, place)| places[*place] += 1);
+        assert!(
+            places.iter().all(|count| (2620..3380).contains(count)),
+            "{places:?}"
+        );
+    }
+
+    /// If `start` used the engine's shuffle with a random seed, no other test would notice.
+    #[test]
+    fn the_engine_shuffle_is_never_used() {
+        let code = include_str!("game_session.rs")
+            .split("#[cfg(test)]")
+            .next()
+            .unwrap();
+        assert!(code.contains("seed: None,"));
+        for name in [
+            "create_shuffled_deck",
+            "prepare_deck",
+            "seed: Some",
+            "hanabi_engine::*",
+        ] {
+            assert!(!code.contains(name), "{name}");
+        }
+    }
+}

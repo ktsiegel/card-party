@@ -11,9 +11,6 @@
 //! For later parts:
 //! - The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake,
 //!   and the errors here never quote a row.
-//! - C11: shuffle the deck with a secure random source. Save each move before telling the players
-//!   about it, and if that fails, don't tell them. If the engine refuses a move while rebuilding a
-//!   game, treat the save as damaged. Don't crash.
 //! - C13: a save replaces whatever the room had. So a new code must be unused both here (`load`
 //!   returns `Ok(None)`) and among the rooms in memory, because lobbies aren't saved. Check both
 //!   and reserve the code under one lock.
