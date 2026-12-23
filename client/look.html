@@ -13,7 +13,7 @@
         color: #f4ead8;
         font: 1rem/1.5 system-ui, sans-serif;
       }
-      canvas {
+      #scene {
         display: block;
         width: 100vw;
         height: 100dvh;
@@ -69,6 +69,51 @@
         color: #ffcf87;
         font-variant-numeric: tabular-nums;
       }
+      #discards {
+        position: fixed;
+        top: 1rem;
+        left: 1.25rem;
+        box-sizing: border-box;
+        max-width: min(24rem, 100vw - 7rem);
+        padding: 0.4rem 0.6rem 0.6rem;
+        border: 1px solid rgb(255 255 255 / 0.12);
+        border-radius: 0.6rem;
+        background: rgb(6 11 26 / 0.6);
+        /* Clicks pass through and still launch fireworks. */
+        pointer-events: none;
+      }
+      #discards p {
+        margin: 0 0 0.2rem;
+        font-size: 0.8125rem;
+        opacity: 0.8;
+      }
+      #discards div {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.25rem;
+      }
+      #discards canvas {
+        width: 2.1rem;
+        height: auto;
+        border-radius: 0.2rem;
+      }
+      #discards .next-suit {
+        margin-left: 0.4rem;
+      }
+      @media (max-width: 600px) {
+        #discards {
+          left: 0.75rem;
+        }
+        #discards div {
+          gap: 0.15rem;
+        }
+        #discards canvas {
+          width: 1.6rem;
+        }
+        #discards .next-suit {
+          margin-left: 0.2rem;
+        }
+      }
       [hidden] {
         display: none !important;
       }
@@ -76,6 +121,10 @@
   </head>
   <body>
     <canvas id="scene" role="img" aria-label="A lantern-lit table beside a lake at night. Click to launch a firework."></canvas>
+    <div id="discards" role="img" hidden>
+      <p>Discards</p>
+      <div></div>
+    </div>
     <p id="message" role="alert" hidden></p>
     <button id="fps" type="button" title="Hide (press F to bring it back)" hidden></button>
     <div id="controls" role="group" aria-label="Launch a firework" hidden></div>

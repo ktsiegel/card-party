@@ -87,7 +87,7 @@ export interface Lanterns {
   update(seconds: number): void;
 }
 
-const FLOATING = 26;
+const FLOATING = 15;
 
 export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
   const group = new Group();

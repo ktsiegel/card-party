@@ -23,7 +23,7 @@ import { bumpMap, cameraPosition, float, hash, luminance, mix, mx_noise_float, n
 import { LANTERNS, ON_TABLE, seededRandom, UNREFLECTED, type Vec2 } from './shared';
 
 export const TABLE_TOP = 0.86;
-export const TABLE_RADIUS = 2.75;
+export const TABLE_RADIUS = 3.4;
 /** World size covered by one wood texture. */
 const WOOD_SPAN = 6;
 
@@ -123,13 +123,13 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   const planks = boards.rgb.mul(0.5);
   const underTable = smoothstep(TABLE_RADIUS * 0.45, TABLE_RADIUS * 1.35, positionWorld.xz.length());
   deckMaterial.colorNode = mix(planks, vec3(0.62, 0.72, 0.8).mul(luminance(planks).mul(0.65).add(0.045)), 0.95).mul(underTable.mul(0.88).add(0.12));
-  const deck = new Mesh(new BoxGeometry(17, 0.16, 14.5), deckMaterial);
-  deck.position.set(0, -0.08, 3.75);
+  const deck = new Mesh(new BoxGeometry(17, 0.16, 15.9), deckMaterial);
+  deck.position.set(0, -0.08, 3.05);
   group.add(deck);
 
   const random = seededRandom(2);
   const piles = new InstancedMesh(new CylinderGeometry(0.11, 0.12, 1.4, 16), darkWood, 9);
-  for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -3.3));
+  for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -4.7));
   group.add(piles);
 
   // A post and arm for each lantern.

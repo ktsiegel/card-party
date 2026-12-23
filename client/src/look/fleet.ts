@@ -1,3 +1,5 @@
+import { CAMERA, WATER_LEVEL } from './shared';
+
 export interface Boat {
   x: number;
   z: number;
@@ -5,31 +7,29 @@ export interface Boat {
 }
 
 /** How far a lantern wanders from its place, and half its own width and height at the largest size. */
-export const WANDER = { x: 0.7, z: 0.6 };
+export const WANDER = { x: 0.25, z: 0.2 };
 const HALF = 0.26;
-/** The camera's distance from the table's center, and its height above the water. */
-const CAMERA = { z: 7.9, height: 4.35 };
+const EYE = CAMERA.y - WATER_LEVEL;
 /** Clear space left between two lanterns' patches, as a share of the view's depth. */
-const GAP = 0.02;
+const GAP = 0.01;
 
 /** The patch of the view that a lantern can ever cover, as slopes from the camera. */
 function patch({ x, z }: Boat): { x: number; y: number; halfWidth: number; halfHeight: number } {
   const near = CAMERA.z - z - WANDER.z;
   const far = CAMERA.z - z + WANDER.z;
-  const [low, high] = [-CAMERA.height / near - 0.1 / near, -(CAMERA.height - 0.4) / far];
+  const [low, high] = [-EYE / near - 0.1 / near, -(EYE - 0.4) / far];
   return { x: x / near, y: (low + high) / 2, halfWidth: (WANDER.x + HALF) / near + Math.abs(x) * (1 / near - 1 / far), halfHeight: (high - low) / 2 };
 }
 
 /**
- * Places lanterns in a loose stream that wanders from the near left out to the middle distance.
- * No two patches overlap, so lanterns never touch or cover one another, wherever they drift.
+ * Places lanterns in a loose, uneven stream that wanders from the near left out to the middle
+ * distance. They may bunch up, but never touch or cover one another, wherever they drift.
  */
 export function placeBoats(count: number, random: () => number): Boat[] {
   const boats: Boat[] = [];
-  for (let tries = 0; boats.length < count && tries < 20000; tries++) {
-    const away = 5.5 + random() ** 1.5 * 62;
-    const spread = 1 + tries / 2000;
-    const x = Math.sin(away * 0.085 + 2.5) * (2.5 + away * 0.16) + (random() - 0.5) * (3 + away * 0.24) * spread;
+  while (boats.length < count) {
+    const away = 7 + random() ** 1.5 * 62;
+    const x = Math.sin(away * 0.085 + 2.5) * (2.5 + away * 0.16) + (random() - 0.5) * (3 + away * 0.24);
     const boat = { x, z: -away, size: 0.85 + random() * 0.5 };
     const mine = patch(boat);
     const clear = boats.every((other) => {

@@ -13,15 +13,19 @@ import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenU
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { startStage } from '../stage';
 import { makeCards } from './cards';
+import { showDiscards } from './discards';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
 import { makeLanterns } from './lanterns';
 import { makeMist } from './mist';
-import { flash, time, UNREFLECTED } from './shared';
+import { CAMERA, flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { makeSurroundings } from './surroundings';
 import { makeFurniture } from './table';
 import { makeWater } from './water';
+
+/** Vertical field of view in degrees. */
+const FIELD = 50;
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const message = document.querySelector<HTMLElement>('#message')!;
@@ -40,7 +44,7 @@ if (stage) {
   renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(46, 1, 0.3, 700);
+  const camera = new PerspectiveCamera(FIELD, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
   const { group: furniture, darkWood } = makeFurniture(renderer, camera);
@@ -82,8 +86,8 @@ if (stage) {
   const aim = new Vector3();
   function moveCamera(seconds: number): void {
     const drift = stillCamera.matches ? 0 : 1;
-    eye.set(Math.sin(seconds * 0.11) * 0.22 * drift, 3.75 + Math.sin(seconds * 0.083) * 0.07 * drift, 7.9);
-    aim.set(Math.sin(seconds * 0.11) * 0.08 * drift, 2.55, -4);
+    eye.set(Math.sin(seconds * 0.11) * 0.22 * drift, CAMERA.y + Math.sin(seconds * 0.083) * 0.07 * drift, CAMERA.z);
+    aim.set(Math.sin(seconds * 0.11) * 0.08 * drift, 2.9, -4);
     camera.position.copy(eye);
     camera.lookAt(aim);
     camera.updateMatrixWorld();
@@ -95,7 +99,7 @@ if (stage) {
     // Successive fireworks take different places in the sky.
     const place = launches++ % 4;
     const spots = [0.4, -5.2, 5.6, -1.6];
-    fireworks.launch(suit, new Vector3(spots[place], 9.2 + (place % 2) * 0.9, -34 - (place % 3) * 2.5));
+    fireworks.launch(suit, new Vector3(spots[place], 7.6 + (place % 2) * 0.9, -34 - (place % 3) * 2.5));
   }
 
   for (const name of SUIT_NAMES) {
@@ -114,6 +118,7 @@ if (stage) {
     controls.append(button);
   }
   controls.hidden = readout.hidden = false;
+  showDiscards(document.querySelector<HTMLElement>('#discards')!);
   canvas.addEventListener('click', launch);
   addEventListener('keydown', (event) => {
     if (event.repeat) return;
@@ -143,7 +148,7 @@ if (stage) {
     if (resized) {
       camera.aspect = resized.width / resized.height;
       // Tall windows widen the view, so the table always fits across.
-      const across = Math.tan((46 * Math.PI) / 360) * Math.max(1, 1.12 / camera.aspect);
+      const across = Math.tan((FIELD * Math.PI) / 360) * Math.max(1, 1.12 / camera.aspect);
       camera.fov = (Math.atan(across) * 360) / Math.PI;
       camera.updateProjectionMatrix();
     }

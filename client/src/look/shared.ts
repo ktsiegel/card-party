@@ -21,6 +21,9 @@ export function tint(color: string, strength = 1): Vec3 {
 /** The table stands on a deck at height 0, and the lake lies a little below it. */
 export const WATER_LEVEL = -0.6;
 
+/** Where the camera rests, looking out over the table. */
+export const CAMERA = { y: 5.9, z: 9 };
+
 /** Objects on this layer are left out of the water's reflection, which is a second render. */
 export const UNREFLECTED = 1;
 /** Added to objects standing on the table, so its polish reflects them as well. */
@@ -41,8 +44,8 @@ export interface Lantern {
 }
 
 export const LANTERNS: readonly Lantern[] = [
-  { position: new Vector3(-4.15, 3.55, -2.6), radius: 0.56, brightness: 1 },
-  { position: new Vector3(4.5, 2.75, -3.1), radius: 0.42, brightness: 0.72 },
+  { position: new Vector3(-5.1, 3.75, -2.9), radius: 0.56, brightness: 1 },
+  { position: new Vector3(5.4, 3.1, -3.4), radius: 0.42, brightness: 0.72 },
 ];
 
 /** Three.js's own node types are precise but long; these are the ones the scene's shaders pass about. */
