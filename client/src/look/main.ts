@@ -54,7 +54,7 @@ if (stage) {
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
-  const chosen = query.get('setting') === 'river' ? 'river' : 'dock';
+  const chosen = /dock|river/.exec(`${location.hash} ${query.get('setting')}`)?.[0] === 'river' ? 'river' : 'dock';
   const setting = { dock: makeDock, river: makeRiver }[chosen](renderer, camera);
   const sample = sampleGame(count);
   const cards = makeCards(setting.darkWood, sample.start.hands.map((hand) => hand.map((order) => sample.deck[order]!)));
@@ -146,8 +146,7 @@ if (stage) {
   if (setting.description) canvas.setAttribute('aria-label', setting.description);
   for (const link of document.querySelectorAll<HTMLAnchorElement>('#setting a')) {
     const name = link.dataset.setting!;
-    query.set('setting', name);
-    link.href = `?${query}${location.hash}`;
+    link.href = `#${name}-${count}-players`;
     if (name === chosen) link.setAttribute('aria-current', 'true');
   }
   document.querySelector<HTMLElement>('#setting')!.hidden = false;
@@ -158,7 +157,7 @@ if (stage) {
   const counts = document.querySelector<HTMLElement>('#counts')!;
   for (const players of [2, 3, 4, 5]) {
     const link = document.createElement('a');
-    link.href = `#${players}-players`;
+    link.href = `#${chosen}-${players}-players`;
     link.textContent = String(players);
     if (players === count) link.setAttribute('aria-current', 'page');
     counts.append(link);

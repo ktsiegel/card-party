@@ -5,9 +5,9 @@ import { layoutFor } from '../layout';
 import { roomAt, setEdges } from './raft';
 import { makeTubes } from './tubes';
 
-test.each([1.6, 0.46])('no tube touches the raft, whoever sits in it (window shape %s)', (aspect) => {
+test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, count] as const)))('no tube touches the raft, whoever sits in it (window shape %s, %s players)', (aspect, count) => {
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  const { table, players } = layoutFor(aspect);
+  const { table, players } = layoutFor(aspect, count);
   setEdges(table);
   for (const name of AVATARS) {
     const avatar = makeAvatar(name).group;

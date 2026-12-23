@@ -25,13 +25,13 @@ import { RIVER } from './course';
 /** The deck is built this far from its middle to its sides, then stretched to fit. */
 const RADIUS = 3;
 const THICKNESS = 0.17;
-/** Where the deck ends in front, as a share of its depth. */
-const FRONT = 0.88;
+/** Where the deck ends, as shares of its depth, and how much narrower it gets towards the back, which leaves room for the tubes there. */
+const [FRONT, BACK, CUT] = [0.9, 0.94, 0.5];
 /** Half its width and depth. */
 const size = uniform(new Vector2(6, 2.5));
 
-/** How wide the deck is at a depth, from -1 at the back to 1, as shares. The back corners are cut off, clear of the tubes there. */
-const reach = (depth: number): number => Math.min(1, 1.05 + 0.64 * depth, 1 - 0.5 * Math.max(0, depth - 0.3) ** 2);
+/** How wide the deck is at a depth, from -1 at the back to 1, as shares. */
+const reach = (depth: number): number => Math.min(1 + CUT * depth, 1 - 0.5 * Math.max(0, depth - 0.3) ** 2);
 
 /** 1 while the raft is whole, and 0 once it is blown to pieces. */
 export const whole = uniform(1);
@@ -40,8 +40,8 @@ export const whole = uniform(1);
 const edges = Array.from({ length: 4 }, () => uniform(new Vector3()));
 
 export function setEdges({ x, z }: Layout['table']): void {
-  const long = Math.hypot(z, 0.64 * x);
-  [[1, 0, x], [0, 1, z * FRONT], [0, -1, z], [z / long, (-0.64 * x) / long, (1.05 * x * z) / long]].forEach((edge, i) => edges[i]!.value.fromArray(edge));
+  const long = Math.hypot(z, CUT * x);
+  [[1, 0, x], [0, 1, z * FRONT], [0, -1, z * BACK], [z / long, (-CUT * x) / long, (x * z) / long]].forEach((edge, i) => edges[i]!.value.fromArray(edge));
 }
 
 /** How far a point of the water is from the raft's edge. Negative under it. */
@@ -57,13 +57,13 @@ const LOG = 0.31;
 
 /** How far a point of the water is from the nearest log, in front of the raft. */
 export const fromLogs = (at: Vec2): Float =>
-  LOGS.reduce<Float>((nearest, log) => nearest.min(vec2(at.x.sub(size.x.mul(log)).abs().sub(LOG * 0.95).max(0), at.y.sub(size.y.mul(FRONT).add(0.14)).max(at.y.negate().sub(size.y)).max(0)).length()), float(9));
+  LOGS.reduce<Float>((nearest, log) => nearest.min(vec2(at.x.sub(size.x.mul(log)).abs().sub(LOG * 0.95).max(0), at.y.sub(size.y.mul(FRONT).add(0.14)).max(at.y.negate().sub(size.y.mul(BACK))).max(0)).length()), float(9));
 
 /** Thick planks laid side by side, none quite as long as the next. `aPlank` is the same as the dock table's. */
 function deckShape(): BufferGeometry {
   const random = seededRandom(17);
-  const widths = [0.68, 0.76, 0.65, 0.72, 0.69, 0.77, 0.66, 0.71];
-  let back = -RADIUS;
+  const widths = [0.67, 0.75, 0.63, 0.7, 0.67, 0.76, 0.64, 0.7];
+  let back = -RADIUS * BACK;
   const planks = widths.map((width, i) => {
     const [from, to] = [back + 0.022, back + width - 0.022];
     const middle = back + width / 2;
@@ -167,7 +167,7 @@ export function makeRaft(renderer: WebGPURenderer): Raft {
       const still = new Quaternion();
       // Each is in two lengths, joined out of sight.
       LOGS.forEach((share, i) => {
-        const back = -z * Math.min(0.97, (1 - Math.abs(share) + 0.05) / 0.64) + 0.12;
+        const back = -z * Math.min(BACK, (1 - Math.abs(share)) / CUT) + 0.12;
         const front = z * FRONT + 0.1 + random() * 0.08;
         const thick = LOG * (0.92 + random() * 0.14);
         const at = new Vector3(x * share, TABLE_TOP - THICKNESS - thick + 0.015, 0);
