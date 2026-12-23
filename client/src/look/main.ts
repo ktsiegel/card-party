@@ -4,22 +4,26 @@ import {
   NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
+  Raycaster,
   RenderPipeline,
   Scene,
   SpotLight,
+  Vector2,
   Vector3,
 } from 'three/webgpu';
 import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { startStage } from '../stage';
+import { ACTIONS } from './avatars';
 import { makeCards } from './cards';
-import { cardPicker, DECK, replay, showClues, TURNS } from './clues';
+import { cardPicker, DECK, PLAYERS, replay, showClues, TURNS } from './clues';
 import { showDiscards } from './discards';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
 import { makeLanterns } from './lanterns';
 import { layoutFor } from './layout';
 import { makeMist } from './mist';
+import { makePlayers } from './players';
 import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { makeSurroundings } from './surroundings';
@@ -49,10 +53,11 @@ if (stage) {
   const furniture = makeFurniture(renderer, camera);
   const cards = makeCards(furniture.darkWood);
   cards.setLeft(50 - DECK.length);
+  const players = makePlayers([...PLAYERS]);
   const lanterns = makeLanterns(furniture.darkWood);
   const fireworks = makeFireworks();
   const water = makeWater(camera);
-  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, lanterns.group, fireworks.group);
+  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, players.group, lanterns.group, fireworks.group);
 
   // A lantern hanging over the table, just above the frame.
   const overhead = new SpotLight('#ffc48c', 135, 0, 0.8, 1, 2);
@@ -125,7 +130,21 @@ if (stage) {
   showDiscards(discards);
   const pickCard = cardPicker(cards.group, camera, canvas);
   showClues(document.querySelector<HTMLElement>('#clues')!, discards, replay(DECK, TURNS), cards.group, pickCard);
-  canvas.addEventListener('click', (event) => pickCard(event) ?? launch());
+  const ray = new Raycaster();
+  canvas.addEventListener('click', (event) => {
+    if (pickCard(event)) return;
+    ray.setFromCamera(new Vector2((event.clientX / canvas.clientWidth) * 2 - 1, 1 - (event.clientY / canvas.clientHeight) * 2), camera);
+    if (!players.swap(ray)) launch();
+  });
+  const actions = document.querySelector<HTMLElement>('#actions')!;
+  for (const { id, label } of ACTIONS) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.addEventListener('click', () => players.play(id));
+    actions.lastElementChild!.append(button);
+  }
+  actions.hidden = false;
   addEventListener('keydown', (event) => {
     if (event.repeat) return;
     // Space on a focused button already presses that button.
@@ -159,12 +178,14 @@ if (stage) {
       const { up, across } = layout.view;
       camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
       camera.updateProjectionMatrix();
+      players.arrange(layout, (2 * Math.max(up, across / camera.aspect)) / resized.height);
     }
     const seconds = now / 1000;
     time.value = seconds;
     moveCamera(seconds);
     water.follow(camera);
     lanterns.update(seconds);
+    players.update(seconds);
     // After a pause, such as a hidden tab, carry on from where the fireworks were.
     fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
     burstLight.position.copy(flash.position.value);

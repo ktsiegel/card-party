@@ -1,0 +1,118 @@
+import { Box3, CapsuleGeometry, Group, type Intersection, Mesh, type Raycaster } from 'three/webgpu';
+import { type ActionId, ACTIONS, type Avatar, type AvatarName, AVATARS, makeAvatar } from './avatars';
+import { type Label, makeLabel } from './label';
+import type { Layout } from './layout';
+
+/** The animal after `current` that isn't already at the table. */
+export function nextAnimal(current: AvatarName, seated: readonly AvatarName[]): AvatarName {
+  const from = AVATARS.indexOf(current) + 1;
+  return [...AVATARS.slice(from), ...AVATARS.slice(0, from)].find((name) => !seated.includes(name)) ?? current;
+}
+
+interface Player {
+  place: Group;
+  /** Holds the avatar at its size. */
+  body: Group;
+  label: Label;
+  /** From the tips of its ears to its name. */
+  lift: number;
+  animal: AvatarName;
+}
+
+export interface Players {
+  group: Group;
+  /** `pixel` is the size of one pixel on screen, as a share of the distance. */
+  arrange(layout: Layout, pixel: number): void;
+  update(seconds: number): void;
+  /** Player 0 is you, and the rest follow clockwise. */
+  rename(player: number, name: string): void;
+  /** Lights the name of the player whose turn it is. */
+  setTurn(player: number): void;
+  play(action: ActionId): void;
+  /** Swaps the animal that the ray meets for the next one. False if it meets none. */
+  swap(ray: Raycaster): boolean;
+}
+
+export function makePlayers(names: string[]): Players {
+  // Kept once built, so that swapping back and forth costs nothing. An animal is only ever in one place.
+  const avatars = new Map<AvatarName, Avatar & { top: number }>();
+  const avatarOf = (name: AvatarName): Avatar & { top: number } => {
+    let found = avatars.get(name);
+    if (!found) {
+      const avatar = makeAvatar(name);
+      // Standing still, ears and antlers included, so that its name doesn't move with it.
+      avatar.group.updateMatrixWorld(true);
+      found = { ...avatar, top: new Box3().setFromObject(avatar.group).max.y };
+      avatars.set(name, found);
+    }
+    return found;
+  };
+
+  const group = new Group();
+  // A simple shape to tap, as testing against every triangle of a moving animal is slow.
+  const reach = new CapsuleGeometry(0.72, 0.9).translate(0, 1.15, 0);
+  const start: AvatarName[] = ['dog', 'bunny', 'bear', 'penguin', 'hippo'];
+  let current = 0;
+  const players = names.map((_, i): Player => {
+    const player = { place: new Group(), body: new Group(), label: makeLabel(12, true), lift: 0, animal: start[i]! };
+    const target = new Mesh(reach);
+    target.visible = false;
+    target.name = String(i);
+    player.body.add(target, avatarOf(player.animal).group);
+    player.place.add(player.body, player.label.sprite);
+    group.add(player.place);
+    return player;
+  });
+  const write = (i: number): void => players[i]!.label.write(names[i]!, i === current);
+  players.forEach((_, i) => write(i));
+  const settle = ({ body, label, animal, lift }: Player): void => {
+    label.sprite.position.y = avatarOf(animal).top * body.scale.y + lift;
+  };
+
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  let nextAct = 8;
+  return {
+    group,
+    arrange({ players: spots, letters }, pixel) {
+      players.forEach((player, i) => {
+        const { x, z, turn, size, lift = 0.2 } = spots[i]!;
+        player.lift = lift;
+        player.place.position.set(x, 0, z);
+        player.body.rotation.y = turn;
+        player.body.scale.setScalar(size);
+        player.label.resize(letters * pixel);
+        settle(player);
+      });
+    },
+    update(seconds) {
+      // Now and then a teammate does something.
+      if (seconds > nextAct) {
+        const who = players[1 + Math.floor(Math.random() * (players.length - 1))]!;
+        if (!calm.matches) avatarOf(who.animal).play(ACTIONS[Math.floor(Math.random() * ACTIONS.length)]!.id);
+        nextAct = seconds + 9 + Math.random() * 10;
+      }
+      for (const { animal } of players) avatarOf(animal).update(seconds);
+    },
+    rename(i, name) {
+      names[i] = name;
+      write(i);
+    },
+    setTurn(i) {
+      const before = current;
+      current = i;
+      write(before);
+      write(current);
+    },
+    play: (action) => avatarOf(players[0]!.animal).play(action),
+    swap(ray) {
+      const hit: Intersection | undefined = ray.intersectObjects(players.map(({ body }) => body.children[0]!), false)[0];
+      if (!hit) return false;
+      const player = players[Number(hit.object.name)]!;
+      player.body.remove(avatarOf(player.animal).group);
+      player.animal = nextAnimal(player.animal, players.map(({ animal }) => animal));
+      player.body.add(avatarOf(player.animal).group);
+      settle(player);
+      return true;
+    },
+  };
+}

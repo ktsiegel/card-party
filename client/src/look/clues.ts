@@ -5,7 +5,7 @@ import { ON_TABLE, time, UNREFLECTED } from './shared';
 import { SUIT_NAMES, SUITS } from './suits';
 
 /** Clockwise from you, which is also the order of turns. */
-const PLAYERS = ['You', 'Sam', 'Maya', 'Alexandria'];
+export const PLAYERS = ['You', 'Sam', 'Maya', 'Alexandria'];
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five'];
 
 /** The parts of hanabi-live's StateClue that the panel needs. `list` holds the cards touched, by their order in the deck. */

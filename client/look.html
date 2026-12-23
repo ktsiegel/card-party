@@ -30,6 +30,34 @@
         display: flex;
         gap: 0.5rem;
       }
+      #actions {
+        position: fixed;
+        bottom: 1.25rem;
+        left: 50%;
+        translate: -50%;
+        text-align: center;
+      }
+      #actions p {
+        margin: 0 0 0.3rem;
+        font-size: 0.8125rem;
+        opacity: 0.8;
+      }
+      #actions div {
+        display: flex;
+        gap: 0.35rem;
+      }
+      #actions button {
+        padding: 0.3rem 0.65rem;
+        border-radius: 1rem;
+        background: rgb(6 11 26 / 0.7);
+        box-shadow: 0 0 0 1px rgb(255 207 135 / 0.4);
+        color: inherit;
+        font-size: 0.875rem;
+        white-space: nowrap;
+      }
+      #actions button:hover {
+        background: rgb(255 207 135 / 0.25);
+      }
       button {
         border: 0;
         cursor: pointer;
@@ -237,13 +265,39 @@
           height: 2.25rem;
         }
       }
+      /* Above the suit buttons. */
+      @media (max-width: 900px) {
+        #actions {
+          left: auto;
+          right: 1.25rem;
+          bottom: 4.5rem;
+          translate: none;
+        }
+        #actions button {
+          min-height: 2.25rem;
+          padding: 0 0.5rem;
+          font-size: 0.8125rem;
+        }
+      }
+      /* Beside your avatar rather than on it. */
+      @media (max-width: 600px) and (max-height: 740px) {
+        #actions {
+          left: 7.25rem;
+          right: 0;
+          overflow-x: auto;
+          scrollbar-width: none;
+        }
+        #actions p {
+          display: none;
+        }
+      }
       [hidden] {
         display: none !important;
       }
     </style>
   </head>
   <body>
-    <canvas id="scene" role="img" aria-label="A lantern-lit table beside a lake at night. Click to launch a firework."></canvas>
+    <canvas id="scene" role="img" aria-label="A lantern-lit table beside a lake at night. Click an animal to change it, or the lake to launch a firework."></canvas>
     <div id="discards" role="img" hidden>
       <p>Discards</p>
       <div></div>
@@ -255,6 +309,10 @@
     </section>
     <p id="message" role="alert" hidden></p>
     <button id="fps" type="button" title="Hide (press F to bring it back)" hidden></button>
+    <div id="actions" role="group" aria-label="Actions for your animal" hidden>
+      <p>Tap an animal to change it</p>
+      <div></div>
+    </div>
     <div id="controls" role="group" aria-label="Launch a firework" hidden></div>
     <script type="module" src="/src/look/main.ts"></script>
   </body>

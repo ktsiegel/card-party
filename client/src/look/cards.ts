@@ -427,7 +427,8 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   outline.rotation.x = -Math.PI / 2;
   outline.position.y = 0.004;
   outline.layers.set(UNREFLECTED);
-  const number = makeLabel(0.4);
+  const number = makeLabel(2);
+  number.resize(0.4);
   pile.add(undrawn, outline, number.sprite);
   group.add(pile);
 
