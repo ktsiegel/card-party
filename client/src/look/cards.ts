@@ -15,11 +15,11 @@ import { ON_TABLE, UNREFLECTED } from './shared';
 import { type SuitName, SUITS } from './suits';
 import { TABLE_TOP } from './table';
 
-const WIDTH = 0.9;
+const WIDTH = 0.79;
 const HEIGHT = (WIDTH * 406) / 286;
-const CORNER = 0.072;
+const CORNER = 0.063;
 const THICKNESS = 0.02;
-const SPACING = 1.026;
+const SPACING = 0.9;
 const HAND = 4;
 
 export type Card = [suit: SuitName, rank: number];
@@ -207,7 +207,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     const step = hand === 'yours' ? SPACING : -SPACING;
     // High enough in the rail that the bottom numbers show.
     cards.forEach((card, i) => card.position.set((i - (cards.length - 1) / 2) * step, 0.1 + HEIGHT / 2, 0));
-    const rail = new Mesh(new BoxGeometry(cards.length * SPACING + 0.16, 0.12, 0.2), darkWood);
+    const rail = new Mesh(new BoxGeometry(cards.length * SPACING + 0.06, 0.12, 0.2), darkWood);
     rail.position.y = 0.06;
     rail.castShadow = rail.receiveShadow = true;
     rail.layers.set(UNREFLECTED);
@@ -230,7 +230,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     const card = add(stacks, front(top));
     card.rotation.x = -Math.PI / 2;
     card.scale.setScalar(1.25);
-    card.position.set((i - 2) * 1.225, THICKNESS / 2 + 0.004, 0);
+    card.position.set((i - 2) * 1.09, THICKNESS / 2 + 0.004, 0);
   });
   return {
     group,
@@ -238,7 +238,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
       yours.position.set(0, TABLE_TOP, layout.yours);
       stacks.position.set(0, TABLE_TOP, layout.stacks);
       far.position.set(0, TABLE_TOP, layout.far);
-      // The side hands turn towards you: seen from the side, they couldn't be read.
+      // Square to the table's ends, the side hands couldn't be read.
       const { x, z, turn } = layout.side;
       left.position.set(-x, TABLE_TOP, z);
       left.rotation.y = turn;

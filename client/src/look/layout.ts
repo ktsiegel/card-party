@@ -8,7 +8,7 @@ export interface Layout {
   yours: number;
   stacks: number;
   far: number;
-  /** The right hand, turned towards you. The left one mirrors it. */
+  /** The right hand, turned in towards the middle but not all the way to you. The left one mirrors it. */
   side: { x: number; z: number; turn: number };
   /** `aim` is the height it looks at, above the far side of the table. */
   camera: { y: number; z: number; aim: number };
@@ -16,26 +16,25 @@ export interface Layout {
   view: { up: number; across: number };
 }
 
-/** All three teammates' hands in a row across the table. */
 const WIDE: Layout = {
-  table: { x: 6.53, z: 2.4 },
-  yours: 2.11,
-  stacks: -0.92,
-  far: -2.11,
-  side: { x: 4.38, z: -1.2, turn: 0.4 },
-  camera: { y: 5.6, z: 7.1, aim: 1.12 },
-  view: { up: 0.594, across: 0.95 },
+  table: { x: 6.1, z: 2.5 },
+  yours: 2.22,
+  stacks: -1.21,
+  far: -2.22,
+  side: { x: 4.38, z: -0.7, turn: 0.745 },
+  camera: { y: 6.6, z: 10.46, aim: 2.05 },
+  view: { up: 0.46, across: 0.735 },
 };
 
-/** Seen from higher up, so that the side hands can stand in front of the far one. */
+/** Seen from higher up, so that the side hands can come further in without covering the far one. */
 const NARROW: Layout = {
-  table: { x: 4.65, z: 2.8 },
-  yours: 2.33,
-  stacks: 0.45,
-  far: -2.33,
-  side: { x: 2.44, z: -0.5, turn: 0.03 },
-  camera: { y: 9.8, z: 7.65, aim: 4.18 },
-  view: { up: 0.8, across: 0.56 },
+  table: { x: 5.1, z: 2.83 },
+  yours: 2.46,
+  stacks: 0.43,
+  far: -2.46,
+  side: { x: 3.36, z: -0.42, turn: 0.71 },
+  camera: { y: 8.52, z: 8.8, aim: 3.1 },
+  view: { up: 0.72, across: 0.5 },
 };
 
 export const layoutFor = (aspect: number): Layout => (aspect < 1.1 ? NARROW : WIDE);
