@@ -1,13 +1,27 @@
 // The scene by itself, for working on it: `npm run dev`, then /scene.html. The build leaves this page out.
-import { getDefaultVariant } from '@hanabi-live/game';
+import { addVariant, getDefaultMetadata, getDefaultVariant, type NumPlayers, variantRulesSchema } from '@hanabi-live/game';
+import type { Game } from '../connection';
+import recorded from '../connection.game.json';
 import { startStage } from '../stage';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeFireworks } from './fireworks';
+import { makeHands } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { startScene } from './scene';
 import { makeTableView } from './table-view';
+
+/** The first cards of a rainbow game, with no more to it than what is drawn here needs. */
+function sampleGame(players: number): Game {
+  const variant = addVariant(variantRulesSchema.parse(recorded.rules));
+  const size = players < 4 ? 5 : 4;
+  const hands = Array.from({ length: players }, (_, player) => Array.from({ length: size }, (_, i) => player * size + i));
+  // Yours are missing, as from the server.
+  const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, { suitIndex: (order * 3) % 5, rank: ((order * 7 + (order >> 2)) % 5) + 1 }]));
+  const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
+  return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state: { hands }, shown } as unknown as Game;
+}
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 // ?webgl checks the fallback renderer.
@@ -19,8 +33,11 @@ if (stage) {
   if (level) view.setQuality(LEVELS[level]);
   canvas.setAttribute('aria-label', view.setting.description);
   // ?2, ?3 or ?5 is the number of players, such as in ?5&low.
+  const players = Number(/[2-5]/.exec(location.search)?.[0] ?? 4);
   const table = makeTableView(view);
-  table.show(Number(/[2-5]/.exec(location.search)?.[0] ?? 4));
+  table.show(players);
+  const hands = makeHands(view, table);
+  hands.show(sampleGame(players));
   // A click launches the next card of the first variant, after a neutral one.
   const fireworks = makeFireworks(view);
   let clicks = 0;
@@ -40,5 +57,5 @@ if (stage) {
     bomb.update(frame);
   });
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, bomb, fireworks });
+  Object.assign(window, { stage, view, table, hands, bomb, fireworks });
 }
