@@ -2,34 +2,45 @@
 # Checks that vendor/hanabi-live/ is identical to the upstream commit in
 # hanabi-live.source: contents, file modes, symlinks, and no missing or extra
 # files. Checks the files on disk and the files in Git's index. Downloads only
-# Git's file listing, and runs no upstream code.
+# Git's commit history and file listing, and runs no upstream code.
 set -euo pipefail
 export LC_ALL=C
-cd "$(dirname "${BASH_SOURCE[0]}")"
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
-copy=hanabi-live
-url=$(awk '$1 == "source" { print $2 }' hanabi-live.source)
-commit=$(awk '$1 == "commit" { print $2 }' hanabi-live.source)
+copy=vendor/hanabi-live
+record=$copy.source
+url=$(awk '$1 == "source" { print $2 }' "$record")
+commit=$(awk '$1 == "commit" { print $2 }' "$record")
 [[ $url == https://github.com/Hanabi-Live/hanabi-live && $commit =~ ^[0-9a-f]{40}$ ]] ||
-  { echo "hanabi-live.source needs the official URL and a full commit hash" >&2; exit 2; }
+  { echo "$record needs the official URL and a full commit hash" >&2; exit 2; }
 
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 # Every listing has lines of "<mode> <object hash><TAB><path>".
 # The user's Git config is ignored here because it can redirect URLs.
-upstream() {
+upstream() { # <repo> <git arguments>
+  local repo=$tmp/$1
+  shift
   GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_ALLOW_PROTOCOL=https \
-    git --git-dir="$tmp/upstream" -c core.quotePath=false "$@"
+    git --git-dir="$repo" -c core.quotePath=false "$@"
 }
-git init -q --bare --template= "$tmp/upstream"
-upstream fetch -q --depth 1 --filter=blob:none "$url" "$commit"
+git init -q --bare --template= "$tmp/history"
+git init -q --bare --template= "$tmp/tree"
+
+# GitHub also serves commits that exist only in forks from this URL, so the
+# commit must be in the history of the official main branch.
+upstream history fetch -q --no-tags --filter=tree:0 "$url" refs/heads/main:refs/heads/main
+upstream history merge-base --is-ancestor "$commit" refs/heads/main 2> /dev/null ||
+  { echo "FAIL: $commit is not in the history of upstream main" >&2; exit 1; }
+
+upstream tree fetch -q --no-tags --depth 1 --filter=blob:none "$url" "$commit"
 while read -r key path; do
   [[ $key == path ]] || continue
-  upstream ls-tree -r "$commit" -- "$path" > "$tmp/entries"
+  upstream tree ls-tree -r "$commit" -- "$path" > "$tmp/entries"
   [[ -s $tmp/entries ]] || { echo "not in the upstream commit: $path" >&2; exit 2; }
   sed -E 's/^([0-9]+) [a-z]+ /\1 /' "$tmp/entries" >> "$tmp/expected"
-done < hanabi-live.source
+done < "$record"
 
 git -c core.quotePath=false ls-files -s -- "$copy" |
   sed -E "s|^([0-9]+ [0-9a-f]+) [0-9]	$copy/|\1	|" > "$tmp/index"
