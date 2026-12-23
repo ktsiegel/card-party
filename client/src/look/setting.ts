@@ -1,4 +1,4 @@
-import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { Landing } from './bomb';
 import type { Layout } from './layout';
 import type { Sit } from './players';
@@ -21,6 +21,8 @@ export interface Setting {
   sit?: Sit;
   /** How much further right the fireworks go, clear of anything bright in the sky. */
   aside?: number;
+  /** Where a firework bursts and how big it is, in a window of this size. `place` runs from 0 to 3. Without it they go to fixed places. */
+  aim?(place: number, camera: PerspectiveCamera, width: number, height: number): { target: Vector3; size: number };
   arrange(layout: Layout): void;
   /** Call before rendering, after the camera moves. */
   update(seconds: number, camera: PerspectiveCamera): void;

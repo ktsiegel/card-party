@@ -1,11 +1,26 @@
-import { DirectionalLight, Group, HemisphereLight, SpotLight } from 'three/webgpu';
+import { DirectionalLight, Group, HemisphereLight, type PerspectiveCamera, SpotLight, Vector3 } from 'three/webgpu';
 import { makeLanterns } from './lanterns';
 import { makeMist } from './mist';
+import { panels } from './panels';
 import type { MakeSetting } from './setting';
 import { DECK, LANTERNS, postOf, standIn, WATER_LEVEL } from './shared';
-import { makeSurroundings } from './surroundings';
+import { makeSurroundings, placeMoon } from './surroundings';
 import { makeFurniture } from './table';
 import { makeWater } from './water';
+
+/** Aims a firework just below the panels and above the lake, where it can be seen. */
+function aim(place: number, camera: PerspectiveCamera, width: number, height: number): { target: Vector3; size: number } {
+  const column = [0.38, 0.62, 0.45, 0.55][place]!;
+  const radius = Math.min(height * 0.125, width * 0.17);
+  const [left, right] = [width * column - radius, width * column + radius];
+  const covered = Math.max(0, ...panels().map((panel) => (panel.left < right && panel.right > left ? panel.bottom : 0)));
+  const y = Math.max(covered + radius * 0.65, height * 0.17);
+  const way = new Vector3(column * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
+  // As far off as a burst of that size on screen can be with its lowest sparks at the water.
+  const spread = (radius * 2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+  const distance = Math.min(55, (camera.position.y - WATER_LEVEL) / Math.max(0.05, spread * 0.95 - way.y));
+  return { target: way.multiplyScalar(distance).add(camera.position), size: (spread * distance) / 8 };
+}
 
 /** A lantern-lit dock on a lake at night. */
 export const makeDock: MakeSetting = (renderer, camera) => {
@@ -33,13 +48,20 @@ export const makeDock: MakeSetting = (renderer, camera) => {
     const { position: { x, y, z }, radius } = lantern;
     return [{ ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 }, { x, z, radius, bottom: y - radius * 1.25, top: y + radius * 1.25 }];
   });
+  let moonPlaced = false;
   return {
     group,
     darkWood: furniture.darkWood,
     table: Object.values(furniture.table),
     landing: { water: WATER_LEVEL, deck: DECK, posts: [...hanging, ...furniture.piles] },
-    arrange: furniture.arrange,
+    aim,
+    arrange(layout) {
+      furniture.arrange(layout);
+      moonPlaced = false;
+    },
     update(seconds, current) {
+      if (!moonPlaced) placeMoon(current, innerWidth, innerHeight);
+      moonPlaced = true;
       water.follow(current);
       lanterns.update(seconds);
       overhead.shadow.needsUpdate = true;

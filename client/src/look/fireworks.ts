@@ -133,12 +133,15 @@ interface Shot {
   to: Vector3;
   spark: Vector3;
   heart: Vector3;
+  /** 1 for full size. */
+  size: number;
 }
 
-const NOWHERE: Shot = { age: LIFETIME, from: new Vector3(), to: new Vector3(), spark: new Vector3(), heart: new Vector3() };
+const NOWHERE: Shot = { age: LIFETIME, from: new Vector3(), to: new Vector3(), spark: new Vector3(), heart: new Vector3(), size: 1 };
 const shotOf = (object: { userData: Record<string, unknown> } | null): Shot => (object?.userData.shot as Shot | undefined) ?? NOWHERE;
 
 const age = uniform(0).onObjectUpdate(({ object }) => shotOf(object).age);
+const size = uniform(1).onObjectUpdate(({ object }) => shotOf(object).size);
 const from = uniform(new Vector3()).onObjectUpdate(({ object }) => shotOf(object).from);
 const to = uniform(new Vector3()).onObjectUpdate(({ object }) => shotOf(object).to);
 const sparkColor = uniform(new Vector3()).onObjectUpdate(({ object }) => shotOf(object).spark);
@@ -160,7 +163,7 @@ function makeSparkMaterial(): MeshBasicNodeMaterial {
   const pathAt = (t: Float): Vec3 => {
     const travel = exp(t.mul(drag).negate()).oneMinus().div(drag);
     const fall = t.sub(travel).div(drag).mul(-3.1);
-    return origin.add(velocity.xyz.mul(travel)).add(vec3(t.sub(travel).mul(0.32), fall, 0));
+    return origin.add(velocity.xyz.mul(travel).add(vec3(t.sub(travel).mul(0.32), fall, 0)).mul(size));
   };
 
   const elapsed = age.sub(birth);
@@ -177,7 +180,7 @@ function makeSparkMaterial(): MeshBasicNodeMaterial {
   // Long trails taper to a point behind a bright head. Glitter barely moves, so it is drawn as a dot.
   const taper = smoothstep(-0.02, 0.12, back).mul(back.mul(0.75).oneMinus());
   const dot = back.mul(back.oneMinus()).mul(4).max(0).sqrt();
-  const wanted = look.x.mul(tail.lessThan(GLITTER_TAIL + 0.01).select(dot, taper)).mul(mix(1, 0.55, spent));
+  const wanted = look.x.mul(size).mul(tail.lessThan(GLITTER_TAIL + 0.01).select(dot, taper)).mul(mix(1, 0.55, spent));
   const thinnest = distance.mul(pixelAngle).mul(0.8);
   const width = wanted.max(thinnest).mul(alive.greaterThan(0).select(float(1), float(0)));
 
@@ -220,7 +223,8 @@ function makeGlowMaterial(): SpriteNodeMaterial {
 
 export interface Fireworks {
   group: Group;
-  launch(suit: SuitName, target: Vector3): void;
+  /** `size` is 1 for a burst that reaches about 8 units. */
+  launch(suit: SuitName, target: Vector3, size?: number): void;
   update(delta: number, pixel: number): void;
   /** Draws every slot, unlit and invisible, so the first launch doesn't wait for shaders to compile. */
   warmUp(on: boolean): void;
@@ -238,7 +242,7 @@ export function makeFireworks(): Fireworks {
   trail.translate(0.5, 0, 0);
 
   const slots = Array.from({ length: SLOTS }, () => {
-    const shot: Shot = { age: LIFETIME, from: new Vector3(), to: new Vector3(), spark: new Vector3(), heart: new Vector3() };
+    const shot: Shot = { age: LIFETIME, from: new Vector3(), to: new Vector3(), spark: new Vector3(), heart: new Vector3(), size: 1 };
     const geometry = new InstancedBufferGeometry();
     geometry.index = trail.index;
     geometry.setAttribute('position', trail.getAttribute('position'));
@@ -266,10 +270,11 @@ export function makeFireworks(): Fireworks {
   const hue = new Vector3();
   return {
     group,
-    launch(suit, target) {
+    launch(suit, target, size = 1) {
       const slot = slots.reduce((oldest, next) => (next.shot.age > oldest.shot.age ? next : oldest));
       const { shot } = slot;
       shot.age = 0;
+      shot.size = size;
       shot.to.copy(target);
       shot.from.set(target.x * 0.8, WATER_LEVEL, target.z);
       shot.spark.setFromColor(light.set(SUITS[suit].spark));
@@ -294,10 +299,10 @@ export function makeFireworks(): Fireworks {
         }
         const since = shot.age - RISE;
         glow.position.lerpVectors(shot.from, shot.to, riseEase(Math.min(1, shot.age / RISE)));
-        glow.scale.setScalar(since < 0 ? 2.6 : 20 + 12 * (1 - Math.exp(-since * 2)));
+        glow.scale.setScalar(shot.size * (since < 0 ? 2.6 : 20 + 12 * (1 - Math.exp(-since * 2))));
         const level = since < 0 ? 0.035 * Math.min(1, shot.age * 6) : 1.5 * Math.exp(-since * 5) + 0.95 * Math.exp(-since * 0.95);
         light.setFromVector3(hue.lerpVectors(shot.spark, shot.heart, since < 0 ? 1 : 0.4 + 0.3 * Math.exp(-since * 4)));
-        flash.color.value.add(light.multiplyScalar(level));
+        flash.color.value.add(light.multiplyScalar(level * Math.min(1, 0.35 + shot.size * 0.65)));
         if (level > strongest) {
           strongest = level;
           flash.position.value.copy(glow.position);
