@@ -5,7 +5,7 @@ import { ON_TABLE, time, UNREFLECTED } from './shared';
 import { SUIT_NAMES, SUITS } from './suits';
 
 /** Clockwise from you, which is also the order of turns. */
-export const PLAYERS = ['You', 'Sam', 'Maya', 'Alexandria'];
+export const PLAYERS = ['You', 'Varun', 'Maya', 'Alexandria'];
 /** Windows with room for only one open panel at a time. Matches look.html. */
 export const CRAMPED = '(max-width: 780px), (max-height: 500px)';
 const COUNTS = ['no', 'one', 'two', 'three', 'four', 'five'];

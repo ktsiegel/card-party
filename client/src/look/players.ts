@@ -9,6 +9,9 @@ export function nextAnimal(current: AvatarName, seated: readonly AvatarName[]): 
   return [...AVATARS.slice(from), ...AVATARS.slice(0, from)].find((name) => !seated.includes(name)) ?? current;
 }
 
+/** Some friends can't keep away from their clubs. */
+export const isGolfer = (name: string): boolean => /^(varun|vkg)$/i.test(name.trim());
+
 interface Player {
   place: Group;
   /** Holds the avatar at its size, and turned. */
@@ -21,7 +24,8 @@ export interface Players {
   group: Group;
   /** `pixel` is the size of one pixel on screen, as a share of the distance. */
   arrange(layout: Layout, pixel: number): void;
-  update(seconds: number): void;
+  /** `resting` holds back what they do by themselves. */
+  update(seconds: number, resting: boolean): void;
   /** Player 0 is you, and the rest follow clockwise. */
   rename(player: number, name: string): void;
   /** Lights the name of the player whose turn it is. */
@@ -72,8 +76,10 @@ export function makePlayers(names: string[]): Players {
   };
   let spots: Layout['players'];
 
-  const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let nextAct = 8;
+  let now = 0;
+  /** When each player may next swing a club, if they are one to. */
+  const nextSwing = names.map(() => 3 + Math.random() * 5);
   return {
     group,
     arrange({ players: stands, letters }, pixel) {
@@ -86,13 +92,19 @@ export function makePlayers(names: string[]): Players {
         settle(player, spots[i]!);
       });
     },
-    update(seconds) {
+    update(seconds, resting) {
+      now = seconds;
       // Now and then a teammate does something.
       if (seconds > nextAct) {
-        const who = players[1 + Math.floor(Math.random() * (players.length - 1))]!;
-        if (!calm.matches) avatarOf(who.animal).play(ACTIONS[Math.floor(Math.random() * ACTIONS.length)]!.id);
+        const who = 1 + Math.floor(Math.random() * (players.length - 1));
+        if (!resting && !isGolfer(names[who]!)) avatarOf(players[who]!.animal).play(ACTIONS[Math.floor(Math.random() * ACTIONS.length)]!.id);
         nextAct = seconds + 9 + Math.random() * 10;
       }
+      players.forEach(({ animal }, i) => {
+        if (seconds < nextSwing[i]!) return;
+        if (!resting && isGolfer(names[i]!)) avatarOf(animal).play('golf');
+        nextSwing[i] = seconds + 5 + Math.random() * 7;
+      });
       for (const { animal } of players) avatarOf(animal).update(seconds);
     },
     rename(i, name) {
@@ -105,7 +117,11 @@ export function makePlayers(names: string[]): Players {
       write(before);
       write(current);
     },
-    play: (action) => avatarOf(players[0]!.animal).play(action),
+    play(action) {
+      avatarOf(players[0]!.animal).play(action);
+      // Long enough to finish.
+      nextSwing[0] = now + 5 + Math.random() * 7;
+    },
     swap(ray) {
       const hit: Intersection | undefined = ray.intersectObjects(players.map(({ body }) => body.children[0]!), false)[0];
       if (!hit) return false;

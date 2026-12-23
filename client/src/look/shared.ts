@@ -41,7 +41,7 @@ export interface Lantern {
 }
 
 export const LANTERNS: readonly Lantern[] = [
-  { position: new Vector3(-5.76, 3.38, -4.64), radius: 0.633, brightness: 1 },
+  { position: new Vector3(-6.02, 3.24, -5.33), radius: 0.661, brightness: 1 },
   { position: new Vector3(6.05, 2.68, -5.06), radius: 0.47, brightness: 0.72 },
 ];
 

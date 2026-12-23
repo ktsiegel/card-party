@@ -209,7 +209,7 @@ if (stage) {
     camera.position.add(bomb.shake);
     water.follow(camera);
     lanterns.update(seconds);
-    players.update(seconds);
+    players.update(seconds, bomb.exploded || stillCamera.matches);
     // After a pause, such as a hidden tab, carry on from where the fireworks were.
     fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
     burstLight.position.copy(flash.position.value);

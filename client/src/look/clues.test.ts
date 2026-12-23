@@ -34,7 +34,7 @@ test('the sample game follows the rules', () => {
 test('the sample leaves 5 clues, and a clue that touches no card is not on offer', () => {
   const game = replay(DECK, TURNS);
   expect(game.clueTokens).toBe(5);
-  // Sam holds green 1, purple 3, yellow 4 and red 2.
+  // Varun holds green 1, purple 3, yellow 4 and red 2.
   expect(cluesFor(game, DECK, 1).map(describeCards)).toEqual([
     'one red card', 'one yellow card', 'one green card', 'no blue cards', 'one purple card', 'one 1', 'one 2', 'one 3', 'one 4', 'no 5s',
   ]);
