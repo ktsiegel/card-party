@@ -11,4 +11,11 @@ unsafe_code = "forbid"
 
 # Move to [dependencies] when code other than tests first uses it.
 [dev-dependencies]
+anyhow = "1"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[[test]]
+name = "rebuild_games"
+harness = false # It has its own main, which starts a second process.
