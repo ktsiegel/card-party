@@ -85,14 +85,6 @@ function waitForRetry(): number {
   return Date.now() - start;
 }
 
-/** Lets time pass on a connection that works. */
-function stayAlive(milliseconds: number): void {
-  for (let left = milliseconds; left > 0; left -= 10_000) {
-    vi.advanceTimersByTime(Math.min(left, 10_000));
-    FakeSocket.last.say({ type: 'alive' });
-  }
-}
-
 const stored = new Map<string, string>();
 let page: EventTarget & { hidden: boolean };
 const logged = ['log', 'warn', 'error'] as const;
@@ -280,48 +272,13 @@ test('waits longer after each failure, with some randomness', () => {
   FakeSocket.last.close();
   expect(waitForRetry()).toBe(15_000);
   FakeSocket.last.say(hello, joined);
-  stayAlive(29_000); // Nor is getting the seat back, if it doesn't last.
+  vi.advanceTimersByTime(29_000); // Nor is getting the seat back, if it doesn't last.
   FakeSocket.last.close();
   expect(waitForRetry()).toBe(15_000);
   FakeSocket.last.say(hello, joined);
-  stayAlive(30_000);
+  vi.advanceTimersByTime(30_000);
   random.mockReturnValue(0);
   expect(waits()).toEqual([500, 1000, 2000, 4000, 7500, 7500]);
-});
-
-test('reconnects when the server goes silent, but not before', () => {
-  const connection = join();
-  const listener = vi.fn();
-  connection.subscribe(listener);
-  const { game } = connection.view();
-  stayAlive(300_000);
-  vi.advanceTimersByTime(24_000);
-  expect(listener).not.toHaveBeenCalled();
-  expect(FakeSocket.all).toHaveLength(1);
-
-  const silent = FakeSocket.last;
-  vi.advanceTimersByTime(1000);
-  expect(connection.view()).toMatchObject({ status: 'connecting', game });
-  expect(silent.readyState).toBe(3);
-  waitForRetry();
-  // The same when the server can't even be reached.
-  vi.advanceTimersByTime(25_000);
-  expect(FakeSocket.last.readyState).toBe(3);
-  waitForRetry();
-  FakeSocket.last.say(hello);
-  expect(FakeSocket.last.received).toEqual([{ type: 'reconnect', token: TOKEN }]);
-});
-
-test('a hidden tab whose connection dies reconnects once, when it is seen', () => {
-  join();
-  page.hidden = true;
-  stayAlive(600_000);
-  expect(FakeSocket.all).toHaveLength(1);
-  vi.advanceTimersByTime(600_000);
-  expect(FakeSocket.all).toHaveLength(1);
-  page.hidden = false;
-  page.dispatchEvent(new Event('visibilitychange'));
-  expect(FakeSocket.all).toHaveLength(2);
 });
 
 test('waits as long as the server asks when it refuses a reconnect', () => {
@@ -391,8 +348,7 @@ test('forgets the seat when asked, also between retries', () => {
   connection.forgetSeat();
   expect(connection.view()).toEqual({ status: 'connecting' });
   expect(stored.size).toBe(0);
-  expect(FakeSocket.all).toHaveLength(2);
-  expect(vi.getTimerCount()).toBe(1); // The retry is cancelled. This one waits for a message.
+  expect(vi.getTimerCount()).toBe(0); // The retry is cancelled.
   FakeSocket.last.say(hello);
   expect(FakeSocket.last.received).toEqual([]);
   expect(connection.view()).toEqual({ status: 'connected' });

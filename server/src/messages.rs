@@ -185,9 +185,6 @@ pub enum ServerMessage {
         #[schemars(extend("const" = VERSION))]
         version: u32,
     },
-    /// Sent every 10 seconds, as a page can't see WebSocket pings. A browser that gets no messages for
-    /// 25 seconds has lost its connection, and should reconnect.
-    Alive {},
     /// The recipient has a seat. Only they may ever be sent its token.
     Joined {
         code: RoomCode,
@@ -371,9 +368,7 @@ impl ServerMessage {
             Self::Room { seat, .. } => Audience::Seat(*seat),
             Self::GameStarted(start) => Audience::Seat(start.events.seat),
             Self::GameEvents { events } => Audience::Seat(events.seat),
-            Self::Hello { .. } | Self::Alive {} | Self::Joined { .. } | Self::Error { .. } => {
-                Audience::Connection
-            }
+            Self::Hello { .. } | Self::Joined { .. } | Self::Error { .. } => Audience::Connection,
             Self::AvatarAction { .. } | Self::Restarted { .. } => Audience::Room,
         }
     }
