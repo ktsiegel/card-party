@@ -16,10 +16,12 @@
 //! host means nothing.
 //!
 //! A lobby or a finished game with nobody connected is deleted after `EMPTY`, and an unfinished game
-//! after 24 hours without use.
+//! after 24 hours without use. If there are `MAX_ROOMS`, the room that has been empty the longest
+//! makes way for a new one.
 //!
 //! For C15 (live server):
-//! - Give `Rooms::new` a function that says whether a game's `status()` is `Finished`.
+//! - `G` is `GameSession`. Give `Rooms::new` a function that says whether its `status()` is
+//!   `Finished`.
 //! - Keep one `Rooms` behind a lock. It never blocks, except in the `deal` and `is_saved` passed to
 //!   it, so make those calls in `spawn_blocking`.
 //! - Always call `disconnect` when a connection ends, also when its task fails. Otherwise its player
@@ -33,7 +35,7 @@
 //! - `join` limits guesses at codes. Don't answer in any other way whether a code exists.
 //! - Call `delete_expired` regularly, also when nobody creates or joins a room.
 
-use crate::join_limiter::{Blocked, JoinLimiter, Prefix, prefixes};
+use crate::join_limiter::{Blocked, JoinLimiter};
 use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, Name, Recipe, RoomCode, RoomPlayer, SeatToken, ServerMessage,
 };
@@ -48,10 +50,6 @@ use unicode_normalization::UnicodeNormalization;
 
 /// With this many rooms, one guess at a code is right with a chance of 1 in 887,000.
 pub const MAX_ROOMS: usize = 1000;
-/// Rooms created from one home: enough for a few people who play separately.
-pub const MAX_ROOMS_PER_HOME: usize = 5;
-/// Rooms created from one network, as one customer can own a whole IPv6 network of homes.
-pub const MAX_ROOMS_PER_NETWORK: usize = 25;
 /// How long a lobby or a finished game is kept with nobody connected.
 pub const EMPTY: Duration = Duration::from_secs(10 * 60);
 /// How long a player who disconnects still holds their seat in the lobby.
@@ -174,8 +172,6 @@ pub struct Room<G> {
     variant: CuratedVariant,
     game: Option<Game<G>>,
     last_used: Instant,
-    /// The home and the network where it was created.
-    origin: [Prefix; 2],
 }
 
 impl<G> Room<G> {
@@ -294,20 +290,12 @@ impl<G> Rooms<G> {
     ) -> Result<(Connection, SeatToken)> {
         self.creations.start_attempt(address, now)?;
         self.delete_expired(now);
-        let origin = prefixes(address);
-        let [from_home, from_network] = [0, 1].map(|n| {
-            let rooms = self.rooms.values();
-            rooms.filter(|room| room.origin[n] == origin[n]).count()
-        });
         let mut replaced = None;
-        if from_home >= MAX_ROOMS_PER_HOME {
-            // The home's room that has been empty the longest makes way, even an unfinished game.
-            let rooms = self.rooms.iter();
-            let empty = rooms.filter(|(_, room)| room.origin[0] == origin[0] && room.is_empty());
+        if self.rooms.len() >= MAX_ROOMS {
+            // The room that has been empty the longest makes way, even an unfinished game.
+            let empty = self.rooms.iter().filter(|(_, room)| room.is_empty());
             let oldest = empty.min_by_key(|(_, room)| room.emptied());
             replaced = Some(oldest.ok_or(ErrorCode::ServerFull)?.0.clone());
-        } else if from_network >= MAX_ROOMS_PER_NETWORK || self.rooms.len() >= MAX_ROOMS {
-            return Err(ErrorCode::ServerFull.into());
         }
         // It gives up in the end because `is_saved` is always true if the saves can't be read.
         let code = (0..10)
@@ -322,7 +310,6 @@ impl<G> Rooms<G> {
             variant: CuratedVariant::find(DEFAULT_VARIANT_RECIPE).expect("it is on the list"),
             game: None,
             last_used: now,
-            origin,
         };
         self.rooms.insert(code.clone(), room);
         self.add_player(code, name, now)
@@ -584,8 +571,11 @@ fn random_token() -> SeatToken {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::game_session::GameSession;
     use crate::join_limiter::WINDOW;
+    use crate::saved_games::Status;
     use ErrorCode::*;
+    use serde_json::json;
     use std::collections::{BTreeSet, HashSet};
 
     /// A test's game is the names it was made with.
@@ -1031,64 +1021,77 @@ mod tests {
     }
 
     #[test]
+    fn a_real_game_is_deleted_soon_after_it_ends() {
+        let now = Instant::now();
+        let mut rooms = Rooms::new(now, |game: &GameSession| game.status() == Status::Finished);
+        let created = rooms.create(name("Host"), address(0), now, |_| false);
+        let (host, _) = created.ok().unwrap();
+        let joined = rooms.join(host.code.clone(), name("Ana"), address(1), now);
+        let (ana, _) = joined.ok().unwrap();
+        let deal = |new: NewGame| GameSession::start(new.variant, &new.names);
+        rooms.start(&host, now, deal).unwrap();
+        let mut players = [&host, &ana];
+        players.sort_by_key(|player| rooms.room(player).ok().unwrap().1);
+
+        // Each player plays their cards in the order of drawing, until the third strike or the end.
+        for turn in 0.. {
+            let order = if turn < 10 {
+                turn % 2 * 5 + turn / 2
+            } else {
+                turn
+            };
+            let action = json!({ "type": "play", "order": order });
+            let action = serde_json::from_value(action).unwrap();
+            let game = rooms.game_to_move_in(players[turn % 2], 1, now);
+            let (seat, game) = game.ok().unwrap().unwrap();
+            game.apply(seat, action, |_, _| Ok(())).unwrap();
+            if game.status() == Status::Finished {
+                break;
+            }
+        }
+        for player in players {
+            rooms.disconnect(player, now);
+        }
+        rooms.delete_expired(now + EMPTY);
+        assert!(rooms.room_by_code(host.code()).is_none());
+    }
+
+    #[test]
     fn creating_rooms_is_limited() {
         let create = |rooms: &mut Test, n, now| {
             let created = rooms.create(name("A"), address(n), now, |_| false);
             created.map(|(connection, _)| connection)
         };
-        let full = Some(ServerFull.into());
         let (mut rooms, now) = setup();
-        let mut from_home = vec![];
-        for _ in 0..MAX_ROOMS_PER_HOME {
-            from_home.push(create(&mut rooms, 0, now).ok().unwrap());
-        }
-        // Another home's empty room doesn't make way for this one's.
-        let other = create(&mut rooms, 1, now).ok().unwrap();
-        rooms.disconnect(&other, now);
-        assert_eq!(error(create(&mut rooms, 0, now)), full);
-        rooms.rooms.remove(other.code());
+        let first: Vec<_> = (0..MAX_ROOMS)
+            .map(|n| create(&mut rooms, n, now).ok().unwrap())
+            .collect();
         let now = now + WINDOW;
-        for n in MAX_ROOMS_PER_HOME..MAX_ROOMS {
-            create(&mut rooms, n, now).ok().unwrap();
-        }
-        assert_eq!(error(create(&mut rooms, 1, now)), full);
+        assert_eq!(error(create(&mut rooms, 0, now)), Some(ServerFull.into()));
 
-        // The home can still replace its own empty rooms, starting with the one that emptied first,
-        // even if that is an unfinished game that was used last.
-        let ana = join(&mut rooms, from_home[2].code(), "Ana", now);
+        // The room that emptied first makes way, even if it is an unfinished game that was used last.
         let second = Duration::from_secs(1);
-        rooms.start(&from_home[2], now + second, deal).unwrap();
+        let ana = join(&mut rooms, first[2].code(), "Ana", now);
+        rooms.start(&first[2], now + second, deal).unwrap();
         rooms.disconnect(&ana.ok().unwrap(), now + second);
-        rooms.disconnect(&from_home[2], now + second);
-        rooms.disconnect(&from_home[1], now + 2 * second);
-        let now = now + WINDOW - second;
+        rooms.disconnect(&first[2], now + second);
+        rooms.disconnect(&first[1], now + 2 * second);
+        let now = now + 2 * second;
         let unreadable = rooms.create(name("A"), address(0), now, |_| true);
         assert_eq!(error(unreadable), Some(ServerError.into()));
         assert_eq!(rooms.rooms.len(), MAX_ROOMS);
-        let exists = |rooms: &Test, n: usize| rooms.room_by_code(from_home[n].code()).is_some();
-        create(&mut rooms, 0, now + second).ok().unwrap();
+        let exists = |rooms: &Test, n: usize| rooms.room_by_code(first[n].code()).is_some();
+        create(&mut rooms, 0, now).ok().unwrap();
         assert_eq!([1, 2].map(|n| exists(&rooms, n)), [true, false]);
-        create(&mut rooms, 0, now + second).ok().unwrap();
+        create(&mut rooms, 0, now).ok().unwrap();
         assert_eq!([0, 1].map(|n| exists(&rooms, n)), [true, false]);
-        assert_eq!(error(create(&mut rooms, 0, now + second)), full);
+        assert_eq!(error(create(&mut rooms, 0, now)), Some(ServerFull.into()));
 
-        // One network can own many homes.
-        let (mut rooms, now) = setup();
-        let mut from_network = |home: usize| {
-            let address = IpAddr::from([0x2001, 0xdb8, 0, home as u16, 0, 0, 0, 1]);
-            let created = rooms.create(name("A"), address, now, |_| false);
-            created.map(drop)
-        };
-        for home in 0..MAX_ROOMS_PER_NETWORK {
-            from_network(home).unwrap();
-        }
-        assert_eq!(error(from_network(MAX_ROOMS_PER_NETWORK)), full);
-
-        // Making and leaving rooms is limited too.
+        // One home can't make rooms quickly, even if it leaves them.
         let (mut rooms, now) = setup();
         for _ in 0..30 {
             let room = create(&mut rooms, 0, now).ok().unwrap();
-            rooms.disconnect(&room, now);
+            rooms.leave(&room, now);
         }
         let next = create(&mut rooms, 0, now);
         assert!(matches!(error(next), Some(Refused::For(_))));
