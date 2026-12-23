@@ -104,9 +104,8 @@ if (stage) {
     button.className = 'suit';
     button.setAttribute('aria-label', `${name} firework`);
     button.setAttribute('aria-pressed', String(name === suit));
-    button.style.setProperty('--suit', SUITS[name].field);
-    button.style.setProperty('--ink', SUITS[name].ink);
-    button.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" d="${SUITS[name].symbol}"/></svg>`;
+    button.style.setProperty('--suit', SUITS[name].fill);
+    button.innerHTML = `<svg viewBox="-70 -70 140 140" aria-hidden="true"><path d="${SUITS[name].symbol}"/></svg>`;
     button.addEventListener('click', () => {
       suit = name;
       for (const other of controls.querySelectorAll('.suit')) other.setAttribute('aria-pressed', String(other === button));

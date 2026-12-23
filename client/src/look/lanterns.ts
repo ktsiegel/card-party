@@ -16,6 +16,7 @@ import {
   Vector3,
 } from 'three/webgpu';
 import { exp, float, mix, normalView, positionGeometry, positionViewDirection, smoothstep, uv, vec2, vec3 } from 'three/tsl';
+import { placeBoats, WANDER } from './fleet';
 import { type Lantern, LANTERNS, noise, seededRandom, time, UNREFLECTED, WATER_LEVEL } from './shared';
 
 /** Tall enough to read as a paper lantern: a barrel shape with fine bamboo ribs. */
@@ -117,12 +118,7 @@ export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
   material.colorNode = mix(vec3(0.9, 0.16, 0.02), vec3(1, 0.6, 0.22), glow.mul(0.8)).mul(glow.mul(2.7).add(float(0.3)));
   const fleet = new InstancedMesh(shape, material, FLOATING);
   fleet.frustumCulled = false;
-  const boats = Array.from({ length: FLOATING }, (_, i) => {
-    const away = 5.5 + (i / FLOATING) ** 1.5 * 62 + random() * 3;
-    // A loose stream that wanders from the near left out to the middle distance.
-    const stream = Math.sin(away * 0.085 + 2.5) * (2.5 + away * 0.16) + (random() - 0.5) * (3 + away * 0.24);
-    return { x: stream, z: -away, turn: random() * 6.28, phase: random() * 6.28, size: 0.85 + random() * 0.5 };
-  });
+  const boats = placeBoats(FLOATING, random).map((boat) => ({ ...boat, turn: random() * 6.28, phase: random() * 6.28 }));
   group.add(fleet);
 
   const matrix = new Matrix4();
@@ -140,9 +136,9 @@ export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
       });
       boats.forEach((boat, i) => {
         position.set(
-          boat.x + Math.sin(seconds * 0.06 + boat.phase) * 0.7,
+          boat.x + Math.sin(seconds * 0.06 + boat.phase) * WANDER.x,
           WATER_LEVEL + 0.15 + Math.sin(seconds * 1.1 + boat.phase) * 0.018,
-          boat.z + Math.cos(seconds * 0.05 + boat.phase) * 0.6,
+          boat.z + Math.cos(seconds * 0.05 + boat.phase) * WANDER.z,
         );
         quaternion.setFromAxisAngle(vertical, boat.turn + Math.sin(seconds * 0.11 + boat.phase) * 0.5);
         fleet.setMatrixAt(i, matrix.compose(position, quaternion, scale.setScalar(boat.size)));

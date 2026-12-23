@@ -50,7 +50,7 @@ const STYLES: Record<SuitName, Style> = {
   yellow: { shell: 0.42, heart: 0.12, reach: 6.9, spread: 0.35, life: 2.5, tail: 0.6, width: 0.066, brightness: 1, twinkle: 0.9, shape: 'ball' },
   green: { shell: 0.3, heart: 0.24, reach: 8, spread: 0.16, life: 3.1, tail: 1.3, width: 0.1, brightness: 0.72, twinkle: 0.15, shape: 'palm' },
   blue: { shell: 0.5, heart: 0.26, reach: 8, spread: 0.05, life: 2.8, tail: 0.34, width: 0.08, brightness: 1.35, twinkle: 0.2, shape: 'ring' },
-  white: { shell: 0.72, heart: 0.08, reach: 7, spread: 0.24, life: 4.3, tail: 1.25, width: 0.05, brightness: 0.55, twinkle: 0.5, shape: 'ball' },
+  purple: { shell: 0.72, heart: 0.08, reach: 7, spread: 0.24, life: 4.3, tail: 1.25, width: 0.05, brightness: 0.55, twinkle: 0.5, shape: 'ball' },
 };
 
 interface SparkData {
