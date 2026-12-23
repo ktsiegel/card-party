@@ -1,6 +1,8 @@
 // The scene by itself, for working on it: `npm run dev`, then /scene.html. The build leaves this page out.
+import { getDefaultVariant } from '@hanabi-live/game';
 import { startStage } from '../stage';
 import type { Viewport } from '../viewport';
+import { makeFireworks } from './fireworks';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { startScene } from './scene';
@@ -27,6 +29,14 @@ if (stage) {
     camera.lookAt(0, aim, -4);
     camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
   });
+  // A click launches the next card of the first variant, after a neutral one.
+  const fireworks = makeFireworks(view);
+  let clicks = 0;
+  canvas.addEventListener('click', () => {
+    const card = clicks++ % 26;
+    if (card) fireworks.launch(getDefaultVariant(), (card - 1) % 5, Math.ceil(card / 5));
+    else fireworks.launchNeutral();
+  });
   // For counting draw calls from the browser's console.
-  Object.assign(window, { stage, view });
+  Object.assign(window, { stage, view, fireworks });
 }
