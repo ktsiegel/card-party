@@ -20,7 +20,7 @@ import { BODIES, seededRandom, standIn, time, UNREFLECTED } from '../look/shared
 import { TABLE_TOP } from '../look/table';
 import { startStage } from '../stage';
 import { printCard, START } from './art';
-import { lookOf, marksOf, recipeOf, seedOf } from './deck';
+import { copiesOf, lookOf, marksOf, recipeOf, seedOf } from './deck';
 import { drawBubble, drawSign, type Said, signOf } from './signs';
 
 const query = new URLSearchParams(location.search);
@@ -61,14 +61,26 @@ const meshAt = (name: string): Mesh => cards.group.getObjectByName(name) as Mesh
 const edge = (meshAt('hand 0 0').material as MeshStandardMaterial[])[1]!;
 const back = (meshAt('hand 0 0').material as MeshStandardMaterial[])[0]!;
 
-// Everyone's cards, one of each suit in turn so that every suit shows.
+const giver = 1;
+const target = 2;
+const said = (query.get('say') ?? 'color') as Said;
+// The rest of the variant's own deck, shuffled.
 const random = seededRandom(Number(query.get('seed') ?? 4));
+const undealt = suits.flatMap((_, suit) =>
+  (recipe.includes('updown') ? [1, 2, 3, 4, 5, START] : [1, 2, 3, 4, 5]).flatMap((rank) =>
+    Array.from({ length: copiesOf(recipe, suit, rank) - (played[suit]?.includes(rank) ? 1 : 0) }, (): [number, number] => [suit, rank])),
+).map((card) => ({ card, at: random() })).sort((one, other) => one.at - other.at).map(({ card }) => card);
+const take = (wanted: (card: [number, number]) => boolean): [number, number] => undealt.splice(Math.max(0, undealt.findIndex(wanted)), 1)[0]!;
+/** For a clue, the hand it is given to: two of its cards are red and two are 4s. */
+const CLUED: [number, number][] = [[0, 4], [3, 2], [0, 1], [1, 4]];
+const clued = mode === 'hidden' || mode === 'unlit' ? CLUED.map(([suit, rank]) => take((card) => card[0] === suit && card[1] === rank)) : undefined;
 let next = 0;
-const ranks = recipe.includes('updown') ? [START, 1, 2, 5, 3, 4] : [1, 5, 2, 4, 3];
-const dealt = sample.start.hands.map((hand, player) => hand.map((_, i): [number, number] => {
-  const card: [number, number] = [next++ % suits.length, ranks[Math.floor(random() * ranks.length)]!];
-  if (player) meshAt(`hand ${player} ${i}`).material = [face(...card), edge];
-  return card;
+sample.start.hands.forEach((hand, player) => hand.forEach((_, i) => {
+  if (!player) return;
+  const suit = next++ % suits.length;
+  // One suit after another, so that every suit shows.
+  const card = player === target && clued ? clued[i]! : take(([other]) => other === suit);
+  meshAt(`hand ${player} ${i}`).material = [face(...card), edge];
 }));
 
 function plain(draw: (context: CanvasRenderingContext2D, width: number, height: number) => void, width: number, height: number): CanvasTexture {
@@ -162,11 +174,11 @@ if (mode === 'hole') {
     }
     const order = signOf(recipe, played, suit);
     if (order) {
-      const board = new Mesh(new PlaneGeometry(1.03, 0.36), new MeshBasicMaterial({ transparent: true, map: plain((context, width, height) => drawSign(context, width, height, order, lookOf(recipe, suit).lights[0]![0]), 515, 200) }));
+      const board = new Mesh(new PlaneGeometry(1.03, innerWidth < innerHeight ? 0.52 : 0.36), new MeshBasicMaterial({ transparent: true, map: plain((context, width, height) => drawSign(context, width, height, order, lookOf(recipe, suit).lights[0]![0], innerWidth < innerHeight), 515, innerWidth < innerHeight ? 260 : 180) }));
       // Leaning back like a name card, so that it faces the camera.
       board.rotation.x = -0.85;
       // In a tall window there is room behind the stacks. In a wide one it covers a card's lower corner.
-      if (innerWidth < innerHeight) board.position.set(0, 0.16, -1.0);
+      if (innerWidth < innerHeight) board.position.set(0, 0.2, -1.02);
       else board.position.set(0, 0.2, 0.95);
       board.layers.set(UNREFLECTED);
       place.add(board);
@@ -182,19 +194,17 @@ function lightUp(card: Mesh): void {
   outline.layers.set(UNREFLECTED);
   card.add(outline);
 }
-const [giver, target] = [1, 2];
-const said = (query.get('say') ?? 'color') as Said;
 const bubbles: [Object3D, number, number][] = [];
 if (mode === 'hidden' || mode === 'unlit') {
   const bubble = sign(plain((context, width, height) => drawBubble(context, width, height, said), 640, 400), camera.aspect < 1 ? 1.5 : 1.6);
   scene.add(bubble);
   bubbles.push([bubble, giver, 0]);
 }
-if (mode === 'hidden') for (const i of [0, 2]) lightUp(meshAt(`hand ${target} ${i}`));
+if (mode === 'hidden') for (const i of said === 'cow' ? [0, 2] : [0, 3]) lightUp(meshAt(`hand ${target} ${i}`));
 if (mode === 'unlit') {
   // One dashed line around the whole hand: the clue fits something in it, but nobody says what.
   const hand = meshAt(`hand ${target} 0`).parent!;
-  const wide = dealt[target]!.length * 0.9 + 0.2;
+  const wide = sample.start.hands[target]!.length * 0.9 + 0.2;
   const line = new Mesh(new PlaneGeometry(wide, 1.42), new MeshBasicMaterial({ transparent: true, depthWrite: false, map: plain((context, width, height) => {
     for (const [color, thick] of [['#0a0f26', 26], ['#ffffff', 13]] as const) {
       context.strokeStyle = color;
@@ -269,5 +279,5 @@ await renderer.setAnimationLoop(() => {
   bomb.update(1 / 60);
   pipeline.render();
   // The first frames print the card backs.
-  if (++frame === 10) document.title = 'ready';
+  if (++frame === 7) document.title = 'ready';
 });

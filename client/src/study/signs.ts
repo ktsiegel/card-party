@@ -38,8 +38,8 @@ export function signOf(recipe: string, stacks: readonly number[][], suit: number
 
 const FONT = 'system-ui, sans-serif';
 
-/** A sign in front of a stack: played numbers filled in, the next one large and gold, and later ones only outlined. */
-export function drawSign(context: CanvasRenderingContext2D, width: number, height: number, { done, next, later }: Order, color: string): void {
+/** A sign by a stack: played numbers filled in, the next one large and gold, and later ones only outlined. On a phone, `brief` leaves only the next. */
+export function drawSign(context: CanvasRenderingContext2D, width: number, height: number, { done, next, later }: Order, color: string, brief = false): void {
   context.fillStyle = '#0b1024';
   context.strokeStyle = '#ffcf87';
   context.lineWidth = 6;
@@ -47,15 +47,24 @@ export function drawSign(context: CanvasRenderingContext2D, width: number, heigh
   context.roundRect(4, 4, width - 8, height - 8, 26);
   context.fill();
   context.stroke();
-  const tiles = [...done.map((rank) => ({ rank, kind: 'done', way: undefined })), ...next.map(({ rank, way }) => ({ rank, way, kind: 'next' })), ...later.map((rank) => ({ rank, kind: 'later', way: undefined }))];
+  interface Tile { rank: number; kind: 'done' | 'next' | 'or' | 'later'; way?: 'up' | 'down' | undefined }
+  const choices = next.flatMap(({ rank, way }, i): Tile[] => [...(i ? [{ rank: 0, kind: 'or' } as const] : []), { rank, way, kind: 'next' }]);
+  const tiles: Tile[] = brief ? choices : [...done.map((rank): Tile => ({ rank, kind: 'done' })), ...choices, ...later.map((rank): Tile => ({ rank, kind: 'later' }))];
   const big = next.length > 3 ? 1.35 : next.length > 1 ? 1.6 : 2.3;
-  const share = (kind: string, rank: number): number => (kind === 'next' ? big * (rank === START ? 1.5 : 1) : 1);
-  const unit = Math.min((width - 36) / tiles.reduce((sum, { kind, rank }) => sum + share(kind, rank), 0), 76);
+  const share = (kind: Tile['kind'], rank: number): number => (kind === 'or' ? 0.62 : kind === 'next' ? big * (rank === START ? 1.5 : 1) : 1);
+  const unit = Math.min((width - 36) / tiles.reduce((sum, { kind, rank }) => sum + share(kind, rank), 0), brief ? 130 : 76);
   let x = (width - unit * tiles.reduce((sum, { kind, rank }) => sum + share(kind, rank), 0)) / 2;
   context.textAlign = 'center';
   context.textBaseline = 'alphabetic';
   for (const { rank, kind, way } of tiles) {
     const wide = unit * share(kind, rank);
+    if (kind === 'or') {
+      context.fillStyle = '#fff3dc';
+      context.font = `800 ${Math.min(44, wide * 0.85)}px ${FONT}`;
+      context.fillText('or', x + wide / 2, height / 2 + 14, wide);
+      x += wide;
+      continue;
+    }
     const tall = kind === 'next' ? height - 40 : height * 0.5;
     context.beginPath();
     context.roundRect(x + 4, (height - tall) / 2, wide - 8, tall, 14);
@@ -176,9 +185,9 @@ export function drawBubble(context: CanvasRenderingContext2D, width: number, hei
     context.fillStyle = '#fff6e2';
     context.font = `900 150px ${FONT}`;
     context.textAlign = 'center';
-    context.fillText('3', 0, 54);
+    context.fillText('4', 0, 54);
   }
   context.restore();
-  text(said === 'blind-color' ? 'Red' : '3', tall / 2 + 4, 116);
+  text(said === 'blind-color' ? 'Red' : '4', tall / 2 + 4, 116);
   text('1 or more', tall / 2 + 76, 58, '#7a4a1c');
 }

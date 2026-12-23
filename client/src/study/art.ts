@@ -229,7 +229,7 @@ export interface Marks {
 
 /** The rank of a start card, as in hanabi-live. */
 export const START = 7;
-const START_SIGN = 'M 28,3 V 88 M 4,29 L 28,3 L 52,29 M 4,62 L 28,88 L 52,62';
+const START_SIGN = 'M 22,2 V 90 M -4,28 L 22,2 L 48,28 M -4,64 L 22,90 L 48,64';
 
 export const NIGHT = ['#44bcf4', '#2790e2', '#1552b4', '#0a1f62', '#060d36'];
 
@@ -329,10 +329,32 @@ function write(context: Context, text: string, x: number, y: number, size: numbe
   context.fillText(text, x, y);
 }
 
+function strike(context: Context, x: number, y: number): void {
+  context.lineCap = 'round';
+  for (const [color, wide] of [['#0a0f26', 17], ['#ff5a3c', 8]] as const) {
+    context.strokeStyle = color;
+    context.lineWidth = wide;
+    context.stroke(new Path2D(`M ${x - 33},${y + 22} L ${x + 33},${y - 24}`));
+  }
+}
+
 function drawMarks(context: Context, marks: Marks): void {
   let y = -140;
   const x = 74;
-  const next = (): number => (y += 86) - 86;
+  const next = (): number => (y += 82) - 82;
+  if (marks.frame === 'none') {
+    // A color wheel, crossed out.
+    const at = next();
+    bubble(context, x, at, '#0a0f26', '#ffffff');
+    ['#ff2a1c', '#ffe01a', '#1ff03a', '#3585ff', '#ab4dff'].forEach((color, i) => {
+      context.fillStyle = color;
+      context.beginPath();
+      context.moveTo(x, at - 1);
+      context.arc(x, at - 1, 26, (i * Math.PI) / 2.5, ((i + 1) * Math.PI) / 2.5);
+      context.fill();
+    });
+    strike(context, x, at);
+  }
   if (marks.color) {
     const at = next();
     bubble(context, x, at, marks.color.fill, '#ffffff');
@@ -358,8 +380,8 @@ function drawMarks(context: Context, marks: Marks): void {
       context.closePath();
       context.stroke();
     } else {
-      context.arc(x, at, 27, 0.35, 5.35);
-      context.arc(x + 11, at - 8, 22, 5.0, 0.95, true);
+      context.arc(x - 2, at, 27, 0.55, 5.3);
+      context.quadraticCurveTo(x - 14, at - 4, x + 21, at + 14);
       context.fill();
     }
   }
@@ -367,19 +389,14 @@ function drawMarks(context: Context, marks: Marks): void {
     const at = next();
     if (marks.number === 'every') {
       bubble(context, x, at, '#ffd23e', '#fff6d0');
-      write(context, marks.range ?? '1-5', x, at + 17, 50, '#1a0d04');
+      write(context, marks.range ?? '1-5', x, at + 16, 45, '#1a0d04');
     } else if (marks.number === 'none') {
       bubble(context, x, at, '#0a0f26', '#ffffff');
-      write(context, marks.range ?? '1-5', x, at + 17, 50, '#aab4c8');
-      context.lineCap = 'round';
-      for (const [color, wide] of [['#0a0f26', 14], ['#ff5a3c', 8]] as const) {
-        context.strokeStyle = color;
-        context.lineWidth = wide;
-        context.stroke(new Path2D(`M ${x - 36},${at + 24} L ${x + 36},${at - 26}`));
-      }
+      write(context, '#', x, at + 23, 68, '#ffffff');
+      strike(context, x, at);
     } else {
       bubble(context, x, at, '#fff6e2', '#ffd23e');
-      write(context, String(marks.number), x, at + 22, 64, '#1a0d04');
+      write(context, `“${marks.number}”`, x, at + 17, 47, '#1a0d04');
     }
   }
   if (marks.swap) {
@@ -478,7 +495,7 @@ export function printCard(look: Look, rank: number, marks: Marks = {}, pixels = 
   context.lineJoin = context.lineCap = 'round';
   const number = new Path2D();
   const strokes = rank === START ? START_SIGN : NUMBERS[rank]!;
-  for (let i = -9; i <= 9; i++) number.addPath(new Path2D(strokes), new DOMMatrix([1.1, 0, -0.17, 1.08, i, i * -0.55]));
+  for (let i = -9; i <= 9; i++) number.addPath(new Path2D(strokes), new DOMMatrix(rank === START ? [1.1, 0, 0, 1, i * 0.45, 0] : [1.1, 0, -0.17, 1.08, i, i * -0.55]));
   const first = lights[0]![0];
   const ink = context.createLinearGradient(0, 0, 0, 180);
   if (look.ink) look.ink.forEach((color, i) => ink.addColorStop((i / Math.max(1, look.ink!.length - 1)), color));
@@ -520,7 +537,8 @@ export function printCard(look: Look, rank: number, marks: Marks = {}, pixels = 
   }
   if (rank === START) {
     context.save();
-    context.translate(0, 128);
+    // Slanted like the numbers.
+    context.transform(1, 0, -0.17, 1, 4, 128);
     context.lineJoin = 'round';
     context.font = '900 74px system-ui, sans-serif';
     context.textAlign = 'center';
