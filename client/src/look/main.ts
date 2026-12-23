@@ -15,6 +15,7 @@ import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenU
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { startStage } from '../stage';
 import { ACTIONS } from './avatars';
+import { makeBomb, STRIKES } from './bomb';
 import { makeCards } from './cards';
 import { cardPicker, DECK, PLAYERS, replay, showClues, TURNS } from './clues';
 import { showDiscards } from './discards';
@@ -27,7 +28,7 @@ import { makePlayers } from './players';
 import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { makeSurroundings } from './surroundings';
-import { makeFurniture } from './table';
+import { makeFurniture, TABLE_TOP } from './table';
 import { makeWater } from './water';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -58,6 +59,9 @@ if (stage) {
   const fireworks = makeFireworks();
   const water = makeWater(camera);
   scene.add(makeSurroundings(), water.mesh, makeMist(), furniture.group, cards.group, players.group, lanterns.group, fireworks.group);
+
+  const bomb = makeBomb({ table: Object.values(furniture.table), loose: [cards.group], still: () => stillCamera.matches, onExplode: showStrikes, onReset: showStrikes });
+  scene.add(bomb.group);
 
   // A lantern hanging over the table, just above the frame.
   const overhead = new SpotLight('#ffc48c', 135, 0, 0.8, 1, 2);
@@ -125,6 +129,18 @@ if (stage) {
     });
     controls.append(button);
   }
+  const strike = document.querySelector<HTMLButtonElement>('#strike')!;
+  function showStrikes(): void {
+    strike.textContent = bomb.exploded ? 'Start again' : 'Wrong card';
+    document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The table blew up.' : ''}`;
+  }
+  strike.addEventListener('click', () => {
+    if (bomb.exploded) return bomb.reset();
+    bomb.strike();
+    showStrikes();
+  });
+  strike.hidden = false;
+
   controls.hidden = readout.hidden = false;
   const discards = document.querySelector<HTMLElement>('#discards')!;
   showDiscards(discards);
@@ -175,6 +191,7 @@ if (stage) {
       layout = layoutFor(camera.aspect);
       furniture.arrange(layout);
       cards.arrange(layout);
+      bomb.place(layout.bomb.x, TABLE_TOP, layout.bomb.z, layout.bomb.size);
       const { up, across } = layout.view;
       camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
       camera.updateProjectionMatrix();
@@ -183,6 +200,8 @@ if (stage) {
     const seconds = now / 1000;
     time.value = seconds;
     moveCamera(seconds);
+    bomb.update(Math.min(elapsed, 100) / 1000);
+    camera.position.add(bomb.shake);
     water.follow(camera);
     lanterns.update(seconds);
     players.update(seconds);

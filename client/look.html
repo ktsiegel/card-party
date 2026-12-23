@@ -67,6 +67,25 @@
         outline: 2px solid #ffcf87;
         outline-offset: 3px;
       }
+      #strike {
+        position: fixed;
+        right: 1.25rem;
+        /* Above the action buttons. */
+        bottom: 8.75rem;
+        height: 2.25rem;
+        padding: 0 0.9rem;
+        border-radius: 1.125rem;
+        background: rgb(6 11 26 / 0.6);
+        box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.2);
+        color: #ffcf87;
+      }
+      #strike:hover {
+        background: #2a1a14;
+      }
+      #strikes {
+        position: fixed;
+        clip-path: inset(50%);
+      }
       .suit {
         width: 2.25rem;
         height: 2.25rem;
@@ -306,6 +325,8 @@
       <p>Tap an animal to change it</p>
       <div></div>
     </div>
+    <button id="strike" type="button" hidden>Wrong card</button>
+    <p id="strikes" aria-live="polite"></p>
     <div id="controls" role="group" aria-label="Launch a firework" hidden></div>
     <script type="module" src="/src/look/main.ts"></script>
   </body>

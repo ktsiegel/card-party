@@ -21,6 +21,8 @@ export interface Layout {
   far: number;
   /** The draw pile. */
   pile: { x: number; z: number };
+  /** Clear of the cards, as seen from the camera. `size` is its radius. */
+  bomb: { x: number; z: number; size: number };
   /** The right hand, turned in towards the middle but not all the way to you. The left one mirrors it. */
   side: { x: number; z: number; turn: number };
   /** The players, clockwise from you, each right behind their hand and facing the same way as its cards. */
@@ -39,6 +41,7 @@ const WIDE: Layout = {
   stacks: -1.21,
   far: -2.22,
   pile: { x: -3.95, z: 1.25 },
+  bomb: { x: 3.45, z: 1.55, size: 0.36 },
   side: { x: 4.38, z: -0.7, turn: 0.745 },
   players: [
     { x: -1.88, z: 3.25, turn: Math.PI, size: 0.92, below: 2.6 },
@@ -58,6 +61,7 @@ const NARROW: Layout = {
   stacks: 0.43,
   far: -2.46,
   pile: { x: -3.7, z: 1.2 },
+  bomb: { x: 3.2, z: 1.65, size: 0.36 },
   side: { x: 3.36, z: -0.42, turn: 0.71 },
   players: [
     { x: -2.2, z: 3.4, turn: Math.PI, size: 0.88, below: 2.4 },
