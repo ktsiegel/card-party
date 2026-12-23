@@ -258,7 +258,8 @@ fn a_kill_loses_no_saved_move() {
     assert!(reported.iter().sum::<usize>() >= SAVES);
 
     let store = SavedGames::open(&path).unwrap();
-    let mut unfinished = vec![];
+    let mut codes = vec![];
+    let mut finished = 0;
     for (number, recipe) in recipes().iter().enumerate().rev() {
         let mut game = Game::new(number, recipe);
         let Some(loaded) = store.load(&game.code()).unwrap() else {
@@ -273,18 +274,17 @@ fn a_kill_loses_no_saved_move() {
         }
         assert!(json(&loaded) == json(&game.saved), "{recipe}: wrong save");
         assert!(rebuild(&loaded) == game.state, "{recipe}: wrong game");
-        if !game.finished() {
-            unfinished.push(game.code());
-        }
+        codes.push(game.code());
+        finished += usize::from(game.finished());
     }
-    unfinished.sort();
-    let listed = store.unfinished().unwrap().into_iter();
+    codes.sort();
+    let listed = store.all().unwrap().into_iter();
     let listed: Vec<String> = listed
         .map(|(code, game)| game.map(|_| code).unwrap())
         .collect();
-    assert_eq!(listed, unfinished);
+    assert_eq!(listed, codes);
     println!(
-        "{} saves reported, {} games unfinished",
+        "{} saves reported, {} games, {finished} finished",
         reported.iter().sum::<usize>(),
         listed.len()
     );

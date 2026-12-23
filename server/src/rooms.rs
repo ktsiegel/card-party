@@ -20,19 +20,22 @@
 //! has been empty the longest makes way for a new one.
 //!
 //! A room's saved game is deleted just before the room, so it can't come back. After the server
-//! restarts, `restore` rebuilds the rooms of unfinished games, and players reconnect with their
-//! tokens. Lobbies aren't saved, and finished games aren't rebuilt.
+//! restarts, `restore` rebuilds the rooms of all saved games, and players reconnect with their tokens.
+//! Lobbies aren't saved.
 //!
 //! For C15 (live server):
 //! - `G` is `GameSession`. Give `Rooms::new` a function that says whether its `status()` is
 //!   `Finished`.
 //! - Keep one `Rooms` and its `SavedGames` behind one lock, and use them in `spawn_blocking`, as saving
 //!   blocks. Save a new game inside `deal`, and each move while still holding the lock.
+//! - Make the messages, and put them in each connection's queue, before releasing the lock.
+//!   Otherwise the events of a move could overtake `gameStarted`.
 //! - A panic while holding the lock leaves every room usable. So carry on with a poisoned lock
 //!   (`PoisonError::into_inner`). Otherwise one bad game would stop all the others.
 //! - When the server starts, call `restore`, and log what it returns.
 //! - Every minute, call `Rooms::delete_expired`, and then `SavedGames::delete_expired` with whether
 //!   `room_by_code` finds the code. That second one is for saves without a room, such as damaged ones.
+//!   Call it even if the first one fails, and log both errors.
 //! - Always call `disconnect` when a connection ends, also when its task fails. Otherwise its player
 //!   looks connected, and the room stays, until the server restarts.
 //! - Send `room` again when `HOLD` has passed since a `disconnect`, as the host may have changed.
@@ -157,7 +160,7 @@ impl Player {
 }
 
 struct Game<G> {
-    /// Counts the room's games from 1.
+    /// Goes up by 1 with each game in the room. It starts at 1, also after the server restarts.
     number: u32,
     /// When it started, or when the last attempt to restart it failed.
     last_deal: Instant,
@@ -529,8 +532,9 @@ impl<G> Rooms<G> {
         Ok(())
     }
 
-    /// Rebuilds the rooms of the unfinished games, for when the server starts. Everyone in them is
-    /// disconnected. Returns the codes and errors of the games that couldn't be rebuilt.
+    /// Rebuilds the rooms of all saved games, for when the server starts. Everyone in them is
+    /// disconnected. Returns the codes and errors of the games that couldn't be rebuilt. There can
+    /// be a few more than `MAX_ROOMS`, if deleting some saves had failed.
     pub fn restore(
         &mut self,
         now: Instant,
@@ -538,8 +542,7 @@ impl<G> Rooms<G> {
         rebuild: impl Fn(SavedGame) -> saved_games::Result<G>,
     ) -> saved_games::Result<Vec<(String, saved_games::Error)>> {
         let mut failed = vec![];
-        // There are only more than `MAX_ROOMS` if deleting some of them failed.
-        for (code, saved) in store.unfinished()?.into_iter().take(MAX_ROOMS) {
+        for (code, saved) in store.all()? {
             let room = saved.and_then(|saved| {
                 let damaged = saved_games::Error::Damaged;
                 let variant = CuratedVariant::find(&saved.variant).ok_or(damaged)?;
@@ -636,14 +639,16 @@ mod tests {
         SavedGames::open(Path::new(":memory:")).unwrap()
     }
 
-    /// Every call to it fails.
-    fn broken_store() -> SavedGames {
+    const DROP: &str = "DROP TABLE games";
+
+    /// A store whose database is changed by this SQL.
+    fn broken_store(sql: &str) -> SavedGames {
         // Both connections use the same database in memory, which no other test does.
         let id = std::thread::current().id();
         let path = format!("file:{id:?}?mode=memory&cache=shared");
         let store = SavedGames::open(Path::new(&path)).unwrap();
         let other = rusqlite::Connection::open(path).unwrap();
-        other.execute_batch("DROP TABLE games").unwrap();
+        other.execute_batch(sql).unwrap();
         store
     }
 
@@ -1159,11 +1164,12 @@ mod tests {
     }
 
     #[test]
-    fn a_real_game_is_deleted_soon_after_it_ends() {
+    fn a_finished_game_outlives_a_restart_but_not_for_long() {
         let now = Instant::now();
+        let store = store();
         let mut rooms = Rooms::new(now, is_finished);
-        let created = rooms.create(name("Host"), address(0), now, &store());
-        let (host, _) = created.ok().unwrap();
+        let created = rooms.create(name("Host"), address(0), now, &store);
+        let (host, token) = created.ok().unwrap();
         let joined = rooms.join(host.code.clone(), name("Ana"), address(1), now);
         let (ana, _) = joined.ok().unwrap();
         let deal = |new: NewGame| GameSession::start(new.variant, new.seats);
@@ -1182,22 +1188,29 @@ mod tests {
             let action = serde_json::from_value(action).unwrap();
             let game = rooms.game_to_move_in(players[turn % 2], 1);
             let (seat, game) = game.ok().unwrap().unwrap();
-            game.apply(seat, action, |_, _| Ok(())).unwrap();
+            let save = |status, saved: &_| {
+                store.save(host.code().as_str(), status, saved, SystemTime::now())
+            };
+            game.apply(seat, action, save).unwrap();
             if game.status() == Status::Finished {
                 break;
             }
         }
-        for player in players {
-            rooms.disconnect(player, now);
-        }
-        rooms
-            .delete_expired(now + EMPTY_FINISHED, &store())
-            .unwrap();
-        assert!(rooms.room_by_code(host.code()).is_none());
+
+        let mut rooms = Rooms::new(now, is_finished);
+        let failed = rooms.restore(now, &store, GameSession::rebuild);
+        assert!(failed.ok().unwrap().is_empty());
+        let (host, _) = rooms.reconnect(&token).ok().unwrap();
+        assert!(is_finished(
+            rooms.room(&host).ok().unwrap().0.game().unwrap().1
+        ));
+        rooms.disconnect(&host, now);
+        rooms.delete_expired(now + EMPTY_FINISHED, &store).unwrap();
+        assert!(rooms.rooms.is_empty() && store.all().ok().unwrap().is_empty());
     }
 
     #[test]
-    fn restoring_skips_damaged_and_finished_games_and_never_makes_too_many_rooms() {
+    fn restoring_reports_damaged_games_and_carries_on() {
         let store = store();
         let save = |code: &str, status, variant: &str| {
             let saved = SavedGame {
@@ -1233,15 +1246,27 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let restored = restore(|_| Ok(vec!["playing".into()]));
-        assert_eq!(restored, (codes(&["AAAAAA"]), codes(&["CCCCCC", "short"])));
+        assert_eq!(
+            restored,
+            (codes(&["AAAAAA", "BBBBBB"]), codes(&["CCCCCC", "short"]))
+        );
         let restored = restore(|_| Err(saved_games::Error::Damaged));
-        assert_eq!(restored, (vec![], codes(&["AAAAAA", "CCCCCC", "short"])));
+        assert_eq!(
+            restored,
+            (vec![], codes(&["AAAAAA", "BBBBBB", "CCCCCC", "short"]))
+        );
 
+        // With too many rooms, a new one still takes the place of an empty one.
         for _ in 0..MAX_ROOMS {
             save(random_code().as_str(), Status::Playing, default);
         }
-        let (restored, _) = restore(|_| Ok(vec!["playing".into()]));
-        assert!((MAX_ROOMS - 9..=MAX_ROOMS).contains(&restored.len()));
+        let (mut rooms, now) = setup();
+        let failed = rooms.restore(now, &store, |_| Ok(vec!["playing".into()]));
+        assert_eq!(failed.ok().unwrap().len(), 2);
+        let count = rooms.rooms.len();
+        assert!(count > MAX_ROOMS);
+        let created = rooms.create(name("A"), address(0), now, &store);
+        assert!(created.is_ok() && rooms.rooms.len() == count);
     }
 
     #[test]
@@ -1266,7 +1291,7 @@ mod tests {
         rooms.disconnect(&first[2], now + second);
         rooms.disconnect(&first[1], now + 2 * second);
         let now = now + 2 * second;
-        let unreadable = rooms.create(name("A"), address(0), now, &broken_store());
+        let unreadable = rooms.create(name("A"), address(0), now, &broken_store(DROP));
         assert_eq!(error(unreadable), Some(ServerError.into()));
         assert_eq!(rooms.rooms.len(), MAX_ROOMS);
         // Its save goes too, or it could come back.
@@ -1280,13 +1305,22 @@ mod tests {
         let code = first[2].code().as_str();
         let time = SystemTime::now();
         store.save(code, Status::Playing, &saved, time).unwrap();
+        let undeletable =
+            "CREATE TRIGGER t BEFORE DELETE ON games BEGIN SELECT RAISE(FAIL, ''); END";
+        let undeletable = broken_store(undeletable);
+        undeletable
+            .save(code, Status::Playing, &saved, time)
+            .unwrap();
+        let refused = rooms.create(name("A"), address(0), now, &undeletable);
+        assert_eq!(error(refused), Some(ServerError.into()));
+        assert_eq!(rooms.rooms.len(), MAX_ROOMS);
         let exists = |rooms: &Test, n: usize| rooms.room_by_code(first[n].code()).is_some();
         create(&mut rooms, 0, now).ok().unwrap();
         assert_eq!([1, 2].map(|n| exists(&rooms, n)), [true, false]);
         assert!(store.load(code).ok().unwrap().is_none());
         // If its save can't be deleted, a room stays.
         let far = now + 9 * EXPIRY;
-        assert!(rooms.delete_expired(far, &broken_store()).is_err());
+        assert!(rooms.delete_expired(far, &broken_store(DROP)).is_err());
         assert!(exists(&rooms, 1));
         create(&mut rooms, 0, now).ok().unwrap();
         assert_eq!([0, 1].map(|n| exists(&rooms, n)), [true, false]);
@@ -1358,7 +1392,7 @@ mod tests {
             saved.borrow().len() < 3
         });
         assert!(code == saved.borrow().get(2).cloned());
-        let unreadable = rooms.create(name("A"), address(0), now, &broken_store());
+        let unreadable = rooms.create(name("A"), address(0), now, &broken_store(DROP));
         assert_eq!(error(unreadable), Some(ServerError.into()));
     }
 }
