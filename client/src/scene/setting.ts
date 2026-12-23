@@ -26,6 +26,7 @@ export type Panel = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 export interface Arrangement {
   /** Half the table's width and depth. */
   table: { x: number; z: number };
+  viewport: Viewport;
   /** What the setting should keep important things clear of, such as the moon. */
   panels: readonly Panel[];
 }
@@ -56,8 +57,8 @@ export interface Setting {
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**
-   * Call this before the first frame, and again whenever the layout, the panels or the place where the camera
-   * rests change. The moon is placed anew.
+   * Call this before the first frame, and again whenever the layout, the picture's size, the panels or the place
+   * where the camera rests change. The camera must be at rest there, as the moon is placed by what it sees.
    */
   arrange(arrangement: Arrangement): void;
   /** Called every frame, after the camera has moved. */
