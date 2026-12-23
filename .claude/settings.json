@@ -1,5 +1,8 @@
 {
   "permissions": {
-    "allow": ["mcp__claude-artifacts__db_write"]
+    "allow": [
+      "mcp__claude-artifacts__db_write",
+      "mcp__claude-artifacts__publish_files"
+    ]
   }
 }
