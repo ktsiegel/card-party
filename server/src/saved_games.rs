@@ -83,15 +83,6 @@ pub enum Status {
     Finished,
 }
 
-impl Status {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Playing => "playing",
-            Self::Finished => "finished",
-        }
-    }
-}
-
 #[derive(Debug)]
 pub enum Error {
     /// The row isn't what was saved.
@@ -157,7 +148,6 @@ impl SavedGames {
             PRAGMA max_page_count = {MAX_PAGES};
             CREATE TABLE IF NOT EXISTS games (
                 code TEXT PRIMARY KEY NOT NULL,
-                status TEXT NOT NULL,
                 changed_at INTEGER NOT NULL, -- Unix time in seconds
                 format INTEGER NOT NULL,
                 game TEXT NOT NULL -- JSON
@@ -167,18 +157,12 @@ impl SavedGames {
     }
 
     /// Saves a room's game, replacing any game that the room had.
-    pub fn save(
-        &self,
-        code: &str,
-        status: Status,
-        game: &SavedGame,
-        now: SystemTime,
-    ) -> Result<()> {
+    pub fn save(&self, code: &str, game: &SavedGame, now: SystemTime) -> Result<()> {
         let game = serde_json::to_string(game).expect("a saved game is always valid JSON");
         self.db.execute(
-            "INSERT OR REPLACE INTO games (code, status, changed_at, format, game)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![code, status.as_str(), unix_seconds(now), FORMAT, game],
+            "INSERT OR REPLACE INTO games (code, changed_at, format, game)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![code, unix_seconds(now), FORMAT, game],
         )?;
         Ok(())
     }
@@ -295,7 +279,7 @@ mod tests {
     #[test]
     fn a_game_reads_back_identically() {
         let store = store();
-        store.save("A", Status::Playing, &game(), at(0)).unwrap();
+        store.save("A", &game(), at(0)).unwrap();
         let stored: String = store
             .db
             .query_row("SELECT game FROM games", [], |row| row.get(0))
@@ -308,12 +292,12 @@ mod tests {
     #[test]
     fn a_new_game_replaces_the_rooms_old_one() {
         let store = store();
-        store.save("A", Status::Finished, &game(), at(0)).unwrap();
+        store.save("A", &game(), at(0)).unwrap();
         let new = SavedGame {
             moves: vec![],
             ..game()
         };
-        store.save("A", Status::Playing, &new, at(1)).unwrap();
+        store.save("A", &new, at(1)).unwrap();
         let games = store.all().unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(json(games[0].1.as_ref().ok().unwrap()), json(&new));
@@ -323,10 +307,10 @@ mod tests {
     fn games_without_a_room_expire_after_24_hours() {
         let store = store();
         let day = EXPIRY.as_secs();
-        store.save("A", Status::Playing, &game(), at(100)).unwrap();
-        store.save("B", Status::Finished, &game(), at(100)).unwrap();
-        store.save("C", Status::Playing, &game(), at(101)).unwrap();
-        store.save("D", Status::Playing, &game(), at(100)).unwrap();
+        store.save("A", &game(), at(100)).unwrap();
+        store.save("B", &game(), at(100)).unwrap();
+        store.save("C", &game(), at(101)).unwrap();
+        store.save("D", &game(), at(100)).unwrap();
         let expire = |now| store.delete_expired(at(now), |code| code == "D").unwrap();
         assert!(expire(day + 99).is_empty());
         assert_eq!(expire(day + 100), ["A", "B"]);
@@ -351,7 +335,7 @@ mod tests {
         for change in changes {
             let store = store();
             for code in ["A", "B", "C"] {
-                store.save(code, Status::Playing, &game(), at(0)).unwrap();
+                store.save(code, &game(), at(0)).unwrap();
             }
             let sql = format!("UPDATE games SET {change} WHERE code = 'B'");
             assert_eq!(store.db.execute(&sql, []).unwrap(), 1);
@@ -384,7 +368,7 @@ mod tests {
             .db
             .execute_batch("PRAGMA max_page_count = 10")
             .unwrap();
-        let save = |number| store.save(&format!("R{number}"), Status::Playing, &game(), at(0));
+        let save = |number| store.save(&format!("R{number}"), &game(), at(0));
         let saved = (0..1000).take_while(|&number| save(number).is_ok()).count();
         assert!((1..1000).contains(&saved));
         let expired = store
@@ -411,7 +395,7 @@ mod tests {
             let file = std::fs::read(&path).unwrap();
             file.windows(4).any(|bytes| bytes == "Zoë".as_bytes())
         };
-        store.save("A", Status::Playing, &game(), at(0)).unwrap();
+        store.save("A", &game(), at(0)).unwrap();
         assert!(name_in_file());
         store
             .delete_expired(at(EXPIRY.as_secs()), |_| false)

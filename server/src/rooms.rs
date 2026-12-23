@@ -1096,10 +1096,10 @@ mod tests {
         let rainbow = Recipe::try_from("r-y-g-b-ra".to_owned()).unwrap();
         rooms.choose_variant(&host, &rainbow, now).unwrap();
         let code = host.code().as_str();
-        let save = |status, saved: &SavedGame| store.save(code, status, saved, time);
+        let save = |saved: &SavedGame| store.save(code, saved, time);
         let deal = |new: NewGame| {
             let game = GameSession::start(new.variant, new.seats)?;
-            let saved = save(game.status(), game.saved());
+            let saved = save(game.saved());
             saved.map_err(|_| ServerError).map(|()| game)
         };
         rooms.start(&host, now, deal).unwrap();
@@ -1188,9 +1188,7 @@ mod tests {
             let action = serde_json::from_value(action).unwrap();
             let game = rooms.game_to_move_in(players[turn % 2], 1);
             let (seat, game) = game.ok().unwrap().unwrap();
-            let save = |status, saved: &_| {
-                store.save(host.code().as_str(), status, saved, SystemTime::now())
-            };
+            let save = |saved: &_| store.save(host.code().as_str(), saved, SystemTime::now());
             game.apply(seat, action, save).unwrap();
             if game.status() == Status::Finished {
                 break;
@@ -1212,7 +1210,7 @@ mod tests {
     #[test]
     fn restoring_reports_damaged_games_and_carries_on() {
         let store = store();
-        let save = |code: &str, status, variant: &str| {
+        let save = |code: &str, variant: &str| {
             let saved = SavedGame {
                 variant: variant.into(),
                 time_control: None,
@@ -1220,13 +1218,12 @@ mod tests {
                 deck: vec![],
                 moves: vec![],
             };
-            store.save(code, status, &saved, SystemTime::now()).unwrap();
+            store.save(code, &saved, SystemTime::now()).unwrap();
         };
         let default = DEFAULT_VARIANT_RECIPE;
-        save("AAAAAA", Status::Playing, default);
-        save("BBBBBB", Status::Finished, default);
-        save("CCCCCC", Status::Playing, "r-y"); // Not on the list.
-        save("short", Status::Playing, default);
+        save("AAAAAA", default);
+        save("CCCCCC", "r-y"); // Not on the list.
+        save("short", default);
         let restore = |rebuild: fn(SavedGame) -> saved_games::Result<Vec<String>>| {
             let (mut rooms, now) = setup();
             let failed = rooms.restore(now, &store, rebuild).ok().unwrap();
@@ -1246,19 +1243,13 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let restored = restore(|_| Ok(vec!["playing".into()]));
-        assert_eq!(
-            restored,
-            (codes(&["AAAAAA", "BBBBBB"]), codes(&["CCCCCC", "short"]))
-        );
+        assert_eq!(restored, (codes(&["AAAAAA"]), codes(&["CCCCCC", "short"])));
         let restored = restore(|_| Err(saved_games::Error::Damaged));
-        assert_eq!(
-            restored,
-            (vec![], codes(&["AAAAAA", "BBBBBB", "CCCCCC", "short"]))
-        );
+        assert_eq!(restored, (vec![], codes(&["AAAAAA", "CCCCCC", "short"])));
 
         // With too many rooms, a new one still takes the place of an empty one.
         for _ in 0..MAX_ROOMS {
-            save(random_code().as_str(), Status::Playing, default);
+            save(random_code().as_str(), default);
         }
         let (mut rooms, now) = setup();
         let failed = rooms.restore(now, &store, |_| Ok(vec!["playing".into()]));
@@ -1304,13 +1295,11 @@ mod tests {
         };
         let code = first[2].code().as_str();
         let time = SystemTime::now();
-        store.save(code, Status::Playing, &saved, time).unwrap();
+        store.save(code, &saved, time).unwrap();
         let undeletable =
             "CREATE TRIGGER t BEFORE DELETE ON games BEGIN SELECT RAISE(FAIL, ''); END";
         let undeletable = broken_store(undeletable);
-        undeletable
-            .save(code, Status::Playing, &saved, time)
-            .unwrap();
+        undeletable.save(code, &saved, time).unwrap();
         let refused = rooms.create(name("A"), address(0), now, &undeletable);
         assert_eq!(error(refused), Some(ServerError.into()));
         assert_eq!(rooms.rooms.len(), MAX_ROOMS);
