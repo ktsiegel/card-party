@@ -1,7 +1,7 @@
+import { type Limits, SHARPEST } from '../viewport';
+
 /** How much work goes into the picture. */
-export interface Quality {
-  /** The most device pixels drawn for each CSS pixel, across and down. */
-  pixelRatio: number;
+export interface Quality extends Limits {
   /** The width and height of the reflections, as a share of the picture's. */
   reflections: number;
   /** Shadows and reflections are each redrawn once in this many frames, and take turns. */
@@ -12,9 +12,9 @@ export interface Quality {
 
 /** From the look test's own quality down. The levels are close enough that a change doesn't show. */
 export const LEVELS = {
-  high: { pixelRatio: 2, reflections: 0.5, every: 1, shadows: 2048 },
-  medium: { pixelRatio: 1.75, reflections: 0.4, every: 2, shadows: 1024 },
-  low: { pixelRatio: 1.5, reflections: 0.35, every: 3, shadows: 1024 },
+  high: { ...SHARPEST, reflections: 0.5, every: 1, shadows: 2048 },
+  medium: { pixelRatio: 1.75, pixels: 5e6, reflections: 0.4, every: 2, shadows: 1024 },
+  low: { pixelRatio: 1.5, pixels: 3e6, reflections: 0.35, every: 3, shadows: 1024 },
 } as const satisfies Record<string, Quality>;
 
 export type Level = keyof typeof LEVELS;

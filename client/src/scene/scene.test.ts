@@ -1,9 +1,9 @@
 import { Box3, Group, MeshStandardNodeMaterial, QuadMesh, RenderPipeline } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
-import type { Viewport } from '../viewport';
+import type { Limits, Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
-import { LEVELS } from './quality';
+import { LEVELS, type Quality } from './quality';
 import { startScene } from './scene';
 import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
 
@@ -11,16 +11,16 @@ const calm = { matches: false };
 const phone = { matches: false };
 /** What happened, in order. */
 let calls: string[] = [];
-let sizes: (Viewport | null)[] = [];
-/** The pixel ratio limit in each frame. */
-let ratios: number[] = [];
+let size: Viewport;
+/** The limits on the picture's size, in each frame. */
+let limits: Limits[] = [];
 let frame: (now: number) => void;
 
 const stage = {
   renderer: { shadowMap: {}, getRenderTarget() {}, setRenderTarget() {}, setAnimationLoop: async (loop: typeof frame) => (frame = loop) },
-  resize(ratio: number) {
-    ratios.push(ratio);
-    return sizes.shift() ?? null;
+  resize(limit: Limits) {
+    limits.push(limit);
+    return size;
   },
 } as unknown as Stage;
 
@@ -37,9 +37,9 @@ const makeSetting: MakeSetting = (camera) => ({
 
 beforeEach(() => {
   calls = [];
-  ratios = [];
+  limits = [];
   calm.matches = phone.matches = false;
-  sizes = [{ width: 800, height: 400, pixelRatio: 1 }];
+  size = { width: 800, height: 400, pixelRatio: 1 };
   vi.stubGlobal('matchMedia', (query: string) => (query.includes('reduced-motion') ? calm : phone));
   // The wood is drawn once, into a texture.
   vi.spyOn(QuadMesh.prototype, 'render').mockImplementation(() => {});
@@ -75,27 +75,40 @@ test('the clock skips long pauses, and stands still with reduced motion', () => 
 test('a phone starts at medium and goes down if frames stay slow, unless the quality is fixed', () => {
   phone.matches = true;
   const view = startScene(stage, makeSetting);
+  const seen: Quality[] = [];
+  view.onFrame(({ quality }) => seen.push(quality));
   let now = 0;
   const run = (frames: number): void => {
     for (let i = 0; i < frames; i++) frame((now += 33));
   };
   run(1000);
-  expect(ratios[0]).toBe(LEVELS.medium.pixelRatio);
-  expect(ratios.at(-1)).toBe(LEVELS.low.pixelRatio);
+  expect([...new Set(limits)]).toEqual([LEVELS.medium, LEVELS.low]);
+  expect([...new Set(seen)]).toEqual([LEVELS.medium, LEVELS.low]);
   expect(calls.filter((call) => call.startsWith('quality'))).toEqual([LEVELS.medium, LEVELS.low].map(({ reflections }) => `quality ${reflections}`));
 
   view.setQuality(LEVELS.high);
   run(1000);
-  expect(ratios.at(-1)).toBe(LEVELS.high.pixelRatio);
+  expect(seen.at(-1)).toBe(LEVELS.high);
 });
 
 test('steps can tell when the picture changes size', () => {
   const seen: Viewport[] = [];
   startScene(stage, makeSetting).onFrame(({ viewport }) => seen.push(viewport));
-  sizes.push(null, { width: 400, height: 800, pixelRatio: 1 });
-  for (const now of [0, 16, 32]) frame(now);
+  frame(0);
+  frame(16);
+  size = { width: 400, height: 800, pixelRatio: 1 };
+  frame(32);
   expect(seen[1]).toBe(seen[0]);
-  expect(seen[2]).not.toBe(seen[0]);
+  expect(seen[2]).toBe(size);
+});
+
+test('the projection follows the field of view that a step sets', () => {
+  const view = startScene(stage, makeSetting);
+  view.onFrame(() => void (view.camera.fov = 90));
+  frame(0);
+  // At 90 degrees the top edge is one unit up for each unit away, and the picture is twice as wide as tall.
+  expect(view.camera.projectionMatrix.elements[5]).toBeCloseTo(1);
+  expect(view.camera.projectionMatrix.elements[0]).toBeCloseTo(0.5);
 });
 
 test('the dock holds its table, whatever its size, and tells others what stands on it', () => {

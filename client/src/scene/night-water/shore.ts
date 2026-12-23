@@ -100,7 +100,7 @@ function makeGrass(): Mesh {
       // The last few are short and broad, and hide where the rest meet the water.
       const tuft = i > 23;
       const height = (plume ? 2.7 + random() * 0.7 : tuft ? 0.45 + random() * 0.4 : 1.1 + random() * 1.5) * tall;
-      const form = [height, plume ? 0.022 : tuft ? 0.1 : 0.035 + random() * 0.035, (plume ? 0.2 : 0.3) + out * 0.5 + random() * 0.25, plume ? 1 : 0];
+      const form = [height, plume ? 0.022 : tuft ? 0.1 : 0.035 + random() * 0.035, (plume ? 0.2 : 0.3) + out * 0.5 + random() * 0.25];
       addBlade(at, form, [0, 0, 0, random()]);
       if (!plume) continue;
       // The feathery head: fine strands that leave the stalk in turn and droop with the wind.
@@ -117,12 +117,12 @@ function makeGrass(): Mesh {
   geometry.index = blade.index;
   geometry.setAttribute('position', blade.getAttribute('position'));
   geometry.setAttribute('aPlace', new InstancedBufferAttribute(new Float32Array(place), 4));
-  geometry.setAttribute('aShape', new InstancedBufferAttribute(new Float32Array(shape), 4));
+  geometry.setAttribute('aShape', new InstancedBufferAttribute(new Float32Array(shape), 3));
   geometry.setAttribute('aStrand', new InstancedBufferAttribute(new Float32Array(strand), 4));
   geometry.instanceCount = place.length / 4;
 
   const at = attribute('aPlace', 'vec4');
-  const form = attribute('aShape', 'vec4');
+  const form = attribute('aShape', 'vec3');
   const hair = attribute('aStrand', 'vec4');
   const isHair = hair.y.greaterThan(0).select(float(1), float(0));
   const up = positionGeometry.y;

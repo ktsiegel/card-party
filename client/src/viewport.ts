@@ -1,5 +1,13 @@
-/** Phones report ratios of 3 or more; past 2 the extra pixels cost far more than they show. */
-export const MAX_PIXEL_RATIO = 2;
+/** How sharp the picture may be. */
+export interface Limits {
+  /** The most device pixels for each CSS pixel, across and down. Phones report 3 or more; past 2 the rest hardly show. */
+  pixelRatio: number;
+  /** The most device pixels in all. A large window gets a lower ratio, or its buffers would fill the memory. */
+  pixels: number;
+}
+
+/** A 16-inch laptop's whole screen fits in this at full sharpness. */
+export const SHARPEST: Limits = { pixelRatio: 2, pixels: 8e6 };
 
 export interface Viewport {
   width: number;
@@ -8,12 +16,10 @@ export interface Viewport {
 }
 
 /** Sizes the renderer for a canvas, in CSS pixels. Never returns zero, so aspect ratios stay finite. */
-export function fitViewport(cssWidth: number, cssHeight: number, devicePixelRatio: number, maxPixelRatio = MAX_PIXEL_RATIO): Viewport {
-  return {
-    width: Math.max(1, cssWidth),
-    height: Math.max(1, cssHeight),
-    pixelRatio: Math.min(devicePixelRatio, maxPixelRatio),
-  };
+export function fitViewport(cssWidth: number, cssHeight: number, devicePixelRatio: number, limits = SHARPEST): Viewport {
+  const width = Math.max(1, cssWidth);
+  const height = Math.max(1, cssHeight);
+  return { width, height, pixelRatio: Math.min(devicePixelRatio, limits.pixelRatio, Math.sqrt(limits.pixels / (width * height))) };
 }
 
 export function sameViewport(a: Viewport, b: Viewport): boolean {

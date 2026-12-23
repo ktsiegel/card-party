@@ -16,6 +16,8 @@ export interface Frame {
   still: boolean;
   /** Another object once the picture's size has changed. */
   viewport: Viewport;
+  /** Another object once it has changed. Effects can draw less at a lower one. */
+  quality: Quality;
 }
 
 /** Something on the page that covers part of the picture, in CSS pixels. A DOMRect will do. */
@@ -51,7 +53,7 @@ export interface Setting {
   landing: Landing;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
-  /** Call this whenever the layout or the panels change. */
+  /** Call this whenever the layout, the panels or the place where the camera rests change. The moon is placed anew. */
   arrange(arrangement: Arrangement): void;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;

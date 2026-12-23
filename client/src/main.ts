@@ -38,11 +38,9 @@ if (stage) {
   scene.add(table, shape, sun, new HemisphereLight('#8fa8ff', '#3a2a1c', 1));
 
   await renderer.setAnimationLoop((time) => {
-    const resized = stage.resize();
-    if (resized) {
-      camera.aspect = resized.width / resized.height;
-      camera.updateProjectionMatrix();
-    }
+    const { width, height } = stage.resize();
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
     shape.rotation.y = time / 2000;
     renderer.render(scene, camera);
   });

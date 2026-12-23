@@ -8,7 +8,7 @@ function levelsAfter(first: Level, times: number[], frames = 2000): Level[] {
 }
 
 test('each level is less work than the one above', () => {
-  const work = ({ pixelRatio, reflections, every, shadows }: (typeof LEVELS)[Level]) => [pixelRatio, reflections, 1 / every, shadows];
+  const work = ({ pixelRatio, pixels, reflections, every, shadows }: (typeof LEVELS)[Level]) => [pixelRatio, pixels, reflections, 1 / every, shadows];
   const [high, medium, low] = Object.values(LEVELS).map(work);
   high!.forEach((amount, i) => {
     expect(medium![i]).toBeLessThan(amount);

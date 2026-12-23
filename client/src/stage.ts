@@ -1,14 +1,14 @@
 import type { WebGPURenderer } from 'three/webgpu';
 import { createRenderer, type RendererOptions } from './renderer';
-import { fitViewport, sameViewport, type Viewport } from './viewport';
+import { fitViewport, sameViewport, type Limits, type Viewport } from './viewport';
 
 export interface Stage {
   renderer: WebGPURenderer;
   /**
-   * Call every frame. Resizes the drawing buffer, and returns the new viewport only when it changed.
-   * `maxPixelRatio` lowers the usual limit, for slower devices.
+   * Call every frame. Keeps the drawing buffer the size of the canvas, within limits. Returns the same
+   * object until that changes.
    */
-  resize(maxPixelRatio?: number): Viewport | null;
+  resize(limits?: Limits): Viewport;
 }
 
 /**
@@ -47,10 +47,10 @@ export async function startStage(
   let current: Viewport | undefined;
   return {
     renderer,
-    resize(maxPixelRatio) {
+    resize(limits) {
       // Checked every frame because no single event covers resizing, zooming and changing monitors.
-      const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, maxPixelRatio);
-      if (current && sameViewport(current, next)) return null;
+      const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, limits);
+      if (current && sameViewport(current, next)) return current;
       current = next;
       renderer.setDrawingBufferSize(next.width, next.height, next.pixelRatio);
       return next;
