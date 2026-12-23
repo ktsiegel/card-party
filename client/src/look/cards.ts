@@ -110,7 +110,7 @@ const STYLES: Record<SuitName, Style> = {
 };
 
 /** Each suit's firelight: its card color made bright enough for a night sky, and the hotter color at its heart. */
-const LIGHT: Record<SuitName, [string, string]> = {
+export const LIGHT: Record<SuitName, [string, string]> = {
   red: ['#ff2a1c', '#ffc08a'],
   yellow: ['#ffe01a', '#fffbd2'],
   green: ['#1ff03a', '#eaffb4'],
@@ -366,6 +366,9 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   const seat = (hand: Card[] | 'yours'): Group => {
     const place = new Group();
     const cards = hand === 'yours' ? Array.from({ length: HAND }, () => add(place, back)) : hand.map((card) => add(place, front(card)));
+    // For finding cards in the scene. Hands are added clockwise from yours.
+    const player = group.children.length;
+    cards.forEach((card, i) => (card.name = `hand ${player} ${i}`));
     const step = hand === 'yours' ? SPACING : -SPACING;
     // High enough in the rail that the bottom numbers show.
     cards.forEach((card, i) => card.position.set((i - (cards.length - 1) / 2) * step, 0.1 + HEIGHT / 2, 0));
@@ -390,6 +393,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   const tops: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
   tops.forEach((top, i) => {
     const card = add(stacks, front(top));
+    card.name = `stack ${i}`;
     card.rotation.x = -Math.PI / 2;
     card.scale.setScalar(1.25);
     card.position.set((i - 2) * 1.09, THICKNESS / 2 + 0.004, 0);

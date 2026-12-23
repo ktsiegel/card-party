@@ -13,6 +13,7 @@ import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenU
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import { startStage } from '../stage';
 import { makeCards } from './cards';
+import { cardPicker, DECK, replay, showClues, TURNS } from './clues';
 import { showDiscards } from './discards';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
@@ -119,8 +120,11 @@ if (stage) {
     controls.append(button);
   }
   controls.hidden = readout.hidden = false;
-  showDiscards(document.querySelector<HTMLElement>('#discards')!);
-  canvas.addEventListener('click', launch);
+  const discards = document.querySelector<HTMLElement>('#discards')!;
+  showDiscards(discards);
+  const pickCard = cardPicker(cards.group, camera, canvas);
+  showClues(document.querySelector<HTMLElement>('#clues')!, discards, replay(DECK, TURNS), cards.group, pickCard);
+  canvas.addEventListener('click', (event) => pickCard(event) ?? launch());
   addEventListener('keydown', (event) => {
     if (event.repeat) return;
     // Space on a focused button already presses that button.
