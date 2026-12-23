@@ -12,16 +12,21 @@ use std::sync::Arc;
 use std::{fs, io};
 
 /// Sent with every answer. The page may only run our own code and talk to our own server, and no
-/// other site may show it in a frame. `data:` is for the empty icon in index.html.
+/// other site may show it in a frame. `data:` is for the empty icon in index.html. Trusted types stop
+/// scripts from turning text into HTML. The opener policy cuts the page off from a site that opened
+/// it, which could otherwise change the room code in its address.
 const SECURITY_HEADERS: [(HeaderName, &str); 3] = [
     (
         header::CONTENT_SECURITY_POLICY,
         "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
-         connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+         connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'; \
+         require-trusted-types-for 'script'; trusted-types 'none'",
     ),
     (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-    // The address of an invite link has the room's code.
-    (header::REFERRER_POLICY, "no-referrer"),
+    (
+        HeaderName::from_static("cross-origin-opener-policy"),
+        "same-origin",
+    ),
 ];
 
 pub async fn add_security_headers(mut response: Response) -> Response {
@@ -35,7 +40,10 @@ pub fn load(folder: &Path) -> io::Result<MethodRouter> {
     let mut files = HashMap::new();
     read_folder(folder, "/", &mut files)?;
     let index = files.remove("/index.html");
-    files.insert("/".to_owned(), index.ok_or(io::ErrorKind::NotFound)?);
+    files.insert(
+        "/".to_owned(),
+        index.ok_or_else(|| io::Error::other("no index.html"))?,
+    );
     let files = Arc::new(files);
     Ok(get(async move |request: Request| {
         answer(&files, request.uri().path())
@@ -46,10 +54,14 @@ fn read_folder(folder: &Path, url: &str, files: &mut HashMap<String, Bytes>) -> 
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let url = format!("{url}{}", entry.file_name().display());
-        if entry.file_type()?.is_dir() {
+        let file_type = entry.file_type()?;
+        if file_type.is_dir() {
             read_folder(&entry.path(), &format!("{url}/"), files)?;
-        } else {
+        } else if file_type.is_file() {
             files.insert(url, fs::read(entry.path())?.into());
+        } else {
+            // A link could publish a file from outside the folder.
+            return Err(io::Error::other(format!("{url} is not a file or folder")));
         }
     }
     Ok(())
