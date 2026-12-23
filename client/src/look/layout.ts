@@ -99,7 +99,7 @@ const WIDE: Record<number, Plan> = {
     ...FOUR_WIDE,
     sides: [],
     far: -2.1,
-    last: undefined,
+    last: { below: 4.27, name: { x: 0, y: 4.25 } },
     yours: [1.29, 2.05],
     stacks: -1.13,
     pile: { x: -4.75, z: 0.2 },
