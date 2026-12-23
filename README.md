@@ -25,3 +25,16 @@ cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
 ```
 
 The `-p` flags are needed because plain `cargo test` skips the engine's own tests.
+
+## Rules agreement test
+
+The server uses hanabi-live's Rust engine, and the browser uses its TypeScript
+rules. This plays random games through both and prints any variant, seed and move
+where they disagree. It needs both Node and Rust, and takes about 7 minutes.
+
+```sh
+cd client
+npm run agreement
+```
+
+CI doesn't run it. Run it whenever `vendor/hanabi-live` is updated.
