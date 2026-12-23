@@ -1,4 +1,4 @@
-// The discards and the list of turns, over the picture. index.html has their elements and style.
+// The discards and the list of turns, over the picture. index.html has their elements, and style.css their style.
 
 import { getCardName, getClueName, getRankName, type LogEntry } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';

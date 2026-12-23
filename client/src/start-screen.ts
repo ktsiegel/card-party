@@ -1,4 +1,4 @@
-// The first screen: your name, then a new room or a friend's. index.html has its elements and style.
+// The first screen: your name, then a new room or a friend's. index.html has its elements, and style.css its style.
 
 import { type Connection, useStorage, type View } from './connection.ts';
 import { type ErrorCode, nameSchema, roomCodeSchema, type ServerMessage } from './messages.ts';
