@@ -1,5 +1,5 @@
 import type { Card } from './cards';
-import { type Clue, type ClueChoice, type ClueHistory, CRAMPED, DECK, describe, describeCards, type Game, makeClue, PLAYERS, replay, suitIcon, TURNS } from './clues';
+import { type Clue, type ClueChoice, type ClueHistory, CRAMPED, describeCards, type Game, makeClue, PLAYERS, suitIcon } from './clues';
 import { SUIT_NAMES } from './suits';
 
 /** The ten things a clue can say. */
@@ -13,8 +13,10 @@ export const cluesFor = (game: Game, deck: readonly Card[], target: number): Clu
   game.clueTokens === 0 ? [] : CHOICES.map((choice) => makeClue(game, deck, 0, { ...choice, target }));
 
 export interface Giver {
-  /** Call when a turn starts. The panel opens on each of your turns, and is away on the others. */
-  startTurn(game: Game, yours: boolean): void;
+  /** Call when a turn starts. The panel opens on each of yours. On the others it only shows `waiting`, such as "Varun's turn". */
+  startTurn(game: Game, waiting?: string): void;
+  /** Drops a clue that isn't given yet. */
+  clear(): void;
 }
 
 /** The panel for giving a clue, and the count of clues left. `send` receives each clue you give. */
@@ -87,11 +89,8 @@ export function makeGiver(history: ClueHistory, deck: readonly Card[], send: (ch
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (!clue) return;
-    const given = clue;
     const { type, value } = CHOICES[picked('choice')]!;
-    send({ type, target: given.target, value });
-    if (game.clueTokens > 0) note.textContent = describe(given);
-    people.querySelector('input')!.focus();
+    send({ type, target: clue.target, value });
   });
   form.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') form.reset();
@@ -111,34 +110,23 @@ export function makeGiver(history: ClueHistory, deck: readonly Card[], send: (ch
   });
 
   return {
-    startTurn(now, yours) {
+    startTurn(now, waiting) {
       game = now;
       tokens.querySelector('b')!.textContent = String(game.clueTokens);
       tokens.querySelectorAll('i').forEach((mark, i) => mark.classList.toggle('spent', i >= game.clueTokens));
       tokens.setAttribute('aria-label', `${game.clueTokens} of 8 clues left`);
-      form.hidden = !yours;
+      form.hidden = false;
+      form.classList.toggle('waiting', waiting !== undefined);
+      if (waiting !== undefined) {
+        clue = undefined;
+        note.textContent = waiting;
+        return;
+      }
       for (const input of form.querySelectorAll('input')) input.checked = false;
-      fold(!yours);
+      fold(false);
+    },
+    clear() {
+      if (picked('player') >= 0 || picked('choice') >= 0) form.reset();
     },
   };
-}
-
-/** Stands in for the server in the look test. It stays your turn, and restarting brings the sample back. */
-export function runSample(history: ClueHistory): void {
-  let game: Game;
-  const update = (now: Game): void => {
-    game = now;
-    history.update(game);
-    giver.startTurn(game, true);
-  };
-  const giver = makeGiver(history, DECK, (choice) => {
-    const clue = makeClue(game, DECK, 0, choice);
-    update({ ...game, clues: [...game.clues, clue], clueTokens: game.clueTokens - 1 });
-    history.preview(clue, 3000);
-  });
-  // Anything on the page that a restart should put back can listen for this event.
-  addEventListener('restart', () => update(replay(DECK, TURNS)));
-  document.querySelector('#confirm-restart button')!.addEventListener('click', () => dispatchEvent(new Event('restart')));
-  document.querySelector<HTMLElement>('#corner')!.hidden = false;
-  update(replay(DECK, TURNS));
 }

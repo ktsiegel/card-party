@@ -17,11 +17,9 @@ import { startStage } from '../stage';
 import { ACTIONS } from './avatars';
 import { makeBomb, STRIKES } from './bomb';
 import { makeCards } from './cards';
-import { cardPicker, DECK, PLAYERS, showClues } from './clues';
-import { showDiscards } from './discards';
+import { cardPicker, PLAYERS, showClues } from './clues';
 import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
-import { runSample } from './giving';
 import { makeLanterns } from './lanterns';
 import { layoutFor } from './layout';
 import { makeMist } from './mist';
@@ -30,6 +28,7 @@ import { flash, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { makeSurroundings } from './surroundings';
 import { makeFurniture, TABLE_TOP } from './table';
+import { runSample } from './turns';
 import { makeWater } from './water';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -54,7 +53,6 @@ if (stage) {
 
   const furniture = makeFurniture(renderer, camera);
   const cards = makeCards(furniture.darkWood);
-  cards.setLeft(50 - DECK.length);
   const players = makePlayers([...PLAYERS]);
   const lanterns = makeLanterns(furniture.darkWood);
   const fireworks = makeFireworks();
@@ -108,11 +106,11 @@ if (stage) {
 
   let suit: SuitName = 'red';
   let launches = 0;
-  function launch(): void {
+  function launch(color = suit): void {
     // Successive fireworks take different places in the sky.
     const place = launches++ % 4;
     const spots = [0.4, -5.2, 5.6, -1.6];
-    fireworks.launch(suit, new Vector3(spots[place], 6.6 + (place % 2) * 0.9, -44 - (place % 3) * 2.5));
+    fireworks.launch(color, new Vector3(spots[place], 6.6 + (place % 2) * 0.9, -44 - (place % 3) * 2.5));
   }
 
   for (const name of SUIT_NAMES) {
@@ -130,27 +128,20 @@ if (stage) {
     });
     controls.append(button);
   }
-  const strike = document.querySelector<HTMLButtonElement>('#strike')!;
   function showStrikes(): void {
-    strike.textContent = bomb.exploded ? 'Start again' : 'Wrong card';
     document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The table blew up.' : ''}`;
   }
-  strike.addEventListener('click', () => {
-    if (bomb.exploded) {
-      dispatchEvent(new Event('restart'));
-      return;
-    }
-    bomb.strike();
-    showStrikes();
-  });
   addEventListener('restart', () => bomb.reset());
-  strike.hidden = false;
 
   controls.hidden = readout.hidden = false;
   const discards = document.querySelector<HTMLElement>('#discards')!;
-  showDiscards(discards);
   const pickCard = cardPicker(cards.group, camera, canvas);
-  runSample(showClues(document.querySelector<HTMLElement>('#clues')!, discards, cards.group, pickCard));
+  const history = showClues(document.querySelector<HTMLElement>('#clues')!, discards, cards.group, pickCard);
+  const strike = (): void => {
+    bomb.strike();
+    showStrikes();
+  };
+  runSample({ history, cards, discards, camera, players, bomb, strike, pickCard, launch });
   const ray = new Raycaster();
   canvas.addEventListener('click', (event) => {
     if (pickCard(event)) return;
@@ -165,6 +156,7 @@ if (stage) {
     button.addEventListener('click', () => players.play(id));
     actions.lastElementChild!.append(button);
   }
+  document.querySelector('#moves')!.addEventListener('click', () => actions.classList.toggle('open'));
   actions.hidden = false;
   addEventListener('keydown', (event) => {
     if (event.repeat) return;

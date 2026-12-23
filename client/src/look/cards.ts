@@ -19,7 +19,7 @@ import {
 import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
-import { type SuitName, SUITS } from './suits';
+import { type SuitName, SUIT_NAMES, SUITS } from './suits';
 import { hewnBeam, TABLE_TOP } from './table';
 
 const WIDTH = 0.79;
@@ -380,6 +380,10 @@ export interface Cards {
   arrange(layout: Layout): void;
   /** How many cards are left in the draw pile. */
   setLeft(count: number): void;
+  /** Puts a card on top of its suit's stack. */
+  setTop(card: Card): void;
+  /** A loose card, face up. */
+  reveal(card: Card): Mesh;
 }
 
 /** Four hands of four and the five stacks, as in a four-player game. */
@@ -473,18 +477,23 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   // The top card of each stack, larger than the cards in hand because it lies flat.
   const stacks = new Group();
   group.add(stacks);
-  const tops: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
-  tops.forEach((top, i) => {
-    const x = (i - 2) * 1.09;
-    lay(stacks, '#000000', 1, x, 0.004, 0.02, WIDTH * 1.25 * 2.1, HEIGHT * 1.25 * 1.9);
-    // The cards played before it lie underneath, not quite squared up.
-    for (let above = top[1] - 1; above >= 0; above--) {
-      const card = add(stacks, above ? edge : front(top));
-      if (!above) card.name = `stack ${i}`;
-      card.rotation.set(-Math.PI / 2, 0, jitter(0.035));
-      card.scale.setScalar(1.25);
-      card.position.set(x + jitter(0.012), (top[1] - above - 0.5) * THICKNESS * 1.25 + 0.005, jitter(0.012));
-    }
+  const heightOf = (rank: number): number => (rank - 0.5) * THICKNESS * 1.25 + 0.005;
+  /** Not quite squared up. */
+  const stack = (place: Group, material: MeshStandardMaterial, rank: number): Mesh => {
+    const card = add(place, material);
+    card.rotation.set(-Math.PI / 2, 0, jitter(0.035));
+    card.scale.setScalar(1.25);
+    card.position.set(jitter(0.012), heightOf(rank), jitter(0.012));
+    return card;
+  };
+  const tops = SUIT_NAMES.map((_, i) => {
+    const place = new Group();
+    place.position.x = (i - 2) * 1.09;
+    lay(place, '#000000', 1, 0, 0.004, 0.02, WIDTH * 1.25 * 2.1, HEIGHT * 1.25 * 1.9);
+    const top = stack(place, edge, 1);
+    top.name = `stack ${i}`;
+    stacks.add(place);
+    return { place, top, below: [] as Mesh[] };
   });
 
   // The draw pile, never quite straight.
@@ -508,6 +517,7 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   outline.layers.set(UNREFLECTED);
   const number = makeLabel(2);
   number.resize(0.4);
+  pile.name = 'pile';
   pile.add(undrawn, outline, number.sprite);
   group.add(pile);
 
@@ -520,6 +530,14 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
       number.sprite.position.y = count * PILED + 0.1;
       number.write(String(count));
     },
+    setTop(card) {
+      const { place, top, below } = tops[SUIT_NAMES.indexOf(card[0])]!;
+      while (below.length >= card[1]) below.pop()!.removeFromParent();
+      while (below.length < card[1] - 1) below.push(stack(place, edge, below.length + 1));
+      top.material = [front(card), edge];
+      top.position.y = heightOf(card[1]);
+    },
+    reveal: (card) => add(group, front(card)),
     arrange(layout) {
       pile.position.set(layout.pile.x, TABLE_TOP, layout.pile.z);
       yours.position.set(layout.yours.x, TABLE_TOP, layout.yours.z);
