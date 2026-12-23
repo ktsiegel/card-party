@@ -7,10 +7,12 @@ const DISCARDS: Card[] = [
 
 /** Fills the panel with small card fronts, grouped by suit. */
 export function showDiscards(panel: HTMLElement): void {
+  // At the size they are shown, so that they stay sharp.
+  const pixels = Math.round(44 * Math.max(1, devicePixelRatio));
   panel.setAttribute('aria-label', `Discards: ${DISCARDS.map((card) => card.join(' ')).join(', ')}`);
   for (const suit of new Set(DISCARDS.map(([name]) => name))) {
     const group = document.createElement('span');
-    group.append(...DISCARDS.filter(([name]) => name === suit).map((card) => printFace(card, 144)));
+    group.append(...DISCARDS.filter(([name]) => name === suit).map((card) => printFace(card, pixels)));
     panel.querySelector('div')!.append(group);
   }
   panel.hidden = false;

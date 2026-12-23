@@ -1,4 +1,5 @@
 import {
+  AdditiveBlending,
   CanvasTexture,
   Color,
   ExtrudeGeometry,
@@ -6,8 +7,10 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
   type MeshStandardNodeMaterial,
+  PlaneGeometry,
   RingGeometry,
   Shape,
   SRGBColorSpace,
@@ -42,6 +45,24 @@ function roundedRect(): Shape {
   return shape;
 }
 
+/**
+ * A card with softened edges. Its faces are flat but lit as if they bulged a little, so light changes
+ * gently across them as it does over real card stock, which is never quite flat.
+ */
+function cardBody(): ExtrudeGeometry {
+  const soft = 0.005;
+  const body = new ExtrudeGeometry(roundedRect(), {
+    depth: THICKNESS - soft * 2, bevelThickness: soft, bevelSize: soft, bevelOffset: -soft, bevelSegments: 2, curveSegments: 8,
+  });
+  body.translate(0, 0, soft - THICKNESS / 2);
+  const { position, normal } = body.attributes;
+  const { start, count } = body.groups[0]!;
+  for (let i = start; i < start + count; i++) {
+    normal!.setXYZ(i, (position!.getX(i) / WIDTH) * 0.3, (position!.getY(i) / HEIGHT) * 0.22, normal!.getZ(i));
+  }
+  return body;
+}
+
 type Draw = (context: CanvasRenderingContext2D, width: number, height: number) => void;
 
 function print(draw: Draw, width = 512): HTMLCanvasElement {
@@ -52,12 +73,24 @@ function print(draw: Draw, width = 512): HTMLCanvasElement {
   return canvas;
 }
 
+/** Draws waiting cards one per frame, so that a whole table of them doesn't hold up the page. */
+let drawing = Promise.resolve();
+
 /**
  * `glow` is how brightly the print shows whatever the light, and `shade` how strongly the light adds to
  * it. Both keep cards readable however dark the scene gets.
  */
-function printed(canvas: HTMLCanvasElement, glow: number, shade: number): MeshStandardMaterial {
-  const map = new CanvasTexture(canvas);
+function printed(make: () => HTMLCanvasElement, glow: number, shade: number): MeshStandardMaterial {
+  const map = new CanvasTexture(print((context, width, height) => {
+    context.fillStyle = '#0a1f62';
+    context.fillRect(0, 0, width, height);
+  }, 8));
+  drawing = drawing.then(() => new Promise(requestAnimationFrame)).then(() => {
+    // Textures can't change size once they are on the graphics card.
+    map.dispose();
+    map.image = make();
+    map.needsUpdate = true;
+  });
   map.colorSpace = SRGBColorSpace;
   map.anisotropy = 8;
   // Extruded shapes use their own coordinates as texture coordinates.
@@ -66,7 +99,7 @@ function printed(canvas: HTMLCanvasElement, glow: number, shade: number): MeshSt
   return new MeshStandardMaterial({
     map,
     color: new Color().setScalar(shade),
-    roughness: 0.85,
+    roughness: 0.6,
     emissive: '#ffffff',
     emissiveMap: map,
     emissiveIntensity: glow,
@@ -87,11 +120,11 @@ const NUMBERS: Record<number, string> = {
 
 /** Where each rank's fireworks burst, and how far they reach. They keep clear of the numbers. */
 const BURSTS: Record<number, [x: number, y: number, reach: number][]> = {
-  1: [[16, -34, 90]],
-  2: [[50, -104, 76], [-46, 46, 76]],
-  3: [[60, -124, 60], [10, -32, 54], [-68, 58, 56]],
-  4: [[20, -144, 44], [84, -92, 48], [4, -36, 48], [-64, 56, 58]],
-  5: [[18, -148, 40], [88, -122, 40], [32, -62, 44], [-84, 46, 44], [-10, 54, 44]],
+  1: [[24, -58, 88]],
+  2: [[54, -104, 76], [-50, 66, 70]],
+  3: [[56, -122, 60], [4, -24, 44], [-60, 74, 58]],
+  4: [[20, -144, 44], [86, -92, 46], [2, -30, 43], [-60, 72, 56]],
+  5: [[18, -148, 40], [88, -120, 40], [16, -50, 42], [-86, 62, 42], [-10, 66, 44]],
 };
 
 /**
@@ -239,9 +272,9 @@ function skyline(context: Context, light: string, dark: string): void {
     context.fillRect(-70 - half * 0.62, y, half * 1.24, 30);
     roof(-70, y, half, 17);
   }
-  roof(60, 172, 84, 17);
+  roof(2, 174, 34, 12);
   context.fillStyle = dark;
-  context.fillRect(-20, 175, 170, 20);
+  context.fillRect(-26, 175, 56, 20);
 }
 
 /** Closes the picture, and gives the card the fine weave and shaded edge of a printed one. */
@@ -268,6 +301,7 @@ function finish(context: Context): void {
 /** A night sky with as many fireworks as the card's rank, in the format of the published game's cards. */
 export function printFace([name, rank]: Card, pixels = 384): HTMLCanvasElement {
   const light = LIGHT[name];
+  const style = STYLES[name];
   return print((context, width) => {
     const random = seededRandom(rank * 10 + name.length);
     night(context, width, ['#44bcf4', '#2790e2', '#1552b4', '#0a1f62', '#060d36'], random);
@@ -278,8 +312,11 @@ export function printFace([name, rank]: Card, pixels = 384): HTMLCanvasElement {
       glow(context, side * 144, side * 100, 165, '#050a30e0', '#050a30b0', '#050a3000');
       context.restore();
     }
-    for (const place of BURSTS[rank]!) burst(context, STYLES[name], light, place, random);
-    skyline(context, light[0], '#070b2a');
+    // Small cards get fewer, bolder rays, and nothing that would only blur.
+    const small = width < 200;
+    const shown = small ? { ...style, rays: Math.round(style.rays * 0.6), width: style.width * 1.8, shells: 1 } : style;
+    for (const place of BURSTS[rank]!) burst(context, shown, light, place, random);
+    if (!small) skyline(context, light[0], '#070b2a');
     finish(context);
 
     context.lineJoin = context.lineCap = 'round';
@@ -287,14 +324,13 @@ export function printFace([name, rank]: Card, pixels = 384): HTMLCanvasElement {
     // A slanted brush: thick one way and thin the other.
     for (let i = -9; i <= 9; i++) number.addPath(new Path2D(NUMBERS[rank]), new DOMMatrix([1.1, 0, -0.17, 1.08, i, i * -0.55]));
     const badge = new Path2D();
-    badge.addPath(new Path2D(SUITS[name].symbol), new DOMMatrix([0.55, 0, 0, 0.55, 24, 148]));
+    badge.addPath(new Path2D(SUITS[name].symbol), new DOMMatrix([0.6, 0, 0, 0.6, 24, 150]));
     const ink = context.createLinearGradient(0, 0, 0, 180);
     ink.addColorStop(0, `color-mix(in srgb, ${light[0]}, #fff 40%)`);
-    ink.addColorStop(0.5, light[0]);
-    ink.addColorStop(0.56, `color-mix(in srgb, ${light[0]}, #fff 25%)`);
-    ink.addColorStop(1, light[0]);
-    // A pale outline would only blur the smallest cards.
-    const rim = width < 200 ? ink : `color-mix(in srgb, ${light[0]}, #fff 75%)`;
+    ink.addColorStop(0.55, light[0]);
+    ink.addColorStop(0.62, `color-mix(in srgb, ${light[0]}, #fff 45%)`);
+    ink.addColorStop(1, `color-mix(in srgb, ${light[0]}, #fff 15%)`);
+    const rim = small ? ink : `color-mix(in srgb, ${light[0]}, #fff 75%)`;
     for (const turn of [0, Math.PI]) {
       context.save();
       context.rotate(turn);
@@ -348,22 +384,51 @@ export interface Cards {
 
 /** Four hands of four and the five stacks, as in a four-player game. */
 export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
-  const shape = roundedRect();
-  const face = new ExtrudeGeometry(shape, { depth: THICKNESS, bevelEnabled: false, curveSegments: 8 });
-  face.translate(0, 0, -THICKNESS / 2);
-  const edge = new MeshStandardMaterial({ color: '#d8c8a8', roughness: 0.8 });
-  const back = printed(printBack(), 0.25, 1);
-  // Mostly their own light, so the warm lanterns don't change which color they read as.
-  const front = (card: Card) => printed(printFace(card), 0.7, 0.3);
+  const body = cardBody();
+  const edge = new MeshStandardMaterial({ color: '#e2dccd', roughness: 0.7, emissive: '#e2dccd', emissiveIntensity: 0.2 });
+  const back = printed(printBack, 0.25, 1);
+  // Equal cards share one print. It shows mostly its own light, so the warm lanterns don't change which
+  // color it reads as.
+  const prints = new Map<string, MeshStandardMaterial>();
+  const front = (card: Card): MeshStandardMaterial => {
+    const print = prints.get(String(card)) ?? printed(() => printFace(card), 0.7, 0.3);
+    prints.set(String(card), print);
+    return print;
+  };
   const group = new Group();
+  const random = seededRandom(9);
+  const jitter = (size: number): number => (random() * 2 - 1) * size;
 
   const add = (parent: Group, material: MeshStandardMaterial): Mesh => {
-    const card = new Mesh(face, [material, edge]);
+    const card = new Mesh(body, [material, edge]);
     card.castShadow = card.receiveShadow = true;
     card.layers.set(UNREFLECTED);
     card.layers.enable(ON_TABLE);
     parent.add(card);
     return card;
+  };
+
+  // A soft-edged patch that darkens or lights the wood it lies on.
+  const patch = new CanvasTexture(print((context, width, height) => {
+    // Only the blurred shadow of a rectangle drawn off to the side.
+    context.shadowColor = '#ffffff';
+    context.shadowBlur = 30;
+    context.shadowOffsetX = width * 2;
+    context.fillRect(width * -1.75, height / 4, width / 2, height / 2);
+  }, 128));
+  const flat = new PlaneGeometry();
+  const lay = (parent: Group, color: string, opacity: number, x: number, y: number, z: number, width: number, depth: number): void => {
+    const light = color !== '#000000';
+    const material = new MeshBasicMaterial({ map: patch, color, opacity, transparent: true, depthWrite: false });
+    if (light) material.blending = AdditiveBlending;
+    const mesh = new Mesh(flat, material);
+    mesh.rotation.x = -Math.PI / 2;
+    mesh.position.set(x, y, z);
+    mesh.scale.set(width, depth, 1);
+    // Shadows go over the light.
+    mesh.renderOrder = light ? 0 : 1;
+    mesh.layers.set(UNREFLECTED);
+    parent.add(mesh);
   };
 
   /**
@@ -379,7 +444,16 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
     cards.forEach((card, i) => (card.name = `hand ${player} ${i}`));
     const step = hand === 'yours' ? SPACING : -SPACING;
     // High enough in the rail that the bottom numbers show.
-    cards.forEach((card, i) => card.position.set((i - (cards.length - 1) / 2) * step, 0.1 + HEIGHT / 2, 0));
+    cards.forEach((card, i) => {
+      const x = (i - (cards.length - 1) / 2) * step;
+      card.position.set(x + jitter(0.008), 0.1 + HEIGHT / 2, jitter(0.02));
+      // Upright, but never quite in line, as cards stood by hand.
+      card.rotation.set(0, jitter(0.05), jitter(0.007));
+      // Its own light spills onto the table.
+      if (hand !== 'yours') lay(place, LIGHT[hand[i]![0]][0], 0.04, x, 0.003, 0.5, WIDTH * 1.9, 1.5);
+    });
+    lay(place, '#000000', 1, 0, 0.004, 0.03, cards.length * SPACING * 1.5, 0.55);
+    lay(place, '#000000', 0.9, 0, 0.128, 0.01, cards.length * SPACING * 1.3, 0.13);
     const end = new Vector3(cards.length * SPACING * 0.5 + 0.03, 0, 0);
     const rail = new Mesh(hewnBeam(end.clone().negate(), end, [0.2, 0.12], 1, group.children.length + 20), darkWood);
     rail.position.y = 0.06;
@@ -401,22 +475,27 @@ export function makeCards(darkWood: MeshStandardNodeMaterial): Cards {
   group.add(stacks);
   const tops: Card[] = [['red', 3], ['yellow', 2], ['green', 1], ['blue', 2], ['purple', 1]];
   tops.forEach((top, i) => {
-    const card = add(stacks, front(top));
-    card.name = `stack ${i}`;
-    card.rotation.x = -Math.PI / 2;
-    card.scale.setScalar(1.25);
-    card.position.set((i - 2) * 1.09, THICKNESS / 2 + 0.004, 0);
+    const x = (i - 2) * 1.09;
+    lay(stacks, '#000000', 1, x, 0.004, 0.02, WIDTH * 1.25 * 2.1, HEIGHT * 1.25 * 1.9);
+    // The cards played before it lie underneath, not quite squared up.
+    for (let above = top[1] - 1; above >= 0; above--) {
+      const card = add(stacks, above ? edge : front(top));
+      if (!above) card.name = `stack ${i}`;
+      card.rotation.set(-Math.PI / 2, 0, jitter(0.035));
+      card.scale.setScalar(1.25);
+      card.position.set(x + jitter(0.012), (top[1] - above - 0.5) * THICKNESS * 1.25 + 0.005, jitter(0.012));
+    }
   });
 
   // The draw pile, never quite straight.
   const pile = new Group();
-  const undrawn = new InstancedMesh(face, [back, edge], 50);
-  const random = seededRandom(8);
-  const flat = new Matrix4().makeRotationX(-Math.PI / 2).scale(new Vector3(1, 1, PILED / THICKNESS));
+  lay(pile, '#000000', 1, 0, 0.004, 0.02, WIDTH * 2, HEIGHT * 1.85);
+  const undrawn = new InstancedMesh(body, [back, edge], 50);
+  const lying = new Matrix4().makeRotationX(-Math.PI / 2).scale(new Vector3(1, 1, PILED / THICKNESS));
   for (let i = 0; i < 50; i++) {
     const askew = new Matrix4().makeRotationY((random() - 0.5) * 0.09);
     askew.setPosition((random() - 0.5) * 0.035, (i + 0.5) * PILED, (random() - 0.5) * 0.035);
-    undrawn.setMatrixAt(i, askew.multiply(flat));
+    undrawn.setMatrixAt(i, askew.multiply(lying));
   }
   undrawn.castShadow = undrawn.receiveShadow = true;
   undrawn.layers.set(UNREFLECTED);
