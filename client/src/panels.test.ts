@@ -258,10 +258,7 @@ test('says only what the server said', () => {
   expect(lines()).toEqual(['1 Ana told you Quack ×2']);
 });
 
-/** hanabi-live's Pink, Light Pink, Dark Pink, Gray Pink and Magenta. */
-const PINKS = ['#ff69b4', '#ffbbdd', '#800040', '#b05080', '#ff00ff'];
-
-test('every suit of every variant has its own symbol, and none is pink', () => {
+test('every suit of every variant has its own symbol', () => {
   const recipes = curated.flatMap((group) => group.recipes);
   expect(recipes).toHaveLength(62);
   for (const recipe of recipes) {
@@ -270,7 +267,6 @@ test('every suit of every variant has its own symbol, and none is pink', () => {
     expect(new Set(looks.map(({ symbol }) => symbol)).size, recipe).toBe(looks.length);
     for (const color of looks.flatMap(({ colors }) => colors)) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/i); // The drawing adds two digits for how clear it is.
-      expect(PINKS).not.toContain(color);
     }
   }
 });

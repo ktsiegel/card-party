@@ -77,15 +77,15 @@ const SYMBOLS: Record<Variant['pips'][number], string> = {
   unoReverse: 'M -62,-18 H 6 V -54 L 64,0 L 6,54 V 18 H -62 Z',
 };
 
-/** Brighter versions of hanabi-live's five main colors, for cards that show a night sky. */
+/** Brighter versions of hanabi-live's five main colors and Dark Pink, for cards that show a night sky. */
 const BRIGHT: Record<string, string> = {
   '#e60000': '#ff2a1c',
   '#e6e600': '#ffe01a',
   '#02ec00': '#1ff03a',
   '#0037ff': '#3585ff',
   '#6600cc': '#ab4dff',
+  '#800040': '#e0218a',
 };
-const SILVER = '#c4ccda';
 
 export interface SuitLook {
   symbol: string;
@@ -96,12 +96,8 @@ export interface SuitLook {
 }
 
 export function suitLook({ suits, pips }: Variant, suitIndex: number): SuitLook {
-  const { name, fill, fillColors, pip } = suits[suitIndex]!;
+  const { fill, fillColors, pip } = suits[suitIndex]!;
   const symbol = SYMBOLS[pips[suitIndex]!];
-  // Silver for now: whether these may be pink isn't decided yet.
-  if (/Pink|Magenta/.test(name)) {
-    return { symbol, colors: [SILVER], special: true };
-  }
   // Brighter, Berry would look like Sky. Suits that come in shades of a color have the pip `auto`.
   const bright = fill && pip !== 'auto' && BRIGHT[fill];
   return { symbol, colors: bright ? [bright] : (fillColors ?? [fill]), special: !bright };
