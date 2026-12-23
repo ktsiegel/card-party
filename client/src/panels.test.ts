@@ -1,0 +1,272 @@
+import { cardOrderSchema, gameEventSchema, getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as z from 'zod';
+import curated from '../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
+import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
+import recorded from './connection.game.json';
+import { connect } from './connection.ts';
+import type { ServerMessage } from './messages.ts';
+import { showPanels } from './panels.ts';
+import { suitLook } from './suits.ts';
+
+// Node has no canvas.
+vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }));
+
+/** The little of the DOM that the panels use. It has no way to read HTML, so using one fails. */
+class FakeElement {
+  hidden = true; // As in index.html.
+  scrollTop = 0;
+  readonly scrollHeight = 500;
+  clientHeight = 100;
+  readonly style = {};
+  readonly classList = { toggle: vi.fn() };
+  readonly attributes = new Map<string, string>();
+  children: (FakeElement | string)[] = [];
+  onToggle = () => {};
+  constructor(readonly tag: string) {}
+  set innerHTML(_: string) {
+    throw new Error('Names must never be HTML.');
+  }
+  append(...children: (FakeElement | string)[]) {
+    this.children.push(...children);
+  }
+  replaceChildren(...children: (FakeElement | string)[]) {
+    this.children = children;
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value);
+  }
+  querySelector() {
+    return this.children[0];
+  }
+  addEventListener(_: string, listener: () => void) {
+    this.onToggle = listener;
+  }
+  /** What a screen reader says. */
+  get text(): string {
+    const text = this.children.map((child) => (typeof child === 'string' ? child : child.text));
+    return this.attributes.get('aria-label') ?? text.join(/^(li|span)$/.test(this.tag) ? ' ' : '');
+  }
+}
+
+const rules = variantRulesSchema.parse(recorded.rules);
+const moves = recorded.moves.map(({ events }) => z.array(gameEventSchema).parse(events));
+const start = (events: typeof moves, more: object = {}): ServerMessage => ({
+  type: 'gameStarted',
+  game: 7,
+  variant: rules,
+  players: ['Ana', 'Ben', '<b>Cleo</b>'],
+  seat: 1,
+  events: events.flat(),
+  ...more,
+});
+
+let socket: { onmessage(event: { data: string }): void; onclose(): void };
+const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
+const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
+
+function open() {
+  const [discards, turns, list] = [new FakeElement('div'), new FakeElement('details'), new FakeElement('ol')];
+  discards.append(new FakeElement('div'));
+  turns.append(list);
+  const connection = connect('wss://hanabi.test/socket');
+  showPanels(connection, discards as never, turns as never);
+  enter();
+  return { connection, discards, turns, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+  vi.stubGlobal('document', {
+    hidden: false,
+    removeEventListener() {},
+    createElement: (tag: string) => new FakeElement(tag),
+    createElementNS: (_: string, tag: string) => new FakeElement(tag),
+  });
+  vi.stubGlobal('WebSocket', class {
+    static readonly OPEN = 1;
+    readyState = 1;
+    onmessage() {}
+    onclose() {}
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+const SUITS = ['Red', 'Yellow', 'Green', 'Blue', 'Rainbow'];
+/** What the panels should say after some moves, from the recorded events and the engine's own state. */
+function expected(count: number) {
+  const events = moves.slice(0, count + 1).flat();
+  const cards = new Map(
+    events.flatMap((event) =>
+      'identity' in event && event.identity ? [[event.order as number, event.identity]] : [],
+    ),
+  );
+  const { discarded, misplayed } = recorded.moves[count]!.state;
+  const gone = [...discarded, ...misplayed]
+    .map((order) => cards.get(order)!)
+    .sort((a, b) => a.suitIndex - b.suitIndex || a.rank - b.rank);
+  return {
+    discards: `Discards: ${gone.map(({ suitIndex, rank }) => `${SUITS[suitIndex]} ${rank}`).join(', ') || 'none'}`,
+    turns: count,
+  };
+}
+
+test('both panels are right after every move, and after a reconnect', () => {
+  const { connection, discards, turns, lines } = open();
+  expect([discards.hidden, turns.hidden]).toEqual([true, true]);
+  say(start(moves.slice(0, 1)));
+  expect([discards.hidden, turns.hidden]).toEqual([false, false]);
+  for (let move = 0; move < moves.length; move++) {
+    if (move > 0) {
+      say({ type: 'gameEvents', events: moves[move]! });
+    }
+    expect({ discards: discards.text, turns: lines().length }).toEqual(expected(move));
+  }
+  expect(discards.text).toMatch(/^Discards: (\w+ \d, ){5}\w+ \d$/);
+  const all = lines();
+  expect(all).toMatchInlineSnapshot(`
+    [
+      "1 Ana played Red 1",
+      "2 You played Blue 1",
+      "3 <b>Cleo</b> played Rainbow 1",
+      "4 Ana played Blue 2",
+      "5 You told Ana 4 ×1",
+      "6 <b>Cleo</b> played Red 2",
+      "7 Ana played Rainbow 2",
+      "8 You played Red 3",
+      "9 <b>Cleo</b> told Ana Blue ×1",
+      "10 Ana played Yellow 1",
+      "11 You played Rainbow 3",
+      "12 <b>Cleo</b> played Yellow 2",
+      "13 Ana played Rainbow 4",
+      "14 You played Rainbow 5",
+      "15 <b>Cleo</b> played Yellow 3",
+      "16 Ana told you Green ×1",
+      "17 You played Yellow 4",
+      "18 <b>Cleo</b> played Green 1",
+      "19 Ana played Green 2",
+      "20 You told Ana Yellow ×1",
+      "21 <b>Cleo</b> played Green 3",
+      "22 Ana played Yellow 5",
+      "23 You told Ana Green ×3",
+      "24 <b>Cleo</b> discarded Rainbow 2",
+      "25 Ana played Green 4",
+      "26 You told <b>Cleo</b> Yellow ×2",
+      "27 <b>Cleo</b> told you Red ×2",
+      "28 Ana played Green 5",
+      "29 You discarded Green 2",
+      "30 <b>Cleo</b> told Ana Green ×2",
+      "31 Ana played Blue 3",
+      "32 You played Blue 4",
+      "33 <b>Cleo</b> told you 2 ×1",
+      "34 Ana failed to play Green 1",
+      "35 You told Ana 3 ×2",
+      "36 <b>Cleo</b> told you Green ×1",
+      "37 Ana told you Blue ×3",
+      "38 You discarded Red 2",
+      "39 <b>Cleo</b> told you Red ×3",
+      "40 Ana played Blue 5",
+      "41 You discarded Blue 1",
+      "42 <b>Cleo</b> told you 1 ×3",
+      "43 Ana played Red 4",
+      "44 You discarded Red 1",
+      "45 <b>Cleo</b> played Red 5",
+    ]
+  `);
+
+  // Back in the middle of the game, then the rest of it at once.
+  socket.onclose();
+  expect(lines()).toEqual(all);
+  vi.advanceTimersToNextTimer();
+  enter();
+  say(start(moves.slice(0, 36)));
+  expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(35).discards, turns: all.slice(0, 35) });
+  say({ type: 'gameEvents', events: moves.slice(36).flat() });
+  expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(45).discards, turns: all });
+
+  // A restart begins with empty panels.
+  say(start(moves.slice(0, 1), { game: 8 }));
+  expect([discards.text, lines()]).toEqual(['Discards: none', []]);
+
+  connection.forgetSeat();
+  expect([discards.hidden, turns.hidden]).toEqual([true, true]);
+});
+
+test('new turns scroll into view, unless you are reading older ones', () => {
+  const { discards, turns } = open();
+  say(start(moves.slice(0, 20)));
+  turns.onToggle();
+  expect(turns.scrollTop).toBe(500);
+  turns.scrollTop = 400; // The real end: the browser takes off the height.
+  say({ type: 'gameEvents', events: moves[20]! });
+  expect(turns.scrollTop).toBe(500);
+  turns.scrollTop = 150;
+  say({ type: 'gameEvents', events: moves[21]! });
+  expect(turns.scrollTop).toBe(150);
+
+  // A new row of discards leaves less room for the list.
+  say(start(moves.slice(0, 24)));
+  turns.scrollTop = 400;
+  discards.classList.toggle.mockImplementation(() => {
+    turns.clientHeight = 60;
+  });
+  say({ type: 'gameEvents', events: moves[24]! });
+  expect(turns.clientHeight).toBe(60);
+  expect(turns.scrollTop).toBe(500);
+});
+
+test('a color clue shows a symbol only if one suit has just that color', () => {
+  const { lines } = open();
+  const variant = {
+    ...rules,
+    suits: [
+      ...rules.suits,
+      { id: 'tomato', name: 'Tomato', pip: 'auto', clueColors: ['Red'] },
+      { id: 'mahogany', name: 'Mahogany', fill: '#660000', pip: 'auto', clueColors: ['Red'] },
+      { id: 'lime', name: 'Lime', fill: '#00ff00', pip: 'auto', clueColors: ['Yellow', 'Green'] },
+    ],
+    variant: { ...rules.variant, suits: ['Tomato', 'Mahogany', 'Lime', 'Blue', 'Rainbow'] },
+  };
+  say(start(moves.slice(0, 1), { variant }));
+  const clue = (color: number) => ({ type: 'clue', playerIndex: 0, receiverIndex: 1, orders: [5], clue: { type: 'color', color } });
+  say({ type: 'gameEvents', events: z.array(gameEventSchema).parse([0, 1, 2, 3].map(clue)) });
+  const told = lines().map((line) => line.replace(/^\d+ Ana told you (\w+) ×1$/, '$1'));
+  expect(told).toEqual(['Red', 'Yellow', 'Green', 'Blue']);
+});
+
+test('says only what the server said', () => {
+  const { lines } = open();
+  const variant = (more: object) => ({ ...rules, variant: { ...rules.variant, ...more } });
+  const order = cardOrderSchema.parse;
+  const orders = [order(5), order(6)];
+  say(start(moves.slice(0, 1), { variant: variant({ throwItInAHole: true }) }));
+  say({ type: 'gameEvents', events: [{ type: 'play', playerIndex: 1, order: order(5) }] });
+  expect(lines()).toEqual(['1 You played ?']);
+
+  say(start(moves.slice(0, 1), { variant: variant({ duck: true }) }));
+  say({ type: 'gameEvents', events: [{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders }] });
+  expect(lines()).toEqual(['1 Ana told you Quack ×2']);
+});
+
+test('every suit of every variant has its own symbol', () => {
+  const recipes = curated.flatMap((group) => group.recipes);
+  expect(recipes).toHaveLength(62);
+  for (const recipe of recipes) {
+    const variant = getVariantByRecipe(recipe);
+    const looks = variant.suits.map((_, i) => suitLook(variant, i));
+    expect(new Set(looks.map(({ symbol }) => symbol)).size, recipe).toBe(looks.length);
+    for (const color of looks.flatMap(({ colors }) => colors)) {
+      expect(color).toMatch(/^#[0-9a-f]{6}$/i); // The drawing adds two digits for how clear it is.
+    }
+  }
+});
