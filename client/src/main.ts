@@ -9,28 +9,14 @@ import {
   PlaneGeometry,
   Scene,
 } from 'three/webgpu';
-import { createRenderer } from './renderer';
-import { fitViewport, sameViewport, type Viewport } from './viewport';
+import { startStage } from './stage';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const message = document.querySelector<HTMLElement>('#message')!;
 
-function showMessage(text: string): void {
-  canvas.hidden = true;
-  message.textContent = text;
-  message.hidden = false;
-}
-
-const renderer = await createRenderer(canvas);
-if (renderer) {
-  // Assigning replaces Three.js's own handler, which logs the cause and blocks further rendering.
-  // Three.js doesn't report a loss for an intentional dispose().
-  const defaultDeviceLost = renderer.onDeviceLost;
-  renderer.onDeviceLost = (info) => {
-    defaultDeviceLost.call(renderer, info);
-    void renderer.setAnimationLoop(null);
-    showMessage('The graphics were interrupted. Reload the page.');
-  };
+const stage = await startStage(canvas, message);
+if (stage) {
+  const { renderer } = stage;
 
   const scene = new Scene();
   scene.background = new Color('#10131f');
@@ -51,22 +37,11 @@ if (renderer) {
   sun.position.set(3, 5, 4);
   scene.add(table, shape, sun, new HemisphereLight('#8fa8ff', '#3a2a1c', 1));
 
-  let current: Viewport | undefined;
   await renderer.setAnimationLoop((time) => {
-    // Checked every frame because no single event covers resizing, zooming and changing monitors.
-    const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
-    if (!current || !sameViewport(current, next)) {
-      current = next;
-      renderer.setDrawingBufferSize(next.width, next.height, next.pixelRatio);
-      camera.aspect = next.width / next.height;
-      camera.updateProjectionMatrix();
-    }
+    const { width, height } = stage.resize();
+    camera.aspect = width / height;
+    camera.updateProjectionMatrix();
     shape.rotation.y = time / 2000;
     renderer.render(scene, camera);
   });
-} else {
-  showMessage(
-    'Hanabi needs WebGPU or WebGL 2 to draw its table, and this browser could not start either. ' +
-      'Try updating your browser, or turning on hardware acceleration in its settings.',
-  );
 }
