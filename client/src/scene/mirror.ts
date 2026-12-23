@@ -19,7 +19,13 @@ export function makeMirror(camera: PerspectiveCamera, height: number, turn: numb
   const draw = drawing.updateBefore.bind(drawing);
   const turns = takeTurns(turn);
   // Three.js calls this once a frame, just before the surface is drawn.
-  drawing.updateBefore = (state) => (turns.next() ? draw(state) : undefined);
+  drawing.updateBefore = (state) => {
+    if (!turns.next()) return;
+    draw(state);
+    // Three.js remembers which lights shine by the number of the render. Without a new one, what is drawn next
+    // would seem to have the reflection's lights, and be compiled anew whenever the reflection skips a frame.
+    (state.renderer!.info as { calls: number }).calls++;
+  };
   return {
     image,
     camera: drawing.getVirtualCamera(camera) as PerspectiveCamera,
