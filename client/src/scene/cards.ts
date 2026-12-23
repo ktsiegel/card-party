@@ -10,11 +10,14 @@ const CORNER = 0.063;
 /** Added to the level of detail of the pictures. */
 const SHARPEN = -0.7;
 
+/** A face must come from `game.shown`, never from `state.deck`, which can name your own cards. */
 export interface Cards {
   /** A new card, centered on 0, with its front towards +z. Without a face, it shows its back on both sides. */
   make(face?: KnownCardIdentity): Mesh;
   /** Changes what is on a card's front, such as when your own card is played. */
   show(card: Mesh, face?: KnownCardIdentity): void;
+  /** Frees the graphics memory of all these cards. Take them out of the scene first. */
+  dispose(): void;
 }
 
 /**
@@ -68,6 +71,7 @@ function cardBody(): ExtrudeGeometry {
  */
 export function makeCards(variant: Variant): Cards {
   let drawing = Promise.resolve();
+  let disposed = false;
 
   /**
    * `glow` is how brightly the picture shows whatever the light, and `shade` how strongly the light adds to
@@ -78,14 +82,17 @@ export function makeCards(variant: Variant): Cards {
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 8;
     drawing = drawing.then(() => new Promise(requestAnimationFrame)).then(() => {
+      if (disposed) return;
       map.image = draw();
       map.needsUpdate = true;
-    });
+    }).catch(console.error); // The next one is still drawn.
     const material = new MeshStandardNodeMaterial({ roughness: 0.6 });
     // Sharper than usual, so that symbols don't blur together on a phone.
     const picture = texture(map).bias(float(SHARPEN));
     material.colorNode = picture.rgb.mul(shade);
     material.emissiveNode = picture.rgb.mul(glow);
+    // Three.js doesn't free a material's textures with it.
+    material.addEventListener('dispose', () => map.dispose());
     return material;
   }
 
@@ -102,10 +109,15 @@ export function makeCards(variant: Variant): Cards {
 
   const show: Cards['show'] = (card, face) => {
     // With one material, the whole card is one draw call.
-    card.material = face ? [front(face), back] : back;
+    const known = face && variant.suits[face.suitIndex] && variant.ranks.includes(face.rank);
+    card.material = known ? [front(face), back] : back;
   };
   return {
     show,
+    dispose() {
+      disposed = true;
+      for (const part of [body, back, ...fronts.values()]) part.dispose();
+    },
     make(face) {
       const card = new Mesh(body);
       card.castShadow = card.receiveShadow = true;
