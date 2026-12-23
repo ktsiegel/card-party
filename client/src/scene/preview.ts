@@ -16,7 +16,6 @@ if (stage) {
     camera.position.set(0, y, z);
     camera.lookAt(0, aim, -4);
     camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
-    camera.updateProjectionMatrix();
   });
   // For counting draw calls from the browser's console.
   Object.assign(window, { stage, view });
