@@ -39,7 +39,8 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     },
     show(nextPlayers, { sky: nextSky = 0, panels: nextPanels = [] } = {}) {
       [players, sky, panels] = [nextPlayers, nextSky, nextPanels];
-      shown = undefined;
+      layout = layoutFor(camera.aspect, players);
+      shown = undefined; // The next frame fits the rest to it.
     },
   };
 }

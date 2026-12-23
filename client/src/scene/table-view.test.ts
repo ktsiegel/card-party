@@ -131,6 +131,7 @@ test('the layout is another object only when the screen or the number of players
   const narrow = table.layout;
   expect(narrow).not.toBe(wide);
   table.show(5, { panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
+  expect(table.layout.hands).toHaveLength(5);
   frame();
   expect(table.layout).not.toBe(narrow);
   expect(arranged.at(-1)).toEqual({ table: table.layout.table, panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
