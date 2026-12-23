@@ -8,8 +8,9 @@
 //! ```
 //!
 //! For C15 (live server):
-//! - Hold the game's lock for the whole call, with the save, and don't let it be cancelled halfway.
-//!   In an async handler, that means inside one `spawn_blocking`.
+//! - Hold the room's lock from its check of the game's number until `apply` returns. A restart must
+//!   save its new game under the same lock, or the old game's save could replace the new one's.
+//! - Don't let `apply` be cancelled halfway. In an async handler, run it inside one `spawn_blocking`.
 //! - Save a new game with `status` and `saved` before showing it to anyone.
 //! - `apply` answers a failed save with `ServerError` only, so log the reason in `save`.
 //!
