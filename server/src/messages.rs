@@ -19,7 +19,7 @@
 //! - C13: number a room's games with a counter in memory. Ignore a `move` or `restart` for any game
 //!   but the current one, without an error: its sender hadn't seen the new game yet.
 //! - C15: also give `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more.
-//! - C15: refuse to send a message to any seat but its `recipient()`.
+//! - C15: refuse to send a message to anyone but its `audience()`.
 
 use hanabi_engine::{EngineState, Recipient, events_for_recipient, variant_rules, wire_event};
 use hanabi_protocol::{
@@ -343,6 +343,17 @@ pub fn read_client_message(text: &str) -> Result<ClientMessage, ErrorCode> {
     })
 }
 
+/// Who may be sent a message.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Audience {
+    /// Only the player in this seat.
+    Seat(PlayerIndex),
+    /// Only the connection that it answers or is about.
+    Connection,
+    /// Everyone in the room.
+    Room,
+}
+
 impl ServerMessage {
     /// `tooManyAttempts`, with the wait rounded up to whole seconds.
     pub fn too_many_attempts(wait: Duration) -> Self {
@@ -353,13 +364,14 @@ impl ServerMessage {
         }
     }
 
-    /// The only seat that this may be sent to, for a message made for one seat.
-    pub fn recipient(&self) -> Option<PlayerIndex> {
+    pub fn audience(&self) -> Audience {
+        // Every message is listed, so that a new one can't be left public by mistake.
         match self {
-            Self::Room { seat, .. } => Some(*seat),
-            Self::GameStarted(start) => Some(start.events.seat),
-            Self::GameEvents { events } => Some(events.seat),
-            _ => None,
+            Self::Room { seat, .. } => Audience::Seat(*seat),
+            Self::GameStarted(start) => Audience::Seat(start.events.seat),
+            Self::GameEvents { events } => Audience::Seat(events.seat),
+            Self::Hello { .. } | Self::Joined { .. } | Self::Error { .. } => Audience::Connection,
+            Self::AvatarAction { .. } | Self::Restarted { .. } => Audience::Room,
         }
     }
 
@@ -532,13 +544,16 @@ mod tests {
 
         let examples = examples("server");
         for message in sent {
-            assert_eq!(message.recipient(), Some(seat));
+            assert_eq!(message.audience(), Audience::Seat(seat));
             let json = message.to_json();
             assert!(
                 examples.contains(&serde_json::from_str(&json).unwrap()),
                 "{json}"
             );
         }
+        let joined = json!({ "type": "joined", "code": "H7KM2X", "token": "0".repeat(32) });
+        let joined: ServerMessage = from_value(joined).unwrap();
+        assert_eq!(joined.audience(), Audience::Connection);
         // Ben is never shown a card that they draw, even after playing it.
         let history = PlayerEvents::for_player(&state, seat, 0).unwrap();
         let own_draws = history.events.iter().filter_map(|event| match event {

@@ -26,6 +26,12 @@ export const nameSchema = z
   .regex(
     /^(?![ \p{M}])(?!.* $)(?!.*\p{M}{3})(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]){1,12}$/u,
   );
+/**
+ * A name from the server, which has already checked it. This must not use `nameSchema`: its result
+ * for some characters depends on the browser's version of Unicode, and refusing one player's name
+ * would lock everyone out of the room. 12 characters can have a `length` of 24.
+ */
+const receivedNameSchema = z.string().min(1).max(24);
 /** Put what the player typed in capitals before checking it with this. */
 export const roomCodeSchema = z.string().regex(/^[2-9A-HJKMNP-Z]{6}$/);
 const seatTokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
@@ -87,7 +93,7 @@ export const errorCodeSchema = z.enum([
 
 /** Exported for the tests. */
 export const roomPlayerSchema = z.strictObject({
-  name: nameSchema,
+  name: receivedNameSchema,
   avatar: avatarSchema.optional(),
   connected: z.boolean(),
 });
@@ -110,7 +116,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('gameStarted'),
     game: z.uint32(),
     variant: variantRulesSchema,
-    players: z.array(nameSchema).min(MIN_PLAYERS).max(MAX_PLAYERS),
+    players: z.array(receivedNameSchema).min(MIN_PLAYERS).max(MAX_PLAYERS),
     seat: playerIndexSchema,
     events: z.array(gameEventSchema),
   }),

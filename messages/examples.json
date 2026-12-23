@@ -229,6 +229,13 @@
     {"type": "hello", "version": 1}
   ],
   "badServer": [
+    {
+      "type": "room",
+      "seat": 0,
+      "players": [{"name": "", "connected": true}],
+      "host": 0,
+      "variant": "r-y-g-b-p"
+    },
     {"type": "hello", "version": 2},
     {"type": "restart", "game": 1},
     {"type": "joined", "code": "H7KM2X", "seat": 1, "token": "0123456789abcdef0123456789abcdef"},

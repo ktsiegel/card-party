@@ -66,6 +66,24 @@ test('bad messages are refused', () => {
   }
 });
 
+test('names that only the server allows are accepted from it', () => {
+  // Newer versions of Unicode call U+1ACF a mark, which can't come first. The server's doesn't yet.
+  const names = ['\u1acfEve', '🦖'.repeat(12)];
+  for (const name of names) {
+    const room = {
+      type: 'room',
+      seat: 0,
+      players: [{ name, connected: true }],
+      host: 0,
+      variant: 'r-y-g-b-p',
+    };
+    expect(readServerMessage(JSON.stringify(room))).toStrictEqual(room);
+    const start = examples.server.find(({ type }) => type === 'gameStarted');
+    const renamed = { ...start, players: [name, 'Ben'] };
+    expect(readServerMessage(JSON.stringify(renamed))).toStrictEqual(renamed);
+  }
+});
+
 test('long messages are refused, counted in bytes', () => {
   const hello = '{"type":"hello","version":1}';
   expect(readServerMessage(hello.padEnd(MAX_SERVER_BYTES))).toBeDefined();
