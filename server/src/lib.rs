@@ -1,9 +1,11 @@
 pub mod game_session;
 pub mod join_limiter;
+pub mod live;
 pub mod messages;
 pub mod rooms;
 pub mod saved_games;
 pub mod site;
+pub mod socket;
 pub mod variants;
 
 #[cfg(test)]

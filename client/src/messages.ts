@@ -90,6 +90,7 @@ export const errorCodeSchema = z.enum([
   'illegalMove',
   'serverError',
 ]);
+export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
 /** Exported for the tests. */
 export const roomPlayerSchema = z.strictObject({

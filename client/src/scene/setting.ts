@@ -51,6 +51,8 @@ export interface Setting {
   /** The table's parts, tabletop first, for the bomb to break. */
   table: Mesh[];
   landing: Landing;
+  /** Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. */
+  bursts: readonly number[];
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**
