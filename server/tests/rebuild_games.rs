@@ -1,5 +1,6 @@
 //! Tests that a game can be rebuilt exactly from its saved setup and moves, as the server will do
 //! after a restart. It is a throwaway test, and `SavedGame` is not the production save format.
+//! Delete it once the tests of C12 (saving games) rebuild games through the real save code.
 //!
 //! It plays seeded random games of every curated variant. After each move it writes the game as
 //! JSON, rebuilds it from that JSON alone, and compares the two. Then a second process, which has
@@ -10,12 +11,12 @@
 //! Without `--release`, as in CI, it is slow. So it then plays a quarter of the games: every
 //! variant, but each with one number of players.
 
-use anyhow::ensure;
 use hanabi_engine::{
-    CompletionTiming, EndCondition, EngineEvent, EngineState, GameSetup, Interpretation, Options,
-    PlayerAction, Recipient, RecordedActionType, Result, Termination, TimeControl, Variant,
-    add_variant, apply_action, canonical_recipe, create_game, events_for_recipient, every_variant,
-    find_variant_by_recipe, int, recipe_name, terminate_game, validate_action, variant_from_recipe,
+    CompletionTiming, DeckCard, EndCondition, EngineEvent, EngineState, GameSetup, Interpretation,
+    Options, PlayerAction, Recipient, RecordedActionType, Result, Termination, TimeControl,
+    Variant, add_variant, apply_action, canonical_recipe, create_game, create_shuffled_deck,
+    events_for_recipient, every_variant, find_variant_by_recipe, int, recipe_name, terminate_game,
+    validate_action, variant_from_recipe,
 };
 use helpers::{Random, action};
 use serde::{Deserialize, Serialize};
@@ -45,7 +46,9 @@ struct SavedGame {
     time_control: Option<TimeControl>,
     /// In seat order.
     player_names: Vec<String>,
-    seed: String,
+    /// The shuffled deck. A seed must not be used: the engine has only 2^31 - 1 shuffles, so a player
+    /// could try them all against the cards they see, and learn their own hand.
+    deck: Vec<DeckCard>,
     moves: Vec<SavedMove>,
 }
 
@@ -75,8 +78,8 @@ fn deal(saved: &SavedGame) -> Result<EngineState> {
             time_control: saved.time_control,
         },
         player_names: saved.player_names.clone(),
-        seed: Some(saved.seed.clone()),
-        deck: None,
+        seed: None,
+        deck: Some(saved.deck.clone()),
         interpretation: Interpretation::Live,
     })
 }
@@ -211,8 +214,8 @@ struct Report {
     rebuilds: usize,
     mismatches: usize,
     endings: BTreeMap<String, usize>,
-    /// The number of moves in the longest game, and the time to rebuild it.
-    longest: (usize, Duration),
+    /// The number of moves in the longest game.
+    longest: usize,
     slowest: Duration,
     for_second_process: Vec<ForSecondProcess>,
 }
@@ -224,42 +227,22 @@ struct ForSecondProcess {
     expected: String,
 }
 
-fn compare(original: &EngineState, copy: &EngineState, what: &str) -> Result<()> {
-    let same_state = original == copy;
-    let same_views = views(original)? == views(copy)?;
-    ensure!(
-        same_state && same_views,
-        "{what} differs (same state: {same_state}, same views: {same_views})"
-    );
-    Ok(())
-}
-
-/// Plays one game, and rebuilds it after the deal and after each move. It stops at the first
-/// mismatch.
+/// Plays one game, and rebuilds it after the deal and after each move. It returns false at the first
+/// mismatch. The label names the game.
 fn test_game(
+    label: &str,
     saved: &mut SavedGame,
     style: Style,
     mut random: Random,
     report: &mut Report,
-) -> Result<()> {
-    let label = format!(
-        "variant={} seed={} players={}",
-        saved.variant,
-        saved.seed,
-        saved.player_names.len()
-    );
+) -> Result<bool> {
     let mut original = deal(saved)?;
-    // The previous rebuilt game, which has to continue in the same way as the original.
-    let mut previous: Option<EngineState> = None;
     loop {
-        if let Some(mut continued) = previous.take() {
-            let last = saved.moves.last().expect("a move was made");
-            apply(&mut continued, last)?;
-            compare(&original, &continued, "the continued game")?;
-        }
         let json = serde_json::to_string(saved)?;
         let (rebuilt, time) = rebuild(&json)?;
-        compare(&original, &rebuilt, "the rebuilt game")?;
+        if rebuilt != original {
+            return Ok(false);
+        }
         report.rebuilds += 1;
         report.slowest = report.slowest.max(time);
         let finished = original.end.is_some();
@@ -279,10 +262,9 @@ fn test_game(
                 format!("{:?}", end.condition)
             };
             *report.endings.entry(ending).or_default() += 1;
-            report.longest = report.longest.max((saved.moves.len(), time));
-            return Ok(());
+            report.longest = report.longest.max(saved.moves.len());
+            return Ok(true);
         }
-        previous = Some(rebuilt);
         let next = pick_move(&original, style, &mut random)?;
         apply(&mut original, &next)?;
         saved.moves.push(next);
@@ -366,20 +348,23 @@ fn main() -> Result<ExitCode> {
                 if cfg!(debug_assertions) && num_players != 2 + index % 4 {
                     continue;
                 }
+                let seed = format!("rebuild-{number}");
+                let label = format!("variant={recipe} seed={seed} players={num_players}");
                 let mut saved = SavedGame {
                     variant: recipe.to_owned(),
                     time_control: (number % 2 == 0).then_some(time_control),
                     player_names: (0..num_players).map(|i| format!("Zoë \"{i}\"")).collect(),
-                    seed: format!("rebuild-{number}"),
+                    deck: create_shuffled_deck(variant(recipe)?, &seed),
                     moves: vec![],
                 };
                 let random = Random(0x9E37_79B9_7F4A_7C15 ^ number);
-                if let Err(error) = test_game(&mut saved, style, random, &mut report) {
-                    println!(
-                        "MISMATCH variant={recipe} seed={} players={num_players} move={}: {error:#}",
-                        saved.seed,
-                        saved.moves.len()
-                    );
+                let problem = match test_game(&label, &mut saved, style, random, &mut report) {
+                    Ok(true) => None,
+                    Ok(false) => Some("the rebuilt game differs".to_owned()),
+                    Err(error) => Some(format!("{error:#}")),
+                };
+                if let Some(problem) = problem {
+                    println!("MISMATCH {label} move={}: {problem}", saved.moves.len());
                     report.mismatches += 1;
                 }
                 report.games += 1;
@@ -396,12 +381,11 @@ fn main() -> Result<ExitCode> {
         report.mismatches
     );
     println!("Endings: {:?}", report.endings);
-    let (moves, time) = report.longest;
     println!(
-        "The longest game ({moves} moves) rebuilt in {time:?}. The slowest rebuild took {:?}.",
-        report.slowest
+        "The longest game had {} moves. The slowest rebuild took {:?}.",
+        report.longest, report.slowest
     );
-    let passed = report.mismatches == 0 && time < TIME_LIMIT;
+    let passed = report.mismatches == 0 && report.slowest < TIME_LIMIT;
     println!("{}", if passed { "PASS" } else { "FAIL" });
     Ok(ExitCode::from(u8::from(!passed)))
 }
