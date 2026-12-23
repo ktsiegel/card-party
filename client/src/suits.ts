@@ -96,12 +96,13 @@ export interface SuitLook {
 }
 
 export function suitLook({ suits, pips }: Variant, suitIndex: number): SuitLook {
-  const { name, fill, fillColors } = suits[suitIndex]!;
+  const { name, fill, fillColors, pip } = suits[suitIndex]!;
   const symbol = SYMBOLS[pips[suitIndex]!];
-  // Katie wants no pink.
+  // Silver for now: whether these may be pink isn't decided yet.
   if (/Pink|Magenta/.test(name)) {
     return { symbol, colors: [SILVER], special: true };
   }
-  const bright = fill && BRIGHT[fill];
+  // Brighter, Berry would look like Sky. Suits that come in shades of a color have the pip `auto`.
+  const bright = fill && pip !== 'auto' && BRIGHT[fill];
   return { symbol, colors: bright ? [bright] : (fillColors ?? [fill]), special: !bright };
 }

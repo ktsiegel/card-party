@@ -23,17 +23,18 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
     if (game === shown) {
       return;
     }
+    // Someone reading older turns stays where they are. New discards can make the list shorter, so
+    // this comes before them.
+    const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
     discards.hidden = turns.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
     }
     if (game && game.state.log !== shown?.state.log) {
-      // Someone reading older turns stays where they are.
-      const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
       list.replaceChildren(...game.state.log.flatMap((entry) => turnRow(entry, game) ?? []));
-      if (atNewest) {
-        scrollToNewest();
-      }
+    }
+    if (atNewest) {
+      scrollToNewest();
     }
     shown = game;
   };

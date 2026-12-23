@@ -17,7 +17,7 @@ class FakeElement {
   hidden = true; // As in index.html.
   scrollTop = 0;
   readonly scrollHeight = 500;
-  readonly clientHeight = 100;
+  clientHeight = 100;
   readonly style = {};
   readonly classList = { toggle: vi.fn() };
   readonly attributes = new Map<string, string>();
@@ -72,7 +72,7 @@ function open() {
   const connection = connect('wss://hanabi.test/socket');
   showPanels(connection, discards as never, turns as never);
   enter();
-  return { discards, turns, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
+  return { connection, discards, turns, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
 }
 
 beforeEach(() => {
@@ -122,7 +122,7 @@ function expected(count: number) {
 }
 
 test('both panels are right after every move, and after a reconnect', () => {
-  const { discards, turns, lines } = open();
+  const { connection, discards, turns, lines } = open();
   expect([discards.hidden, turns.hidden]).toEqual([true, true]);
   say(start(moves.slice(0, 1)));
   expect([discards.hidden, turns.hidden]).toEqual([false, false]);
@@ -197,10 +197,13 @@ test('both panels are right after every move, and after a reconnect', () => {
   // A restart begins with empty panels.
   say(start(moves.slice(0, 1), { game: 8 }));
   expect([discards.text, lines()]).toEqual(['Discards: none', []]);
+
+  connection.forgetSeat();
+  expect([discards.hidden, turns.hidden]).toEqual([true, true]);
 });
 
 test('new turns scroll into view, unless you are reading older ones', () => {
-  const { turns } = open();
+  const { discards, turns } = open();
   say(start(moves.slice(0, 20)));
   turns.onToggle();
   expect(turns.scrollTop).toBe(500);
@@ -210,6 +213,35 @@ test('new turns scroll into view, unless you are reading older ones', () => {
   turns.scrollTop = 150;
   say({ type: 'gameEvents', events: moves[21]! });
   expect(turns.scrollTop).toBe(150);
+
+  // A new row of discards leaves less room for the list.
+  say(start(moves.slice(0, 24)));
+  turns.scrollTop = 400;
+  discards.classList.toggle.mockImplementation(() => {
+    turns.clientHeight = 60;
+  });
+  say({ type: 'gameEvents', events: moves[24]! });
+  expect(turns.clientHeight).toBe(60);
+  expect(turns.scrollTop).toBe(500);
+});
+
+test('a color clue shows a symbol only if one suit has just that color', () => {
+  const { lines } = open();
+  const variant = {
+    ...rules,
+    suits: [
+      ...rules.suits,
+      { id: 'tomato', name: 'Tomato', pip: 'auto', clueColors: ['Red'] },
+      { id: 'mahogany', name: 'Mahogany', fill: '#660000', pip: 'auto', clueColors: ['Red'] },
+      { id: 'lime', name: 'Lime', fill: '#00ff00', pip: 'auto', clueColors: ['Yellow', 'Green'] },
+    ],
+    variant: { ...rules.variant, suits: ['Tomato', 'Mahogany', 'Lime', 'Blue', 'Rainbow'] },
+  };
+  say(start(moves.slice(0, 1), { variant }));
+  const clue = (color: number) => ({ type: 'clue', playerIndex: 0, receiverIndex: 1, orders: [5], clue: { type: 'color', color } });
+  say({ type: 'gameEvents', events: z.array(gameEventSchema).parse([0, 1, 2, 3].map(clue)) });
+  const told = lines().map((line) => line.replace(/^\d+ Ana told you (\w+) ×1$/, '$1'));
+  expect(told).toEqual(['Red', 'Yellow', 'Green', 'Blue']);
 });
 
 test('says only what the server said', () => {
