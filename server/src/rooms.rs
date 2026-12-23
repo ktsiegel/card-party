@@ -15,9 +15,9 @@
 //! lobby, the next player takes over after `HOLD`, until the host comes back. After the start, the
 //! host means nothing.
 //!
-//! A lobby or a finished game with nobody connected is deleted after `EMPTY`, and an unfinished game
-//! after 24 hours without use. If there are `MAX_ROOMS`, the room that has been empty the longest
-//! makes way for a new one.
+//! With nobody connected, a lobby is deleted after `EMPTY_LOBBY` and a finished game after
+//! `EMPTY_FINISHED`. Any room is deleted after 24 hours without use. If there are `MAX_ROOMS`, the
+//! room that has been empty the longest makes way for a new one.
 //!
 //! For C15 (live server):
 //! - `G` is `GameSession`. Give `Rooms::new` a function that says whether its `status()` is
@@ -50,8 +50,10 @@ use unicode_normalization::UnicodeNormalization;
 
 /// With this many rooms, one guess at a code is right with a chance of 1 in 887,000.
 pub const MAX_ROOMS: usize = 1000;
-/// How long a lobby or a finished game is kept with nobody connected.
-pub const EMPTY: Duration = Duration::from_secs(10 * 60);
+/// How long a lobby is kept with nobody connected, so that friends can be slow to open a link.
+pub const EMPTY_LOBBY: Duration = Duration::from_secs(60 * 60);
+/// How long a finished game is kept with nobody connected.
+pub const EMPTY_FINISHED: Duration = Duration::from_secs(10 * 60);
 /// How long a player who disconnects still holds their seat in the lobby.
 pub const HOLD: Duration = Duration::from_secs(60);
 /// How long after a start, or an attempt to restart, the game can be restarted.
@@ -520,10 +522,13 @@ impl<G> Rooms<G> {
     pub fn delete_expired(&mut self, now: Instant) {
         let within = |time, limit| now.saturating_duration_since(time) < limit;
         self.rooms.retain(|_, room| {
-            let game = room.game.as_ref();
-            let unfinished = game.is_some_and(|game| !(self.is_finished)(&game.state));
-            let recent = room.emptied().is_some_and(|time| within(time, EMPTY));
-            within(room.last_used, EXPIRY) && (unfinished || !room.is_empty() || recent)
+            let limit = match &room.game {
+                None => EMPTY_LOBBY,
+                Some(game) if (self.is_finished)(&game.state) => EMPTY_FINISHED,
+                Some(_) => EXPIRY,
+            };
+            let recent = room.emptied().is_some_and(|time| within(time, limit));
+            within(room.last_used, EXPIRY) && (!room.is_empty() || recent)
         });
     }
 
@@ -991,8 +996,12 @@ mod tests {
     }
 
     #[test]
-    fn empty_rooms_are_deleted_unless_their_game_is_unfinished() {
-        for (state, limit) in [("lobby", EMPTY), ("finished", EMPTY), ("playing", EXPIRY)] {
+    fn empty_rooms_are_deleted_after_a_time_that_depends_on_their_game() {
+        for (state, limit) in [
+            ("lobby", EMPTY_LOBBY),
+            ("finished", EMPTY_FINISHED),
+            ("playing", EXPIRY),
+        ] {
             let (mut rooms, now) = setup();
             let (host, token) = create(&mut rooms, now);
             let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
@@ -1012,7 +1021,7 @@ mod tests {
             let now = now + EXPIRY / 2;
             assert!(exists(&mut rooms, now), "{state}");
             rooms.disconnect(&ana, now);
-            let now = now + EMPTY - second;
+            let now = now + EMPTY_FINISHED - second;
             let (host, _) = rooms.reconnect(&token, now).ok().unwrap();
             rooms.disconnect(&host, now);
             assert!(exists(&mut rooms, now + limit - second), "{state}");
@@ -1052,7 +1061,7 @@ mod tests {
         for player in players {
             rooms.disconnect(player, now);
         }
-        rooms.delete_expired(now + EMPTY);
+        rooms.delete_expired(now + EMPTY_FINISHED);
         assert!(rooms.room_by_code(host.code()).is_none());
     }
 
