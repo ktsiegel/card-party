@@ -129,13 +129,8 @@ impl JoinLimiter {
     }
 }
 
-/// The home that an address belongs to.
-pub(crate) fn home(address: IpAddr) -> Prefix {
-    prefixes(address)[0]
-}
-
 /// The home and the wider network that an address belongs to.
-fn prefixes(address: IpAddr) -> [Prefix; 2] {
+pub(crate) fn prefixes(address: IpAddr) -> [Prefix; 2] {
     let (bits, lengths) = match address.to_canonical() {
         IpAddr::V4(v4) => (v4.to_ipv6_mapped().to_bits(), [128, 96 + 24]),
         IpAddr::V6(v6) => (v6.to_bits(), [64, 48]),

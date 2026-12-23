@@ -18,12 +18,12 @@
 //! - Always call `disconnect` when a connection ends, also when its task fails. Otherwise its player
 //!   looks connected until the room expires.
 //! - Send `room` again when `HOLD` has passed since a `disconnect`, as the host may have changed.
-//! - A browser that has a seat may create or join another room. Only if that succeeds, call
-//!   `disconnect` on its old `Connection`.
+//! - A browser that has a seat may create or join another room. Only if that succeeds, call `leave`
+//!   on its old `Connection`. After `disconnect`, the old room could still deal them in.
 //! - `join` limits guesses at codes. Don't answer in any other way whether a code exists.
 //! - Call `delete_expired` regularly, also when nobody creates or joins a room.
 
-use crate::join_limiter::{Blocked, JoinLimiter, Prefix, home};
+use crate::join_limiter::{Blocked, JoinLimiter, Prefix, prefixes};
 use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, Name, Recipe, RoomCode, RoomPlayer, SeatToken, ServerMessage,
 };
@@ -41,6 +41,8 @@ pub const MAX_ROOMS: usize = 1000;
 /// Rooms created from one home, so that no home can take up all of `MAX_ROOMS`. It leaves room for
 /// friends who make a new one for each variant they play.
 pub const MAX_ROOMS_PER_HOME: usize = 20;
+/// Rooms created from one network, as one customer can own a whole IPv6 network of homes.
+pub const MAX_ROOMS_PER_NETWORK: usize = 100;
 /// How long a player who disconnects still holds their seat in the lobby.
 pub const HOLD: Duration = Duration::from_secs(60);
 /// How long after a start, or an attempt to restart, the game can be restarted.
@@ -161,8 +163,8 @@ pub struct Room<G> {
     variant: CuratedVariant,
     game: Option<Game<G>>,
     last_used: Instant,
-    /// Where it was created.
-    home: Prefix,
+    /// The home and the network where it was created.
+    origin: [Prefix; 2],
 }
 
 impl<G> Room<G> {
@@ -268,16 +270,21 @@ impl<G> Rooms<G> {
     ) -> Result<(Connection, SeatToken)> {
         self.creations.start_attempt(address, now)?;
         self.delete_expired(now);
-        let home = home(address);
-        let from_home = self.rooms.values().filter(|room| room.home == home);
-        let home_full = from_home.count() >= MAX_ROOMS_PER_HOME;
+        let origin = prefixes(address);
+        let [from_home, from_network] = [0, 1].map(|n| {
+            let rooms = self.rooms.values();
+            rooms.filter(|room| room.origin[n] == origin[n]).count()
+        });
+        let home_full = from_home >= MAX_ROOMS_PER_HOME;
+        let network_full = from_network >= MAX_ROOMS_PER_NETWORK;
         let mut replaced = None;
-        if home_full || self.rooms.len() >= MAX_ROOMS {
+        if home_full || network_full || self.rooms.len() >= MAX_ROOMS {
             // The lobby that has been empty the longest makes way. Otherwise, abandoned ones could
             // keep people out for a day.
             let empty = self.rooms.iter().filter(|(_, room)| {
                 room.game.is_none()
-                    && (room.home == home || !home_full)
+                    && (room.origin[0] == origin[0] || !home_full)
+                    && (room.origin[1] == origin[1] || !network_full)
                     && !room.players.iter().any(|player| player.holds_seat(now))
             });
             let emptied = |room: &Room<G>| room.players.iter().map(|player| player.left).max();
@@ -297,7 +304,7 @@ impl<G> Rooms<G> {
             variant: CuratedVariant::find(DEFAULT_VARIANT_RECIPE).expect("it is on the list"),
             game: None,
             last_used: now,
-            home,
+            origin,
         };
         self.rooms.insert(code.clone(), room);
         self.add_player(code, name, now)
@@ -378,6 +385,14 @@ impl<G> Rooms<G> {
         if let Ok((room, seat)) = self.seat_mut(connection) {
             room.players[seat].connection = None;
             room.players[seat].left = now;
+        }
+    }
+
+    /// Like `disconnect`, but in the lobby it gives up the seat at once, also for the token.
+    pub fn leave(&mut self, connection: &Connection, now: Instant) {
+        match self.seat_mut(connection) {
+            Ok((room, seat)) if room.game.is_none() => drop(room.players.remove(seat)),
+            _ => self.disconnect(connection, now),
         }
     }
 
@@ -933,6 +948,9 @@ mod tests {
         rooms.disconnect(&ana.ok().unwrap(), now);
         rooms.disconnect(&from_home[0], now);
         let second = Duration::from_secs(1);
+        // It was also used last, which doesn't count.
+        let avatar = rooms.choose_avatar(&from_home[2], Avatar::Fox, now + second);
+        avatar.unwrap();
         rooms.disconnect(&from_home[2], now + second);
         rooms.disconnect(&from_home[1], now + 2 * second);
         let held = now + HOLD;
@@ -946,6 +964,22 @@ mod tests {
         assert_eq!([0, 1, 2].map(|n| exists(&rooms, n)), [true, true, false]);
         create(&mut rooms, 1, now).ok().unwrap();
         assert_eq!([0, 1].map(|n| exists(&rooms, n)), [true, false]);
+
+        // One network can own many homes. Another network's empty lobby doesn't make way for it.
+        let (mut rooms, now) = setup();
+        let other = create(&mut rooms, 0, now).ok().unwrap();
+        rooms.disconnect(&other, now);
+        let mut from_network = |home: usize, now| {
+            let address = IpAddr::from([0x2001, 0xdb8, 0, home as u16, 0, 0, 0, 1]);
+            let created = rooms.create(name("A"), address, now, |_| false);
+            created.map(drop)
+        };
+        for home in 0..MAX_ROOMS_PER_NETWORK {
+            from_network(home, now).unwrap();
+        }
+        let now = now + WINDOW;
+        let next = from_network(MAX_ROOMS_PER_NETWORK, now);
+        assert_eq!(next, Err(ServerFull.into()));
 
         // Making and leaving rooms is limited too.
         let now = now + WINDOW;
@@ -975,15 +1009,25 @@ mod tests {
     fn a_player_can_move_to_another_room() {
         let (mut rooms, now) = setup();
         let (host, _) = create(&mut rooms, now);
-        let (other, _) = create(&mut rooms, now);
+        let (other, token) = create(&mut rooms, now);
         let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
         // A refused join leaves the old seat alone.
         assert!(join(&mut rooms, other.code(), "Host", now).is_err());
         assert_eq!(seat(&rooms, &ana), Ok(index(1)));
         let moved = join(&mut rooms, other.code(), "Ana", now).ok().unwrap();
-        rooms.disconnect(&ana, now);
+        rooms.leave(&ana, now);
         assert_eq!(seat(&rooms, &moved), Ok(index(1)));
-        assert_eq!(lobby(&rooms, &host, now).0, ["Host*", "Ana"]);
+        assert_eq!(lobby(&rooms, &host, now).0, ["Host*"]);
+
+        // A lobby that everyone left can still be joined.
+        rooms.leave(&host, now);
+        let ben = join(&mut rooms, host.code(), "Ben", now).ok().unwrap();
+        assert_eq!(lobby(&rooms, &ben, now), (vec!["Ben*".into()], 0));
+
+        // A seat in a started game is kept.
+        rooms.start(&other, now, deal).unwrap();
+        rooms.leave(&other, now);
+        rooms.reconnect(&token, now).ok().unwrap();
     }
 
     #[test]
