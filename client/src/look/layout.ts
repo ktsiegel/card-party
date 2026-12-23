@@ -41,7 +41,8 @@ export interface Layout {
   view: { up: number; across: number };
 }
 
-type Side = [x: number, z: number, turn: number];
+/** Its player stands as in the plan, except for what `player` says. `highest` is for the name. */
+type Side = [x: number, z: number, turn: number, player?: { back?: number; size?: number; below?: number; highest?: number }];
 
 interface Plan extends Omit<Layout, 'hands' | 'players' | 'letters'> {
   yours: [x: number, z: number];
@@ -61,15 +62,16 @@ interface Plan extends Omit<Layout, 'hands' | 'players' | 'letters'> {
 }
 
 function layout({ yours, you, sides, far, back, sizes, inwards = 0, first, last, ...rest }: Plan, letters: number): Layout {
-  const left = sides.map(([x, z, turn]) => ({ x: -x, z, turn }));
-  const right = sides.map(([x, z, turn]) => ({ x, z, turn: -turn })).reverse();
-  const opposite = far === undefined ? [] : [{ x: 0, z: far, turn: 0 }];
-  const hands = [{ x: yours[0], z: yours[1], turn: 0 }, ...left, ...opposite, ...right];
-  const players = hands.map(({ x, z, turn }, i): Stand => {
+  const left = sides.map(([x, z, turn, player]) => ({ x: -x, z, turn, player }));
+  const right = sides.map(([x, z, turn, player]) => ({ x, z, turn: -turn, player })).reverse();
+  const opposite = far === undefined ? [] : [{ x: 0, z: far, turn: 0, player: undefined }];
+  const hands = [{ x: yours[0], z: yours[1], turn: 0, player: undefined }, ...left, ...opposite, ...right];
+  const players = hands.map(({ x, z, turn, player }, i): Stand => {
     if (i === 0) return { ...you, turn: Math.PI };
     const which = x ? 0 : 1;
-    const [dx, dz] = [Math.sin(turn) * back[which], Math.cos(turn) * back[which]];
-    const stand = { x: x - dx, z: z - dz, turn, size: sizes[which], mirrored: x < 0, name: { x: Math.sin(turn) * inwards } };
+    const { back: behind = back[which], size = sizes[which], below, highest } = player ?? {};
+    const [dx, dz] = [Math.sin(turn) * behind, Math.cos(turn) * behind];
+    const stand = { x: x - dx, z: z - dz, turn, size, below, mirrored: x < 0, name: { x: Math.sin(turn) * inwards, y: highest } };
     return { ...stand, ...(i === 1 && first), ...(i === hands.length - 1 && last) };
   });
   return { ...rest, hands, players, letters };
@@ -120,7 +122,7 @@ const WIDE: Record<number, Plan> = {
   5: {
     ...FOUR_WIDE,
     table: { x: 7.29, z: 2.77 },
-    sides: [[5.4, -0.8, 0.808], [1.92, -2.17, 0.161]],
+    sides: [[5.4, -0.8, 0.808], [1.92, -2.17, 0.161, { below: 3.45, highest: 3.4 }]],
     far: undefined,
     yours: [1.11, 2.36],
     stacks: -0.93,
@@ -180,9 +182,9 @@ const NARROW: Record<number, Plan> = {
   4: FOUR_NARROW,
   5: {
     ...FOUR_NARROW,
-    table: { x: 6, z: 2.97 },
+    table: { x: 5.85, z: 2.97 },
     card: 0.886,
-    sides: [[4.53, -0.31, 0.983], [1.67, -1.61, 0.173]],
+    sides: [[4.45, -0.31, 0.9, { back: 1.95, size: 0.98 }], [1.67, -1.61, 0.173]],
     far: undefined,
     yours: [2.07, 2.16],
     stacks: 0.5,
