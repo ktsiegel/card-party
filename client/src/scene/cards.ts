@@ -1,6 +1,6 @@
 import type { KnownCardIdentity, Variant } from '@hanabi-live/game';
-import { ExtrudeGeometry, Mesh, MeshStandardNodeMaterial, Shape, SRGBColorSpace, Texture } from 'three/webgpu';
-import { float, texture } from 'three/tsl';
+import { ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, Shape, SRGBColorSpace, Texture } from 'three/webgpu';
+import { attribute, float, mix, texture, varying } from 'three/tsl';
 import { drawBack, drawCard, HEIGHT, WIDTH } from '../card-face';
 import { ON_TABLE, UNREFLECTED } from './shared';
 
@@ -24,7 +24,7 @@ export interface Cards {
  * A card with softened edges. Its sides are flat but lit as if they bulged a little, so light changes
  * gently across them as it does over real card stock, which is never quite flat.
  *
- * The front comes first and has the first material. The back and the edge have the second.
+ * `aFront` is 1 on the front, and 0 on the back and the edge.
  */
 function cardBody(): ExtrudeGeometry {
   const { width, height, thickness } = CARD;
@@ -41,27 +41,22 @@ function cardBody(): ExtrudeGeometry {
   });
   body.translate(0, 0, soft - thickness / 2);
 
-  // Three.js puts the back before the front, then the edge.
+  // Three.js puts the back first, then the front, then the edge.
   const side = body.groups[0]!.count / 2;
-  for (const { array, itemSize } of Object.values(body.attributes)) {
-    const back = array.slice(0, side * itemSize);
-    array.copyWithin(0, side * itemSize, side * 2 * itemSize);
-    array.set(back, side * itemSize);
-  }
+  const isFront = (i: number): boolean => i >= side && i < side * 2;
   const { position, normal, uv } = body.attributes;
   for (let i = 0; i < position!.count; i++) {
     const [across, up] = [position!.getX(i) / width, position!.getY(i) / height];
     if (i < side * 2) {
       normal!.setXYZ(i, across * 0.3, up * 0.22, normal!.getZ(i));
-      uv!.setXY(i, 0.5 + (i < side ? across : -across), 0.5 + up);
+      uv!.setXY(i, 0.5 + (isFront(i) ? across : -across), 0.5 + up);
     } else {
       // All of the edge is the color of the white border.
       uv!.setXY(i, 0.025, 0.5);
     }
   }
+  body.setAttribute('aFront', new Float32BufferAttribute(Array.from({ length: position!.count }, (_, i) => Number(isFront(i))), 1));
   body.clearGroups();
-  body.addGroup(0, side, 0);
-  body.addGroup(side, position!.count - side, 1);
   return body;
 }
 
@@ -75,9 +70,10 @@ export function makeCards(variant: Variant): Cards {
 
   /**
    * `glow` is how brightly the picture shows whatever the light, and `shade` how strongly the light adds to
-   * it. Both keep cards readable however dark the scene gets.
+   * it. Both keep cards readable however dark the scene gets. `behind` is what shows on the back and the edge, if
+   * not the same: with one material for the whole card, it is one draw call.
    */
-  function print(draw: () => HTMLCanvasElement, glow: number, shade: number): MeshStandardNodeMaterial {
+  function print(draw: () => HTMLCanvasElement, glow: number, shade: number, behind?: MeshStandardNodeMaterial): MeshStandardNodeMaterial {
     const map = new Texture<HTMLCanvasElement>();
     map.colorSpace = SRGBColorSpace;
     map.anisotropy = 8;
@@ -89,8 +85,12 @@ export function makeCards(variant: Variant): Cards {
     const material = new MeshStandardNodeMaterial({ roughness: 0.6 });
     // Sharper than usual, so that symbols don't blur together on a phone.
     const picture = texture(map).bias(float(SHARPEN));
-    material.colorNode = picture.rgb.mul(shade);
-    material.emissiveNode = picture.rgb.mul(glow);
+    const color = picture.rgb.mul(shade);
+    const light = picture.rgb.mul(glow);
+    // Not `select`, which can read a picture only on one side of it. WebGPU doesn't allow that.
+    const front = varying(attribute<'float'>('aFront', 'float'));
+    material.colorNode = behind ? mix(behind.colorNode as typeof color, color, front) : color;
+    material.emissiveNode = behind ? mix(behind.emissiveNode as typeof light, light, front) : light;
     // Three.js doesn't free a material's textures with it.
     material.addEventListener('dispose', () => map.dispose());
     return material;
@@ -102,15 +102,14 @@ export function makeCards(variant: Variant): Cards {
   const fronts = new Map<string, MeshStandardNodeMaterial>();
   function front(face: KnownCardIdentity): MeshStandardNodeMaterial {
     const key = `${face.suitIndex} ${face.rank}`;
-    const known = fronts.get(key) ?? print(() => drawCard(variant, face, 384), 0.7, 0.3);
+    const known = fronts.get(key) ?? print(() => drawCard(variant, face, 384), 0.7, 0.3, back);
     fronts.set(key, known);
     return known;
   }
 
   const show: Cards['show'] = (card, face) => {
-    // With one material, the whole card is one draw call.
     const known = face && variant.suits[face.suitIndex] && variant.ranks.includes(face.rank);
-    card.material = known ? [front(face), back] : back;
+    card.material = known ? front(face) : back;
   };
   return {
     show,
