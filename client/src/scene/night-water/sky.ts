@@ -95,7 +95,8 @@ export function makeSky(): Mesh {
   material.colorNode = air.add(nightLift(air)).add(moon);
 
   const sky = new Mesh(new SphereGeometry(300, 48, 32), material);
-  sky.renderOrder = -10;
+  // Last of all that isn't transparent, so that no work goes into sky that is hidden.
+  sky.renderOrder = 10;
   return sky;
 }
 

@@ -4,8 +4,11 @@ import { fitViewport, sameViewport, type Viewport } from './viewport';
 
 export interface Stage {
   renderer: WebGPURenderer;
-  /** Call every frame. Resizes the drawing buffer, and returns the new viewport only when it changed. */
-  resize(): Viewport | null;
+  /**
+   * Call every frame. Resizes the drawing buffer, and returns the new viewport only when it changed.
+   * `maxPixelRatio` lowers the usual limit, for slower devices.
+   */
+  resize(maxPixelRatio?: number): Viewport | null;
 }
 
 /**
@@ -44,9 +47,9 @@ export async function startStage(
   let current: Viewport | undefined;
   return {
     renderer,
-    resize() {
+    resize(maxPixelRatio) {
       // Checked every frame because no single event covers resizing, zooming and changing monitors.
-      const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
+      const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, maxPixelRatio);
       if (current && sameViewport(current, next)) return null;
       current = next;
       renderer.setDrawingBufferSize(next.width, next.height, next.pixelRatio);

@@ -1,6 +1,7 @@
 import { DirectionalLight, Group, HemisphereLight, SpotLight, Vector2 } from 'three/webgpu';
 import type { Viewport } from '../../viewport';
 import { standIn } from '../animal-light';
+import { takeTurns } from '../quality';
 import type { MakeSetting, Panel } from '../setting';
 import type { Solid } from '../shared';
 import { bakeWood, timber } from '../wood';
@@ -19,10 +20,8 @@ function makeLamp(): SpotLight {
   lamp.position.set(-1.1, 7.2, 2.6);
   lamp.target.position.set(0, 0.8, -0.2);
   lamp.castShadow = true;
-  lamp.shadow.mapSize.set(2048, 2048);
-  lamp.shadow.radius = 5;
   lamp.shadow.bias = -0.0004;
-  // Drawn once a frame, however many reflections there are.
+  // Drawn when `update` says so, and not again for every reflection.
   lamp.shadow.autoUpdate = false;
   return lamp;
 }
@@ -56,6 +55,7 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
   let panels: readonly Panel[] = [];
   /** The picture that the moon was last placed for, if nothing has changed since. */
   let moonlit: Viewport | undefined;
+  const shadowTurns = takeTurns(2);
   return {
     description: 'A lantern-lit table on a dock, beside a lake at night.',
     group,
@@ -65,6 +65,10 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
     setQuality(quality) {
       water.setQuality(quality);
       table.setQuality(quality);
+      lamp.shadow.mapSize.setScalar(quality.shadows);
+      // In the map's own pixels, so that edges stay equally soft.
+      lamp.shadow.radius = (quality.shadows / 2048) * 5;
+      shadowTurns.setQuality(quality);
     },
     arrange(arrangement) {
       table.arrange(arrangement.table);
@@ -76,7 +80,7 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
       moonlit = viewport;
       water.follow(camera);
       lanterns.update(seconds);
-      lamp.shadow.needsUpdate = true;
+      if (shadowTurns.next()) lamp.shadow.needsUpdate = true;
     },
   };
 };

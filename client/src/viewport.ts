@@ -8,11 +8,11 @@ export interface Viewport {
 }
 
 /** Sizes the renderer for a canvas, in CSS pixels. Never returns zero, so aspect ratios stay finite. */
-export function fitViewport(cssWidth: number, cssHeight: number, devicePixelRatio: number): Viewport {
+export function fitViewport(cssWidth: number, cssHeight: number, devicePixelRatio: number, maxPixelRatio = MAX_PIXEL_RATIO): Viewport {
   return {
     width: Math.max(1, cssWidth),
     height: Math.max(1, cssHeight),
-    pixelRatio: Math.min(devicePixelRatio, MAX_PIXEL_RATIO),
+    pixelRatio: Math.min(devicePixelRatio, maxPixelRatio),
   };
 }
 

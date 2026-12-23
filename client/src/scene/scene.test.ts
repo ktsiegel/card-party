@@ -3,19 +3,25 @@ import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
 import type { Viewport } from '../viewport';
 import { makeNightWater } from './night-water/night-water';
-import { FULL } from './quality';
+import { LEVELS } from './quality';
 import { startScene } from './scene';
 import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
 
 const calm = { matches: false };
+const phone = { matches: false };
 /** What happened, in order. */
 let calls: string[] = [];
 let sizes: (Viewport | null)[] = [];
+/** The pixel ratio limit in each frame. */
+let ratios: number[] = [];
 let frame: (now: number) => void;
 
 const stage = {
   renderer: { shadowMap: {}, getRenderTarget() {}, setRenderTarget() {}, setAnimationLoop: async (loop: typeof frame) => (frame = loop) },
-  resize: () => sizes.shift() ?? null,
+  resize(ratio: number) {
+    ratios.push(ratio);
+    return sizes.shift() ?? null;
+  },
 } as unknown as Stage;
 
 const makeSetting: MakeSetting = (camera) => ({
@@ -31,9 +37,10 @@ const makeSetting: MakeSetting = (camera) => ({
 
 beforeEach(() => {
   calls = [];
-  calm.matches = false;
+  ratios = [];
+  calm.matches = phone.matches = false;
   sizes = [{ width: 800, height: 400, pixelRatio: 1 }];
-  vi.stubGlobal('matchMedia', () => calm);
+  vi.stubGlobal('matchMedia', (query: string) => (query.includes('reduced-motion') ? calm : phone));
   // The wood is drawn once, into a texture.
   vi.spyOn(QuadMesh.prototype, 'render').mockImplementation(() => {});
   vi.spyOn(RenderPipeline.prototype, 'render').mockImplementation(() => void calls.push('render'));
@@ -47,10 +54,8 @@ test('a frame runs the steps in order, then the setting, then draws', () => {
     view.camera.position.x = 3;
   });
   frame(0);
-  expect(calls).toEqual([`quality ${FULL.reflections}`, 'first', 'second', 'setting sees camera at 3', 'render']);
+  expect(calls).toEqual([`quality ${LEVELS.high.reflections}`, 'first', 'second', 'setting sees camera at 3', 'render']);
   expect(view.camera.aspect).toBe(2);
-  view.setQuality({ reflections: 0.25 });
-  expect(calls.at(-1)).toBe('quality 0.25');
 });
 
 test('the clock skips long pauses, and stands still with reduced motion', () => {
@@ -65,6 +70,23 @@ test('the clock skips long pauses, and stands still with reduced motion', () => 
   expect(seen.map(({ seconds }) => +(seconds - start).toFixed(3))).toEqual([0, 0.05, 0.15, 0.15]);
   expect(seen.map(({ delta }) => delta)).toEqual([0, 0.05, 0.1, 0.05]);
   expect(seen.at(-1)!.still).toBe(true);
+});
+
+test('a phone starts at medium and goes down if frames stay slow, unless the quality is fixed', () => {
+  phone.matches = true;
+  const view = startScene(stage, makeSetting);
+  let now = 0;
+  const run = (frames: number): void => {
+    for (let i = 0; i < frames; i++) frame((now += 33));
+  };
+  run(1000);
+  expect(ratios[0]).toBe(LEVELS.medium.pixelRatio);
+  expect(ratios.at(-1)).toBe(LEVELS.low.pixelRatio);
+  expect(calls.filter((call) => call.startsWith('quality'))).toEqual([LEVELS.medium, LEVELS.low].map(({ reflections }) => `quality ${reflections}`));
+
+  view.setQuality(LEVELS.high);
+  run(1000);
+  expect(ratios.at(-1)).toBe(LEVELS.high.pixelRatio);
 });
 
 test('steps can tell when the picture changes size', () => {
@@ -96,6 +118,6 @@ test('the dock holds its table, whatever its size, and tells others what stands 
     for (const { x, z, radius } of posts) expect((x / (table.x + radius)) ** 2 + (z / (table.z + radius)) ** 2).toBeGreaterThan(1);
   }
   frame(0);
-  setting.setQuality({ reflections: 0.25 });
+  setting.setQuality(LEVELS.low);
   expect(calls).toEqual(['render']);
 });

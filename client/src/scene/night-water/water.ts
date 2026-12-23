@@ -1,5 +1,6 @@
 import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3 } from 'three/webgpu';
-import { cameraPosition, exp, float, max, mix, normalize, positionWorld, reflector, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { cameraPosition, exp, float, max, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { makeMirror } from '../mirror';
 import type { Quality } from '../quality';
 import { flash, noise, time, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
 import { HAZE, LANTERNS, lightInAir, nightLift, WATER_LEVEL } from './lake';
@@ -27,9 +28,8 @@ export interface Water {
 }
 
 export function makeWater(camera: PerspectiveCamera): Water {
-  const mirror = reflector({ bounces: false });
-  mirror.target.rotation.x = -Math.PI / 2;
-  mirror.reflector.getVirtualCamera(camera).layers.disable(UNREFLECTED);
+  const mirror = makeMirror(camera, WATER_LEVEL, 0);
+  mirror.camera.layers.disable(UNREFLECTED);
 
   /** Where the horizon falls on screen, from 0 at the top. Nothing is mirrored above it. */
   const horizon = uniform(0.4);
@@ -66,7 +66,7 @@ export function makeWater(camera: PerspectiveCamera): Water {
     const offset = vec2(tilt.x.mul(facing.add(0.06)).mul(2.4).div(aspect), nearer.mul(2.8)).mul(perRadian);
     const uv = screenUV.add(offset);
     const limited = vec2(uv.x.clamp(0.002, 0.998), uv.y.max(horizon).min(0.998));
-    mirrored = mirrored.add(mirror.sample(limited.flipX()).rgb.mul(weight));
+    mirrored = mirrored.add(mirror.image.sample(limited.flipX()).rgb.mul(weight));
   }
 
   const waveFacing = facing.add(slope.y.mul(1.2)).clamp(0, 1);
@@ -107,20 +107,17 @@ export function makeWater(camera: PerspectiveCamera): Water {
   // It ends at the nearest hills. Beyond them it would show as a second shore.
   mesh.position.set(0, WATER_LEVEL, -33);
   mesh.layers.set(UNREFLECTED);
-  mirror.target.position.set(0, WATER_LEVEL, 0);
 
   const point = new Vector3();
   return {
     mesh,
-    setQuality({ reflections }) {
-      mirror.reflector.resolutionScale = reflections;
-    },
+    setQuality: mirror.setQuality,
     follow(current) {
       current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
       horizon.value = (1 - point.project(current).y) / 2 + 0.002;
       perRadian.value = 1 / ((current.fov * Math.PI) / 180);
       aspect.value = current.aspect;
-      mirror.target.updateMatrixWorld();
+      mirror.image.target.updateMatrixWorld();
     },
   };
 }
