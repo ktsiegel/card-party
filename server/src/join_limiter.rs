@@ -31,7 +31,7 @@
 //!   join: the connection's own address is the proxy's, which all players share.
 //! - It is unconfirmed that Fly.io overwrites a `Fly-Client-IP` sent by the player. Test
 //!   that on the deployed app with a forged header.
-//! - Keep one limiter behind a lock, and read the clock while holding it.
+//! - `Rooms` has the limiter and uses it for every join. Read the clock while holding its lock.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
@@ -52,7 +52,7 @@ pub const PER_NETWORK: u32 = 100;
 pub const TOTAL: u32 = 1000;
 
 /// An IPv6 prefix and its length. IPv4 is stored in its IPv4-mapped form.
-type Prefix = (u128, u32);
+pub(crate) type Prefix = (u128, u32);
 
 /// An attempt that may go ahead. It can't be copied, so it can't be refunded twice.
 #[derive(Debug)]
@@ -127,6 +127,11 @@ impl JoinLimiter {
             }
         }
     }
+}
+
+/// The home that an address belongs to.
+pub(crate) fn home(address: IpAddr) -> Prefix {
+    prefixes(address)[0]
 }
 
 /// The home and the wider network that an address belongs to.
