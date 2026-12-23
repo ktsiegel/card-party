@@ -1,0 +1,122 @@
+// The discards and the list of turns, over the picture. index.html has their elements and style.
+
+import { getCardName, getClueName, getRankName, type LogEntry } from '@hanabi-live/game';
+import { drawCard } from './card-face.ts';
+import type { Connection, Game } from './connection.ts';
+import { suitLook } from './suits.ts';
+
+/** Their width in CSS pixels, in the biggest windows. */
+const CARD_WIDTH = 44;
+/** With more discards than this, the cards of a suit overlap. */
+const MANY = 16;
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Keeps both panels showing the current game. They are hidden while there is none. */
+export function showPanels(connection: Connection, discards: HTMLElement, turns: HTMLDetailsElement): void {
+  const list = turns.querySelector('ol')!;
+  let shown: Game | undefined;
+  const scrollToNewest = () => {
+    turns.scrollTop = turns.scrollHeight;
+  };
+  const update = () => {
+    const { game } = connection.view();
+    if (game === shown) {
+      return;
+    }
+    discards.hidden = turns.hidden = !game;
+    if (game && game.state.discardStacks !== shown?.state.discardStacks) {
+      showDiscards(discards, game);
+    }
+    if (game && game.state.log !== shown?.state.log) {
+      // Someone reading older turns stays where they are.
+      const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
+      list.replaceChildren(...game.state.log.flatMap((entry) => turnRow(entry, game) ?? []));
+      if (atNewest) {
+        scrollToNewest();
+      }
+    }
+    shown = game;
+  };
+  turns.addEventListener('toggle', scrollToNewest);
+  connection.subscribe(update);
+  update();
+}
+
+function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void {
+  const pixels = Math.round(CARD_WIDTH * Math.max(1, devicePixelRatio));
+  const names: string[] = [];
+  const groups = state.discardStacks.flatMap((stack) => {
+    const cards = stack.map((order) => shown[order]!).sort((a, b) => a.rank - b.rank);
+    if (cards.length === 0) {
+      return [];
+    }
+    names.push(...cards.map(({ suitIndex, rank }) => getCardName(suitIndex, rank, variant)));
+    const faces = cards.map(({ suitIndex, rank }) => drawCard(suitLook(variant, suitIndex), rank, pixels));
+    return [element('span', ...faces)];
+  });
+  panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
+  panel.classList.toggle('many', names.length > MANY);
+  panel.querySelector('div')!.replaceChildren(...groups);
+}
+
+/** Undefined for log entries that aren't a turn, such as the end of the game. */
+function turnRow(entry: LogEntry, game: Game): HTMLElement | undefined {
+  if (entry.type !== 'clue' && entry.type !== 'play' && entry.type !== 'discard') {
+    return undefined;
+  }
+  const { action, turn } = entry;
+  const row = (what: (Node | string)[], ...which: Node[]) =>
+    element(
+      'li',
+      element('small', `${turn}`),
+      player(action.playerIndex, game, 'You'),
+      element('span', ...what),
+      element('span', ...which),
+    );
+
+  if (action.type === 'clue') {
+    const count = element('small', `×${action.orders.length}`);
+    return row(['told ', player(action.receiverIndex, game, 'you')], clueIcon(action.clue, game), count);
+  }
+  const did = { play: 'played', discard: 'discarded', misplay: 'failed to play' }[action.type];
+  const card = game.shown[action.order];
+  // In "Throw It in a Hole", you aren't told which card you played.
+  const icons = card ? [suitIcon(card.suitIndex, game), element('b', getRankName(card.rank))] : [element('b', '?')];
+  return row([did], ...icons);
+}
+
+/** `bdi` keeps a right-to-left name from reordering the rest of the line. */
+function player(seat: number, { players, seat: yours }: Game, you: string): HTMLElement {
+  return element('bdi', seat === yours ? you : players[seat]!);
+}
+
+function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {
+  const { clueColors, suits } = game.variant;
+  const color = clue.type === 'color' ? clueColors[clue.color] : undefined;
+  // The symbol of the only suit with just this color. Some variants have none, or several.
+  const matches = suits.flatMap(({ clueColors: [first, second] }, i) =>
+    color && first?.name === color.name && !second ? i : [],
+  );
+  return matches.length === 1 ? suitIcon(matches[0]!, game) : element('b', getClueName(clue, game.variant));
+}
+
+/** A suit's symbol on its color. */
+function suitIcon(suitIndex: number, { variant }: Game): Element {
+  const { symbol, colors } = suitLook(variant, suitIndex);
+  const icon = document.createElementNS(SVG, 'svg');
+  icon.setAttribute('viewBox', '-75 -75 150 150');
+  icon.setAttribute('role', 'img');
+  icon.setAttribute('aria-label', variant.suits[suitIndex]!.displayName);
+  icon.style.background = colors.length > 1 ? `linear-gradient(${colors.join()})` : colors[0]!;
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', symbol);
+  icon.append(path);
+  return icon;
+}
+
+/** Strings become text, never HTML: some are names that other people typed. */
+function element(tag: string, ...content: (Node | string)[]): HTMLElement {
+  const made = document.createElement(tag);
+  made.append(...content);
+  return made;
+}
