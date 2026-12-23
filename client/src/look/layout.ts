@@ -5,7 +5,9 @@ interface Stand {
   size: number;
   /** The height that nothing may pass, even in a jump, so that you can see over it. Shrinks animals with tall ears. */
   below?: number;
-  /** Where its name goes. Above the tips of its ears, but no higher than `y`. */
+  /** Swaps its left and right, so that it swings a golf club facing you and not away. */
+  mirrored?: true;
+  /** Where its name goes. Above raised arms, but no higher than `y`. */
   name?: { x: number; y?: number };
 }
 
@@ -37,17 +39,17 @@ export interface Layout {
 
 const WIDE: Layout = {
   table: { x: 6.1, z: 2.5 },
-  yours: { x: 1, z: 2.07 },
+  yours: { x: 1.15, z: 2.05 },
   stacks: -1.21,
   far: -2.22,
-  pile: { x: -4.3, z: 1 },
-  bomb: { x: 3.45, z: 1.55, size: 0.36 },
+  pile: { x: -4.35, z: 0.98 },
+  bomb: { x: 3.55, z: 1.5, size: 0.36 },
   side: { x: 4.38, z: -0.7, turn: 0.745 },
   players: [
-    { x: -1.86, z: 4.12, turn: Math.PI, size: 1.15, below: 3 },
-    { x: -6.31, z: -2.79, turn: 0.745, size: 1.41 },
+    { x: -1.95, z: 4.15, turn: Math.PI, size: 1.1, below: 3 },
+    { x: -6.31, z: -2.79, turn: 0.745, size: 1.41, mirrored: true },
     { x: 0, z: -5.15, turn: 0, size: 1.64 },
-    { x: 6.31, z: -2.79, turn: -0.745, size: 1.41, below: 4.16, name: { x: 0, y: 3.5 } },
+    { x: 6.31, z: -2.79, turn: -0.745, size: 1.41, below: 4.16, name: { x: 1.9, y: 3.3 } },
   ],
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05 },
@@ -64,8 +66,8 @@ const NARROW: Layout = {
   bomb: { x: 3.33, z: 1.57, size: 0.36 },
   side: { x: 3.36, z: -0.42, turn: 0.71 },
   players: [
-    { x: -2.1, z: 3.6, turn: Math.PI, size: 1.11, below: 3 },
-    { x: -4.93, z: -2.24, turn: 0.71, size: 1.2, name: { x: 0.65 } },
+    { x: -2.22, z: 3.65, turn: Math.PI, size: 1.02, below: 2.85 },
+    { x: -4.93, z: -2.24, turn: 0.71, size: 1.2, mirrored: true, name: { x: 0.65 } },
     { x: 0, z: -5.15, turn: 0, size: 1.5 },
     { x: 4.93, z: -2.24, turn: -0.71, size: 1.2, name: { x: -0.65 } },
   ],

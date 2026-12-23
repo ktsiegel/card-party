@@ -20,11 +20,11 @@ import {
   Uint16BufferAttribute,
   Vector3,
 } from 'three/webgpu';
-import { attribute, cameraPosition, normalWorld, positionWorld } from 'three/tsl';
+import { attribute, cameraPosition, mix, normalWorld, positionWorld, smoothstep as smooth } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { ON_TABLE, UNREFLECTED, type Vec2, type Vec3 } from './shared';
 
-export const AVATARS = ['penguin', 'bear', 'bunny', 'dog', 'reindeer', 't-rex', 'hippo'] as const;
+export const AVATARS = ['penguin', 'bear', 'bunny', 'dog', 'reindeer', 't-rex', 'hippo', 'sheep', 'fox'] as const;
 export type AvatarName = (typeof AVATARS)[number];
 
 /** What `Avatar.play` can do, with the names to show for them. */
@@ -78,31 +78,32 @@ function paint(geometry: BufferGeometry, { color, roughness = 0.78, glow = 0 }: 
   const count = geometry.getAttribute('position').count;
   geometry.deleteAttribute('uv');
   geometry.setAttribute('color', new Float32BufferAttribute(Array.from({ length: count }, () => [r, g, b]).flat(), 3));
+  geometry.setAttribute('second', new Float32BufferAttribute(new Float32Array(count * 4), 4));
   geometry.setAttribute('finish', new Float32BufferAttribute(Array.from({ length: count }, () => [roughness, glow]).flat(), 2));
   return geometry;
 }
 
-/** Changes the color of each vertex, given where it is and which way it faces. */
-function repaint(geometry: BufferGeometry, change: (color: Color, point: Vector3, normal: Vector3) => void): BufferGeometry {
+/**
+ * Gives each vertex a second color, and how much of it shows: none at 0, all at 1. The amount goes on past
+ * both, so that it varies evenly and its edge, found for each pixel, is smooth however few vertices there are.
+ */
+function repaint(geometry: BufferGeometry, second: (point: Vector3, normal: Vector3) => [color: string, amount: number]): BufferGeometry {
   const position = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
-  const colors = geometry.getAttribute('color');
+  const seconds = geometry.getAttribute('second');
   for (let i = 0; i < position.count; i++) {
-    const color = new Color(colors.getX(i), colors.getY(i), colors.getZ(i));
-    change(color, new Vector3().fromBufferAttribute(position, i), new Vector3().fromBufferAttribute(normals, i));
-    colors.setXYZ(i, color.r, color.g, color.b);
+    const [color, amount] = second(new Vector3().fromBufferAttribute(position, i), new Vector3().fromBufferAttribute(normals, i));
+    const { r, g, b } = new Color(color);
+    seconds.setXYZW(i, r, g, b, amount);
   }
   return geometry;
 }
 
 /** Another color on the side that faces forward: the inside of an ear, or the sole of a foot. */
-function lined(geometry: BufferGeometry, color: string): BufferGeometry {
-  const lining = new Color(color);
-  return repaint(geometry, (coat, _, normal) => coat.lerp(lining, smoothstep(normal.z, 0.82, 0.95)));
-}
+const lined = (geometry: BufferGeometry, color: string): BufferGeometry => repaint(geometry, (_, { z }) => [color, (z - 0.76) / 0.16]);
 
 /** What a face can do. Each is a morph target of the parts it changes. */
-const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail'] as const;
+const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh'] as const;
 type Expression = (typeof EXPRESSIONS)[number];
 
 /** Gives part of a face other shapes, with as many vertices, for some expressions. */
@@ -227,13 +228,14 @@ class Clay {
     return this.hit(new Vector3(x, y, 2.5).applyAxisAngle(UP, turn), new Vector3(0, 0, -1).applyAxisAngle(UP, turn));
   }
 
-  private colorAt(point: Vector3): Color {
-    const color = new Color(this.coat.color);
+  /** The dab that shows most at a point, and how much. */
+  private dabAt({ x, y, z }: Vector3): [color: string, amount: number] {
+    let most: [string, number] = [this.coat.color, -9];
     for (const [dab, at, size] of this.dabs) {
-      const near = Math.hypot((point.x - at[0]) / size[0], (point.y - at[1]) / size[1], (point.z - at[2]) / size[2]);
-      color.lerp(new Color(dab), 1 - smoothstep(near, 0.72, 1.15));
+      const amount = (1.15 - Math.hypot((x - at[0]) / size[0], (y - at[1]) / size[1], (z - at[2]) / size[2])) / 0.43;
+      if (amount > most[1]) most = [dab, amount];
     }
-    return color;
+    return most;
   }
 
   /** The whole shape. The first lump must see all of the surface from its center. */
@@ -253,7 +255,7 @@ class Clay {
       position.setXYZ(i, point.x, point.y, point.z);
       normals.setXYZ(i, normal.x, normal.y, normal.z);
     }
-    return repaint(paint(geometry, this.coat), (color, point) => color.copy(this.colorAt(point)));
+    return repaint(paint(geometry, this.coat), (point) => this.dabAt(point));
   }
 
   /** Smooths the shading where another part comes out of this shape, so that it looks grown, not stuck on. */
@@ -263,10 +265,15 @@ class Clay {
     for (let i = 0; i < position.count; i++) {
       const point = new Vector3().fromBufferAttribute(position, i);
       const own = new Vector3().fromBufferAttribute(normals, i);
-      const { x, y, z } = this.normal(point).lerp(own, smoothstep(this.distance(point), 0, 0.07)).normalize();
+      const { x, y, z } = this.normal(point).lerp(own, smoothstep(this.distance(point), 0, 0.12)).normalize();
       normals.setXYZ(i, x, y, z);
     }
     return part;
+  }
+
+  /** The surface seen from above. */
+  over(x: number, z: number): Vector3 {
+    return this.hit(new Vector3(x, 2.6, z), new Vector3(0, -1, 0));
   }
 
   /** An oval of color lying on the shape, fading out over the outer `fade` of its width. */
@@ -285,9 +292,11 @@ class Clay {
     }
     paint(geometry, { ...this.coat, color });
     let i = 0;
-    return repaint(geometry, (dab, point) => {
+    return repaint(geometry, (point) => {
       const out = new Vector3().fromBufferAttribute(flat, i++).applyAxisAngle(FRONT, -spin);
-      if (fade) dab.lerp(this.colorAt(point), smoothstep(Math.hypot(out.x / width, out.y / height), 1 - fade, 1) * 0.75 + 0.25);
+      const [dab, amount] = this.dabAt(point);
+      const under = new Color(this.coat.color).lerp(new Color(dab), smoothstep(amount, 0, 1));
+      return [`#${under.getHexString()}`, fade ? 0.33 + (0.67 * (Math.hypot(out.x / width, out.y / height) - 1 + fade)) / fade : 0];
     });
   }
 
@@ -315,15 +324,30 @@ class Clay {
     const low = y - drop * 0.7;
     const flat = curve([0, low], [width * 0.25, low], [width * 0.55, low - 0.003], [width * 0.8, low - 0.02]);
     const wail = curve([0, y], [width * 0.3, y - 0.005], [width * 0.65, y - 0.03], [width * 0.85, y - 0.08]);
-    return [...both(express(smile, { flat, wail })), this.wail(y - 0.055, width * 0.62, 0.055)];
+    return [...both(express(smile, { flat, wail })), this.open(y - 0.09, width * 0.72, 0.09, y - drop - 0.02)];
   }
 
-  /** An open mouth, hidden inside the head until it wails. */
-  wail(y: number, width: number, height: number): BufferGeometry {
-    const wail = this.dot(MOUTH, 0, y, [width, height, 0.025]);
+  /** An open mouth, a speck just under the surface until it wails, or laughs with a flat top. */
+  open(y: number, width: number, height: number, laughAt = y): BufferGeometry {
+    const hidden = ball(MOUTH, [0, 0, 0], [0.12, 0.12, 0.12]);
+    // Laid along the surface, so that the face never pokes through.
+    const opened = (at: number, wide: number, high: number, top = high): BufferGeometry => {
+      const mouth = hidden.clone();
+      const position = mouth.getAttribute('position');
+      const normals = mouth.getAttribute('normal');
+      for (let i = 0; i < position.count; i++) {
+        const [x, up, out] = [normals.getX(i) * wide, normals.getY(i) * high, normals.getZ(i)];
+        const point = this.touch(x, at + Math.min(up, top + 0.25 * Math.abs(x)));
+        const normal = this.normal(point);
+        point.addScaledVector(normal, 0.006 + out * 0.012);
+        position.setXYZ(i, point.x, point.y, point.z);
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+      return mouth;
+    };
+    const shapes = { wail: opened(y, width, height), laugh: opened(laughAt, width * 1.4, height * 1.35, 0.02) };
     const { x, y: up, z } = this.touch(0, y);
-    const hidden = wail.clone().translate(-x, -up, -z).scale(0.01, 0.01, 0.01).translate(x, up, z - 0.05);
-    return express(hidden, { wail });
+    return express(hidden.scale(0.01, 0.01, 0.01).translate(x, up, z - 0.003), shapes);
   }
 
   /**
@@ -331,7 +355,6 @@ class Clay {
    * become curved lines, with the highlights hidden inside.
    */
   eyes(x: number, y: number, size: number): BufferGeometry[] {
-    const shine = new Color('#8a4a22');
     return [-x, x].flatMap((side) => {
       const point = this.touch(side, y);
       // Turned only part of the way with the surface, so both look ahead.
@@ -345,9 +368,7 @@ class Clay {
       };
       return [
         // Brown light gathers at the bottom, opposite the highlight.
-        repaint(eye(18, INK, [0, 0, 0.16], [0.88, 1.06, 0.55]), (color, { x, y }) =>
-          color.lerp(shine, 0.75 * smoothstep(-y - Math.abs(x) * 0.4, 0.25, 1)),
-        ),
+        repaint(eye(18, INK, [0, 0, 0.16], [0.88, 1.06, 0.55]), ({ x, y }) => ['#8a4a22', 0.75 * smoothstep(-y - Math.abs(x) * 0.4, 0.25, 1)]),
         eye(16, SPARKLE, [-0.27, 0.38, 0.62], [0.28, 0.3, 0.1]),
         eye(10, SPARKLE, [0.3, -0.36, 0.64], [0.13, 0.13, 0.06]),
       ].map((part, i) => {
@@ -397,15 +418,49 @@ interface Animal {
   mouth: BufferGeometry[];
   /** The arm at +x, resting. The other is its mirror image. */
   arm: Arm;
-  /** An ear that twitches now and then, by `reach` radians. Animals without one twitch their arms. */
-  ear?: { part: BufferGeometry; pivot: Point; reach: number };
+  /** Ears, tails and ends of scarves, which trail behind when what they hang `on` moves. */
+  loose: Loose[];
+  manner: Manner;
+  /** Its own way to do some of the actions. */
+  moves?: Partial<Record<ActionId, Action>>;
 }
+
+interface Loose {
+  part: BufferGeometry;
+  on: 'head' | 'chest' | 'hips';
+  /** It swings about `pivot`, and `tip` is what lags. */
+  pivot: Point;
+  tip: Point;
+  /** Radians it turns by now and then on its own, or all the time. */
+  twitch?: number;
+  wag?: number;
+}
+
+/** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 for most. */
+interface Manner {
+  /** How quickly it moves. */
+  pace: number;
+  /** How far it overshoots. */
+  bounce: number;
+  hop: number;
+  /** How far it squashes when it lands. */
+  weight: number;
+  /** Rolls from side to side, steps from foot to foot, and jiggles, while it acts. */
+  waddle?: number;
+  step?: number;
+  jiggle?: number;
+}
+/** A pair of ears. */
+const ears = (part: BufferGeometry, [px, py, pz]: Point, [tx, ty, tz]: Point, twitch: number): Loose[] => [
+  { part, on: 'head', pivot: [px, py, pz], tip: [tx, ty, tz], twitch },
+  { part: mirror(part), on: 'head', pivot: [-px, py, pz], tip: [-tx, ty, tz] },
+];
 
 /** An arm that bends at the elbow, with a `paw` of another color. */
 function bent(body: Clay, coat: Paint, shoulder: Point, elbow: Point, hand: Point, radii: number[], { paw = coat.color, flat = 1 } = {}): Arm {
   const arm = body.join(limb(coat, [shoulder, elbow, hand], radii, flat));
   const end = new Vector3(...hand);
-  repaint(arm, (color, point) => color.lerp(new Color(paw), 1 - smoothstep(point.distanceTo(end), 0.17, 0.22)));
+  repaint(arm, (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
   return { shoulder, elbow, hand, parts: [arm] };
 }
 
@@ -429,7 +484,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       blue,
       [[[0, 0.38, 0], [0.54, 0.6, 0.48]], [[0, 0.92, 0], [0.4, 0.32, 0.35]]],
       // A darker back, like a tailcoat.
-      [[navy, [0, 0.36, -0.5], [0.42, 0.52, 0.42]], [pale, [0, 1, -0.36], [0.34, 0.2, 0.3]]],
+      [[navy, [0, 0.36, -0.5], [0.42, 0.52, 0.42]]],
     );
     const head = new Clay(
       blue,
@@ -445,6 +500,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const beak = (y: number, width: number, height: number, length: number) =>
       limb(orange, [[0, 0, 0.42], [0, 0, 0.56], [0, -0.03, 0.5 + length]], [0.11, 0.1, 0.03]).scale(width, height, 1).translate(0, y, 0);
     const jaw = beak(1.3, 0.95, 0.5, 0.22);
+    const dropped = (turn: number) => jaw.clone().translate(0, -1.3, -0.45).rotateX(turn).translate(0, 1.27, 0.45);
     return {
       bodyClay: body,
       headClay: head,
@@ -452,7 +508,6 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         body.mesh(32),
         body.patch(white, 0, 0.44, 0.4, 0.52),
         ...both(ball(orange, [0.23, foot(0.075), 0.2], [0.2, 0.075, 0.27], [0, 0.3, 0])),
-        body.join(limb({ color: navy }, [[0, 0.12, -0.34], [0, 0.05, -0.56], [0, 0.2, -0.78]], [0.16, 0.15, 0.05])),
       ],
       head: [
         head.mesh(32),
@@ -462,23 +517,31 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         // Golden patches like a king penguin's, which show from behind.
         ...both(head.patch('#ffc04d', 0, 1.32, 0.13, 0.22, { turn: 2, spin: 0.2, fade: 0.35 })),
         beak(1.36, 1.35, 0.72, 0.3),
-        head.join(limb(blue, [[0, 1.88, 0], [0.01, 2.04, 0], [0.13, 2.13, 0.02]], [0.08, 0.06, 0.02])),
-        head.join(limb(blue, [[0, 1.88, 0], [-0.05, 1.99, 0], [-0.15, 2.03, 0.02]], [0.08, 0.05, 0.02])),
         ...face.blush(0.27, 1.31, 0, 0.11),
       ],
       mouth: [
-        express(jaw, { wail: jaw.clone().translate(0, -1.3, -0.45).rotateX(0.45).translate(0, 1.27, 0.45) }),
-        head.wail(1.25, 0.09, 0.06),
+        express(jaw, { wail: dropped(0.55), laugh: dropped(0.7) }),
+        head.open(1.25, 0.1, 0.075),
       ],
       eye: [0.21, 1.48, 0.108],
       arm: bent(body, blue, [0.37, 0.92, 0], [0.62, 0.72, 0.03], [0.76, 0.42, 0.09], [0.12, 0.15, 0.07], { flat: 0.5, paw: pale }),
+      loose: [
+        ...[limb(blue, [[0, 1.88, 0], [0.01, 2.04, 0], [0.13, 2.13, 0.02]], [0.08, 0.06, 0.02]), limb(blue, [[0, 1.88, 0], [-0.05, 1.99, 0], [-0.15, 2.03, 0.02]], [0.08, 0.05, 0.02])].map(
+          (part): Loose => ({ part: head.join(part), on: 'head', pivot: [0, 1.88, 0], tip: [0, 2.13, 0] }),
+        ),
+        {
+          part: body.join(limb({ color: navy }, [[0, 0.12, -0.34], [0, 0.05, -0.56], [0, 0.2, -0.78]], [0.16, 0.15, 0.05])),
+          on: 'hips', pivot: [0, 0.12, -0.36], tip: [0, 0.2, -0.78], twitch: 0.3,
+        },
+      ],
+      // Stiff, rocking from foot to foot.
+      manner: { pace: 1.1, bounce: 0.6, hop: 0.75, weight: 0.8, waddle: 0.13, step: 0.05 },
     };
   },
 
   bear() {
-    const fur: Paint = { color: '#81502f' };
-    const honey = '#f6cf95';
-    const dark = '#4f2d1c';
+    const fur: Paint = { color: '#8a5632' };
+    const honey = '#ffdca6';
     const red: Paint = { color: '#e8503f' };
     const body = new Clay(
       fur,
@@ -488,33 +551,39 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const head = new Clay(
       fur,
       [[[0, 1.42, 0], [0.61, 0.52, 0.5]], [[0, 1.26, 0.1], [0.54, 0.33, 0.4]], [[0, 1.27, 0.46], [0.23, 0.17, 0.17]]],
-      [[honey, [0, 1.26, 0.62], [0.27, 0.205, 0.24]]],
+      [[honey, [0, 1.25, 0.62], [0.33, 0.24, 0.27]]],
     );
     const ear = head.join(lined(ball(fur, [0.44, 1.83, -0.02], [0.2, 0.2, 0.12], [0, 0.2, 0]), honey));
     return {
       bodyClay: body,
       headClay: head,
       body: [
-        body.mesh(36),
+        body.mesh(33),
         ...both(leg(body, fur, 0.29, 0.19)),
-        ...both(ball({ color: dark }, [0.31, foot(0.11), 0.1], [0.2, 0.11, 0.27], [0, 0.25, 0])),
-        ball(fur, [0, 0.24, -0.5], [0.15, 0.15, 0.13]),
+        ...both(repaint(ball(fur, [0.31, foot(0.11), 0.1], [0.2, 0.11, 0.27], [0, 0.25, 0]), ({ z }) => [honey, (z - 0.14) / 0.08])),
         // A neckerchief, knotted at the back.
         ring(red, 0.95, 0.42, 0.055),
         ball(red, [0, 0.93, -0.42], [0.08, 0.075, 0.06]),
-        limb(red, [[0, 0.93, -0.43], [0.13, 0.8, -0.5], [0.2, 0.66, -0.5]], [0.04, 0.08, 0.07], 0.4),
-        limb(red, [[0, 0.93, -0.43], [-0.11, 0.78, -0.5], [-0.13, 0.62, -0.51]], [0.04, 0.08, 0.07], 0.4),
       ],
       head: [
-        head.mesh(46),
+        head.mesh(43),
         head.dot(NOSE, 0, 1.36, [0.095, 0.068, 0.06]),
         ...head.blush(0, 1.27, 0.75, 0.14),
-        mirror(ear),
+        // A cowlick.
+        ...[-0.09, 0.03, 0.13].map((x) => head.join(limb(fur, [[x * 0.5, 1.88, 0.05], [x, 2.02, 0.08], [x * 1.9 + 0.04, 2.05, 0.17]], [0.07, 0.055, 0.015]))),
       ],
       mouth: head.smile(1.27, 0.12, 0.06),
       eye: [0.25, 1.48, 0.088],
-      arm: bent(body, fur, [0.42, 0.82, 0.03], [0.64, 0.58, 0.08], [0.6, 0.32, 0.24], [0.14, 0.15, 0.155], { paw: dark }),
-      ear: { part: ear, pivot: [0.38, 1.7, -0.02], reach: -0.16 },
+      arm: bent(body, fur, [0.42, 0.82, 0.03], [0.64, 0.58, 0.08], [0.6, 0.32, 0.24], [0.14, 0.15, 0.155], { paw: honey }),
+      loose: [
+        ...ears(ear, [0.38, 1.7, -0.02], [0.5, 1.98, -0.02], -0.16),
+        { part: ball(fur, [0, 0.24, -0.5], [0.15, 0.15, 0.13]), on: 'hips', pivot: [0, 0.24, -0.38], tip: [0, 0.24, -0.62], twitch: 0.3 },
+        ...[limb(red, [[0, 0.93, -0.43], [0.13, 0.8, -0.5], [0.2, 0.66, -0.5]], [0.04, 0.08, 0.07], 0.4), limb(red, [[0, 0.93, -0.43], [-0.11, 0.78, -0.5], [-0.13, 0.62, -0.51]], [0.04, 0.08, 0.07], 0.4)].map(
+          (part, i): Loose => ({ part, on: 'chest', pivot: [0, 0.93, -0.43], tip: [i ? -0.13 : 0.2, 0.64, -0.51] }),
+        ),
+      ],
+      // Big, soft and in no hurry.
+      manner: { pace: 0.88, bounce: 0.95, hop: 0.85, weight: 1.3, waddle: 0.07, jiggle: 0.6 },
     };
   },
 
@@ -555,11 +624,9 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...both(leg(body, fur, 0.22, 0.15)),
         // The longest feet of them all.
         ...both(ball(fur, [0.24, foot(0.09), 0.17], [0.145, 0.09, 0.33], [0, 0.2, 0])),
-        ball({ color: white }, [0, 0.2, -0.44], [0.17, 0.17, 0.15]),
       ],
       head: [
         head.mesh(42),
-        lined(folded, pink),
         head.dot({ color: pink, roughness: 0.4 }, 0, 1.325, [0.06, 0.042, 0.04]),
         ...both(head.line(TOOTH, [0.026, 0.026], [0.027, 1.22], [0.027, 1.145])),
         ...head.blush(0, 1.27, 0.68, 0.15),
@@ -568,7 +635,13 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       eye: [0.24, 1.46, 0.118],
       // Paws held together at the chest.
       arm: bent(body, fur, [0.28, 0.8, 0.06], [0.42, 0.62, 0.22], [0.15, 0.6, 0.45], [0.105, 0.115, 0.1], { paw: white }),
-      ear: { part: lined(upright, pink), pivot: [-0.2, 1.75, -0.05], reach: 0.14 },
+      loose: [
+        { part: lined(upright, pink), on: 'head', pivot: [-0.2, 1.75, -0.05], tip: [-0.32, 2.62, -0.04], twitch: 0.14 },
+        { part: lined(folded, pink), on: 'head', pivot: [0.2, 1.75, -0.05], tip: [0.5, 2.33, 0], twitch: 0 },
+        { part: ball({ color: white }, [0, 0.2, -0.44], [0.17, 0.17, 0.15]), on: 'hips', pivot: [0, 0.2, -0.33], tip: [0, 0.2, -0.58], twitch: 0.5 },
+      ],
+      // All springs.
+      manner: { pace: 1.25, bounce: 1.5, hop: 1.05, weight: 0.9 },
     };
   },
 
@@ -593,7 +666,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const ear = head.join(
       limb({ color: brown }, [[0.28, 1.84, -0.03], [0.5, 1.82, 0.02], [0.63, 1.52, 0.08], [0.6, 1.18, 0.14]], [0.09, 0.14, 0.19, 0.14], 0.5),
     );
-    const tongue = head.dot({ color: '#ff8b9c', roughness: 0.5, glow: 0.15 }, 0.06, 1.13, [0.055, 0.095, 0.022]);
+    const tongue = head.line({ color: '#ff8b9c', roughness: 0.5, glow: 0.15 }, [0.045, 0.055, 0.05], [0.085, 1.23], [0.09, 1.165], [0.095, 1.1]);
     const arm = bent(body, fur, [0.33, 0.8, 0.05], [0.52, 0.58, 0.1], [0.48, 0.34, 0.26], [0.12, 0.115, 0.12]);
     arm.parts.push(ball({ color: white }, [0.475, 0.31, 0.28], [0.13, 0.12, 0.13]));
     return {
@@ -601,11 +674,10 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       headClay: head,
       body: [
         body.mesh(34),
-        ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.375, 0.05),
+        ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.35, 0.055),
         ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.84, 0.4], [0.075, 0.08, 0.03], [-0.15, 0, 0]),
         ...both(leg(body, fur, 0.24, 0.16)),
         ...both(ball({ color: white }, [0.26, foot(0.1), 0.1], [0.165, 0.1, 0.24], [0, 0.2, 0])),
-        body.join(limb({ color: brown }, [[0, 0.24, -0.36], [0.06, 0.38, -0.62], [0.2, 0.7, -0.6]], [0.1, 0.1, 0.06])),
       ],
       head: [
         head.mesh(48),
@@ -614,15 +686,22 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         head.patch(brown, -0.2, 1.71, 0.06, 0.035, { spin: 0.25, fade: 0.5 }),
         head.dot(NOSE, 0, 1.4, [0.095, 0.07, 0.065]),
         ...head.blush(0, 1.27, 0.85),
-        mirror(ear),
       ],
       mouth: [
         ...head.smile(1.29, 0.17, 0.07),
-        express(tongue, { flat: tongue.clone().translate(0, 0, -0.12), wail: tongue.clone().translate(-0.06, 0.02, -0.02) }),
+        express(tongue, { flat: tongue.clone().translate(0, 0, -0.12), wail: tongue.clone().translate(-0.085, -0.02, -0.01), laugh: tongue.clone().translate(-0.085, -0.02, 0) }),
       ],
       eye: [0.22, 1.54, 0.105],
       arm,
-      ear: { part: ear, pivot: [0.36, 1.84, 0], reach: 0.16 },
+      loose: [
+        ...ears(ear, [0.36, 1.84, 0], [0.6, 1.18, 0.14], 0.16),
+        {
+          part: body.join(limb({ color: brown }, [[0, 0.24, -0.36], [0.06, 0.38, -0.62], [0.2, 0.7, -0.6]], [0.1, 0.1, 0.06])),
+          on: 'hips', pivot: [0, 0.24, -0.38], tip: [0.2, 0.7, -0.6], wag: 0.45,
+        },
+      ],
+      // Eager, with a tail that says so.
+      manner: { pace: 1.15, bounce: 1.2, hop: 1, weight: 1 },
     };
   },
 
@@ -657,14 +736,10 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         body.mesh(34),
         ring(scarf, 0.96, 0.33, 0.085),
         ball(scarf, [0.15, 0.92, 0.34], [0.1, 0.1, 0.08]),
-        limb(scarf, [[0.15, 0.92, 0.36], [0.24, 0.74, 0.46], [0.25, 0.55, 0.48]], [0.06, 0.08, 0.09], 0.4),
-        // The other end hangs down its back.
-        limb(scarf, [[-0.1, 0.96, -0.36], [-0.13, 0.76, -0.42], [-0.14, 0.52, -0.46]], [0.07, 0.09, 0.1], 0.4),
         ...both(leg(body, fur, 0.21, 0.13)),
         ...both(ball(hoof, [0.22, foot(0.11), 0.05], [0.15, 0.11, 0.18])),
-        // A fawn's spots, and a pale tail held up.
+        // A fawn's spots.
         ...[[0.14, 0.62], [0.24, 0.44], [0.03, 0.42]].map(([x, y]) => body.patch(cream, x!, y!, 0.05, 0.05, { turn: Math.PI, fade: 0.3 })),
-        limb({ color: cream }, [[0, 0.22, -0.34], [0, 0.32, -0.48], [0, 0.42, -0.5]], [0.08, 0.09, 0.04]),
       ],
       head: [
         head.mesh(48),
@@ -677,12 +752,20 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
           head.join(limb(hoof, [[x * 0.6, 1.92, -0.08], [x, 1.98, 0.1], [x * 1.7, 1.87, 0.3]], [0.06, 0.06, 0.02])),
         ),
         ...head.blush(0, 1.36, 0.75),
-        mirror(ear),
       ],
       mouth: head.smile(1.18, 0.12, 0.055),
       eye: [0.22, 1.57, 0.105],
       arm,
-      ear: { part: ear, pivot: [0.4, 1.64, -0.05], reach: 0.2 },
+      loose: [
+        ...ears(ear, [0.4, 1.64, -0.05], [0.86, 1.55, 0.02], 0.2),
+        // One end of the scarf in front, and the other down its back.
+        { part: limb(scarf, [[0.15, 0.92, 0.36], [0.24, 0.74, 0.46], [0.25, 0.55, 0.48]], [0.06, 0.08, 0.09], 0.4), on: 'chest', pivot: [0.15, 0.92, 0.36], tip: [0.25, 0.5, 0.48] },
+        { part: limb(scarf, [[-0.1, 0.96, -0.36], [-0.13, 0.76, -0.42], [-0.14, 0.52, -0.46]], [0.07, 0.09, 0.1], 0.4), on: 'chest', pivot: [-0.1, 0.96, -0.36], tip: [-0.14, 0.48, -0.46] },
+        // A pale tail held up.
+        { part: limb({ color: cream }, [[0, 0.22, -0.34], [0, 0.32, -0.48], [0, 0.42, -0.5]], [0.08, 0.09, 0.04]), on: 'hips', pivot: [0, 0.22, -0.34], tip: [0, 0.42, -0.5], twitch: 0.5 },
+      ],
+      // Light on its hooves, prancing.
+      manner: { pace: 1.05, bounce: 1, hop: 0.8, weight: 0.7, step: 0.09 },
     };
   },
 
@@ -734,7 +817,6 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       headClay: head,
       body: [
         body.mesh(36),
-        body.join(limb(skin, [[0.04, 0.2, -0.35], [0.3, 0.02, -0.62], [0.68, -0.05, -0.62], [0.95, 0.12, -0.42]], [0.2, 0.17, 0.12, 0.04])),
         ...both(leg(body, skin, 0.3, 0.19)),
         ...both(ball(skin, [0.32, foot(0.1), 0.14], [0.19, 0.1, 0.28], [0, 0.15, 0])),
         ...both(ball(TOOTH, [0.28, foot(0.05), 0.4], [0.04, 0.04, 0.05])),
@@ -755,10 +837,19 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...[-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((turn) =>
           onLips((lip) => head.line(TOOTH, [0.036, 0.012], [0, lip(turn) + 0.005, turn], [0, lip(turn) - 0.075, turn])),
         ),
-        head.wail(1.2, 0.13, 0.075),
+        head.open(1.17, 0.19, 0.1, 1.17),
       ],
       eye: [0.245, 1.72, 0.105],
       arm: { ...arm, stretch: 1.1 },
+      loose: [
+        {
+          part: body.join(limb(skin, [[0.04, 0.2, -0.35], [0.3, 0.02, -0.62], [0.68, -0.05, -0.62], [0.95, 0.12, -0.42]], [0.2, 0.17, 0.12, 0.04])),
+          on: 'hips', pivot: [0.04, 0.2, -0.3], tip: [0.95, 0.12, -0.42], wag: 0.16,
+        },
+      ],
+      // It stamps.
+      manner: { pace: 1, bounce: 1.1, hop: 0.9, weight: 1.35, waddle: 0.03, step: 0.08 },
+      moves: { nope: NEARLY, hmm: STRAIN, wave: WHOLE_BODY_WAVE },
     };
   },
 
@@ -800,35 +891,179 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...both(leg(body, skin, 0.33, 0.21)),
         ...both(body.patch(dark, 0.24, 0.62, 0.15, 0.12, { turn: Math.PI, spin: 0.4, fade: 0.4 })),
         ...both(ball({ color: dark }, [0.34, foot(0.12), 0.07], [0.22, 0.12, 0.25])),
-        body.join(limb(skin, [[0, 0.34, -0.48], [0.03, 0.26, -0.64], [0.1, 0.32, -0.74]], [0.05, 0.04, 0.05])),
       ],
       head: [
         head.mesh(46),
         ...both(head.dot({ color: '#6a4a86' }, 0.17, 1.42, [0.045, 0.06, 0.02], { spin: -0.3 })),
         ...head.blush(0, 1.33, 0.62),
-        mirror(ear),
       ],
       mouth: [
         express(lips([1.22, 1.16, 1.125, 1.115]), { flat: lips([1.15, 1.15, 1.15, 1.15]), wail: lips([1.06, 1.13, 1.17, 1.185]) }),
         ...both(express(tooth(1.073), { flat: tooth(1.108), wail: tooth(1.143) })),
-        head.wail(1.1, 0.15, 0.075),
+        head.open(1.07, 0.2, 0.1, 1.08),
       ],
       eye: [0.225, 1.67, 0.1],
       // Paws resting on its belly.
       arm: bent(body, skin, [0.43, 0.8, 0.06], [0.68, 0.56, 0.18], [0.44, 0.42, 0.5], [0.14, 0.155, 0.135], { paw: dark }),
-      ear: { part: ear, pivot: [0.34, 1.75, -0.05], reach: -0.35 },
+      loose: [
+        ...ears(ear, [0.34, 1.75, -0.05], [0.43, 1.94, -0.05], -0.35),
+        { part: body.join(limb(skin, [[0, 0.34, -0.48], [0.03, 0.26, -0.64], [0.1, 0.32, -0.74]], [0.05, 0.04, 0.05])), on: 'hips', pivot: [0, 0.34, -0.48], tip: [0.1, 0.32, -0.74], wag: 0.25 },
+      ],
+      // Heavy: slow to start, and it shakes the dock when it lands.
+      manner: { pace: 0.78, bounce: 1, hop: 0.6, weight: 1.65, waddle: 0.05, jiggle: 1 },
+    };
+  },
+
+  sheep() {
+    const wool: Paint = { color: '#fff4de', roughness: 0.95 };
+    const shade = '#cfae98';
+    const skin: Paint = { color: '#ba9084' };
+    const hoof = '#4a3038';
+    const pink = '#ffa3a6';
+    /** Which ways the curls of wool lie: in wavy rings from the top down, the same on both sides. */
+    const curls = [1, 6, 10, 10, 6, 1].flatMap((count, ring) =>
+      Array.from({ length: count }, (_, i) => {
+        const turn = ((i + (ring % 2) / 2) / count) * Math.PI * 2;
+        return new Vector3().setFromSphericalCoords(1, ((ring - 0.2 * Math.cos(turn * 3)) / 5) * Math.PI, turn);
+      }),
+    );
+    /** Covers a shape in curls, with shade between them. */
+    const woolly = (clay: Clay) => {
+      const center = new Vector3(...clay.lumps[0]![0]);
+      const geometry = clay.mesh(47);
+      const position = geometry.getAttribute('position');
+      const normals = geometry.getAttribute('normal');
+      let i = 0;
+      return repaint(geometry, (point, normal) => {
+        const out = point.clone().sub(center).normalize();
+        const curl = curls.reduce((a, b) => (a.distanceTo(out) < b.distanceTo(out) ? a : b));
+        const across = out.sub(curl).divideScalar(0.33);
+        const rim = Math.min(across.length(), 1);
+        point.addScaledVector(normal, 0.09 * (1 - rim * rim) - 0.03);
+        normal.addScaledVector(across, 1.1 * (1 - smoothstep(rim, 0.65, 1.05))).normalize();
+        position.setXYZ(i, point.x, point.y, point.z);
+        normals.setXYZ(i++, normal.x, normal.y, normal.z);
+        return [shade, (rim - 0.6) / 0.6];
+      });
+    };
+    const body = new Clay(wool, [[[0, 0.45, 0], [0.52, 0.5, 0.46]], [[0, 0.84, 0], [0.36, 0.26, 0.33]]]);
+    const face = new Clay(skin, [[[0, 1.4, 0.08], [0.42, 0.42, 0.42]], [[0, 1.24, 0.34], [0.25, 0.2, 0.22]]]);
+    const cap = new Clay(wool, [[[0, 1.5, -0.13], [0.56, 0.5, 0.47]]]);
+    /** What hands have to stay out of: the shape with its curls. */
+    const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.08, h + 0.05, d + 0.08]]);
+    // They point back a little, out of the way of a waving arm, and are darker, to tell them from it.
+    const ear = lined(limb({ color: '#8a625a' }, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
+    const arm = bent(body, skin, [0.42, 0.8, 0.05], [0.63, 0.58, 0.1], [0.57, 0.34, 0.26], [0.12, 0.12, 0.1]);
+    // Woolly at the shoulder, where it goes in and out of the fleece.
+    repaint(arm.parts[0]!, ({ x, y }) => [wool.color, (Math.hypot(x - 0.42, y - 0.8) - 0.24) / -0.06]);
+    arm.parts.push(ball({ color: hoof, roughness: 0.5 }, [0.56, 0.32, 0.28], [0.12, 0.12, 0.12]));
+    const tail = mergeGeometries([[0, 0.22, -0.52], [-0.08, 0.13, -0.52], [0.08, 0.13, -0.52], [0, 0.12, -0.59]].map((at) => ball(wool, at as Point, [0.09, 0.09, 0.09])));
+    return {
+      bodyClay: new Clay(wool, thick(body)),
+      headClay: new Clay(skin, [...face.lumps, ...thick(cap)]),
+      body: [
+        woolly(body),
+        ...both(leg(body, skin, 0.24, 0.13)),
+        ...both(ball({ color: hoof, roughness: 0.5 }, [0.25, foot(0.1), 0.06], [0.15, 0.1, 0.19])),
+      ],
+      head: [
+        face.mesh(26),
+        woolly(cap),
+        // A forelock.
+        ...both(ball(wool, [0.15, 1.8, 0.24], [0.14, 0.13, 0.13])),
+        ball(wool, [0, 1.76, 0.33], [0.13, 0.12, 0.12]),
+        face.dot({ color: pink, roughness: 0.4 }, 0, 1.33, [0.07, 0.045, 0.04]),
+        ...face.blush(0, 1.28, 0.7),
+      ],
+      mouth: face.smile(1.26, 0.1, 0.045),
+      eye: [0.2, 1.47, 0.105],
+      arm,
+      loose: [
+        ...ears(ear, [0.48, 1.54, -0.12], [0.9, 1.4, -0.25], -0.25),
+        { part: tail, on: 'hips', pivot: [0, 0.16, -0.42], tip: [0, 0.14, -0.66], twitch: 0.5 },
+      ],
+      // Springy, and soft all through.
+      manner: { pace: 1.05, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
+    };
+  },
+
+  fox() {
+    const fur: Paint = { color: '#f5792a' };
+    const white = '#fff6e8';
+    const dark = '#4d2a24';
+    const body = new Clay(
+      fur,
+      [
+        [[0, 0.38, 0], [0.42, 0.43, 0.38]],
+        [[0, 0.86, 0], [0.31, 0.3, 0.28]],
+        ...sides([0.27, 0.77, 0.04], [0.13, 0.14, 0.14]),
+      ],
+      [[white, [0, 0.62, 0.44], [0.26, 0.46, 0.32]]],
+    );
+    // Wide at the cheeks, with a slim muzzle.
+    const head = new Clay(
+      fur,
+      [
+        [[0, 1.45, 0], [0.52, 0.45, 0.45]],
+        ...sides([0.33, 1.3, 0.08], [0.24, 0.18, 0.26]),
+        ...sides([0.5, 1.27, 0.02], [0.14, 0.11, 0.15]),
+        [[0, 1.27, 0.44], [0.14, 0.115, 0.28]],
+        ...sides([0.08, 1.2, 0.41], [0.11, 0.085, 0.18]),
+      ],
+      [[white, [0, 1.12, 0.6], [0.26, 0.17, 0.4]], ...sides([0.36, 1.17, 0.32], [0.3, 0.19, 0.32]).map((lump): [string, ...Lump] => [white, ...lump])],
+    );
+    // Each ear has a smaller white one set into its front.
+    const ear = mergeGeometries([
+      repaint(
+        head.join(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42)),
+        ({ x, y }) => [dark, (y + x * 0.27 - 2.12) / 0.05],
+      ),
+      limb({ color: white }, [[0.3, 1.7, 0.02], [0.35, 1.88, 0.005], [0.4, 2.07, 0]], [0.16, 0.14, 0.04], 0.42),
+    ]);
+    // It leaves low, so that flossing arms pass over it, then curls up behind.
+    const tail = repaint(
+      body.join(limb(fur, [[0, 0.14, -0.2], [0.08, 0, -0.6], [0.3, 0.1, -0.9], [0.48, 0.42, -0.98], [0.52, 0.72, -0.95], [0.46, 1.02, -0.85]], [0.12, 0.15, 0.24, 0.27, 0.19, 0.03])),
+      ({ x, y }) => [white, (y + x * 0.35 - 0.68) / 0.04],
+    );
+    return {
+      bodyClay: body,
+      headClay: head,
+      body: [
+        body.mesh(34),
+        ...both(leg(body, { color: dark }, 0.21, 0.135)),
+        ...both(ball({ color: dark }, [0.22, foot(0.095), 0.09], [0.145, 0.095, 0.22], [0, 0.2, 0])),
+      ],
+      head: [
+        head.mesh(48),
+        head.dot(NOSE, 0, 1.33, [0.07, 0.055, 0.055]),
+        ...head.blush(0, 1.27, 0.75),
+      ],
+      // Its mouth opens higher than most, to stay on the slim muzzle.
+      mouth: [...head.smile(1.245, 0.1, 0.04).slice(0, 2), head.open(1.2, 0.065, 0.08, 1.19)],
+      eye: [0.22, 1.5, 0.1],
+      arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark }),
+      loose: [
+        ...ears(ear, [0.31, 1.72, -0.04], [0.47, 2.32, -0.02], -0.14),
+        { part: tail, on: 'hips', pivot: [0.02, 0.1, -0.35], tip: [0.46, 1.02, -0.85], wag: 0.14 },
+      ],
+      // Quick and light, with a tail that takes its time.
+      manner: { pace: 1.2, bounce: 0.9, hop: 1.05, weight: 0.75, step: 0.04 },
     };
   },
 };
 
 function makeMaterial(): MeshStandardNodeMaterial {
-  const material = new MeshStandardNodeMaterial({ vertexColors: true });
+  const material = new MeshStandardNodeMaterial();
   const finish: Vec2 = attribute('finish', 'vec2');
-  const color: Vec3 = attribute('color', 'vec3');
+  const base: Vec3 = attribute('color', 'vec3');
+  const second = attribute('second', 'vec4');
+  const color = mix(base, second.rgb, smooth(0, 1, second.a)).toVar();
+  material.colorNode = color;
   material.roughnessNode = finish.x;
   // A soft edge, as on felt, that keeps the outline clear of the dark lake.
-  const edge = cameraPosition.sub(positionWorld).normalize().dot(normalWorld).clamp(0, 1).oneMinus().pow(3);
-  material.emissiveNode = color.mul(finish.y.add(edge.mul(0.3)).add(0.11));
+  const facing = cameraPosition.sub(positionWorld).normalize().dot(normalWorld).clamp(0, 1);
+  // A little light from the viewer fills the dark strip down a back, which neither lantern reaches.
+  material.emissiveNode = color.mul(finish.y.add(facing.oneMinus().pow(3).mul(0.3)).add(facing.mul(0.1)).add(0.08));
   // Looks up its shadow from just outside the surface, which would otherwise shade itself in stripes.
   material.receivedShadowPositionNode = positionWorld.add(normalWorld.mul(0.03));
   return material;
@@ -841,20 +1076,25 @@ function pulse(seconds: number, period: number, length: number): number {
   return into < 0 ? 0 : Math.sin((into / length) * Math.PI) ** 2;
 }
 
-/** How far each part of a pose goes. Everything is 0 at rest. `elbows` sticks them out, to show from behind. */
+/**
+ * How far each part of a pose goes. Everything is 0 at rest. `elbows` sticks them out, to show from behind,
+ * `akimbo` holds them as wide as they go, for hands on hips,
+ * `swing` goes from -1 at the top of a golf swing through 0 at the ball to 1, `tap` lifts the toes of a foot, and `pep` brings out the manner.
+ */
 const CHANNELS = [
-  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'swing', 'club', 'flat', 'wail', 'tears', 'sway', 'lift', 'elbows', 'hips',
+  'jump', 'squash', 'lean', 'twist', 'yaw', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
+  'swing', 'grip', 'sway', 'lift', 'elbows', 'akimbo', 'hips', 'tap', 'pep',
 ] as const;
 type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-type Place = 'rest' | 'crossed' | 'low' | 'high' | 'out' | 'face' | 'chin' | 'scratch' | 'grip' | 'floss';
+type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'crown' | 'grip' | 'floss';
 
 interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
   hands?: Place | [Place, Place];
-  /** Goes to and fro around the pose: how far, and how often a second. */
-  shake?: [channel: Channel, reach: number, rate: number];
+  /** What goes to and fro around the pose: how far, and how often a second. */
+  shake?: [channel: Channel, reach: number, rate: number][];
   /** How quickly the pose is taken up. */
   speed?: number;
 }
@@ -870,64 +1110,77 @@ interface Action {
   end: number;
 }
 
+/** Side on, so that the club swings along the table and not into it. */
+const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 1.5, lean: 0.12, nod: 0.34 };
+const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.25, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** Hands on hips, chest out. */
+const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
+/** When the club comes down to the ball. */
+const IMPACT = 1.45;
+
 const MOVES: Record<ActionId, Action> = {
   nope: {
     still: 1,
     end: 2.5,
     poses: [
-      [0, { hands: 'out', squash: -0.05, nod: -0.16, shut: 0.3, flat: 1 }],
-      [0.28, { hands: 'crossed', elbows: 1, flat: 1, squash: 0.06, nod: 0.04, shut: 0.4, speed: 15, shake: ['turn', 0.95, 1.6] }],
-      [1.95, { hands: 'crossed', elbows: 1, flat: 1, squash: -0.03, nod: -0.22, tilt: 0.12, shut: 1 }],
+      [0, { hands: 'out', squash: 0.05, nod: 0.08, shut: 0.3, flat: 1 }],
+      [0.2, { ...AKIMBO, nod: 0.04, shut: 0.4, speed: 15, shake: [['turn', 0.95, 1.6], ['tap', 0.4, 3.2]] }],
+      [1.95, { ...AKIMBO, nod: -0.22, tilt: 0.12, shut: 1 }],
     ],
   },
   yay: {
     still: 1,
-    end: 2.35,
+    end: 2.4,
     poses: [
-      [0, { hands: 'low', squash: 0.2, nod: 0.2, lean: 0.12 }],
-      [0.24, { hands: 'high', jump: 1, joy: 1, squash: 0.06, nod: -0.06, speed: 17, shake: ['tilt', 0.14, 1.6] }],
-      [2, { hands: 'high', squash: 0.14, joy: 1 }],
+      [0, { hands: 'low', squash: 0.2, nod: 0.2, lean: 0.12, joy: 0.6 }],
+      [0.24, { hands: 'high', jump: 1, joy: 1, laugh: 1, nod: -0.14, speed: 17, shake: [['tilt', 0.16, 1.25]] }],
+      [2, { hands: 'high', squash: 0.12, joy: 1, laugh: 1, nod: -0.1 }],
     ],
   },
   golf: {
-    still: 2,
+    still: 5,
     end: 3,
     poses: [
-      [0, { hands: 'grip', club: 1, lean: 0.16, nod: 0.3 }],
-      [0.45, { hands: 'grip', club: 1, lean: 0.16, nod: 0.3, shake: ['swing', 0.22, 2.4] }],
-      [0.95, { hands: 'grip', club: 1, swing: -2.1, twist: -0.65, turn: 0.5, nod: 0.2, squash: -0.05, tilt: -0.08, speed: 9 }],
-      [1.5, { hands: 'grip', club: 1, swing: 2.1, twist: 0.7, turn: -0.25, nod: -0.2, squash: 0.05, speed: 19 }],
-      [2, { hands: 'grip', club: 1, swing: 2.1, twist: 0.5, turn: -0.35, nod: -0.24, tilt: 0.1, joy: 1 }],
-      [2.7, { hands: 'low' }],
+      [0, { ...ADDRESS, speed: 9 }],
+      [0.5, { ...ADDRESS, shake: [['swing', 0.07, 2.4]] }],
+      [0.9, { ...ADDRESS, swing: -1, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
+      [IMPACT, { ...ADDRESS, squash: 0.05, speed: 22 }],
+      [IMPACT + 0.2, { ...FOLLOW, speed: 12 }],
+      [2.05, { ...FOLLOW, joy: 1, laugh: 1 }],
+      [2.75, { hands: 'low' }],
     ],
   },
   sob: {
     still: 1,
     end: 3,
     poses: [
-      [0, { hands: 'out', squash: -0.05, nod: -0.2, flat: 1 }],
-      [0.3, { hands: 'face', elbows: 1, squash: 0.06, nod: 0.24, lean: 0.08, shut: 1, wail: 1, tears: 1, speed: 15, shake: ['squash', 0.12, 2.8] }],
+      [0, { hands: 'out', squash: -0.06, nod: -0.24, flat: 1 }],
+      [0.3, {
+        hands: 'face', elbows: 1, squash: 0.06, nod: 0.2, lean: 0.08, shut: 1, wail: 1, tears: 1, pep: 0.3, speed: 16,
+        shake: [['squash', 0.1, 2.8], ['lift', 0.05, 2.8], ['nod', 0.07, 2.8], ['tilt', 0.1, 0.7]],
+      }],
       [2.5, { hands: 'low', squash: -0.03, nod: -0.1, tilt: 0.1, shut: 0.6, flat: 1 }],
     ],
   },
+  // Waves and scratches with the hand that the player's own seat shows best, the one away from the table.
   wave: {
     still: 1,
-    end: 2.2,
+    end: 2.4,
     poses: [
-      [0, { hands: ['low', 'rest'], squash: 0.07, tilt: 0.08 }],
-      [0.2, { hands: ['high', 'rest'], squash: -0.03, tilt: -0.16, joy: 1, shake: ['sway', 0.17, 2.6] }],
+      [0, { hands: ['rest', 'low'], squash: 0.09, tilt: -0.1 }],
+      [0.18, { hands: ['rest', 'wave'], squash: -0.04, tilt: 0.2, nod: -0.06, joy: 1, laugh: 0.6, pep: 1, speed: 15, shake: [['sway', 0.24, 2.4], ['lift', 0.14, 2.4]] }],
     ],
   },
   hmm: {
     still: 1,
     end: 2.9,
     poses: [
-      [0, { hands: ['out', 'rest'], squash: 0.05, nod: 0.08 }],
-      [0.22, { hands: ['chin', 'rest'], elbows: 1, nod: -0.06, tilt: 0.2, turn: 0.28, shut: 0.35, flat: 1, speed: 10, shake: ['lift', 0.05, 2.4] }],
+      [0, { hands: ['rest', 'out'], squash: 0.05, nod: 0.08 }],
+      [0.22, { hands: ['rest', 'chin'], elbows: 1, nod: -0.06, tilt: -0.2, turn: -0.28, shut: 0.35, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.05, 2.4]] }],
       // Round the outside, so that the hand never passes the brow.
-      [1.35, { hands: ['out', 'rest'], nod: -0.05, flat: 1, speed: 17 }],
-      [1.52, { hands: ['scratch', 'rest'], elbows: 1, nod: -0.12, tilt: -0.2, turn: -0.3, flat: 1, speed: 20, shake: ['lift', 0.13, 4] }],
-      [2.68, { hands: ['out', 'rest'], tilt: -0.05, flat: 1, speed: 17 }],
+      [1.3, { hands: ['rest', 'wave'], nod: -0.05, flat: 1, speed: 17 }],
+      [1.48, { hands: ['rest', 'crown'], elbows: 1, nod: 0.1, tilt: 0.28, turn: 0.2, flat: 1, speed: 20, shake: [['sway', 0.24, 2.7], ['tilt', 0.05, 2.7]] }],
+      [2.66, { hands: ['rest', 'wave'], tilt: 0.05, flat: 1, speed: 17 }],
     ],
   },
   floss: {
@@ -935,9 +1188,46 @@ const MOVES: Record<ActionId, Action> = {
     end: 3.1,
     poses: [
       [0, { hands: 'out', flat: 1, speed: 20 }],
-      [0.12, { hands: 'floss', flat: 1, shut: 0.2, speed: 20, shake: ['hips', 0.17, 1.9] }],
+      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
     ],
   },
+};
+
+/** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
+const NEARLY: Action = {
+  still: 2,
+  end: 3,
+  poses: [
+    MOVES.nope.poses[0]!,
+    [0.2, { ...AKIMBO, nod: 0.36, lean: 0.06, shut: 0.3, speed: 15, shake: [['tilt', 0.13, 3.4], ['twist', 0.2, 3.4]] }],
+    [0.95, MOVES.nope.poses[1]![1]],
+    [2.45, MOVES.nope.poses[2]![1]],
+  ],
+};
+
+/** Hmm for arms too short to scratch a head: two tries, then the head comes down to the claw, for nothing. */
+const STRAIN: Action = {
+  still: 1,
+  end: 3.7,
+  poses: [
+    [0, MOVES.hmm.poses[0]![1]],
+    [0.22, MOVES.hmm.poses[1]![1]],
+    [0.95, { hands: ['rest', 'crown'], elbows: 1, squash: -0.07, nod: -0.1, tilt: 0.22, turn: 0.2, shut: 0.7, flat: 1, speed: 16, shake: [['tilt', 0.035, 9]] }],
+    [1.45, { hands: ['rest', 'low'], squash: 0.08, nod: 0.1, flat: 1 }],
+    [1.65, { hands: ['rest', 'crown'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
+    [2.25, { hands: ['rest', 'crown'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
+    [2.95, { hands: 'low', squash: 0.13, nod: 0.3, shut: 0.55, flat: 1, speed: 8 }],
+  ],
+};
+
+/** A wave from the feet up, for arms too short to show over anything. */
+const WHOLE_BODY_WAVE: Action = {
+  still: 1,
+  end: 2.4,
+  poses: [
+    MOVES.wave.poses[0]!,
+    [0.18, { hands: 'wave', squash: -0.1, nod: -0.1, joy: 1, laugh: 1, pep: 1, speed: 15, shake: [['tilt', 0.3, 1.9], ['twist', 0.25, 1.9], ['sway', 0.2, 3.8]] }],
+  ],
 };
 
 const GROUND: Point = [0, -LEGS, 0];
@@ -945,8 +1235,9 @@ const WAIST: Point = [0, 0.2, 0];
 const CHEST: Point = [0, 0.3, 0];
 const NECK: Point = [0, 0.95, 0];
 const DROPS = 6;
-/** The bones, in the order they are made. An arm has four: upper, elbow, lower and hand. */
-const [ROOT, HIPS, CHESTBONE, HEAD, EAR, ARM, OTHER_ARM, CLUB, DROP] = [0, 1, 2, 3, 4, 5, 9, 13, 14] as const;
+/** The bones, in the order they are made. An arm has four: upper, elbow, lower and hand. Loose parts have one each. */
+const [ROOT, HIPS, CHESTBONE, HEAD, FOOT, OTHER_FOOT, ARM, OTHER_ARM, CLUB, BALL, DROP] = [0, 1, 2, 3, 4, 5, 6, 10, 14, 15, 16] as const;
+const LOOSE = DROP + DROPS;
 
 /** The shortest turn from one direction to another, or a `share` of it. */
 function fold(from: Vector3, to: Vector3, share: number): Quaternion {
@@ -969,22 +1260,33 @@ function tie(part: BufferGeometry, weigh: (point: Vector3) => [bone: number, wei
   return part;
 }
 
-/** From the hands to the sole of the club. */
-const CLUB_LENGTH = 0.92;
+/** From the hands to the middle of the club's head. */
+const CLUB_LENGTH = 1.32;
 
-/** A golf club, held at the origin and hanging down. */
+/** A golf club, held at the origin and hanging down, with its toe turned up towards +z. */
 function makeClub(): BufferGeometry[] {
-  const sole = 0.075 - CLUB_LENGTH;
   return [
-    limb({ color: '#f2eee2', roughness: 0.3 }, [[0, 0.12, 0], [0, sole, 0]], [0.026, 0.024]),
-    limb({ color: '#b8423a' }, [[0, 0.17, 0], [0, -0.14, 0]], [0.045, 0.038]),
-    limb({ color: '#ffb52e', roughness: 0.3 }, [[-0.06, sole, 0], [0.21, sole + 0.01, 0]], [0.075, 0.095]),
+    limb({ color: '#f2eee2', roughness: 0.3 }, [[0, 0.1, 0], [0, -CLUB_LENGTH, 0]], [0.019, 0.017]),
+    limb({ color: '#b8423a' }, [[0, 0.15, 0], [0, -0.2, 0]], [0.03, 0.026]),
+    limb({ color: '#ffb52e', roughness: 0.3 }, [[0, 0.03 - CLUB_LENGTH, -0.03], [0, -0.09 - CLUB_LENGTH, 0.19]], [0.045, 0.065]),
   ];
+}
+
+/** A drop with its tip up. */
+function makeTear(): BufferGeometry {
+  const tear = new SphereGeometry(0.07, 6, 5);
+  const position = tear.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const up = Math.max(0, position.getY(i)) / 0.07;
+    position.setXYZ(i, position.getX(i) * (1 - up * 0.6), position.getY(i) * (1 + up), position.getZ(i) * (1 - up * 0.6));
+  }
+  return paint(tear, { color: '#6cc8ff', roughness: 0.1, glow: 0.45 });
 }
 
 export function makeAvatar(name: AvatarName): Avatar {
   const animal = ANIMALS[name]();
-  const { bodyClay, headClay, eye, ear } = animal;
+  const { bodyClay, headClay, eye, manner } = animal;
+  const moves = { ...MOVES, ...animal.moves };
   const shoulder = new Vector3(...animal.arm.shoulder);
   const hand = new Vector3(...animal.arm.hand);
   const elbow = new Vector3(...animal.arm.elbow);
@@ -1006,21 +1308,29 @@ export function makeAvatar(name: AvatarName): Avatar {
 
   // One mesh and one skeleton for everything but the face.
   const skin = mergeGeometries([
-    ...animal.body.map((part) =>
-      tie(part, ({ y }) => {
+    ...animal.body.map((part, i) =>
+      tie(part, ({ x, y }) => {
         const legs = 1 - smoothstep(y, 0.05 - LEGS, 0.05);
         const top = smoothstep(y, 0.2, 0.7);
-        return [[ROOT, legs], [HIPS, 1 - legs - top], [CHESTBONE, top]];
+        // The first part is the trunk, and stays down when the feet lift.
+        return [[i ? (x > 0 ? FOOT : OTHER_FOOT) : ROOT, legs], [HIPS, 1 - legs - top], [CHESTBONE, top]];
       }),
     ),
     ...animal.arm.parts.map((part) => tieArm(mirror(part), -1, OTHER_ARM)),
     ...animal.arm.parts.map((part) => tieArm(part, 1, ARM)),
     ...animal.head.map((part) => tie(part, () => [[HEAD, 1]])),
-    ...(ear ? [tie(ear.part, () => [[EAR, 1]])] : []),
+    ...animal.loose.map(({ part, on, pivot, tip }, i) => {
+      const parent = { head: HEAD, chest: CHESTBONE, hips: HIPS }[on];
+      const from = new Vector3(...pivot);
+      const line = new Vector3(...tip).sub(from);
+      return tie(part, (point) => {
+        const along = smoothstep(point.sub(from).dot(line) / line.lengthSq(), -0.1, 0.35);
+        return [[LOOSE + i, along], [parent, 1 - along]];
+      });
+    }),
     ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
-    ...Array.from({ length: DROPS }, (_, i) =>
-      tie(paint(new SphereGeometry(0.075, 8, 6), { color: '#6cc8ff', roughness: 0.1, glow: 0.45 }), () => [[DROP + i, 1]]),
-    ),
+    tie(paint(new SphereGeometry(0.065, 8, 6), { color: '#ffffff', glow: 0.2 }), () => [[BALL, 1]]),
+    ...Array.from({ length: DROPS }, (_, i) => tie(makeTear(), () => [[DROP + i, 1]])),
   ]);
 
   const bones: Bone[] = [];
@@ -1038,7 +1348,7 @@ export function makeAvatar(name: AvatarName): Avatar {
   const hips = bone(WAIST, root, GROUND);
   const chest = bone(CHEST, root, GROUND);
   const head = bone(NECK, chest, CHEST);
-  const earBone = bone(ear?.pivot ?? NECK, head, NECK);
+  const feet = [1, -1].map((side) => bone([side * 0.25, 0.1 - LEGS, 0], root, GROUND));
   const arms = [1, -1].map((side) => {
     const flip = (line: Vector3): Vector3 => line.clone().setX(line.x * side);
     const middle = upperWay.clone().add(lowerWay);
@@ -1071,7 +1381,14 @@ export function makeAvatar(name: AvatarName): Avatar {
     return { side, lay, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * side) };
   });
   const club = bone(CHEST, chest, CHEST, [0, 0, 0]);
+  const ball = bone(GROUND, root, GROUND, [0, 0, 0]);
   const drops = Array.from({ length: DROPS }, () => bone(NECK, head, NECK, [0, 0, 0]));
+  const loose = animal.loose.map(({ on, pivot, tip, twitch = 0, wag = 0 }) => {
+    const [parent, from] = { head: [head, NECK], chest: [chest, CHEST], hips: [hips, WAIST] }[on] as [Bone, Point];
+    const pivotAt = new Vector3(...pivot).sub(new Vector3(...from));
+    const line = new Vector3(...tip).sub(new Vector3(...pivot));
+    return { on, bone: bone(pivot, parent, from), pivotAt, line, twitch, wag, aim: new Vector3(), at: new Vector3(NaN), speed: new Vector3() };
+  });
 
   const group = new Group();
   const body = new SkinnedMesh(skin, material);
@@ -1092,42 +1409,56 @@ export function makeAvatar(name: AvatarName): Avatar {
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(neck);
-  const front = bodyClay.touch(0, 0.78).z;
-  const overEye = headClay.touch(eye[0] * 0.7, eye[1] + 0.02).add(new Vector3(0, 0, 0.06));
-  // The back of the head, below any ears and beside any plates.
-  const atBack = headClay.touch(0, eye[1] + 0.12, 2.35);
-  atBack.addScaledVector(headClay.normal(atBack), 0.1);
-  const atChin = headClay.touch(0.14, eye[1] - 0.4).add(new Vector3(0, -0.03, 0.1));
+  const belly = bodyClay.touch(0, 0.6).z;
+  const overEye = headClay.touch(eye[0] * 0.85, eye[1] + 0.1).add(new Vector3(0, 0, 0.03));
+  // The top of the head, in front of any ears.
+  const atCrown = headClay.over(-0.06, 0.07);
+  atCrown.addScaledVector(headClay.normal(atCrown), 0.1);
+  // Up and out from there, so that the hand comes down on it. From below it would be a salute.
+  const overCrown = new Vector3(headClay.touch(0, 1.5, Math.PI / 2).x + 0.34, atCrown.y + 0.34, 0);
+  const atChin = headClay.touch(0.02, Math.min(eye[1] - 0.4, 1.09), 0.3).add(new Vector3(0, -0.03, 0.08));
+  /** How far a hand goes on past its bone, and so how far off the hip that has to be for the two to touch. */
+  let fist = 0;
+  for (const part of animal.arm.parts) {
+    const points = part.getAttribute('position');
+    for (let i = 0; i < points.count; i++) fist = Math.max(fist, new Vector3().fromBufferAttribute(points, i).sub(hand).dot(lowerWay) - 0.03);
+  }
+  // At the side, a little to the front.
+  const onHip = bodyClay.touch(0, 0.4, 1.4);
+  onHip.addScaledVector(bodyClay.normal(onHip), fist);
   // Flossing arms go round the body, wherever it is widest.
-  const girth = { side: bodyClay.touch(0, 0.4, Math.PI / 2).x + 0.2, front: bodyClay.touch(0, 0.4).z + 0.2, back: 0.2 - bodyClay.touch(0, 0.4, Math.PI).z };
+  const girth = { side: bodyClay.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.2, back: 0.2 - bodyClay.touch(0, 0.4, Math.PI).z };
   /** Where the arms are in their swing from one side, -1, to the other, and which passes in front. */
   let beat = 0;
   const inFront = { 1: 1, [-1]: -1 };
   /** For the hand at +x. The other's is its mirror image, but for `side`, which keeps the two from colliding. */
   const places: Record<Place, (side: number) => Vector3> = {
     rest: () => hand.clone(),
-    crossed: (side) => new Vector3(-0.2, 0.79 + 0.05 * side, front + 0.07 + 0.1 * side),
+    hip: () => onHip.clone(),
     low: () => new Vector3(shoulder.x + 0.32, 0.45, 0.25),
-    high: () => new Vector3(shoulder.x + 0.42, 1.55, 0.2),
+    high: () => new Vector3(shoulder.x + 0.82, 1.6, 0.32),
+    wave: () => new Vector3(shoulder.x + 0.85, 1.92, -0.1),
     out: () => new Vector3(shoulder.x + 0.5, 0.95, 0.3),
     face: () => overEye.clone(),
     chin: () => atChin.clone(),
-    scratch: () => atBack.clone(),
-    // Round a circle in front of the chest, one hand above the other on the club.
+    crown: () => atCrown.clone(),
+    // Low in front of the belly at the ball, and up beside the shoulder at both ends, one hand above the other.
     grip: (side) => {
       const swing = now('swing');
-      return new Vector3(0.55 * Math.sin(swing) * side + 0.03, 1.02 - 0.25 * Math.cos(swing) + 0.05 * side, front + 0.14);
+      return new Vector3((0.62 + 0.14 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
     floss: (side) => {
       const round = ((1 - beat * side) / 2) * 2.3;
       const way = inFront[side as 1 | -1];
-      return new Vector3(Math.cos(round) * girth.side, 0.32, Math.sin(round) * (way > 0 ? girth.front : -girth.back));
+      // Low past the body, and flung up at each side, to show over the cards.
+      const out = Math.cos(round) * (girth.side + 0.16 * beat ** 2);
+      return new Vector3(out, 0.45 + 0.5 * beat ** 2, Math.sin(round) * (way > 0 ? girth.front : -girth.back));
     },
   };
   const placeHand = (place: Place, side: number): Vector3 => {
     const point = places[place](side);
     point.x *= side;
-    return place === 'face' || place === 'chin' || place === 'scratch' ? onHead(point) : point;
+    return place === 'face' || place === 'chin' || place === 'crown' ? onHead(point) : point;
   };
 
   // The springs: the channels, then each hand's place on the resting chest.
@@ -1141,9 +1472,21 @@ export function makeAvatar(name: AvatarName): Avatar {
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // Each animal keeps its own time, so they don't blink together.
   const offset = AVATARS.indexOf(name) * 7.3;
+  const tempo = (1 + manner.pace) / 2;
+  const damping = 1.25 / Math.sqrt(manner.bounce);
   let action: Action | undefined;
   let elapsed = 0;
   let hops = 0;
+  let stride = 0;
+  let wagged = 0;
+  /** The belly's wobble, which lags behind the squash, and its speed. */
+  let wobbled = 0;
+  let wobbling = 0;
+  /** The sizes of the club and ball, which pop in and out, and the seconds since the ball was hit. */
+  let clubSize = 0;
+  let ballSize = 0;
+  let flight = 0;
+  const tee = new Vector3();
   let clock: number | undefined;
 
   function step(delta: number): void {
@@ -1154,17 +1497,19 @@ export function makeAvatar(name: AvatarName): Avatar {
       since = elapsed - entry[0];
       pose = entry[1];
     }
-    const { shake } = pose;
-    const wave = shake ? Math.sin(since * shake[2] * Math.PI * 2 * (calm.matches ? 0.25 : 1)) : 0;
+    const gentle = calm.matches ? 0.5 : 1;
+    const wave = (rate: number): number => Math.sin(since * rate * Math.PI * 2 * (calm.matches ? 0.25 : 1));
     CHANNELS.forEach((channel, i) => (goal[i] = pose[channel] ?? 0));
-    if (calm.matches) goal[CHANNELS.indexOf('jump')] = 0;
-    if (shake && (!calm.matches || shake[0] === 'hips')) goal[CHANNELS.indexOf(shake[0])]! += shake[1] * wave * (calm.matches ? 0.5 : 1);
-    if (shake?.[0] === 'hips') {
-      beat = -wave * (calm.matches ? 0.5 : 1);
-      // Every third swing the arms trade places, each while it is out at its own side.
-      const trade = Math.floor((since * shake[2] * 2) / 3) % 2 ? -1 : 1;
-      if (beat > 0.6) inFront[1] = trade;
-      if (beat < -0.6) inFront[-1] = -trade;
+    if (calm.matches) goal[CHANNELS.indexOf('jump')] = goal[CHANNELS.indexOf('pep')] = 0;
+    for (const [channel, reach, rate] of pose.shake ?? []) {
+      if (channel === 'hips') {
+        beat = -wave(rate) * gentle;
+        // Every third swing the arms trade places, each while it is out at its own side.
+        const trade = Math.floor((since * rate * 2) / 3) % 2 ? -1 : 1;
+        if (beat > 0.6) inFront[1] = trade;
+        if (beat < -0.6) inFront[-1] = -trade;
+      } else if (calm.matches) continue;
+      goal[CHANNELS.indexOf(channel)]! += reach * wave(rate) * gentle;
     }
     arms.forEach(({ side }, i) => {
       const place = typeof pose.hands === 'object' ? pose.hands[i]! : (pose.hands ?? 'rest');
@@ -1172,20 +1517,42 @@ export function makeAvatar(name: AvatarName): Avatar {
       if (place !== 'rest') target.add(new Vector3(now('sway'), now('lift'), 0));
       target.toArray(goal, handSlot(i));
     });
-    const pace = calm.matches ? 4.6 : (pose.speed ?? 13);
-    const damping = calm.matches ? 2 : 1.25;
+    const pace = calm.matches ? 4.4 : (pose.speed ?? 13) * manner.pace;
+    const drag = calm.matches ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
-      speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * damping) * pace * delta;
+      speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
       at[i]! += speed[i]! * delta;
     }
-    elapsed += delta;
+    elapsed += delta * tempo;
     // Hops start from the ground, and one that is interrupted still lands.
-    hops = now('jump') > 0.03 ? hops + delta * 3.2 : 0;
+    hops = now('jump') > 0.03 ? hops + delta * 2.6 * tempo : 0;
+    stride += delta * 12 * tempo;
+    wagged += delta * (6 + 14 * lively());
+    wobbling += ((squash().total - wobbled) * 300 - wobbling * 6) * delta;
+    wobbled += wobbling * delta;
+
+    const golfing = action === moves.golf && elapsed < action.end;
+    const pop = (size: number, shown: boolean): number => size + MathUtils.clamp(+shown - size, -delta / 0.05, delta / 0.05);
+    clubSize = pop(clubSize, golfing && pose.grip === 1 && now('grip') > 0.9);
+    if (golfing && !calm.matches && elapsed > IMPACT && now('swing') > -0.03 && !flight) flight = 1e-6;
+    if (flight) flight += delta;
+    ballSize = pop(ballSize, flight ? flight < 0.7 : golfing && elapsed > 0.4 && !calm.matches);
+  }
+
+  /** How lively it is, from 0 to 1. */
+  const lively = (): number => MathUtils.clamp(now('pep') + now('joy') + now('jump'), 0, 1);
+
+  /** How high it is in a hop, from 0 to 1, and how squashed. */
+  function squash(): { height: number; total: number } {
+    const jump = Math.max(0, now('jump'));
+    const height = jump * 4 * (hops % 1) * (1 - (hops % 1));
+    const landing = jump * 0.2 * manner.weight * (1 - 4 * (hops % 1) * (1 - (hops % 1))) ** 3;
+    return { height, total: now('squash') + landing - 0.03 * height };
   }
 
   /** Moves a hand out of the body and head, but not from where it rests. */
   function clear(point: Vector3, side: number): Vector3 {
-    const gap = 0.11 * smoothstep(point.distanceTo(placeHand('rest', side)), 0.02, 0.25);
+    const gap = MathUtils.lerp(0.11, fist, MathUtils.clamp(now('akimbo'), 0, 1)) * smoothstep(point.distanceTo(placeHand('rest', side)), 0.02, 0.25);
     if (!gap) return point;
     point.addScaledVector(bodyClay.normal(point), Math.max(0, gap - bodyClay.distance(point)));
     const still = point.clone().sub(neck).applyQuaternion(head.quaternion.clone().invert()).add(neck);
@@ -1210,32 +1577,65 @@ export function makeAvatar(name: AvatarName): Avatar {
     const end = line.multiplyScalar(length * longer).add(shoulder);
     // Elbows go out to the side only as far as the hand has left its rest.
     const out = MathUtils.clamp(now('elbows'), 0, 1) * smoothstep(end.distanceTo(hand), 0.05, 0.3);
-    // They hang down for a hand at the chest, and rise with it.
+    // They hang down for a low hand, and rise with it.
     const rise = MathUtils.clamp((end.y - shoulder.y) * 1.6, 0, 1);
     const elbowAt = new Vector3(0.6 + 0.3 * rise, -0.8 + 0.9 * rise, 0.45 - 0.15 * rise);
-    // Reaching behind the head lifts it high.
-    const behind = smoothstep(-end.z, 0, 0.3) * rise;
-    elbowAt.add(new Vector3(0.1, 0.75, -0.35).multiplyScalar(behind));
-    middle.lerp(elbowAt.multiplyScalar(a * Math.min(stretch, 1.2)).add(shoulder), out);
+    elbowAt.multiplyScalar(a * Math.min(stretch, 1.2));
+    // A hand on top of the head holds its elbow higher still.
+    const above = smoothstep(end.y - end.x, 0.9, 1.3) * smoothstep(-end.z, -0.45, -0.2);
+    elbowAt.lerp(overCrown.clone().sub(shoulder).clampLength(0, a * 2 * stretch), above);
+    middle.lerp(elbowAt.add(shoulder), out);
+    // For a hand on a hip it is far enough out to leave a gap beside the body, or as far as a short arm goes.
+    const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
+    const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(shoulder).clampLength(0, a * stretch * 1.1).add(shoulder);
+    middle.lerp(wide, akimbo);
     // An arm swinging past the belly bends round it.
     const buried = 0.13 - bodyClay.distance(middle);
     if (buried > 0) middle.addScaledVector(bodyClay.normal(middle), buried * smoothstep(Math.abs(now('hips')), 0, 0.05));
     // An arm far too short flails beside whatever it can't get to.
-    const short = out * smoothstep(wanted / stretch, 1, 1.2);
+    const short = Math.max(out, akimbo) * smoothstep(wanted / stretch, 1, 1.2);
     end.x += 0.2 * short;
     end.y += 0.1 * short * Math.sin((clock ?? 0) * 24 + arm.side);
     // The elbow lags a little, which hides the moment an arm passes straight and bends the other way.
-    arm.bend.lerp(middle, 1 - Math.exp(-delta * 25));
+    arm.bend.lerp(middle, 1 - Math.exp(-delta * 18));
     end.sub(arm.bend).clampLength(0, b * stretch).add(arm.bend);
     arm.lay(arm.bend, end);
     arm.end.copy(end).setX(end.x * arm.side);
   }
 
+  /** Swings the loose parts. Each has a weight at its tip on a spring, which is left behind when its rest place moves. */
+  function follow(delta: number, steps: number, flick: number, moving: number): void {
+    for (const each of [root, hips, chest, head]) each.updateMatrix();
+    const upper = root.matrix.clone().multiply(chest.matrix);
+    const parents = { hips: root.matrix.clone().multiply(hips.matrix), chest: upper, head: upper.clone().multiply(head.matrix) };
+    for (const { on, bone, pivotAt, line, twitch, wag, aim, at, speed } of loose) {
+      const parent = parents[on];
+      const turn = twitch * flick + wag * (0.35 + 0.65 * lively()) * Math.sin(wagged) * moving;
+      const rest = line.clone().applyAxisAngle(on === 'hips' ? UP : FRONT, turn).add(pivotAt).applyMatrix4(parent);
+      if (Number.isNaN(at.x)) at.copy(aim.copy(rest));
+      const goal = aim.clone();
+      for (let i = 1; i <= steps; i++) {
+        goal.lerpVectors(aim, rest, i / steps);
+        // As a pendulum, the longer the slower.
+        speed.addScaledVector(goal.sub(at), (60 / line.length()) * (delta / steps)).multiplyScalar(Math.exp((-4.5 * delta) / steps));
+        at.addScaledVector(speed, delta / steps);
+      }
+      aim.copy(rest);
+      // Never far enough round to flip over.
+      at.sub(rest).clampLength(0, line.length() * 0.6).add(rest);
+      if (on === 'hips') at.y = Math.max(at.y, rest.y - 0.02);
+      const now = at.clone().applyMatrix4(parent.clone().invert()).sub(pivotAt);
+      const swing = new Quaternion().setFromUnitVectors(line.clone().normalize(), now.normalize());
+      const angle = 2 * Math.acos(Math.min(1, swing.w));
+      bone.quaternion.identity().slerp(swing, angle > 0.001 ? (0.6 * Math.tanh(angle / 0.6)) / angle : 1);
+    }
+  }
+
   return {
     group,
     play(id) {
-      action = MOVES[id];
-      elapsed = 0;
+      action = moves[id];
+      elapsed = flight = 0;
     },
     update(seconds) {
       // Small steps keep the springs steady. After a pause, such as a hidden tab, there is little catching up.
@@ -1250,56 +1650,80 @@ export function makeAvatar(name: AvatarName): Avatar {
       const tilt = (pulse(t, 13, 3.2) - pulse(t + 6, 17, 3.6)) * moving;
       const flick = (pulse(t, 6.1, 0.4) + pulse(t + 0.45, 6.1, 0.4)) * moving;
 
-      const jump = Math.max(0, now('jump'));
-      const height = 4 * (hops % 1) * (1 - (hops % 1));
-      const squash = now('squash') + jump * (0.24 * (1 - height) ** 3 - 0.03 * height);
-      root.position.y = jump * height * 0.15;
-      root.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
+      const { height, total } = squash();
+      const pep = now('pep');
+      const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
+      root.rotation.set(0, now('yaw'), roll);
+      root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
+      feet.forEach((foot, i) => {
+        // Tucked up in a hop, or lifted in turn.
+        const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(stride) * (i ? 1 : -1));
+        const toes = i ? Math.max(0, now('tap')) : 0;
+        foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
+        foot.rotation.x = height * 0.5 + step * 3 - toes;
+      });
       chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
       // Arms too short to dance leave it all to the hips.
       const swing = now('hips') * (animal.arm.stretch ? 1.7 : 1);
-      const snap = speed[CHANNELS.indexOf('hips')]!;
       hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2, 0);
       hips.rotation.set(now('lean') * 0.4, chest.rotation.y * 0.4, swing * 1.5);
-      chest.position.x = -swing * 0.2;
-      chest.rotation.z = -swing * 0.5;
+      // The shoulders and head go the other way from the hips.
+      chest.position.x = -swing * 0.3;
+      chest.rotation.z = -swing * 0.9;
+      const jiggle = 1 + (wobbled - total) * (manner.jiggle ?? 0) * 0.5;
+      hips.scale.set(jiggle, 1, jiggle);
       chest.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.014);
+      head.position.x = -swing * 0.5;
       head.rotation.set(
         now('nod') + Math.sin(t * 0.6) * 0.015 * moving,
         now('turn') + Math.sin(t * 0.43) * 0.05 * moving,
-        now('tilt') + tilt * 0.13 - now('turn') * 0.12 + swing * 0.5,
+        now('tilt') + tilt * 0.13 - now('turn') * 0.12 + swing * 0.6 - roll * 0.6,
       );
-      earBone.rotation.z = (ear?.reach ?? 0) * flick - snap * 0.1;
+      follow(delta, steps, flick, moving);
       const joy = MathUtils.clamp(now('joy'), 0, 1);
       const shut = Math.max(pulse(t, 4.7, 0.4), MathUtils.clamp(now('shut'), 0, 1));
       const wail = MathUtils.clamp(now('wail'), 0, 1);
-      const wobble = 1 - 0.25 * (1 + Math.sin(t * 17)) * moving;
+      const wobble = 1 + (0.12 + 0.3 * Math.sin(t * 19)) * moving;
       const flat = MathUtils.clamp(now('flat'), 0, 1);
-      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble];
+      const laugh = MathUtils.clamp(now('laugh'), 0, 1);
+      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail)];
 
       arms.forEach((each, i) => {
         // A top speed smooths the moment a hand slips from one side of the body to another.
-        const move = clear(new Vector3().fromArray(at, handSlot(i)), each.side).sub(each.hand);
-        each.hand.add(move.clampLength(0, 15 * delta));
-        reach(each, each.hand.clone().setY(each.hand.y + (ear ? 0 : flick * 0.08)), delta);
+        // On the club, both hands go exactly where the swing does.
+        const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1));
+        // A hand behind the body comes round its own side, not through it.
+        if (each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0 && each.hand.x * each.side < girth.side * 0.9) target.set(each.side * (girth.side + 0.1), each.hand.y, -0.25);
+        each.hand.add(clear(target, each.side).sub(each.hand).clampLength(0, 11 * delta));
+        reach(each, each.hand, delta);
       });
 
-      // The club is in the hand at -x, which leads.
+      // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the ball,
+      // and lies back over a shoulder at either end.
       club.position.copy(arms[1]!.end).sub(new Vector3(...CHEST));
-      const round = now('swing') * 1.1;
-      // It leans away from the feet, and farther when the hands are too low for its length.
       chest.updateMatrix();
-      const held = club.position.clone().applyMatrix4(chest.matrix).y - 0.05;
-      const drop = CLUB_LENGTH * Math.max(0.01, Math.cos(round));
-      const slant = Math.max(0.05, Math.acos(MathUtils.clamp(held / drop, 0, 1)));
-      club.rotation.set(-chest.rotation.x - slant, 0, round, 'ZYX');
-      club.scale.setScalar(Math.max(0, now('club')));
+      const held = club.position.clone().applyMatrix4(chest.matrix);
+      const swung = now('swing');
+      const round = swung * 2.35;
+      const across = Math.min(1, (held.y - 0.06) / CLUB_LENGTH / Math.max(0.01, Math.cos(round)));
+      const away = Math.max(MathUtils.lerp(0.4, swung > 0 ? -0.5 : -0.65, smoothstep(Math.abs(swung), 0.3, 1)), Math.cos(round) > 0 ? Math.sqrt(1 - across ** 2) : -1);
+      const broad = Math.sqrt(1 - away ** 2);
+      const down = new Vector3(Math.sin(round) * broad, -Math.cos(round) * broad, away);
+      if (flight === 0 && elapsed < 0.45) tee.copy(held).addScaledVector(down, CLUB_LENGTH).add(new Vector3(0.14, 0, 0.08)).setY(0.065);
+      club.quaternion.setFromUnitVectors(UP.clone().negate(), down.applyQuaternion(chest.quaternion.clone().invert()));
+      club.scale.setScalar(clubSize);
+      ball.position.set(tee.x + flight * 6.5, tee.y + flight * 3.6 - flight ** 2 * 3, tee.z);
+      ball.scale.setScalar(ballSize);
 
       const tears = MathUtils.clamp(now('tears'), 0, 1);
       drops.forEach((drop, i) => {
         const side = i % 2 ? 1 : -1;
-        const fall = (moving * t * 1.5 + i / DROPS) % 1;
-        drop.position.set(side * (eye[0] + 0.12 + fall * 0.75), eye[1] - NECK[1] + fall * 0.75 - fall * fall * 1.35, 0.42 - fall * 0.1);
+        // Each spurts from an eye and falls, at its own time and pace.
+        const fall = (moving * t * (1.35 + 0.13 * (i % 3)) + i * 0.37) % 1;
+        const [out, up] = [0.6 + 0.16 * (i % 3), 1.15 + 0.2 * ((i * 2) % 3)];
+        drop.position.set(side * (eye[0] + 0.14 + fall * out), eye[1] - NECK[1] + 0.06 + fall * up - fall * fall * 2, 0.4 + fall * 0.12);
+        drop.quaternion.setFromUnitVectors(UP, new Vector3(-side * out, 4 * fall - up, -0.12).normalize());
         drop.scale.setScalar(tears * Math.sqrt(Math.sin(Math.PI * fall)));
       });
     },

@@ -6,11 +6,13 @@ function make(name: AvatarName, reducedMotion = false) {
   vi.stubGlobal('matchMedia', () => ({ matches: reducedMotion }));
   const avatar = makeAvatar(name);
   const body = avatar.group.children[0] as SkinnedMesh;
-  /** Where some of the body's points are now. The last ones, the tears and the club, are left out. */
+  const joints = body.geometry.getAttribute('skinIndex');
+  // Every seventh point, without the club, ball and tears, which come and go.
+  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 21);
+  /** Where those points are now. */
   const points = (): Vector3[] => {
     avatar.group.updateMatrixWorld(true);
-    const count = body.geometry.getAttribute('position').count - 900;
-    return Array.from({ length: Math.floor(count / 7) }, (_, i) => body.getVertexPosition(i * 7, new Vector3()));
+    return chosen.map((i) => body.getVertexPosition(i, new Vector3()));
   };
   return { ...avatar, points };
 }
@@ -49,7 +51,7 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
     for (let i = 0; i < 40; i++) {
       update(++frame / 60);
       const after = points();
-      expect(change(before, after)).toBeLessThan(0.4);
+      expect(change(before, after)).toBeLessThan(0.35);
       expect(Math.min(...after.map(({ y }) => y))).toBeGreaterThan(-0.03);
       before = after;
     }

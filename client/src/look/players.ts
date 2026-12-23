@@ -72,11 +72,12 @@ export function makePlayers(names: string[]): Players {
   const write = (i: number): void => players[i]!.label.write(names[i]!, i === current);
   players.forEach((_, i) => write(i));
   /** Sizes an animal for where it stands, and puts its name in place. */
-  const settle = ({ body, label, animal }: Player, { size, below = Infinity, name = { x: 0 } }: Layout['players'][number]): void => {
+  const settle = ({ body, label, animal }: Player, { size, below = Infinity, mirrored, name = { x: 0 } }: Layout['players'][number]): void => {
     const { top } = avatarOf(animal);
     // Raised arms and jumps reach a little above the ears.
-    body.scale.setScalar(Math.min(size, below / (top * 1.09)));
-    label.sprite.position.set(name.x, Math.min(name.y ?? Infinity, top * body.scale.y + 0.15), 0);
+    const scale = Math.min(size, below / (top * 1.09));
+    body.scale.set(mirrored ? -scale : scale, scale, scale);
+    label.sprite.position.set(name.x, Math.min(name.y ?? Infinity, (top + 0.4) * scale), 0);
   };
   let spots: Layout['players'];
 
@@ -114,7 +115,7 @@ export function makePlayers(names: string[]): Players {
     solids: () =>
       players.map(({ place, body, animal }) => {
         const { top, radius } = avatarOf(animal);
-        return { x: place.position.x, z: place.position.z, radius: radius * body.scale.x, bottom: 0, top: top * body.scale.y };
+        return { x: place.position.x, z: place.position.z, radius: radius * body.scale.y, bottom: 0, top: top * body.scale.y };
       }),
     rename(i, name) {
       names[i] = name;

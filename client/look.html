@@ -149,6 +149,12 @@
           width: 2rem;
         }
       }
+      /* Two rows still end above the teammates' names. */
+      @media (max-height: 640px) {
+        #discards canvas {
+          width: 1.6rem;
+        }
+      }
       #discards canvas {
         cursor: pointer;
         pointer-events: auto;
