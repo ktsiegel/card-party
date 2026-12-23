@@ -1,0 +1,42 @@
+# Where vendor/hanabi-live/ comes from. verify-hanabi-live.sh reads this file.
+#
+# License: GPL-3.0-only (LICENSE), except server/protocol, which is MIT
+# (server/protocol/LICENSE), and data from Go, which is BSD-3-Clause
+# (server/engine/src/goRandom.LICENSE).
+#
+# The copy is exact: never edit, format or build inside it.
+
+source https://github.com/Hanabi-Live/hanabi-live
+commit 78562d6461574a9ad02f2c17aea04fbc7a90c44a
+
+# Workspace: licenses, manifests, lock files, tool versions and safety settings.
+path LICENSE
+path .cargo/config.toml
+path rust-toolchain.toml
+path bun.lock
+path bunfig.toml
+path package.json
+path tsconfig.monorepo.json
+path server/Cargo.toml
+path server/Cargo.lock
+path server/clippy.toml
+path server/deny.toml
+
+# Not used itself: Cargo rejects server/Cargo.toml if its package has no target.
+path server/src/main.rs
+
+# Rust engine and protocol library.
+path server/engine
+path server/protocol
+
+# TypeScript rules and data. The Rust code also reads JSON and tests from here.
+path packages/game/LICENSE
+path packages/game/README.md
+path packages/game/package.json
+path packages/game/tsconfig.json
+path packages/game/tsconfig.npm.json
+path packages/game/src
+path packages/game/test
+path packages/data/package.json
+path packages/data/tsconfig.json
+path packages/data/src

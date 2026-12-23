@@ -1,0 +1,4 @@
+# The script and its record must keep LF endings to run.
+* text eol=lf
+# Exact copy: no line-ending conversion.
+hanabi-live/** -text linguist-vendored
