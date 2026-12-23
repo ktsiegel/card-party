@@ -10,6 +10,8 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+# The operating system's secure random source, for room codes and seat tokens.
+getrandom = "0.4"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
 hanabi-protocol = { path = "../vendor/hanabi-live/server/protocol" }
 # "bundled" compiles SQLite into the server, which needs a C compiler.
@@ -18,3 +20,7 @@ rusqlite = { version = "0.44", default-features = false, features = ["bundled"] 
 schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Hashes seat tokens.
+sha2 = { version = "0.11", default-features = false }
+# NFKC, which finds names that look the same.
+unicode-normalization = "0.1"
