@@ -6,7 +6,8 @@ use hanabi_engine::{
     create_game, create_shuffled_deck, every_variant, find_variant_by_recipe, int, recipe_name,
     terminate_game, variant_from_recipe,
 };
-use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, Status};
+use hanabi_server::messages::{Avatar, Name, SeatToken};
+use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, SavedSeat, TokenHash};
 use helpers::{Random, action};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -52,13 +53,14 @@ fn variant(recipe: &str) -> &'static Variant {
 }
 
 fn rebuild(saved: &SavedGame) -> EngineState {
+    let names = saved.seats.iter().map(|seat| seat.name.as_str().into());
     let mut state = create_game(GameSetup {
         options: Options {
-            num_players: saved.player_names.len(),
+            num_players: saved.seats.len(),
             variant_id: variant(&saved.variant).id,
             time_control: saved.time_control,
         },
-        player_names: saved.player_names.clone(),
+        player_names: names.collect(),
         seed: None,
         deck: Some(saved.deck.clone()),
         interpretation: Interpretation::Live,
@@ -87,6 +89,14 @@ struct Game {
     random: Random,
 }
 
+fn seat(i: usize) -> SavedSeat {
+    SavedSeat {
+        name: Name::try_from(format!("Zoë \"{i}\"")).unwrap(),
+        avatar: Avatar::Fox,
+        token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
+    }
+}
+
 impl Game {
     fn new(number: usize, recipe: &str) -> Self {
         let time_control = r#"{"baseSeconds": 120, "perTurnSeconds": 20}"#;
@@ -95,9 +105,7 @@ impl Game {
             time_control: number
                 .is_multiple_of(2)
                 .then(|| serde_json::from_str(time_control).unwrap()),
-            player_names: (0..2 + number % 4)
-                .map(|i| format!("Zoë \"{i}\""))
-                .collect(),
+            seats: (0..2 + number % 4).map(seat).collect(),
             deck: create_shuffled_deck(variant(recipe), &number.to_string()),
             moves: vec![],
         };
@@ -117,9 +125,9 @@ impl Game {
         self.state.end.is_some()
     }
 
-    fn save(&self, store: &SavedGames, status: Status) {
+    fn save(&self, store: &SavedGames) {
         let now = SystemTime::now();
-        store.save(&self.code(), status, &self.saved, now).unwrap();
+        store.save(&self.code(), &self.saved, now).unwrap();
     }
 
     fn play_move(&mut self) {
@@ -209,12 +217,7 @@ fn victim() {
     while games.iter().any(|game| !game.finished()) {
         for game in games.iter_mut().filter(|game| !game.finished()) {
             game.play_move();
-            let status = if game.finished() {
-                Status::Finished
-            } else {
-                Status::Playing
-            };
-            game.save(&store, status);
+            game.save(&store);
             writeln!(stderr, "{} {}", game.number, game.saved.moves.len()).unwrap();
         }
     }
@@ -250,7 +253,8 @@ fn a_kill_loses_no_saved_move() {
     assert!(reported.iter().sum::<usize>() >= SAVES);
 
     let store = SavedGames::open(&path).unwrap();
-    let mut unfinished = vec![];
+    let mut codes = vec![];
+    let mut finished = 0;
     for (number, recipe) in recipes().iter().enumerate().rev() {
         let mut game = Game::new(number, recipe);
         let Some(loaded) = store.load(&game.code()).unwrap() else {
@@ -265,18 +269,17 @@ fn a_kill_loses_no_saved_move() {
         }
         assert!(json(&loaded) == json(&game.saved), "{recipe}: wrong save");
         assert!(rebuild(&loaded) == game.state, "{recipe}: wrong game");
-        if !game.finished() {
-            unfinished.push(game.code());
-        }
+        codes.push(game.code());
+        finished += usize::from(game.finished());
     }
-    unfinished.sort();
-    let listed = store.unfinished().unwrap().into_iter();
+    codes.sort();
+    let listed = store.all().unwrap().into_iter();
     let listed: Vec<String> = listed
         .map(|(code, game)| game.map(|_| code).unwrap())
         .collect();
-    assert_eq!(listed, unfinished);
+    assert_eq!(listed, codes);
     println!(
-        "{} saves reported, {} games unfinished",
+        "{} saves reported, {} games, {finished} finished",
         reported.iter().sum::<usize>(),
         listed.len()
     );
