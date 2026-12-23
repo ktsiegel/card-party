@@ -24,6 +24,8 @@ export function sourceArchive() {
     config(_, { command }) {
       if (command === 'build') {
         try {
+          // A copy inside some other repository would otherwise archive that repository's commit.
+          if (git('rev-parse', '--show-cdup').toString().trim()) throw new Error('This is not the top of a Git repository.');
           if (git('status', '--porcelain').length > 0) throw new Error('There are uncommitted changes.');
           const commit = git('rev-parse', 'HEAD').toString().trim();
           const name = `hanabi-source-${commit.slice(0, 12)}`;
