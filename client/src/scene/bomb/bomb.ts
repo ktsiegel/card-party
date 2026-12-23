@@ -89,7 +89,6 @@ export function makeBomb(): Bomb {
     },
     show(next) {
       strikes = next;
-      before = FUSE[strikes]!;
       sinceStrike.value = LONG_AGO;
     },
     update({ seconds, delta, still }) {
