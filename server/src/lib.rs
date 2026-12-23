@@ -1,6 +1,7 @@
 pub mod game_session;
 pub mod join_limiter;
 pub mod messages;
+pub mod rooms;
 pub mod saved_games;
 pub mod variants;
 
