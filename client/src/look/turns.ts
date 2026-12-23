@@ -70,6 +70,8 @@ function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickC
   /** Where the mouse is about to move the choice. */
   let next: number | undefined;
   let waiting = 0;
+  /** Where the mouse was last, also while it isn't your turn. */
+  let mouse: MouseEvent | undefined;
 
   /** Where a place just in front of the rail is on screen. */
   const onScreen = (x: number): Vector3 => {
@@ -102,15 +104,26 @@ function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickC
     if (idle) follow();
   }
 
+  /** Whether the mouse is on its way to the buttons, for example across the corner of the next card. */
+  function towardsMenu(from: MouseEvent, { clientX, clientY }: MouseEvent): boolean {
+    const { left, right, top } = menu.getBoundingClientRect();
+    const down = clientY - from.clientY;
+    const x = clientX + ((clientX - from.clientX) * (top - clientY)) / down;
+    return down > 0 && x > left && x < right;
+  }
+
   history.onHover = (event, order) => {
+    const aiming = chosen >= 0 && !!mouse && towardsMenu(mouse, event);
+    mouse = event;
     if (!open || pinned) return;
     const slot = order === undefined ? -1 : hand.indexOf(order);
     const target = (event.target as Element).closest('#card-actions') ? chosen : slot;
+    if (target >= 0 && !aiming) return choose(target);
     if (target === next) return;
     clearTimeout(waiting);
     next = target;
-    // Time to reach the buttons, even across the corner of the next card.
-    if (target !== chosen) waiting = setTimeout(() => choose(target), chosen < 0 ? 0 : target < 0 ? 220 : 130);
+    // Time to reach the buttons, or to cross the gap between two cards.
+    if (target !== chosen) waiting = setTimeout(() => choose(target), target < 0 ? 220 : 130);
   };
 
   // At once, rather than on the next frame.
@@ -163,6 +176,9 @@ function makeHand(slots: Object3D[], camera: Camera, history: ClueHistory, pickC
           return key;
         }),
       );
+      // The mouse can already be on a card when your turn starts.
+      const card = open && mouse && pickCard(mouse);
+      if (card) choose(slots.indexOf(card));
     },
     refill(slot, pile) {
       for (let i = slot; i < slots.length; i++) {
