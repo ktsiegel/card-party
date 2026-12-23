@@ -11,7 +11,10 @@ unsafe_code = "forbid"
 
 [dependencies]
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
+hanabi-protocol = { path = "../vendor/hanabi-live/server/protocol" }
 # "bundled" compiles SQLite into the server, which needs a C compiler.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
+# hanabi-protocol checks messages against schemas that this derives. It uses the same version.
+schemars = "1"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
