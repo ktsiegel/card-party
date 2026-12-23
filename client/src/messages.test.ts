@@ -10,6 +10,7 @@ import {
   nameSchema,
   read,
   readServerMessage,
+  roomPlayerSchema,
   serverMessageSchema,
 } from './messages.ts';
 
@@ -18,8 +19,13 @@ const readClientMessage = (text: string) => read(clientMessageSchema, text, MAX_
 /** The values of a field in the example messages, without repeats. */
 const used = (messages: object[], field: string) =>
   new Set(messages.map((message) => Object.entries(message).find(([key]) => key === field)?.[1]));
-const types = (schema: typeof clientMessageSchema | typeof serverMessageSchema) =>
-  schema.options.map((option) => option.shape.type.value);
+/** Each message type's fields, as "type.field". */
+const fields = (schema: typeof clientMessageSchema | typeof serverMessageSchema) =>
+  schema.options.flatMap(({ shape }) =>
+    Object.keys(shape).map((field) => `${shape.type.value}.${field}`),
+  );
+const usedFields = (messages: { type: string }[]) =>
+  messages.flatMap((message) => Object.keys(message).map((field) => `${message.type}.${field}`));
 
 test('every example reads and writes back', () => {
   for (const message of examples.client) {
@@ -32,11 +38,14 @@ test('every example reads and writes back', () => {
 
 test('nothing is without an example', () => {
   const { client, server } = examples;
-  expect(used(client, 'type')).toEqual(new Set(types(clientMessageSchema)));
+  expect(new Set(usedFields(client))).toEqual(new Set(fields(clientMessageSchema)));
+  expect(new Set(usedFields(server))).toEqual(new Set(fields(serverMessageSchema)));
+  const rooms = server.filter(({ type }) => type === 'room');
+  const players = rooms.flatMap(({ players }) => players?.map((player) => Object.keys(player)));
+  expect(new Set(players.flat())).toEqual(new Set(Object.keys(roomPlayerSchema.shape)));
   expect(used(client, 'avatar')).toEqual(new Set([undefined, ...avatarSchema.options]));
   const actions = client.filter(({ type }) => type === 'avatarAction');
   expect(used(actions, 'action')).toEqual(new Set(avatarActionSchema.options));
-  expect(used(server, 'type')).toEqual(new Set(types(serverMessageSchema)));
   const errors = server.filter(({ type }) => type === 'error');
   expect(used(errors, 'code')).toEqual(new Set(errorCodeSchema.options));
 });

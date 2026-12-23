@@ -24,7 +24,7 @@ export const MAX_SERVER_BYTES = 64 * 1024;
 export const nameSchema = z
   .string()
   .regex(
-    /^(?! )(?!.* $)(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]){1,12}$/u,
+    /^(?![ \p{M}])(?!.* $)(?!.*\p{M}{3})(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Cs}\p{Z}\p{Default_Ignorable_Code_Point}\u2800]){1,12}$/u,
   );
 /** Put what the player typed in capitals before checking it with this. */
 export const roomCodeSchema = z.string().regex(/^[2-9A-HJKMNP-Z]{6}$/);
@@ -58,9 +58,9 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('chooseAvatar'), avatar: avatarSchema }),
   z.strictObject({ type: z.literal('chooseVariant'), variant: recipeSchema }),
   z.strictObject({ type: z.literal('startGame') }),
-  z.strictObject({ type: z.literal('move'), action: playerActionSchema }),
+  z.strictObject({ type: z.literal('move'), game: z.uint32(), action: playerActionSchema }),
   z.strictObject({ type: z.literal('avatarAction'), action: avatarActionSchema }),
-  z.strictObject({ type: z.literal('restart') }),
+  z.strictObject({ type: z.literal('restart'), game: z.uint32() }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
@@ -85,7 +85,8 @@ export const errorCodeSchema = z.enum([
   'serverError',
 ]);
 
-const roomPlayerSchema = z.strictObject({
+/** Exported for the tests. */
+export const roomPlayerSchema = z.strictObject({
   name: nameSchema,
   avatar: avatarSchema.optional(),
   connected: z.boolean(),
@@ -96,17 +97,18 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({
     type: z.literal('joined'),
     code: roomCodeSchema,
-    seat: playerIndexSchema,
     token: seatTokenSchema,
   }),
   z.strictObject({
     type: z.literal('room'),
+    seat: playerIndexSchema,
     players: z.array(roomPlayerSchema).min(1).max(MAX_PLAYERS),
     host: playerIndexSchema,
     variant: recipeSchema,
   }),
   z.strictObject({
     type: z.literal('gameStarted'),
+    game: z.uint32(),
     variant: variantRulesSchema,
     players: z.array(nameSchema).min(MIN_PLAYERS).max(MAX_PLAYERS),
     seat: playerIndexSchema,

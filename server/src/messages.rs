@@ -14,17 +14,21 @@
 //! The types have no `Debug`, so that a token can't be logged by mistake.
 //!
 //! For later parts:
-//! - C13: names that differ only in case look the same, so treat them as taken. Create tokens and
-//!   codes with a secure random source.
+//! - C13: compare names after NFKC and case folding, as names that differ only in that look the same.
+//!   Create tokens and codes with a secure random source.
+//! - C13: number a room's games with a counter in memory. Ignore a `move` or `restart` for any game
+//!   but the current one, without an error: its sender hadn't seen the new game yet.
 //! - C15: also give `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more.
+//! - C15: refuse to send a message to any seat but its `recipient()`.
 
-use hanabi_engine::{EngineState, Recipient, events_for_recipient, wire_event};
+use hanabi_engine::{EngineState, Recipient, events_for_recipient, variant_rules, wire_event};
 use hanabi_protocol::{
     GameEvent, MAX_PLAYERS, MIN_PLAYERS, PlayerAction, PlayerIndex, VariantRules,
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::time::Duration;
 
 /// Increase this when an old page would misunderstand a new message, or the reverse.
 pub const VERSION: u32 = 1;
@@ -34,31 +38,71 @@ pub const MAX_CLIENT_BYTES: usize = 1024;
 pub const CODE_ALPHABET: &str = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
 /// 1 to 12 characters (Unicode code points), with no space at either end. It refuses control and
-/// invisible characters, and all spaces but the plain one. U+2800 is a blank Braille pattern.
+/// invisible characters, and all spaces but the plain one. U+2800 is a blank Braille pattern. Accents
+/// and other marks can't come first or be stacked more than 2 high, as they would cover other text.
 const NAME: &str = concat!(
-    r"^(?! )(?!.* $)(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Z}",
+    r"^(?![ \p{M}])(?!.* $)(?!.*\p{M}{3})(?: |[^\p{Cc}\p{Cf}\p{Co}\p{Z}",
     r"\p{Default_Ignorable_Code_Point}\u2800]){1,12}$"
 );
 
-/// A player's name. Always show it as plain text, never as HTML.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
-pub struct Name(#[schemars(regex(pattern = NAME))] pub String);
+/// A text that doesn't match its pattern. It doesn't quote the text.
+#[derive(Debug)]
+pub struct InvalidText;
 
-/// A room code. Browsers must send it in capitals.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
-pub struct RoomCode(#[schemars(regex(pattern = "^[2-9A-HJKMNP-Z]{6}$"))] pub String);
+impl std::fmt::Display for InvalidText {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("invalid text")
+    }
+}
 
-/// The secret that lets a browser reconnect to its seat: 128 random bits.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
-pub struct SeatToken(#[schemars(regex(pattern = "^[0-9a-f]{32}$"))] pub String);
+impl std::error::Error for InvalidText {}
 
-/// A variant's recipe, such as "r-y-g-b-p". The server must check that it is a curated one.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(transparent)]
-pub struct Recipe(#[schemars(regex(pattern = "^[a-z0-9._-]{1,100}$"))] pub String);
+/// Defines a string that always matches a pattern. `try_from` is the only way to make one.
+macro_rules! checked_text {
+    ($(#[$doc:meta])+ $name:ident, $pattern:expr) => {
+        $(#[$doc])+
+        #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+        #[serde(try_from = "String")]
+        #[schemars(extend("pattern" = $pattern))]
+        pub struct $name(String);
+
+        impl $name {
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+        }
+
+        impl TryFrom<String> for $name {
+            type Error = InvalidText;
+
+            fn try_from(text: String) -> Result<Self, Self::Error> {
+                let valid = hanabi_protocol::validate::<Self>(&text.as_str().into());
+                valid.map(|()| Self(text)).map_err(|_| InvalidText)
+            }
+        }
+    };
+}
+
+checked_text!(
+    /// A player's name. Always show it as plain text, never as HTML.
+    Name,
+    NAME
+);
+checked_text!(
+    /// A room code. Browsers must send it in capitals.
+    RoomCode,
+    "^[2-9A-HJKMNP-Z]{6}$"
+);
+checked_text!(
+    /// The secret that lets a browser reconnect to its seat: 128 random bits.
+    SeatToken,
+    "^[0-9a-f]{32}$"
+);
+checked_text!(
+    /// A variant's recipe, such as "r-y-g-b-p". The server must check that it is a curated one.
+    Recipe,
+    "^[a-z0-9._-]{1,100}$"
+);
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -114,17 +158,24 @@ pub enum ClientMessage {
     StartGame {},
     /// The sender's move, on their turn.
     Move {
+        /// The number in `gameStarted`.
+        game: u32,
         action: PlayerAction,
     },
     AvatarAction {
         action: AvatarAction,
     },
-    /// Starts a new game for everyone in the room. Any player may send it.
-    Restart {},
+    /// Replaces this game with a new one for everyone in the room. Any player may send it.
+    Restart {
+        /// The number in `gameStarted`.
+        game: u32,
+    },
 }
 
 /// A message from the server. A seat is a player's place in `Room::players`.
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+/// Only tests can read one, because reading could make events that didn't come from `for_player`.
+#[derive(Clone, Serialize, JsonSchema)]
+#[cfg_attr(test, derive(Deserialize))]
 #[serde(
     tag = "type",
     rename_all = "camelCase",
@@ -140,36 +191,31 @@ pub enum ServerMessage {
     /// The recipient has a seat. Only they may ever be sent its token.
     Joined {
         code: RoomCode,
-        seat: PlayerIndex,
         token: SeatToken,
     },
     /// The whole room, whenever anything in it changes.
     Room {
+        /// The recipient's. It can change until the game starts.
+        seat: PlayerIndex,
         #[schemars(length(min = 1, max = MAX_PLAYERS))]
         players: Vec<RoomPlayer>,
         host: PlayerIndex,
         variant: Recipe,
     },
-    /// A game as the recipient sees it: all of its events so far. That is the deal if the game is
-    /// new, and the full history after a reconnect.
-    GameStarted {
-        variant: Box<VariantRules>,
-        /// By seat.
-        #[schemars(length(min = MIN_PLAYERS, max = MAX_PLAYERS))]
-        players: Vec<Name>,
-        /// The recipient's.
-        seat: PlayerIndex,
-        events: PlayerEvents,
-    },
+    GameStarted(Box<GameStart>),
     /// The events of one move, as the recipient sees them. Seat 0 starts, and then `turn` events say
     /// whose turn it is.
-    GameEvents { events: PlayerEvents },
+    GameEvents {
+        events: PlayerEvents,
+    },
     AvatarAction {
         seat: PlayerIndex,
         action: AvatarAction,
     },
     /// This player restarted the game. `gameStarted` follows.
-    Restarted { seat: PlayerIndex },
+    Restarted {
+        seat: PlayerIndex,
+    },
     Error {
         code: ErrorCode,
         /// Only with `tooManyAttempts`, which always has it.
@@ -217,11 +263,53 @@ pub enum ErrorCode {
     ServerError,
 }
 
-/// Game events that one player may see. `for_player` is the only way to make them from a game, so
-/// that no message can carry unfiltered events, which name every card.
-#[derive(Clone, Serialize, Deserialize, JsonSchema)]
+/// A game as one player sees it. `for_player` is the only way to make one, so that the seat and the
+/// events can't be of different players.
+#[derive(Clone, Serialize, JsonSchema)]
+#[cfg_attr(test, derive(Deserialize))]
+#[serde(deny_unknown_fields)]
+pub struct GameStart {
+    /// Tells this game from the room's other ones.
+    game: u32,
+    variant: VariantRules,
+    /// By seat.
+    #[schemars(length(min = MIN_PLAYERS, max = MAX_PLAYERS))]
+    players: Vec<Name>,
+    /// The recipient's.
+    seat: PlayerIndex,
+    /// All events so far: the deal if the game is new, and the full history after a reconnect.
+    events: PlayerEvents,
+}
+
+impl GameStart {
+    /// Fails if the game has no such seat, or a player whose name isn't a valid `Name`.
+    pub fn for_player(
+        state: &EngineState,
+        seat: PlayerIndex,
+        game: u32,
+    ) -> hanabi_engine::Result<Box<Self>> {
+        let names = state.players.iter().map(|player| player.name.clone());
+        Ok(Box::new(Self {
+            game,
+            variant: variant_rules(state.options.variant()?)?,
+            players: names.map(Name::try_from).collect::<Result<_, _>>()?,
+            seat,
+            events: PlayerEvents::for_player(state, seat, 0)?,
+        }))
+    }
+}
+
+/// Game events that one player may see. `for_player` is the only way to make them, so that no
+/// message can carry unfiltered events, which name every card.
+#[derive(Clone, Serialize, JsonSchema)]
+#[cfg_attr(test, derive(Deserialize))]
 #[serde(transparent)]
-pub struct PlayerEvents(Vec<GameEvent>);
+pub struct PlayerEvents {
+    events: Vec<GameEvent>,
+    /// The player who may see them. It isn't sent.
+    #[serde(skip, default = "tests::any_seat")]
+    seat: PlayerIndex,
+}
 
 impl PlayerEvents {
     /// What the player in this seat may see of the game's events, without the first `skip`. Fails
@@ -237,7 +325,8 @@ impl PlayerEvents {
         // Not `None` if `skip` is too large, as that would mean every event.
         let new = state.events.get(skip..).unwrap_or_default();
         let events = events_for_recipient(state, recipient, Some(new))?;
-        Ok(Self(events.iter().map(wire_event).collect()))
+        let events = events.iter().map(wire_event).collect();
+        Ok(Self { events, seat })
     }
 }
 
@@ -255,6 +344,25 @@ pub fn read_client_message(text: &str) -> Result<ClientMessage, ErrorCode> {
 }
 
 impl ServerMessage {
+    /// `tooManyAttempts`, with the wait rounded up to whole seconds.
+    pub fn too_many_attempts(wait: Duration) -> Self {
+        let seconds = wait.as_secs_f64().ceil().clamp(1.0, 3600.0);
+        Self::Error {
+            code: ErrorCode::TooManyAttempts,
+            retry_after_seconds: Some(seconds as u32),
+        }
+    }
+
+    /// The only seat that this may be sent to, for a message made for one seat.
+    pub fn recipient(&self) -> Option<PlayerIndex> {
+        match self {
+            Self::Room { seat, .. } => Some(*seat),
+            Self::GameStarted(start) => Some(start.events.seat),
+            Self::GameEvents { events } => Some(events.seat),
+            _ => None,
+        }
+    }
+
     pub fn to_json(&self) -> String {
         serde_json::to_string(self).expect("a message is always valid JSON")
     }
@@ -263,12 +371,15 @@ impl ServerMessage {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use hanabi_engine::{
-        GameSetup, Interpretation, Options, apply_action, create_game, variant_rules,
-    };
+    use hanabi_engine::{GameSetup, Interpretation, Options, apply_action, create_game};
     use serde::de::DeserializeOwned;
     use serde_json::{from_value, json};
     use std::collections::BTreeSet;
+
+    /// The seat of `PlayerEvents` that a test reads.
+    pub(super) fn any_seat() -> PlayerIndex {
+        PlayerIndex::new(0).unwrap()
+    }
 
     fn examples(list: &str) -> Vec<Value> {
         let json = include_str!("../../messages/examples.json");
@@ -299,6 +410,32 @@ mod tests {
         names
     }
 
+    /// Each message type's fields, as "type.field".
+    fn fields<T: JsonSchema>() -> BTreeSet<String> {
+        let schema = schemars::schema_for!(T).to_value();
+        let mut fields = BTreeSet::new();
+        for message in schema["oneOf"].as_array().unwrap() {
+            let name = message["properties"]["type"]["const"].as_str().unwrap();
+            // The type of a message that is a struct, such as `GameStart`.
+            let path = message["$ref"].as_str().map(|path| &path[1..]);
+            let inner = path.and_then(|path| schema.pointer(path));
+            for schema in [Some(message), inner].into_iter().flatten() {
+                let properties = schema["properties"].as_object().unwrap();
+                fields.extend(properties.keys().map(|field| format!("{name}.{field}")));
+            }
+        }
+        fields
+    }
+
+    fn used_fields(messages: &[Value]) -> BTreeSet<String> {
+        let fields = |message: &Value| -> Vec<String> {
+            let name = message["type"].as_str().unwrap();
+            let keys = message.as_object().unwrap().keys();
+            keys.map(|field| format!("{name}.{field}")).collect()
+        };
+        messages.iter().flat_map(fields).collect()
+    }
+
     #[test]
     fn every_example_reads_and_writes_back() {
         let (client, server) = (examples("client"), examples("server"));
@@ -309,16 +446,26 @@ mod tests {
         server.iter().for_each(assert_round_trip::<ServerMessage>);
 
         // Nothing is without an example.
+        assert_eq!(used_fields(&client), fields::<ClientMessage>());
+        assert_eq!(used_fields(&server), fields::<ServerMessage>());
+        let rooms = server.iter().filter(|message| message["type"] == "room");
+        let players = rooms.flat_map(|room| room["players"].as_array().unwrap());
+        let used_keys: BTreeSet<_> = players
+            .flat_map(|p| p.as_object().unwrap().keys())
+            .collect();
+        let player = schemars::schema_for!(RoomPlayer).to_value();
+        assert_eq!(
+            used_keys,
+            player["properties"].as_object().unwrap().keys().collect()
+        );
         let used = |messages: &[Value], field: &str| -> BTreeSet<String> {
             let values = messages
                 .iter()
                 .filter_map(|message| message[field].as_str());
             values.map(str::to_owned).collect()
         };
-        assert_eq!(used(&client, "type"), names::<ClientMessage>());
         assert_eq!(used(&client, "avatar"), names::<Avatar>());
         assert_eq!(used(&client, "action"), names::<AvatarAction>());
-        assert_eq!(used(&server, "type"), names::<ServerMessage>());
         let errors: Vec<_> = server
             .into_iter()
             .filter(|m| m["type"] == "error")
@@ -341,13 +488,18 @@ mod tests {
             let read = hanabi_protocol::decode::<ServerMessage>(&message);
             assert!(read.is_err(), "{message}");
         }
-        for text in ["", "{", "null", "[]", r#"{"type":"restart"} {}"#] {
+        for text in ["", "{", "null", "[]", r#"{"type":"startGame"} {}"#] {
             let error = read_client_message(text).err();
             assert_eq!(error, Some(ErrorCode::InvalidMessage), "{text}");
         }
-        let padded = |length| format!("{:length$}", r#"{"type":"restart"}"#);
+        let padded = |length| format!("{:length$}", r#"{"type":"startGame"}"#);
         assert!(read_client_message(&padded(MAX_CLIENT_BYTES)).is_ok());
         assert!(read_client_message(&padded(MAX_CLIENT_BYTES + 1)).is_err());
+
+        for char in (0..128).map(char::from) {
+            let code = RoomCode::try_from(char.to_string().repeat(6));
+            assert_eq!(code.is_ok(), CODE_ALPHABET.contains(char), "{char:?}");
+        }
     }
 
     /// The game messages in the examples are what Ben, in seat 1, is sent of a real game.
@@ -363,12 +515,8 @@ mod tests {
         })
         .unwrap();
         let seat = PlayerIndex::new(1).unwrap();
-        let mut sent = vec![ServerMessage::GameStarted {
-            variant: Box::new(variant_rules(state.options.variant().unwrap()).unwrap()),
-            players: players.map(Name).to_vec(),
-            seat,
-            events: PlayerEvents::for_player(&state, seat, 0).unwrap(),
-        }];
+        let start = GameStart::for_player(&state, seat, 1).unwrap();
+        let mut sent = vec![ServerMessage::GameStarted(start)];
         for (player, action) in [
             json!({ "type": "clue", "receiverIndex": 1, "clue": { "type": "rank", "rank": 1 } }),
             json!({ "type": "play", "order": 7 }),
@@ -384,6 +532,7 @@ mod tests {
 
         let examples = examples("server");
         for message in sent {
+            assert_eq!(message.recipient(), Some(seat));
             let json = message.to_json();
             assert!(
                 examples.contains(&serde_json::from_str(&json).unwrap()),
@@ -392,7 +541,7 @@ mod tests {
         }
         // Ben is never shown a card that they draw, even after playing it.
         let history = PlayerEvents::for_player(&state, seat, 0).unwrap();
-        let own_draws = history.0.iter().filter_map(|event| match event {
+        let own_draws = history.events.iter().filter_map(|event| match event {
             GameEvent::Draw(card) if card.player_index == seat => Some(card.identity),
             _ => None,
         });
@@ -400,6 +549,17 @@ mod tests {
         assert!(PlayerEvents::for_player(&state, PlayerIndex::new(2).unwrap(), 0).is_err());
         // Too large a `skip` gives no events, not all of them.
         let none = PlayerEvents::for_player(&state, seat, usize::MAX).unwrap();
-        assert!(none.0.is_empty());
+        assert!(none.events.is_empty());
+    }
+
+    #[test]
+    fn waits_round_up_to_whole_seconds() {
+        for (wait, seconds) in [(0, 1), (1, 1), (1000, 1), (1001, 2), (9_999_999, 3600)] {
+            let error = ServerMessage::too_many_attempts(Duration::from_millis(wait));
+            let json = json!({
+                "type": "error", "code": "tooManyAttempts", "retryAfterSeconds": seconds
+            });
+            assert_eq!(serde_json::to_value(error).unwrap(), json);
+        }
     }
 }

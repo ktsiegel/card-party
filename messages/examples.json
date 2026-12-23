@@ -15,14 +15,16 @@
     {"type": "chooseAvatar", "avatar": "fox"},
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
     {"type": "startGame"},
-    {"type": "move", "action": {"type": "play", "order": 0}},
-    {"type": "move", "action": {"type": "discard", "order": 127}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": 0}},
+    {"type": "move", "game": 1, "action": {"type": "discard", "order": 127}},
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "color": 0}}
     },
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 4, "clue": {"type": "rank", "rank": 5}}
     },
     {"type": "avatarAction", "action": "nope"},
@@ -32,19 +34,21 @@
     {"type": "avatarAction", "action": "wave"},
     {"type": "avatarAction", "action": "hmm"},
     {"type": "avatarAction", "action": "floss"},
-    {"type": "restart"}
+    {"type": "restart", "game": 4294967295}
   ],
   "server": [
     {"type": "hello", "version": 1},
-    {"type": "joined", "code": "H7KM2X", "seat": 1, "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "joined", "code": "H7KM2X", "token": "0123456789abcdef0123456789abcdef"},
     {
       "type": "room",
+      "seat": 0,
       "players": [{"name": "Ana", "avatar": "tRex", "connected": true}],
       "host": 0,
       "variant": "r-y-g-b-p"
     },
     {
       "type": "room",
+      "seat": 0,
       "players": [
         {"name": "Ana", "avatar": "tRex", "connected": true},
         {"name": "Ben", "avatar": "hippo", "connected": false},
@@ -55,6 +59,7 @@
     },
     {
       "type": "gameStarted",
+      "game": 1,
       "variant": {
         "variant": {
           "id": 0,
@@ -168,45 +173,56 @@
     {"name": "Ana"},
     {"type": "createRoom"},
     {"type": "startGame", "extra": 1},
-    {"type": "restart", "seat": 0},
+    {"type": "restart"},
+    {"type": "restart", "game": 1, "seat": 0},
+    {"type": "restart", "game": -1},
+    {"type": "restart", "game": 4294967296},
+    {"type": "move", "action": {"type": "play", "order": 1}},
     {"type": "createRoom", "name": "Ana", "seat": 0},
     {"type": "joinRoom", "name": "Ana"},
     {"type": "joinRoom", "code": "h7km2x", "name": "Ana"},
     {"type": "joinRoom", "code": "H7KM20", "name": "Ana"},
     {"type": "joinRoom", "code": "H7KM2", "name": "Ana"},
     {"type": "joinRoom", "code": "H7KM2X\n", "name": "Ana"},
+    {"type": "joinRoom", "code": "H7KM2XX", "name": "Ana"},
     {"type": "reconnect", "token": "0123456789abcdef0123456789abcde"},
+    {"type": "reconnect", "token": "0123456789abcdef0123456789abcdef0"},
     {"type": "reconnect", "token": "0123456789ABCDEF0123456789ABCDEF"},
     {"type": "reconnect", "token": null},
     {"type": "chooseAvatar", "avatar": "cat"},
     {"type": "chooseVariant", "variant": ""},
+    {"type": "chooseVariant", "variant": "R-Y"},
     {
       "type": "chooseVariant",
       "variant": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
     },
     {"type": "chooseVariant", "variant": 0},
-    {"type": "move"},
-    {"type": "move", "action": {"type": "play"}},
-    {"type": "move", "action": {"type": "play", "order": -1}},
-    {"type": "move", "action": {"type": "play", "order": 128}},
-    {"type": "move", "action": {"type": "play", "order": 1.5}},
-    {"type": "move", "action": {"type": "play", "order": "1"}},
-    {"type": "move", "action": {"type": "play", "order": 1, "seat": 0}},
-    {"type": "move", "action": {"type": "gameOver", "endCondition": "normal"}},
+    {"type": "move", "game": 1},
+    {"type": "move", "game": 1, "action": {"type": "play"}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": -1}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": 128}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": 1.5}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": "1"}},
+    {"type": "move", "game": 1, "action": {"type": "play", "order": 1, "seat": 0}},
+    {"type": "move", "game": 1, "action": {"type": "gameOver", "endCondition": "normal"}},
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 5, "clue": {"type": "rank", "rank": 1}}
     },
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "rank", "rank": 6}}
     },
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "color": 10}}
     },
     {
       "type": "move",
+      "game": 1,
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "rank": 1}}
     },
     {"type": "avatarAction", "action": "dance"},
@@ -214,11 +230,20 @@
   ],
   "badServer": [
     {"type": "hello", "version": 2},
-    {"type": "restart"},
-    {"type": "joined", "code": "H7KM2X", "seat": 5, "token": "0123456789abcdef0123456789abcdef"},
-    {"type": "room", "players": [], "host": 0, "variant": "r-y-g-b-p"},
+    {"type": "restart", "game": 1},
+    {"type": "joined", "code": "H7KM2X", "seat": 1, "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "restarted", "seat": 5},
     {
       "type": "room",
+      "seat": 0,
+      "players": [{"name": "Ana", "connected": true}],
+      "host": 5,
+      "variant": "r-y-g-b-p"
+    },
+    {"type": "room", "seat": 0, "players": [], "host": 0, "variant": "r-y-g-b-p"},
+    {
+      "type": "room",
+      "seat": 0,
       "players": [
         {"name": "Ana", "connected": true},
         {"name": "Ana", "connected": true},
@@ -232,12 +257,14 @@
     },
     {
       "type": "room",
+      "seat": 0,
       "players": [{"name": "Ana", "connected": true, "token": "0123456789abcdef0123456789abcdef"}],
       "host": 0,
       "variant": "r-y-g-b-p"
     },
     {
       "type": "room",
+      "seat": 0,
       "players": [{"name": "Ana", "connected": true, "avatar": null}],
       "host": 0,
       "variant": "r-y-g-b-p"
@@ -282,6 +309,8 @@
     "A\u2800B",
     "A\ue000B",
     "A\udb40\udc41B",
+    "\u0301Ana",
+    "Ana\u0301\u0301\u0301",
     7,
     null
   ]
