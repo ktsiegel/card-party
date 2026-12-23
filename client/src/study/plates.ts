@@ -47,7 +47,7 @@ document.head.insertAdjacentHTML('beforeend', `<style>
   .large { flex-wrap: wrap; max-width: 1180px; justify-content: center; gap: 18px 16px; }
   .large figure { width: 176px; }
   .gray { filter: grayscale(1); }
-  #panel { width: 32rem; display: grid; gap: 14px; }
+  #panel { width: 36rem; display: grid; gap: 14px; }
   .set p { margin: 0 0 6px; }
   .set div { display: flex; gap: 5px; margin-bottom: 5px; padding: 8px; border-radius: 10px; background: rgb(6 11 26 / 0.85); }
   .set span { display: grid; place-items: center; min-width: 38px; height: 38px; padding: 0 5px; border-radius: 7px; background: rgb(255 255 255 / 0.1); }
@@ -104,6 +104,8 @@ else if (query.get('size') === 'small') {
   }
 } else {
   const row = Object.assign(document.createElement('div'), { className: 'row large' });
+  // Four and three look better than six and one.
+  if (PLATES[plate]!.length === 7) row.style.maxWidth = '760px';
   row.append(...PLATES[plate]!.map((card) => show(card, 176, labels)));
   document.body.append(row);
 }
