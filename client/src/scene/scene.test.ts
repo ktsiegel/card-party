@@ -10,12 +10,12 @@ import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
 const calm = { matches: false };
 /** What happened, in order. */
 let calls: string[] = [];
-let sizes: (Viewport | null)[] = [];
+let size: Viewport;
 let frame: (now: number) => void;
 
 const stage = {
   renderer: { shadowMap: {}, getRenderTarget() {}, setRenderTarget() {}, setAnimationLoop: async (loop: typeof frame) => (frame = loop) },
-  resize: () => sizes.shift() ?? null,
+  resize: () => size,
 } as unknown as Stage;
 
 const makeSetting: MakeSetting = (camera) => ({
@@ -32,7 +32,7 @@ const makeSetting: MakeSetting = (camera) => ({
 beforeEach(() => {
   calls = [];
   calm.matches = false;
-  sizes = [{ width: 800, height: 400, pixelRatio: 1 }];
+  size = { width: 800, height: 400, pixelRatio: 1 };
   vi.stubGlobal('matchMedia', () => calm);
   // The wood is drawn once, into a texture.
   vi.spyOn(QuadMesh.prototype, 'render').mockImplementation(() => {});
@@ -70,10 +70,21 @@ test('the clock skips long pauses, and stands still with reduced motion', () => 
 test('steps can tell when the picture changes size', () => {
   const seen: Viewport[] = [];
   startScene(stage, makeSetting).onFrame(({ viewport }) => seen.push(viewport));
-  sizes.push(null, { width: 400, height: 800, pixelRatio: 1 });
-  for (const now of [0, 16, 32]) frame(now);
+  frame(0);
+  frame(16);
+  size = { width: 400, height: 800, pixelRatio: 1 };
+  frame(32);
   expect(seen[1]).toBe(seen[0]);
-  expect(seen[2]).not.toBe(seen[0]);
+  expect(seen[2]).toBe(size);
+});
+
+test('the projection follows the field of view that a step sets', () => {
+  const view = startScene(stage, makeSetting);
+  view.onFrame(() => void (view.camera.fov = 90));
+  frame(0);
+  // At 90 degrees the top edge is one unit up for each unit away, and the picture is twice as wide as tall.
+  expect(view.camera.projectionMatrix.elements[5]).toBeCloseTo(1);
+  expect(view.camera.projectionMatrix.elements[0]).toBeCloseTo(0.5);
 });
 
 test('the dock holds its table, whatever its size, and tells others what stands on it', () => {

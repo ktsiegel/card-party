@@ -4,8 +4,8 @@ import { fitViewport, sameViewport, type Viewport } from './viewport';
 
 export interface Stage {
   renderer: WebGPURenderer;
-  /** Call every frame. Resizes the drawing buffer, and returns the new viewport only when it changed. */
-  resize(): Viewport | null;
+  /** Call every frame. Keeps the drawing buffer the size of the canvas. Returns the same object until that changes. */
+  resize(): Viewport;
 }
 
 /**
@@ -47,7 +47,7 @@ export async function startStage(
     resize() {
       // Checked every frame because no single event covers resizing, zooming and changing monitors.
       const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio);
-      if (current && sameViewport(current, next)) return null;
+      if (current && sameViewport(current, next)) return current;
       current = next;
       renderer.setDrawingBufferSize(next.width, next.height, next.pixelRatio);
       return next;

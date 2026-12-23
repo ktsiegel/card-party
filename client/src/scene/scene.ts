@@ -2,14 +2,13 @@ import { Group, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipel
 import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Stage } from '../stage';
-import type { Viewport } from '../viewport';
 import { FULL, type Quality } from './quality';
 import type { Frame, MakeSetting, Setting } from './setting';
 import { time, UNREFLECTED } from './shared';
 
 export interface GameScene {
   setting: Setting;
-  /** Its owner places it and sets its `fov`. The scene keeps its `aspect` right. */
+  /** Its owner places it and sets its `fov` in a step. The scene does the rest. */
   camera: PerspectiveCamera;
   /** Where the other parts of the game add what they draw. */
   cards: Group;
@@ -40,7 +39,10 @@ function makePipeline(renderer: Stage['renderer'], scene: Scene, camera: Perspec
   return pipeline;
 }
 
-/** Sets up the scene and runs the game's only animation loop. */
+/**
+ * Sets up the scene and runs the game's only animation loop. Call it once per page: nothing it makes is
+ * ever freed, so changing the setting means loading the page again.
+ */
 export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FULL): GameScene {
   const { renderer } = stage;
   renderer.toneMapping = NeutralToneMapping;
@@ -58,17 +60,11 @@ export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FUL
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const steps: ((frame: Frame) => void)[] = [];
-  let viewport: Viewport | null = null;
   let seconds = START;
   let previous: number | undefined;
   void renderer.setAnimationLoop((now) => {
-    const resized = stage.resize();
-    if (resized) {
-      camera.aspect = resized.width / resized.height;
-      camera.updateProjectionMatrix();
-    }
-    viewport = resized ?? viewport;
-    if (!viewport) return;
+    const viewport = stage.resize();
+    camera.aspect = viewport.width / viewport.height;
     const delta = Math.min(now - (previous ?? now), 100) / 1000;
     previous = now;
     const still = calm.matches;
@@ -76,6 +72,7 @@ export function startScene(stage: Stage, makeSetting: MakeSetting, quality = FUL
     time.value = seconds;
     const frame = { seconds, delta, still, viewport };
     for (const step of steps) step(frame);
+    camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
     setting.update(frame);
     pipeline.render();
