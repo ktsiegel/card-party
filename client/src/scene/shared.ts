@@ -25,12 +25,23 @@ export function tint(color: string, strength = 1): Vec3 {
 
 /** Objects on this layer are left out of the water's reflection, which is a second render. */
 export const UNREFLECTED = 1;
+/** The table's polish reflects only what is on this layer. The hanging lanterns would glare in it. */
+export const ON_TABLE = 2;
 
 /** The scene's clock, in seconds. */
 export const time = uniform(0);
 
 /** Light from the fireworks in the air, already multiplied by its brightness. */
 export const flash = { position: uniform(new Vector3(0, 11, -34)), color: uniform(new Color(0, 0, 0)) };
+
+/** Something upright that nothing may pass through, such as an animal or a post. */
+export interface Solid {
+  x: number;
+  z: number;
+  radius: number;
+  bottom: number;
+  top: number;
+}
 
 const NOISE_SIZE = 256;
 

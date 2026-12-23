@@ -1,7 +1,7 @@
 import { Group, RenderPipeline } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { startScene } from './scene/scene';
-import type { MakeSetting } from './scene/setting';
+import type { MakeSetting, Setting } from './scene/setting';
 import { startStage } from './stage';
 
 vi.mock('./renderer', () => ({
@@ -15,7 +15,7 @@ test('resize keeps one object until the canvas changes, and a second scene on th
   const canvas = { clientWidth: 800, clientHeight: 400 };
   const stage = (await startStage(canvas as HTMLCanvasElement, {} as HTMLElement))!;
 
-  const setting: MakeSetting = () => ({ description: '', group: new Group(), setQuality() {}, arrange() {}, update() {} });
+  const setting: MakeSetting = () => ({ ...({} as Setting), group: new Group(), setQuality() {}, arrange() {}, update() {} });
   startScene(stage, setting);
   startScene(stage, setting);
   expect(render).toHaveBeenCalledTimes(2);

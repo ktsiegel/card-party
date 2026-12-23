@@ -1,6 +1,10 @@
-import type { Group, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
 import type { Viewport } from '../viewport';
 import type { Quality } from './quality';
+import type { Solid } from './shared';
+
+/** The height of every setting's tabletop. */
+export const TABLE_TOP = 0.86;
 
 /** One frame of the scene's animation loop. */
 export interface Frame {
@@ -24,15 +28,33 @@ export interface Arrangement {
   panels: readonly Panel[];
 }
 
+/** What broken pieces of the table come down on. */
+export interface Landing {
+  /** The height of the water. */
+  water: number;
+  /** The edges of a deck at height 0. Without one, everything falls in the water. */
+  deck?: { left: number; right: number; back: number; front: number };
+  /** Upright things that never move. */
+  posts: Solid[];
+}
+
 /** Where the game takes place: all that is around the cards and the animals. Everything else is shared. */
 export interface Setting {
   /** For people who can't see it. */
   description: string;
   /** The surroundings, the table and the lights on them. */
   group: Group;
+  /** The wood of the rails that hold the cards. */
+  darkWood: MeshStandardNodeMaterial;
+  /** The table's parts, tabletop first, for the bomb to break. */
+  table: Mesh[];
+  landing: Landing;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
-  /** Call this whenever the layout, the panels or the place where the camera rests change. The moon is placed anew. */
+  /**
+   * Call this before the first frame, and again whenever the layout, the panels or the place where the camera
+   * rests change. The moon is placed anew.
+   */
   arrange(arrangement: Arrangement): void;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
