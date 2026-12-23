@@ -18,16 +18,20 @@ test('each level is less work than the one above', () => {
 
 test('the quality goes down a level at a time while frames are slow, and stays at the lowest', () => {
   expect(levelsAfter('high', [33])).toEqual(['medium', 'low']);
-  expect(levelsAfter('medium', [33])).toEqual(['low']);
-  expect(levelsAfter('low', [33])).toEqual([]);
+  expect(levelsAfter('medium', [40])).toEqual(['low']);
+  expect(levelsAfter('low', [40])).toEqual([]);
+  // Phones aim for 30 frames a second.
+  expect(levelsAfter('medium', [33.3])).toEqual([]);
 });
 
 test('smooth frames, hiccups and a slow start change nothing', () => {
   expect(levelsAfter('high', [16.7])).toEqual([]);
   expect(levelsAfter('high', [16.7, 16.7, 60])).toEqual([]);
   expect(levelsAfter('high', [...Array(120).fill(200), ...Array(1880).fill(16.7)])).toEqual([]);
-  // One slow spell, then smooth again.
-  expect(levelsAfter('high', [...Array(240).fill(16.7), ...Array(120).fill(50), ...Array(1640).fill(16.7)])).toEqual([]);
+  // One slow spell of a batch and a half, wherever it falls.
+  for (let before = 120; before <= 360; before += 20) {
+    expect(levelsAfter('high', [...Array(before).fill(16.7), ...Array(180).fill(50), ...Array(1820 - before).fill(16.7)])).toEqual([]);
+  }
 });
 
 test('redraws take turns, and all happen at once after a change', () => {

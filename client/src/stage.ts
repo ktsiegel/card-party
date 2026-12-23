@@ -2,11 +2,17 @@ import type { WebGPURenderer } from 'three/webgpu';
 import { createRenderer, type RendererOptions } from './renderer';
 import { fitViewport, sameViewport, type Limits, type Viewport } from './viewport';
 
+/**
+ * How long a new size must last before it is applied, in milliseconds. While someone drags the window's edge
+ * the picture is stretched. New buffers for every step would fill the memory faster than it is freed.
+ */
+const SETTLED = 200;
+
 export interface Stage {
   renderer: WebGPURenderer;
   /**
-   * Call every frame. Keeps the drawing buffer the size of the canvas, within limits. Returns the same
-   * object until that changes.
+   * Call every frame. Keeps the drawing buffer the size of the canvas, within limits, once a new size has
+   * settled. Returns the same object until then.
    */
   resize(limits?: Limits): Viewport;
 }
@@ -45,12 +51,21 @@ export async function startStage(
   };
 
   let current: Viewport | undefined;
+  /** The size that the canvas has now, and when it got it. */
+  let pending: Viewport | undefined;
+  let since = 0;
   return {
     renderer,
     resize(limits) {
       // Checked every frame because no single event covers resizing, zooming and changing monitors.
       const next = fitViewport(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio, limits);
-      if (current && sameViewport(current, next)) return current;
+      if (current) {
+        if (!pending || !sameViewport(pending, next)) {
+          pending = next;
+          since = performance.now();
+        }
+        if (sameViewport(current, next) || performance.now() - since < SETTLED) return current;
+      }
       current = next;
       renderer.setDrawingBufferSize(next.width, next.height, next.pixelRatio);
       return next;

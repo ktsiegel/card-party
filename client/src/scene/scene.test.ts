@@ -1,4 +1,4 @@
-import { Box3, Group, MeshStandardNodeMaterial, QuadMesh, RenderPipeline } from 'three/webgpu';
+import { Box3, Group, MeshStandardNodeMaterial, QuadMesh, RenderPipeline, SpotLight } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
 import type { Limits, Viewport } from '../viewport';
@@ -79,7 +79,7 @@ test('a phone starts at medium and goes down if frames stay slow, unless the qua
   view.onFrame(({ quality }) => seen.push(quality));
   let now = 0;
   const run = (frames: number): void => {
-    for (let i = 0; i < frames; i++) frame((now += 33));
+    for (let i = 0; i < frames; i++) frame((now += 40));
   };
   run(1000);
   expect([...new Set(limits)]).toEqual([LEVELS.medium, LEVELS.low]);
@@ -109,6 +109,17 @@ test('the projection follows the field of view that a step sets', () => {
   // At 90 degrees the top edge is one unit up for each unit away, and the picture is twice as wide as tall.
   expect(view.camera.projectionMatrix.elements[5]).toBeCloseTo(1);
   expect(view.camera.projectionMatrix.elements[0]).toBeCloseTo(0.5);
+});
+
+test("the lamp's shadow is redrawn in every frame, even at the lowest quality", () => {
+  const view = startScene(stage, makeNightWater);
+  view.setQuality(LEVELS.low);
+  const lamp = view.setting.group.children.find((child) => child instanceof SpotLight)!;
+  for (let now = 0; now < 5; now++) {
+    lamp.shadow.needsUpdate = false;
+    frame(now);
+    expect(lamp.shadow.needsUpdate).toBe(true);
+  }
 });
 
 test('the dock holds its table, whatever its size, and tells others what stands on it', () => {

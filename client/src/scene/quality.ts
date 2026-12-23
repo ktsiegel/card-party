@@ -4,13 +4,13 @@ import { type Limits, SHARPEST } from '../viewport';
 export interface Quality extends Limits {
   /** The width and height of the reflections, as a share of the picture's. */
   reflections: number;
-  /** Shadows and reflections are each redrawn once in this many frames, and take turns. */
+  /** Reflections are each redrawn once in this many frames, and take turns. Shadows can't wait: see `update` in night-water.ts. */
   every: number;
   /** The width and height of the shadow map. */
   shadows: number;
 }
 
-/** From the look test's own quality down. The levels are close enough that a change doesn't show. */
+/** From the look test's own quality down. Each looks nearly like the one above at arm's length. */
 export const LEVELS = {
   high: { ...SHARPEST, reflections: 0.5, every: 1, shadows: 2048 },
   medium: { pixelRatio: 1.75, pixels: 5e6, reflections: 0.4, every: 2, shadows: 1024 },
@@ -38,18 +38,24 @@ export function takeTurns(turn: number): { setQuality(quality: Quality): void; n
   };
 }
 
-/** Slower than this many milliseconds a frame, about 48 a second, is slow. */
-const SLOW = 21;
+/**
+ * A frame that takes longer than this many milliseconds is slow. Phones aim for 30 frames a second, and the
+ * rest for 60. Frame times alone can't tell a slow device from a screen that is held at a lower rate, for
+ * example to save power, so such a computer also ends up at a lower level.
+ */
+const SLOW = { phone: 36, other: 21 };
 /** How many frames are judged together. The middle one counts, so a few hiccups don't. */
 const BATCH = 120;
 /** How many slow batches in a row it takes. */
-const PATIENCE = 2;
+const PATIENCE = 3;
 
 /**
  * Watches frame times, in milliseconds, and answers with a lower level when they stay slow. It never goes back
- * up: a screen shows no more than 60 frames a second, so nothing tells whether there is time to spare.
+ * up: frames wait for the screen, so their times don't tell whether there is time to spare.
  */
 export function watchFrames(level: Level): (time: number) => Level | null {
+  // Only phones and tablets start below the highest level.
+  const limit = level === 'high' ? SLOW.other : SLOW.phone;
   let batch: number[] = [];
   // The first batch doesn't count, as things are still being set up.
   let slow = -1;
@@ -58,7 +64,7 @@ export function watchFrames(level: Level): (time: number) => Level | null {
     if (batch.length < BATCH) return null;
     const middle = batch.sort((a, b) => a - b)[BATCH / 2]!;
     batch = [];
-    slow = slow < 0 || middle <= SLOW ? 0 : slow + 1;
+    slow = middle <= limit ? 0 : slow + 1;
     if (slow < PATIENCE || level === 'low') return null;
     slow = -1;
     level = level === 'high' ? 'medium' : 'low';
