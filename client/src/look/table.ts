@@ -123,7 +123,7 @@ interface Boards {
 }
 
 /** Draws the boards into a texture once, so the grain is filtered smoothly and costs little per frame. */
-function bakeWood(renderer: WebGPURenderer, span: Vector2, boardWidth: number): Boards {
+export function bakeWood(renderer: WebGPURenderer, span: Vector2, boardWidth: number): Boards {
   const target = new RenderTarget(2048, 2048, { type: HalfFloatType, generateMipmaps: true, depthBuffer: false });
   const map = target.texture;
   map.minFilter = LinearMipmapLinearFilter;
@@ -142,7 +142,7 @@ function bakeWood(renderer: WebGPURenderer, span: Vector2, boardWidth: number): 
 }
 
 /** Bare wood: the caller sets the color, starting from the sample it returns. */
-function woodMaterial({ map, span }: Boards, at: Vec2, roughness: number) {
+export function woodMaterial({ map, span }: Boards, at: Vec2, roughness: number) {
   const material = new MeshStandardNodeMaterial();
   const sample = texture(map, at.div(vec2(span)).add(0.5));
   material.roughnessNode = float(roughness).add(sample.a.oneMinus().mul(0.4)).add(sample.r.mul(0.25)).min(1);
@@ -154,7 +154,7 @@ function woodMaterial({ map, span }: Boards, at: Vec2, roughness: number) {
 const SAWN = 100;
 
 /** The table's wood for beams, legs and blocks, with its grain along their length. */
-function timber(boards: Boards, stain: number): MeshStandardNodeMaterial {
+export function timber(boards: Boards, stain: number): MeshStandardNodeMaterial {
   const { material, sample } = woodMaterial(boards, uv().add(vec2(0, 0.375)), 0.8);
   // Sawn ends show the tree's rings.
   const across = uv().sub(vec2(SAWN * 1.5, 0));
