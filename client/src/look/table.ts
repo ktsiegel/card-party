@@ -1,11 +1,12 @@
 import {
-  BoxGeometry,
   BufferGeometry,
   CylinderGeometry,
+  Euler,
   ExtrudeGeometry,
   Float32BufferAttribute,
   Group,
   HalfFloatType,
+  InstancedBufferAttribute,
   InstancedMesh,
   LinearFilter,
   LinearMipmapLinearFilter,
@@ -36,6 +37,7 @@ import {
   normalize,
   normalWorldGeometry,
   output,
+  positionGeometry,
   positionWorld,
   reflector,
   screenUV,
@@ -50,7 +52,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Layout } from './layout';
-import { type Float, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec2, type Vec3 } from './shared';
+import { type Float, nightLift, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec2, type Vec3 } from './shared';
 
 export const TABLE_TOP = 0.86;
 /** The table is built round, at this radius, then stretched into an oval. */
@@ -305,6 +307,98 @@ function topShape(): BufferGeometry {
   return mergeGeometries(planks);
 }
 
+/** Where the dock's boards rest on beams, and are nailed to them. The first is by the water. */
+const BEAMS = [-6, -3.35, -0.7, 1.95, 4.6, 7.25];
+const DOCK = { halfWidth: 8.4375, start: -6.3, end: 11, pitch: 0.375 };
+
+/** A round pile, its top at height 0, with texture coordinates like a hewn beam's. */
+function pileShape(): BufferGeometry {
+  const shape = new CylinderGeometry(0.105, 0.125, 1.5, 14).translate(0, -0.75, 0);
+  const [at, normal, map] = [shape.getAttribute('position'), shape.getAttribute('normal'), shape.getAttribute('uv')];
+  for (let i = 0; i < map.count; i++) {
+    if (normal.getY(i) > 0.9) map.setXY(i, SAWN * 1.5 + at.getX(i), at.getZ(i));
+    else map.setXY(i, at.getY(i), map.getX(i) * 0.6 - 0.3);
+  }
+  return shape;
+}
+
+/** The dock: separate weathered boards laid side by side, and the piles that stand in the lake. */
+function makeDock(renderer: WebGPURenderer, wood: MeshStandardNodeMaterial, shade: Float): { boards: InstancedMesh; piles: InstancedMesh } {
+  const random = seededRandom(2);
+  const places: Matrix4[] = [];
+  const looks: number[] = [];
+  const span = new Vector2(8, 3);
+  const rows = Math.round((DOCK.halfWidth * 2) / DOCK.pitch);
+  for (let row = 0; row < rows; row++) {
+    // Neighbours are joined over different beams, and none ends quite in line with the next.
+    const joints = BEAMS.filter((_, i) => i > 0 && i % 2 === row % 2);
+    const ends = [DOCK.start - random() ** 1.7 * 0.25, ...joints, DOCK.end];
+    const lift = random();
+    for (let i = 1; i < ends.length; i++) {
+      const [from, to] = [ends[i - 1]!, ends[i]!];
+      const place = new Matrix4().makeRotationY((random() - 0.5) * 0.003);
+      place.setPosition(-DOCK.halfWidth + (row + 0.5) * DOCK.pitch, -0.002 - ((lift + random()) / 2) * 0.016, (from + to) / 2);
+      places.push(place.scale(new Vector3(0.92 + random() * 0.045, 1, to - from - 0.012)));
+      // Which board of the texture, how far along it, its tone, and its place in the row.
+      looks.push(Math.floor(random() * 8), -span.x / 2 - from + random() * (span.x - to + from), random(), row);
+    }
+  }
+
+  // One board: thick, with its long edges worn round. Its length runs along z, from -0.5 to 0.5.
+  const half = DOCK.pitch / 2;
+  const side = [[0.014, -0.075], [0, -0.06], [0, -0.026], [0.007, -0.009], [0.022, 0]] as const;
+  const outline = [...side.map(([x, y]) => new Vector2(half - x, y)), ...side.map(([x, y]) => new Vector2(x - half, y)).reverse()];
+  const shape = new ExtrudeGeometry(new Shape(outline), { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+  shape.setAttribute('aLook', new InstancedBufferAttribute(new Float32Array(looks), 4));
+
+  const look = attribute('aLook', 'vec4');
+  const across = positionGeometry.x.div(DOCK.pitch);
+  const at = vec2(positionWorld.z.add(look.y), look.x.add(across.mul(0.86)).add(0.5).mul(DOCK.pitch).sub(span.y / 2));
+  const { material, sample } = woodMaterial(bakeWood(renderer, span, DOCK.pitch), at, 0.92);
+
+  // Silvered by the weather next to the oiled table, so the table stays the warm thing in the frame.
+  const grey = vec3(0.62, 0.86, 1.05).mul(luminance(sample.rgb).mul(0.62).add(0.014));
+  const bare = mix(sample.rgb.mul(0.42), grey, look.z.mul(0.2).add(0.8));
+  const tone = look.z.mul(5).fract().mul(0.45).add(0.72);
+  // Nailed in pairs over each beam, with a little rust run into the grain.
+  const beam = positionWorld.z.sub(BEAMS[0]!).div(2.65);
+  const nearest = beam.round();
+  const jointed = look.w.mod(2).sub(nearest.mod(2)).abs().lessThan(0.5).select(float(0.05), float(0));
+  const nail = vec2(positionGeometry.x.abs().sub(0.115), beam.sub(nearest).mul(2.65).abs().sub(jointed));
+  const head = smoothstep(0.021, 0.014, nail.length());
+  const rust = exp(nail.mul(vec2(60, 9)).length().negate()).mul(0.45);
+  // Damp creeps in from the lake, and moss holds on along the edges of the wettest boards.
+  const patchy = noise(positionWorld.xz.mul(vec2(0.11, 0.07))).r.sub(0.5);
+  const lakeward = smoothstep(-4.7, -6.7, positionWorld.z.add(patchy.mul(3)));
+  const lakeside = lakeward.max(smoothstep(7.2, 8.7, positionWorld.x.abs().add(patchy.mul(2))));
+  const tuft = noise(positionWorld.xz.mul(0.62)).a;
+  const byEdge = smoothstep(0.36, 0.5, across.abs());
+  const moss = smoothstep(0.44, 0.58, tuft.add(byEdge.mul(0.2)).sub(lakeside.oneMinus().mul(0.4)));
+  const gap = smoothstep(0.5, 0.45, across.abs()).mul(0.75).add(0.25);
+
+  const nailed = mix(bare.mul(tone), vec3(0.012, 0.009, 0.008), head.mul(0.9).max(rust.mul(0.6)));
+  const damp = nailed.mul(lakeside.mul(0.45).oneMinus());
+  material.colorNode = mix(damp, vec3(0.026, 0.058, 0.014).mul(tuft.mul(1.6).add(0.3)), moss.mul(0.8)).mul(gap);
+  // Shadow on the finished light rather than the color, or the lamp's sheen would still show in it.
+  material.outputNode = vec4(output.rgb.add(nightLift(output.rgb).mul(0.7)).mul(shade), output.a);
+  const boards = new InstancedMesh(shape, material, places.length);
+  places.forEach((place, i) => boards.setMatrixAt(i, place));
+
+  // Piles stand in the lake just outside the boards, each driven in and sawn off a little differently.
+  const spots = [-7.4, -5.2, -3.05, -0.95, 1.2, 3.3, 5.5, 7.3].map((x) => [x + (random() - 0.5) * 0.3, DOCK.start - 0.42] as const);
+  for (const z of [-5.6, -2.6, 0.5, 3.6]) {
+    for (const edge of [-1, 1]) spots.push([edge * (DOCK.halfWidth + 0.15), z + random() * 0.5]);
+  }
+  const piles = new InstancedMesh(pileShape(), wood, spots.length);
+  const lean = new Euler();
+  spots.forEach(([x, z], i) => {
+    lean.set((random() - 0.5) * 0.07, random() * 6.28, (random() - 0.5) * 0.07);
+    const place = new Matrix4().makeRotationFromEuler(lean).setPosition(x, 0.1 + random() ** 1.5 * 0.34, z);
+    piles.setMatrixAt(i, place.scale(new Vector3().setScalar(0.9 + random() * 0.3)));
+  });
+  return { boards, piles };
+}
+
 export interface Furniture {
   group: Group;
   /** The table's wood stained dark. A shape's texture coordinates give the distance along the grain and across it. */
@@ -379,29 +473,18 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   apron.name = 'apron';
   group.add(top, apron, legs);
 
-  // Boards run away from the viewer, leading the eye out to the water.
-  const { material: deckMaterial, sample: boards } = woodMaterial(bakeWood(renderer, new Vector2(16, 6), 0.375), positionWorld.zx, 0.62);
-  // Weathered grey next to the oiled table, so the table stays the warm thing in the frame.
-  const planks = boards.rgb.mul(0.5);
-  const underTable = smoothstep(0.45, 1.35, positionWorld.xz.div(size).length());
+  // Boards run away from the viewer, leading the eye out to the water. Little light reaches under the table.
+  const underTable = smoothstep(0.45, 1.35, positionWorld.xz.div(size).length()).mul(0.88).add(0.12);
   // Darkest close round the feet, so that they stand on the dock.
   const foot = positionWorld.xz.abs().sub(size.mul(vec2(STANCE.x, STANCE.z))).abs().sub(vec2(0.17, 0.15)).max(0).length();
   const contact = smoothstep(-0.05, 0.4, foot).mul(0.85).add(0.15);
-  deckMaterial.colorNode = mix(planks, vec3(0.62, 0.72, 0.8).mul(luminance(planks).mul(0.65).add(0.045)), 0.95).mul(underTable.mul(0.88).add(0.12));
-  // On the finished light rather than the color, or the lamp's sheen would still show in it.
-  deckMaterial.outputNode = vec4(output.rgb.mul(contact), output.a);
-  const deck = new Mesh(new BoxGeometry(17, 0.16, 17.5), deckMaterial);
-  deck.position.set(0, -0.08, 2.25);
-  group.add(deck);
-
-  const random = seededRandom(2);
-  const piles = new InstancedMesh(new CylinderGeometry(0.11, 0.12, 1.4, 16), darkWood, 9);
-  for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -6.3));
-  group.add(piles);
+  const { boards, piles } = makeDock(renderer, timber(tableWood, 0.36), underTable.mul(contact));
+  group.add(boards, piles);
 
   for (const mesh of group.children) mesh.receiveShadow = mesh.castShadow = true;
+  boards.castShadow = false;
   // Hidden from the lake's low viewpoint, or too dark to matter in it.
-  for (const mesh of [top, apron, legs, deck]) mesh.layers.set(UNREFLECTED);
+  for (const mesh of [top, apron, legs, boards]) mesh.layers.set(UNREFLECTED);
   return {
     group,
     darkWood,
