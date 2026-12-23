@@ -14,3 +14,14 @@ npm run typecheck
 npm test
 npm run build      # type-checks, then writes client/dist
 ```
+
+## Server
+
+The Rust project is in `server/`. It uses the game engine in `vendor/hanabi-live/`.
+
+```sh
+cd server
+cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
+```
+
+The `-p` flags are needed because plain `cargo test` skips the engine's own tests.
