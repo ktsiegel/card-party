@@ -10,8 +10,8 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
-# Answers HTTP requests.
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+# Answers HTTP requests and WebSockets.
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "ws"] }
 # The operating system's secure random numbers.
 getrandom = "0.4"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
@@ -25,6 +25,12 @@ serde_json = "1"
 # Hashes seat tokens.
 sha2 = { version = "0.11", default-features = false }
 # Runs the server's connections.
-tokio = { version = "1", default-features = false, features = ["net", "rt"] }
+tokio = { version = "1", default-features = false, features = ["macros", "net", "rt", "sync", "time"] }
 # NFKC, which finds names that look the same.
 unicode-normalization = "0.1"
+
+[dev-dependencies]
+# A clock that tests can move.
+tokio = { version = "1", features = ["test-util"] }
+# The other end of a WebSocket. axum uses the same version.
+tungstenite = { version = "0.29", default-features = false, features = ["handshake"] }

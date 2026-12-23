@@ -1,0 +1,377 @@
+//! Everything that is live: the rooms, their saves, and a queue of messages to each browser. It
+//! carries out what a browser asks for, and tells everyone that it concerns.
+//!
+//! All of it is behind one lock (`socket::Server`), and every message is put in its queue while the
+//! lock is held. So each browser is told of changes in the order in which they happened.
+//!
+//! Only `deliver` puts messages for a player in a queue, and it checks who may see each one.
+//!
+//! A queue ends its connection by having no sender left. A browser without a seat keeps its own
+//! sender, in `Player`. With a seat, `Live` has it, so that it can end the connection.
+
+use crate::game_session::GameSession;
+use crate::messages::{Audience, ClientMessage, ErrorCode, RoomCode, SeatToken, ServerMessage};
+use crate::messages::{VERSION, read_client_message};
+use crate::rooms::{Connection, ConnectionId, NewGame, Refused, Room, Rooms};
+use crate::saved_games::{self, SavedGame, SavedGames, Status};
+use axum::extract::ws::Utf8Bytes;
+use hanabi_protocol::PlayerIndex;
+use std::collections::HashMap;
+use std::net::IpAddr;
+use std::time::{Instant, SystemTime};
+use tokio::sync::mpsc;
+
+/// How many messages can wait for a slow browser. With more, its connection ends, and it gets the
+/// whole game again when it reconnects.
+const QUEUE: usize = 32;
+
+/// A browser, with or without a seat.
+pub struct Player {
+    address: IpAddr,
+    seat: Option<Connection>,
+    /// `None` once it has a seat: then it is in `Live::queues`.
+    queue: Option<mpsc::Sender<Utf8Bytes>>,
+}
+
+impl Player {
+    /// Also returns the messages to send to the browser. When they end, close the connection.
+    pub fn new(address: IpAddr) -> (Self, mpsc::Receiver<Utf8Bytes>) {
+        let (sender, receiver) = mpsc::channel(QUEUE);
+        let hello = ServerMessage::Hello { version: VERSION };
+        let _ = sender.try_send(hello.to_json().into());
+        let player = Self {
+            address,
+            seat: None,
+            queue: Some(sender),
+        };
+        (player, receiver)
+    }
+
+    /// For when the connection has ended.
+    pub fn take_seat(&mut self) -> Option<Connection> {
+        self.seat.take()
+    }
+}
+
+pub struct Live {
+    rooms: Rooms<GameSession>,
+    store: SavedGames,
+    /// Of everyone with a seat, unless their connection is ending.
+    queues: Queues,
+}
+
+impl Live {
+    /// Brings back all saved games.
+    pub fn restore(store: SavedGames, now: Instant) -> saved_games::Result<Self> {
+        let mut rooms = Rooms::new(now, |game: &GameSession| game.status() == Status::Finished);
+        for (code, error) in rooms.restore(now, &store, GameSession::rebuild)? {
+            eprintln!("The game of room {code:?} is lost: {error}");
+        }
+        Ok(Self {
+            rooms,
+            store,
+            queues: HashMap::new(),
+        })
+    }
+
+    /// Does what a message asks for, or answers why not.
+    pub fn receive(&mut self, player: &mut Player, text: &str, now: Instant) {
+        let message = read_client_message(text).map_err(Refused::from);
+        if let Err(refused) = message.and_then(|message| self.handle(player, message, now)) {
+            let answer = ServerMessage::from(refused);
+            match (&player.seat, &player.queue) {
+                (Some(seat), _) => {
+                    deliver(&mut self.queues, seat.id(), Audience::Connection, &answer);
+                }
+                (None, Some(queue)) => {
+                    if queue.try_send(answer.to_json().into()).is_err() {
+                        player.queue = None;
+                    }
+                }
+                (None, None) => {}
+            }
+        }
+    }
+
+    fn handle(
+        &mut self,
+        player: &mut Player,
+        message: ClientMessage,
+        now: Instant,
+    ) -> Result<(), Refused> {
+        // These three give a seat.
+        let seat = player.seat.as_ref();
+        let (connection, token) = match message {
+            ClientMessage::CreateRoom { name } => {
+                let rooms = &mut self.rooms;
+                rooms
+                    .create(name, player.address, now, &self.store)
+                    .inspect_err(|refused| {
+                        if *refused == Refused::Because(ErrorCode::ServerError) {
+                            eprintln!("Couldn't create a room: the saves can't be read or changed");
+                        }
+                    })?
+            }
+            ClientMessage::JoinRoom { code, name } => {
+                self.rooms.join(code, name, player.address, now)?
+            }
+            ClientMessage::Reconnect { token } if seat.is_none() => {
+                let (connection, replaced) = self.rooms.reconnect(&token)?;
+                if let Some(old) = replaced {
+                    let answer = Refused::from(ErrorCode::OpenedElsewhere).into();
+                    deliver(&mut self.queues, old, Audience::Connection, &answer);
+                    self.queues.remove(&old);
+                }
+                (connection, token)
+            }
+            message => {
+                let seat = seat.ok_or(ErrorCode::InvalidMessage)?;
+                return self.handle_seated(seat, message, now);
+            }
+        };
+        self.sit(player, connection, token, now);
+        Ok(())
+    }
+
+    /// What a browser can only do with a seat.
+    fn handle_seated(
+        &mut self,
+        seat: &Connection,
+        message: ClientMessage,
+        now: Instant,
+    ) -> Result<(), Refused> {
+        let code = seat.code();
+        match message {
+            ClientMessage::ChooseAvatar { avatar } => {
+                self.rooms.choose_avatar(seat, avatar, now)?;
+                self.send_room(code, now);
+            }
+            ClientMessage::ChooseVariant { variant } => {
+                self.rooms.choose_variant(seat, &variant, now)?;
+                self.send_room(code, now);
+            }
+            ClientMessage::StartGame {} => {
+                self.rooms.start(seat, now, deal(&self.store, code))?;
+                self.send_new_game(code, now);
+            }
+            ClientMessage::Move { game, action } => {
+                let Some((index, game)) = self.rooms.game_to_move_in(seat, game)? else {
+                    return Ok(()); // They hadn't seen the new game yet.
+                };
+                game.apply(index, action, |saved| save(&self.store, code, saved))?;
+                self.broadcast(code, |room, seat| room.game()?.1.last_move(seat).ok());
+            }
+            ClientMessage::Restart { game } => {
+                // The restart changes the seats.
+                let (_, index) = self.rooms.room(seat)?;
+                if self
+                    .rooms
+                    .restart(seat, game, now, deal(&self.store, code))?
+                {
+                    self.broadcast(code, |_, _| Some(ServerMessage::Restarted { seat: index }));
+                    self.send_new_game(code, now);
+                }
+            }
+            // `AvatarAction` is for C44.
+            _ => return Err(ErrorCode::InvalidMessage.into()),
+        }
+        Ok(())
+    }
+
+    /// Gives a browser its new seat, instead of any that it had.
+    fn sit(&mut self, player: &mut Player, connection: Connection, token: SeatToken, now: Instant) {
+        let queue = match player.seat.take() {
+            Some(old) => {
+                self.rooms.leave(&old, now);
+                let queue = self.queues.remove(&old.id());
+                self.send_room(old.code(), now);
+                queue
+            }
+            None => player.queue.take(),
+        };
+        let (code, id) = (connection.code().clone(), connection.id());
+        self.queues.extend(queue.map(|queue| (id, queue)));
+        let joined = ServerMessage::Joined {
+            code: code.clone(),
+            token,
+        };
+        deliver(&mut self.queues, id, Audience::Connection, &joined);
+        self.send_room(&code, now);
+        if let Ok((room, seat)) = self.rooms.room(&connection)
+            && room.game().is_some()
+        {
+            tell(&mut self.queues, id, seat, view(room, seat));
+        }
+        player.seat = Some(connection);
+    }
+
+    /// Always call this when the connection of a browser with a seat has ended. If it returns true,
+    /// call `send_room` when `HOLD` has passed. It returns false if another page has the seat.
+    pub fn disconnect(&mut self, seat: &Connection, now: Instant) -> bool {
+        self.queues.remove(&seat.id());
+        let had_seat = self.rooms.room(seat).is_ok();
+        if had_seat {
+            self.rooms.disconnect(seat, now);
+            self.send_room(seat.code(), now);
+        }
+        had_seat
+    }
+
+    /// Tells everyone in a room what it looks like now, if it still exists.
+    pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
+        self.broadcast(code, |room, seat| Some(room.message(seat, now)));
+    }
+
+    fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
+        self.send_room(code, now);
+        self.broadcast(code, view);
+    }
+
+    /// Sends everyone in a room their own message.
+    fn broadcast(
+        &mut self,
+        code: &RoomCode,
+        message: impl Fn(&Room<GameSession>, PlayerIndex) -> Option<ServerMessage>,
+    ) {
+        let Some(room) = self.rooms.room_by_code(code) else {
+            return;
+        };
+        for (id, seat) in room.connections() {
+            tell(&mut self.queues, id, seat, message(room, seat));
+        }
+    }
+
+    /// Call this every minute.
+    pub fn delete_expired(&mut self, now: Instant) {
+        if let Err(error) = self.rooms.delete_expired(now, &self.store) {
+            eprintln!("Couldn't delete an expired room: {error}");
+        }
+        let has_room = |code: &str| {
+            let code = RoomCode::try_from(code.to_owned());
+            code.is_ok_and(|code| self.rooms.room_by_code(&code).is_some())
+        };
+        if let Err(error) = self.store.delete_expired(SystemTime::now(), has_room) {
+            eprintln!("Couldn't delete the expired saves: {error}");
+        }
+    }
+}
+
+type Queues = HashMap<ConnectionId, mpsc::Sender<Utf8Bytes>>;
+
+/// Sends a player a message. Without one, the server failed to make it, and they would miss
+/// something. So their connection ends, and they get everything again when they reconnect.
+fn tell(queues: &mut Queues, id: ConnectionId, seat: PlayerIndex, message: Option<ServerMessage>) {
+    match message {
+        Some(message) => deliver(queues, id, Audience::Seat(seat), &message),
+        None => {
+            // Without the engine's error, as it could name cards.
+            eprintln!("Couldn't show a player their game");
+            queues.remove(&id);
+        }
+    }
+}
+
+/// Puts a message in a browser's queue, but only if `to` may see it. `to` is a seat for what the
+/// whole room is told. The connection ends if the queue is full.
+fn deliver(queues: &mut Queues, id: ConnectionId, to: Audience, message: &ServerMessage) {
+    let allowed = match message.audience() {
+        Audience::Room => matches!(to, Audience::Seat(_)),
+        audience => audience == to,
+    };
+    if !allowed {
+        eprintln!("Held back a message that was for someone else");
+    }
+    let sent = |queue: &mpsc::Sender<_>| queue.try_send(message.to_json().into()).is_ok();
+    if !allowed || !queues.get(&id).is_some_and(sent) {
+        queues.remove(&id);
+    }
+}
+
+/// `gameStarted`.
+fn view(room: &Room<GameSession>, seat: PlayerIndex) -> Option<ServerMessage> {
+    let (number, game) = room.game()?;
+    game.view(seat, number).ok()
+}
+
+/// Deals a new game, and saves it before anyone sees it.
+fn deal(
+    store: &SavedGames,
+    code: &RoomCode,
+) -> impl FnOnce(NewGame) -> Result<GameSession, ErrorCode> {
+    move |new| {
+        let game = GameSession::start(new.variant, new.seats)?;
+        save(store, code, game.saved()).map_err(|_| ErrorCode::ServerError)?;
+        Ok(game)
+    }
+}
+
+/// Logs why it fails, as the players are only told that it did.
+fn save(store: &SavedGames, code: &RoomCode, game: &SavedGame) -> saved_games::Result<()> {
+    let saved = store.save(code.as_str(), game, SystemTime::now());
+    saved.inspect_err(|error| eprintln!("Couldn't save a game: {error}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::Path;
+
+    #[test]
+    fn a_browser_that_reads_nothing_loses_its_connection_and_nobody_else_does() {
+        let now = Instant::now();
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let mut live = Live::restore(store, now).unwrap();
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into());
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into());
+        live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
+        let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
+        let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
+        live.receive(&mut ben, &join, now);
+
+        for _ in 0..QUEUE {
+            live.receive(&mut ana, r#"{"type":"chooseAvatar","avatar":"fox"}"#, now);
+            while to_ana.try_recv().is_ok() {}
+        }
+        // Ben gets what was waiting, and then the end.
+        let waiting = std::iter::from_fn(|| to_ben.blocking_recv()).count();
+        assert_eq!(waiting, QUEUE);
+        assert!(!to_ana.is_closed());
+        assert_eq!(live.queues.len(), 1);
+
+        // The same without a seat.
+        let (mut eve, mut to_eve) = Player::new([192, 0, 2, 1].into());
+        for _ in 0..QUEUE {
+            live.receive(&mut eve, "", now);
+        }
+        assert_eq!(std::iter::from_fn(|| to_eve.blocking_recv()).count(), QUEUE);
+    }
+
+    #[test]
+    fn a_message_for_another_seat_is_held_back() {
+        let seat = |n| Audience::Seat(PlayerIndex::new(n).unwrap());
+        let error = || Refused::from(ErrorCode::WrongCode).into();
+        let restarted = || ServerMessage::Restarted {
+            seat: PlayerIndex::new(0).unwrap(),
+        };
+        let room = || ServerMessage::Room {
+            seat: PlayerIndex::new(1).unwrap(),
+            players: vec![],
+            host: PlayerIndex::new(0).unwrap(),
+            variant: "r".to_owned().try_into().ok().unwrap(),
+        };
+        for (to, message, allowed) in [
+            (seat(1), room(), true),
+            (seat(0), room(), false),
+            (Audience::Connection, room(), false),
+            (Audience::Connection, error(), true),
+            (seat(0), error(), false),
+            (seat(1), restarted(), true),
+        ] {
+            let (sender, mut receiver) = mpsc::channel(1);
+            let mut queues = Queues::from([(1, sender)]);
+            deliver(&mut queues, 1, to, &message);
+            assert_eq!(receiver.try_recv().is_ok(), allowed);
+            assert_eq!(queues.is_empty(), !allowed);
+        }
+    }
+}
