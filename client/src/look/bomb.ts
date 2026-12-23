@@ -807,7 +807,7 @@ export function makeBomb({ table, square = false, loose, animals, landing: { wat
       for (let i = 0; i < 16; i++) {
         const angle = random() * 6.28;
         const speed = 0.4 + random() * 1.2;
-        drops.set(splashed * 16 + i, [x + Math.cos(angle) * 0.3, water, z + Math.sin(angle) * 0.2, at], [Math.cos(angle) * speed, (2 + random() * 3.5) * (0.6 + weight * 0.5), Math.sin(angle) * speed, 0.6 + random() * 0.5], [0.32, 0.44, 0.58, 0.03]);
+        drops.set(splashed * 16 + i, [x + Math.cos(angle) * 0.3, water, z + Math.sin(angle) * 0.2, at], [Math.cos(angle) * speed, (2 + random() * 3.5) * (0.6 + weight * (deck ? 0.5 : 0.9)), Math.sin(angle) * speed, 0.6 + random() * 0.5], [0.32, 0.44, 0.58, deck ? 0.03 : 0.05]);
       }
       for (const late of [0, 1]) rings.set(splashed * 2 + late, [x, water + 0.02 + splashed * 0.001, z, at + late * 0.35], [1.1 + weight * 1.3, late ? 0.6 : 1, 0, 2.2], [0, 0, 0, 0]);
     }

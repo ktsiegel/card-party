@@ -1,6 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, type Quaternion, SpotLight, Vector3 } from 'three/webgpu';
 import type { MakeSetting } from '../setting';
-import { clock, PACE, RIVER, SUN, travel } from './course';
+import { clock, PACE, RIVER, travel } from './course';
 import { makeRaft, whole } from './raft';
 import { makeScenery } from './scenery';
 import { makeTubes } from './tubes';
@@ -15,20 +15,20 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
   const tubes = makeTubes();
   const water = makeWater(camera, SEATS);
 
-  // The last daylight, from the open sky behind us, and the sun itself low over the river.
-  const daylight = new SpotLight('#ffcf98', 195, 0, 0.8, 1, 2);
+  // The last daylight, from the open sky behind us, and the sun, from far enough to the side to warm one edge of everyone.
+  const daylight = new SpotLight('#ffdcb8', 150, 0, 0.8, 1, 2);
   daylight.position.set(-2.6, 7.4, 4.2);
   daylight.target.position.set(0, 0.6, -0.6);
   daylight.castShadow = true;
   daylight.shadow.mapSize.set(2048, 2048);
   daylight.shadow.radius = 6;
   daylight.shadow.bias = -0.0004;
-  const sunlight = new DirectionalLight('#ff8f3c', 2.4);
-  sunlight.position.copy(SUN).setY(0.28);
+  const sunlight = new DirectionalLight('#ff8a35', 5);
+  sunlight.position.set(-1.1, 0.42, -0.8);
 
   const group = new Group();
   group.add(makeScenery(), water.mesh, raft.group);
-  group.add(daylight, daylight.target, sunlight, new HemisphereLight('#7ea3b4', '#3a2f1a', 0.85));
+  group.add(daylight, daylight.target, sunlight, new HemisphereLight('#8db4c8', '#2f5a5c', 1));
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let before: number | undefined;
@@ -39,6 +39,7 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
     darkWood: raft.darkWood,
     table: raft.parts,
     square: true,
+    aside: 3,
     landing: {
       water: RIVER,
       posts: [],

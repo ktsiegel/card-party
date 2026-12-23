@@ -5,10 +5,12 @@ import type { Sit } from '../players';
 import { clock, RIVER } from './course';
 import { roomAt } from './raft';
 
-/** Half a tube's height, in the size of its animal. Any higher, and it would be in the way of a golf club. */
-const THICK = 0.215;
+/** Half a tube's height, in the size of its animal, and how much higher it is at the belly than outside. */
+const [THICK, RISE] = [0.25, 0.09];
 /** Half its width, at the most. Broad, to show on both sides of the cards. */
-const WIDEST = 0.36;
+const WIDEST = 0.46;
+/** How thin a tail may squeeze it. */
+const THINNEST = 0.3;
 const [AROUND, SIDES] = [72, 18];
 
 /** Where on the tube: `around` from 0 to 1, and `over` from 0 on the outside, up over the top at 0.25, to 0.5 on the inside. */
@@ -71,12 +73,15 @@ function makeMaterial(pattern: Pattern): MeshStandardNodeMaterial {
 /** How an animal fits a tube, in its own size: how wide the hole is, and how high the tube may be all the way round. */
 interface Fit {
   hole: number;
-  /** The least height of its tail over each part of the tube, starting at +x and going round by way of +z. */
+  /** How low its hands hang. */
+  hands: number;
+  /** How far its tail reaches at the height of the tube, and the tail's least height there, all the way round from +x by way of +z. */
+  tail: number[];
   under: number[];
 }
 
 /** Bones of the trunk and legs come first, then arms, a golf club and tears, and then the tail and ears. */
-const [TRUNK, TAILS] = [6, 22];
+const [TRUNK, CLUB, TAILS] = [6, 14, 22];
 
 const fits = new WeakMap<Group, Fit>();
 function fitTo(avatar: Group): Fit {
@@ -85,33 +90,38 @@ function fitTo(avatar: Group): Fit {
   const body = avatar.children[0] as SkinnedMesh;
   const [bones, weights] = [body.geometry.getAttribute('skinIndex'), body.geometry.getAttribute('skinWeight')];
   const point = new Vector3();
-  let hole = 0;
-  const lowest = Array<number>(AROUND).fill(Infinity);
+  let [hole, hands] = [0, 0.8];
+  const lowest = Array<number>(AROUND).fill(0.9);
+  const reach = Array<number>(AROUND).fill(0);
   avatar.updateMatrixWorld(true);
   for (let i = 0; i < bones.count; i++) {
     const [bone] = [0, 1, 2, 3].map((j) => [bones.getComponent(i, j), weights.getComponent(i, j)] as const).sort((a, b) => b[1] - a[1])[0]!;
-    if (bone >= TRUNK && bone < TAILS) continue;
+    if (bone >= CLUB && bone < TAILS) continue;
     body.getVertexPosition(i, point);
+    if (bone >= TRUNK && bone < CLUB) {
+      hands = Math.min(hands, point.y);
+      continue;
+    }
     const out = Math.hypot(point.x, point.z);
     const behind = point.z < -0.25 && out > 0.4;
     if (bone < TRUNK && !behind && point.y > 0.16 && point.y < 0.45) hole = Math.max(hole, out);
     if (behind && point.y < 0.55 && out < hole + 0.7) {
       const at = Math.round((Math.atan2(point.z, point.x) / (Math.PI * 2)) * AROUND + AROUND) % AROUND;
       lowest[at] = Math.min(lowest[at]!, point.y);
+      reach[at] = Math.max(reach[at]!, out);
     }
   }
   // Clear on both sides of the tail too, as it wags, and with no sharp bends.
   const around = (values: number[], at: number): number => values[(at + AROUND) % AROUND]!;
-  const wide = lowest.map((_, at) => Math.min(...Array.from({ length: 13 }, (_, j) => around(lowest, at + j - 6))));
-  const under = wide.map((height) => Math.min(height, 0.9));
+  const near = (values: number[], pick: (...near: number[]) => number): number[] => values.map((_, at) => pick(...Array.from({ length: 13 }, (_, j) => around(values, at + j - 6))));
   const smooth = (values: number[]): number[] => values.map((_, at) => Array.from({ length: 9 }, (_, j) => around(values, at + j - 4)).reduce((sum, value) => sum + value) / 9);
-  const fit = { hole: hole - 0.02, under: smooth(under) };
+  const fit = { hole: hole - 0.02, hands, tail: smooth(near(reach, Math.max)), under: smooth(near(lowest, Math.min)) };
   fits.set(avatar, fit);
   return fit;
 }
 
-/** Bends a ring to fit: round the hips, and pressed under water by the tail. */
-function shape(tube: Mesh, { hole, under }: Fit, middle: number, wide: number): void {
+/** Bends a ring to fit round the hips. It is squeezed thinner by a tail, and pressed down by one too long for that. */
+function shape(tube: Mesh, { hole, tail, under }: Fit, middle: number, wide: number): void {
   const position = tube.geometry.getAttribute('position');
   const normal = tube.geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
@@ -119,12 +129,18 @@ function shape(tube: Mesh, { hole, under }: Fit, middle: number, wide: number): 
     // The other way round than its texture, or it would be inside out.
     const angle = (-around / AROUND) * Math.PI * 2;
     const over = (Math.floor(i / (AROUND + 1)) / SIDES) * Math.PI * 2;
-    const height = Math.min(middle, under[(AROUND - around) % AROUND]! - THICK - 0.03);
-    const out = hole + wide + Math.cos(over) * wide;
-    position.setXYZ(i, Math.cos(angle) * out, height + Math.sin(over) * THICK, Math.sin(angle) * out);
-    const [flat, steep] = [Math.cos(over) / wide, Math.sin(over) / THICK];
-    const long = Math.hypot(flat, steep);
-    normal.setXYZ(i, (Math.cos(angle) * flat) / long, steep / long, (Math.sin(angle) * flat) / long);
+    const at = (AROUND - around) % AROUND;
+    const outside = hole + wide * 2;
+    const room = tail[at]! && tail[at]! + 0.08;
+    const inside = Math.max(hole, Math.min(room, outside - THINNEST));
+    const long = Math.min(1, Math.max(0, (room - inside) / 0.12));
+    const height = middle - long * Math.max(0, middle - (under[at]! - THICK - 0.03));
+    const half = (outside - inside) / 2;
+    const out = inside + half + Math.cos(over) * half;
+    position.setXYZ(i, Math.cos(angle) * out, height + Math.sin(over) * THICK - Math.cos(over) * RISE, Math.sin(angle) * out);
+    const [flat, steep] = [Math.cos(over) / half, Math.sin(over) / THICK];
+    const size = Math.hypot(flat, steep);
+    normal.setXYZ(i, (Math.cos(angle) * flat) / size, steep / size, (Math.sin(angle) * flat) / size);
   }
   position.needsUpdate = normal.needsUpdate = true;
   tube.geometry.computeBoundingSphere();
@@ -157,14 +173,16 @@ export function makeTubes(): Tubes {
       const fit = fitTo(avatar);
       const size = body.scale.y;
       // As deep in the water whatever the size of the animal, but never up in the way of its arms.
-      const height = Math.min(0.31, Math.max(0.24, (RIVER + 0.06) / size));
+      // Hands may rest on it, but not in it.
+      const height = Math.min(0.34, fit.hands - THICK + 0.02, Math.max(0.27, (RIVER + 0.09) / size));
       // Never touching the raft, however near the seat is.
       const { x, z } = body.parent!.position;
       const wide = Math.min(WIDEST, ((roomAt(x, z) - 0.08) / size - fit.hole) / 2);
       shape(tube, fit, height, wide);
       const radius = fit.hole + wide * 2;
       seated[player] = { body, avatar: avatar.children[0] as SkinnedMesh, tube, radius };
-      return radius;
+      // Room for wreckage to float past.
+      return radius * 1.06;
     },
     update(show) {
       seated.forEach(({ body, avatar, tube, radius }, i) => {
@@ -180,7 +198,7 @@ export function makeTubes(): Tubes {
         const golf = Math.min(1, Math.max(0, trunk.rotation.y / 1.5));
         const squat = trunk.scale.y - 1;
         tube.position.set(hips.x * 0.9, root.y * 0.5 + squat * 0.5 - golf * 0.08, hips.z * 0.9);
-        tube.rotation.set(golf * 0.075, trunk.rotation.y, trunk.rotation.z * 0.6 + middle.rotation.z * 0.25, 'YXZ');
+        tube.rotation.set(golf * 0.08, trunk.rotation.y, trunk.rotation.z * 0.25 + middle.rotation.z * 0.1, 'YXZ');
         const { x, z } = body.parent!.position;
         show(i, x, z, (radius - 0.03) * body.scale.y);
       });

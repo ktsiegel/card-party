@@ -18,7 +18,7 @@ import {
 } from 'three/webgpu';
 import { attribute, cameraPosition, exp, mix, normalize, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { flash, type Float, noise, seededRandom, tint, type Vec3 } from '../shared';
+import { flash, type Float, noise, seededRandom, tint, UNREFLECTED, type Vec3 } from '../shared';
 import { clock, curve, haze, land, onBank, RIVER, shore, SUN, thickness, travel } from './course';
 
 const sun = vec3(SUN);
@@ -29,7 +29,7 @@ function makeSky(): Mesh {
   const height = direction.y.max(0);
   const low = haze(direction);
   const upper = mix(tint('#2b5674'), tint('#0b1a3a'), smoothstep(0.1, 0.5, height));
-  const evening = mix(low, upper, smoothstep(-0.02, 0.2, height));
+  const evening = mix(low, upper, smoothstep(-0.02, 0.145, height));
 
   // Long thin clouds, lit from below by the sun and by the fireworks.
   const sheet = vec2(direction.x.div(height.add(0.2)).mul(0.13).add(clock.mul(0.0006)), height.mul(1.7));
@@ -37,7 +37,7 @@ function makeSky(): Mesh {
   const wisps = smoothstep(0.48, 0.7, cloud).mul(smoothstep(0.03, 0.16, height));
   const near = direction.dot(sun).oneMinus();
   const lit = mix(vec3(0.3, 0.2, 0.2), vec3(0.9, 0.34, 0.12), exp(near.mul(-7)));
-  const glow = vec3(1, 0.5, 0.14).mul(exp(near.mul(-60)).mul(0.5));
+  const glow = vec3(1, 0.5, 0.14).mul(exp(near.mul(-75)).mul(0.42));
   const toFlash = normalize(flash.position.sub(cameraPosition));
   const flashed = exp(direction.dot(toFlash).oneMinus().mul(-24)).mul(0.05);
   material.colorNode = mix(evening, lit, wisps.mul(0.6)).add(glow).add(flash.color.rgb.mul(flashed).mul(wisps.add(0.5)));
@@ -103,7 +103,7 @@ function makeBanks(): Mesh {
   const ground = varying(vec2(along, inland));
   const [large, small] = [noise(ground.mul(vec2(0.035, 0.07))).r, noise(ground.mul(vec2(0.17, 0.28))).a];
   const earth = mix(tint('#0d0a06'), tint('#33240f'), small);
-  const grass = mix(tint('#16240a'), tint('#5a5a16'), large.sub(0.3).mul(2).add(small.sub(0.5)).clamp(0, 1));
+  const grass = mix(tint('#10251a'), tint('#4a5a1e'), large.sub(0.3).mul(2).add(small.sub(0.5)).clamp(0, 1));
   const edge = smoothstep(0.15, 0.75, ground.y.add(small.sub(0.5).mul(0.9)));
   // Wet where the river laps at it.
   const dry = smoothstep(-0.05, 0.4, ground.y).mul(0.65).add(0.35);
@@ -140,13 +140,13 @@ function leafPrint(): CanvasTexture {
     const [angle, out] = [random() * 6.28, Math.sqrt(random()) * size * 0.36];
     leaf(size / 2 + Math.cos(angle) * out, size / 2 + Math.sin(angle) * out, angle + (random() - 0.5) * 1.8, 42 + random() * 26, 11 + random() * 6, 0.3 + (i / 260) * 0.45 + random() * 0.25);
   }
-  for (let strand = 0; strand < 17; strand++) {
-    let x = size * 1.08 + (strand / 16) * size * 0.84;
+  for (let strand = 0; strand < 9; strand++) {
+    let x = size * 1.08 + ((strand + random() * 0.5) / 9) * size * 0.88;
     const length = size * (0.6 + random() * 0.38);
     const light = 0.35 + random() * 0.4;
-    for (let y = 4; y < length; y += 10) {
+    for (let y = 4; y < length; y += 12) {
       x += Math.sin(y * 0.02 + strand) * 0.7;
-      for (const side of [-1, 1]) leaf(x, y, Math.PI / 2 + side * (0.35 + random() * 0.35), 30 + random() * 14, 6, light + random() * 0.25);
+      for (const side of [-1, 1]) leaf(x, y, Math.PI / 2 + side * (0.35 + random() * 0.35), 36 + random() * 16, 7.5, light + random() * 0.25);
     }
   }
   const print = new CanvasTexture(canvas);
@@ -243,6 +243,8 @@ function makeTrees(): Group {
     const [places, looks]: [number[][], number[][]] = [[], []];
     for (const side of [-1, 1]) {
       for (let i = 0; i < 22; i++) {
+        // Openings here and there, where the evening shows.
+        if ((i * 5 + side) % 11 === 4) continue;
         const droops = (i + (side > 0 ? 2 : 0)) % 5 === 0;
         const along = (i + random() * 0.55) * 6;
         const look = (): number[] => [random() * 6.28, random(), random(), 0];
@@ -268,10 +270,10 @@ function makeTrees(): Group {
     const through = exp(normalize(positionWorld.sub(cameraPosition)).dot(sun).oneMinus().mul(-5));
     const [open, leafy] = [varying(shade.x), varying(shade.y)];
     const hue = varying(look.y);
-    const green = mix(tint('#183a1c'), tint('#35481a'), hue);
+    const green = mix(tint('#10382a'), tint('#234322'), hue);
     const gold = mix(tint('#93801f'), tint('#a8621c'), hue);
-    const sunlit = toward.pow(2.2).mul(open).mul(leaf.r.mul(1.1).add(0.25));
-    const foliage = mix(green.mul(open.mul(0.75).add(0.12)).mul(leaf.r.add(0.35)), gold, sunlit.mul(0.75)).add(vec3(0.5, 0.27, 0.05).mul(through.mul(sunlit).mul(0.7)));
+    const sunlit = toward.pow(2.2).mul(open).mul(leaf.r.mul(0.65).add(0.5));
+    const foliage = mix(green.mul(open.mul(0.75).add(0.12)).mul(leaf.r.mul(0.6).add(0.55)), gold, sunlit.mul(0.75)).add(vec3(0.5, 0.27, 0.05).mul(through.mul(sunlit).mul(kind === 'oak' ? 0.7 : 1.3)));
     const bark = mix(tint('#120c07'), tint('#5b3a1a'), toward.pow(2)).mul(0.8);
     material.colorNode = inAir(mix(bark, foliage, leafy));
     group.add(mesh);
@@ -293,7 +295,15 @@ function makeReeds(): Mesh {
       looks.push([random() * 6.28, head ? 0.06 : 0.25 + random() * 0.4, head ? 1 : 0, random()]);
     }
   }
-  const blade = new PlaneGeometry(1, 1, 1, 6).translate(0, 0.5, 0);
+  // Tufts all over the grass behind them.
+  for (let tuft = 0; tuft < 260; tuft++) {
+    const [inland, along] = [0.7 + random() ** 1.6 * 6, random() * 132];
+    for (let i = 0; i < 6; i++) {
+      places.push([tuft % 2 ? 1 : -1, inland + (random() - 0.5) * 0.4, along + (random() - 0.5) * 0.5, 0.28 + random() * 0.34]);
+      looks.push([random() * 6.28, 0.5 + random() * 0.5, 0, random() * 0.6]);
+    }
+  }
+  const blade = new PlaneGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
   const { mesh, material, at, size, look } = alongBanks(blade, places, looks);
   material.side = DoubleSide;
   const [turn, lean, head, seed] = [look.x, look.y, look.z, look.w];
@@ -333,6 +343,35 @@ function makeRocks(): Mesh {
   return mesh;
 }
 
+/** Fallen willow leaves, which the current carries past us. */
+function makeLeaves(): Mesh {
+  const random = seededRandom(52);
+  const leaves = Array.from({ length: 44 }, () => [(random() - 0.5) * 19, random(), 0.8 + random() * 0.5, random() * 6.28]);
+  const geometry = new InstancedBufferGeometry();
+  const leaf = new PlaneGeometry(0.34, 0.13, 2, 2);
+  geometry.index = leaf.index;
+  geometry.setAttribute('position', leaf.getAttribute('position'));
+  geometry.setAttribute('uv', leaf.getAttribute('uv'));
+  geometry.setAttribute('aPlace', new InstancedBufferAttribute(new Float32Array(leaves.flat()), 4));
+  geometry.instanceCount = leaves.length;
+  const place = attribute('aPlace', 'vec4');
+  const far = place.y.add(travel.mul(place.z).mul(0.0085)).fract();
+  const z = far.mul(66).sub(58);
+  const turn = place.w.add(clock.mul(place.z.sub(1.05)).mul(0.3));
+  const size = place.z.mul(far.mul(8).min(1)).mul(z.mul(-0.02).add(1));
+  const flat = vec3(positionGeometry.x, positionGeometry.x.mul(positionGeometry.x).mul(0.5), positionGeometry.y);
+  const material = new MeshBasicNodeMaterial({ side: DoubleSide });
+  material.positionNode = spun(flat, turn).mul(size).add(vec3(place.x.add(curve(z)).add(clock.mul(0.2).add(place.w).sin().mul(0.25)), RIVER + 0.014, z));
+  const at = uv().sub(0.5).mul(2);
+  material.maskNode = at.y.abs().lessThan(at.x.mul(at.x).oneMinus());
+  const vein = smoothstep(0, 0.16, at.y.abs()).mul(0.35).add(0.65);
+  material.colorNode = inAir(mix(tint('#8f8a2a'), tint('#c4782a'), varying(place.w.mul(3).fract())).mul(vein).mul(0.7));
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.layers.set(UNREFLECTED);
+  return mesh;
+}
+
 /** A line of wooded hills beyond the river's last bend. */
 function makeHills(): Mesh {
   const segments = 500;
@@ -354,6 +393,6 @@ function makeHills(): Mesh {
 
 export function makeScenery(): Group {
   const group = new Group();
-  group.add(makeSky(), makeHills(), makeBanks(), makeTrees(), makeReeds(), makeRocks());
+  group.add(makeSky(), makeHills(), makeBanks(), makeTrees(), makeReeds(), makeRocks(), makeLeaves());
   return group;
 }

@@ -120,7 +120,7 @@ if (stage) {
     // Successive fireworks take different places in the sky.
     const place = launches++ % 4;
     const spots = [0.4, -5.2, 5.6, -1.6];
-    fireworks.launch(color, new Vector3(spots[place], 6.6 + (place % 2) * 0.9, -44 - (place % 3) * 2.5));
+    fireworks.launch(color, new Vector3(spots[place]! + (setting.aside ?? 0), 6.6 + (place % 2) * 0.9, -44 - (place % 3) * 2.5));
   }
 
   for (const name of SUIT_NAMES) {

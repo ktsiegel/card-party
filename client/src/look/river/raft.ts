@@ -90,9 +90,9 @@ function deckShape(): BufferGeometry {
 /** Darker and greener towards the water, which soaks into the wood. */
 const soaked = (color: Vec3): Vec3 => {
   const rise = positionWorld.y.sub(RIVER).add(noise(positionWorld.xz.mul(0.4)).r.sub(0.5).mul(0.12));
-  const wet = smoothstep(0.16, 0.02, rise);
-  const moss = smoothstep(0.1, 0, rise).mul(0.55);
-  return mix(color.mul(wet.mul(0.62).oneMinus()), vec3(0.03, 0.045, 0.012), moss);
+  const wet = smoothstep(0.26, 0.08, rise);
+  const moss = smoothstep(0.16, 0.02, rise).mul(0.6);
+  return mix(color.mul(wet.mul(0.66).oneMinus()), vec3(0.03, 0.045, 0.012), moss);
 };
 
 export interface Raft {

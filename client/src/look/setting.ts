@@ -19,6 +19,8 @@ export interface Setting {
   landing: Landing;
   /** What the animals sit in. Without it they stand. */
   sit?: Sit;
+  /** How much further right the fireworks go, clear of anything bright in the sky. */
+  aside?: number;
   arrange(layout: Layout): void;
   /** Call before rendering, after the camera moves. */
   update(seconds: number, camera: PerspectiveCamera): void;

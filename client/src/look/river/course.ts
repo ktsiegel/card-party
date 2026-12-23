@@ -40,7 +40,7 @@ export function onBank(side: Float, inland: Float, along: Float): { at: Vec3; gr
   return { at: vec3(x, land(inland.min(14)).add(RIVER), z), grown: far.mul(14).min(1) };
 }
 
-const [GOLD, DUSK] = [vec3(0.82, 0.29, 0.075), vec3(0.105, 0.145, 0.175)];
+const [GOLD, DUSK] = [vec3(0.78, 0.28, 0.075), vec3(0.125, 0.13, 0.19)];
 
 /** The air near the horizon: gold round the sun, dusky away from it. Everything far away fades into it. */
 export function haze(direction: Vec3): Vec3 {
