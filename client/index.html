@@ -262,6 +262,19 @@
         outline: 2px solid #ffcf87;
         outline-offset: 2px;
       }
+      /* A phone held sideways: it all fits without scrolling. */
+      @media (max-height: 500px) {
+        #ending {
+          width: min(32rem, 100vw - 1.5rem);
+          padding: 0.5rem 1rem 0.75rem;
+        }
+        #ending p {
+          margin-bottom: 0.25rem;
+        }
+        #ending b {
+          font-size: 2rem;
+        }
+      }
       [hidden] {
         display: none !important;
       }

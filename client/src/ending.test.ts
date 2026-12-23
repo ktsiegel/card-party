@@ -14,7 +14,7 @@ const all: Record<keyof typeof games | 'perfect', { players: number; rules: unkn
   perfect: {
     players: 3,
     rules: perfect.rules,
-    before: perfect.moves.slice(0, -1).flatMap(({ events }) => events),
+    before: perfect.moves.slice(0, -1).flatMap(({ events }): unknown[] => events),
     last: perfect.moves.at(-1)!.events,
   },
 };
@@ -81,8 +81,8 @@ test.each([
   ['strikes', ['The bomb blew up', '0 of 25', 'Three strikes, so the score is zero.']],
   // In the last round, but before everyone had a last turn.
   ['noPoints', ['No more points were possible', '29 of 30', '']],
-  // 30 plays, of which one failed. That isn't a perfect score, and seat 1 can't know.
-  ['hole', ['No more points were possible', 'Up to 30 of 30', HIDDEN]],
+  // 31 plays, of which two failed: not a perfect score, but seat 1 isn't told.
+  ['hole', ['The deck ran out', 'Up to 30 of 30', HIDDEN]],
 ] as const)('%s: appears with the last move, and is the same after a reconnect', (name, expected) => {
   const { text } = open();
   expect(text()).toBeUndefined();
