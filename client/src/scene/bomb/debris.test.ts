@@ -6,7 +6,8 @@ import { Block, type BlockOptions, Debris, fitShape, GRAVITY, meet, type Meeting
 
 const DOCK: Landing = { water: -0.6, deck: { left: -8.4, right: 8.4, back: -6.3, front: 11 }, posts: [{ x: 6, z: -5, radius: 0.1, bottom: 0, top: 6 }] };
 const RIVER: Landing = { water: 0.3, posts: [] };
-const ANIMALS: Solid[] = [[-1.8, 3.5], [-5, -2.4], [0, -5], [5, -2.4]].map(([x, z]) => ({ x: x!, z: z!, radius: 1, bottom: 0, top: 2.8 }));
+// Clear of the table, as in the game.
+const ANIMALS: Solid[] = [[-1.8, 3.6], [-6.3, -2.4], [0, -5], [6.3, -2.4]].map(([x, z]) => ({ x: x!, z: z!, radius: 1, bottom: 0, top: 2.8 }));
 
 const box = (size: [number, number, number], options: Partial<BlockOptions> = {}): Block =>
   new Block({ shape: fitShape(new BoxGeometry(...size), new Vector3(1, 1, 1), false), density: 1, ...options });
@@ -60,7 +61,7 @@ test.each([['dock', DOCK, 1], ['dock', DOCK, 2], ['river', RIVER, 3], ['river', 
     expect(block.wet || meetings.length > 0).toBe(true);
     if (block.wet) expect(Math.abs(block.p.y - landing.water)).toBeLessThan(1);
   }
-  expect(sunk).toBeLessThan(3);
+  expect(sunk).toBe(0);
   expect(debris.splashes.length).toBe(blocks.filter(({ wet }) => wet).length);
   expect(debris.splashes.length > 90).toBe(landing === RIVER);
   // Each landing raises dust once. Pieces may bounce or roll over.
@@ -87,6 +88,17 @@ test('heavy pieces bounce off the deck, and cards sail down slowly', () => {
   expect(beam.thuds).toBe(1);
   expect(card.landed).toBeGreaterThan(beam.landed * 1.5);
   expect(card.thuds).toBe(0);
+});
+
+test('beams that cross edge on edge stop each other', () => {
+  // Both turned onto an edge, the upper one across the lower.
+  const lower = box([2, 0.3, 0.3], { density: undefined, position: new Vector3(0, 1, 0), turn: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 4) });
+  const upper = box([0.3, 0.3, 2], { position: new Vector3(0, 1.6, 0), turn: new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 4) });
+  const debris = new Debris([upper], DOCK, []);
+  debris.fixed.push(lower);
+  while (debris.steps * STEP < 0.4) debris.step();
+  // Half of each beam's diagonal, one on top of the other.
+  expect(upper.p.y).toBeGreaterThan(1 + 0.3 * Math.SQRT2 - 0.03);
 });
 
 test('small pieces slide to a stop', () => {

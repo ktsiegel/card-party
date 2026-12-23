@@ -77,6 +77,8 @@ export class Block {
   readonly inertia = new Matrix3();
   /** The corners of each side, counter-clockwise seen from outside. */
   readonly sides: number[][];
+  /** The two corners at the ends of each edge. */
+  readonly edges: [number, number][];
   /** It has fallen in the water. */
   wet = false;
   /** It touches something or floats, and for how many seconds it has hardly moved. */
@@ -107,6 +109,7 @@ export class Block {
     this.localCorners = points.map((point) => point.clone().sub(this.middle));
     const ring = [...bottom.keys()];
     this.sides = [ring, ring.map((i) => n + i), ...ring.map((i) => [i, (i + 1) % n, n + ((i + 1) % n), n + i])];
+    this.edges = ring.flatMap((i): [number, number][] => [[i, (i + 1) % n], [n + i, n + ((i + 1) % n)], [i, n + i]]);
     this.localNormals = this.sides.map((side) => {
       const [a, b, c] = side.map((i) => this.localCorners[i]!);
       const normal = b!.clone().sub(a!).cross(c!.clone().sub(b!)).normalize();
@@ -197,10 +200,40 @@ export interface Meeting {
   touches: Touch[];
 }
 
-/**
- * Finds where two blocks touch, or are less than `margin` apart. It compares their sides only: where just two
- * edges cross, blocks may stop a little early or slip into each other a little, which hardly shows.
- */
+/** Finds where just two edges of two blocks cross: the pair that is furthest apart, of those that nothing else reaches past. */
+function crossEdges(a: Block, b: Block, margin: number): Meeting | undefined {
+  let gap = -Infinity;
+  let found: { normal: Vector3; ends: Vector3[] } | undefined;
+  const between = new Vector3().subVectors(b.p, a.p);
+  const [alongA, alongB, normal] = [new Vector3(), new Vector3(), new Vector3()];
+  for (const [i, j] of a.edges) {
+    const [a1, a2] = [a.corners[i]!, a.corners[j]!];
+    alongA.subVectors(a2, a1).normalize();
+    for (const [k, l] of b.edges) {
+      const [b1, b2] = [b.corners[k]!, b.corners[l]!];
+      alongB.subVectors(b2, b1).normalize();
+      // Nearly parallel edges have no clear way apart.
+      if (normal.crossVectors(alongA, alongB).lengthSq() < 0.0025) continue;
+      normal.normalize().multiplyScalar(Math.sign(normal.dot(between)) || 1);
+      const [from, to] = [a1.dot(normal), b1.dot(normal)];
+      if (to - from <= gap) continue;
+      if (a.corners.some((corner) => corner.dot(normal) > from + 1e-6) || b.corners.some((corner) => corner.dot(normal) < to - 1e-6)) continue;
+      gap = to - from;
+      found = { normal: normal.clone(), ends: [a1, a2, b1, b2] };
+    }
+  }
+  if (!found || gap > margin) return;
+  // The middle between the closest points of the two edges.
+  const [a1, a2, b1, b2] = found.ends as [Vector3, Vector3, Vector3, Vector3];
+  const [d, e, f] = [a2.clone().sub(a1), b2.clone().sub(b1), a1.clone().sub(b1)];
+  const [dd, ee, de] = [d.dot(d), e.dot(e), d.dot(e)];
+  const s = Math.max(0, Math.min(1, (de * e.dot(f) - ee * d.dot(f)) / (dd * ee - de * de)));
+  const t = Math.max(0, Math.min(1, (de * s + e.dot(f)) / ee));
+  const at = d.multiplyScalar(s).add(a1).lerp(e.multiplyScalar(t).add(b1), 0.5);
+  return { a, b, normal: found.normal, touches: [{ a: at.clone().sub(a.p), b: at.sub(b.p), gap }] };
+}
+
+/** Finds where two blocks touch, or are less than `margin` apart. */
 export function meet(a: Block, b: Block, margin = MARGIN): Meeting | undefined {
   // The side of either that the other is furthest from.
   let gap = -Infinity;
@@ -248,7 +281,9 @@ export function meet(a: Block, b: Block, margin = MARGIN): Meeting | undefined {
       point.addScaledVector(normal, -gap / 2);
       return { a: point.clone().sub(a.p), b: point.sub(b.p), gap };
     });
-  return touches.length ? { a, b, normal: normal.clone().multiplyScalar(owner === a ? 1 : -1), touches } : undefined;
+  // Neither has a side over the other's where only edges cross.
+  if (!touches.length) return crossEdges(a, b, margin);
+  return { a, b, normal: normal.clone().multiplyScalar(owner === a ? 1 : -1), touches };
 }
 
 // Stiffness of the contacts, from Box2D's soft step.
