@@ -1,9 +1,11 @@
 import {
   AdditiveBlending,
   BackSide,
+  BufferAttribute,
   DoubleSide,
   Group,
   InstancedBufferAttribute,
+  InstancedBufferGeometry,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -16,6 +18,7 @@ import {
 import {
   attribute,
   cameraPosition,
+  cameraViewMatrix,
   exp,
   float,
   instanceIndex,
@@ -27,30 +30,58 @@ import {
   uv,
   vec2,
   vec3,
+  vec4,
 } from 'three/tsl';
-import { flash, HAZE, lightInAir, noise, seededRandom, time, tint, WATER_LEVEL } from './shared';
+import { flash, HAZE, lightInAir, nightLift, noise, seededRandom, time, tint, UNREFLECTED, type Vec2, type Vec3, WATER_LEVEL } from './shared';
+
+/** Where the moon stands: just clear of the dip in the far ridge, rising through thin cloud. */
+export const MOON = new Vector3(0.27, 0.093, -1).normalize();
+const MOON_COLOR = vec3(0.33, 0.62, 1);
+
+/** The light of the moon caught in the air, brightest around it. */
+function moonGlow(direction: Vec3): Vec3 {
+  const away = direction.dot(vec3(MOON)).oneMinus();
+  return MOON_COLOR.mul(exp(away.mul(-22)).mul(0.1).add(exp(away.mul(-300)).mul(0.13)));
+}
+
+/** Half the moon's width, as a slope. */
+const MOON_SIZE = 0.0125;
 
 function makeSky(): Mesh {
   const material = new MeshBasicNodeMaterial({ side: BackSide, depthWrite: false, fog: false });
   const direction = normalize(positionWorld.sub(cameraPosition));
   const height = direction.y.max(0);
-  const upper = mix(tint('#10234a'), tint('#030614'), smoothstep(0.06, 0.55, height));
+  const upper = mix(tint('#10234a'), tint('#040818'), smoothstep(0.06, 0.5, height));
   const night = mix(HAZE, upper, smoothstep(0, 0.17, height));
 
-  // A moon just out of sight behind the ridges, so the horizon isn't evenly lit.
-  const moon = normalize(vec3(0.42, 0.05, -1));
-  const moonlight = vec3(0.09, 0.16, 0.26).mul(exp(direction.dot(moon).oneMinus().mul(-26)));
+  // Thin high cloud, flattened towards the horizon. It catches the moon and the fireworks.
+  const sheet = vec2(direction.x.div(height.add(0.22)).mul(0.2), height.mul(1.5));
+  const drift = vec2(time.mul(0.0012), 0);
+  const cloud = noise(sheet.mul(vec2(1, 1.6)).add(drift)).a.mul(0.65).add(noise(sheet.mul(vec2(2.3, 5)).add(drift.mul(1.6))).r.mul(0.35));
+  const wisps = smoothstep(0.42, 0.68, cloud).mul(smoothstep(0.02, 0.2, height));
 
-  // Thin high cloud, which also catches the fireworks.
-  const cloud = noise(vec2(direction.x.div(height.add(0.22)).mul(0.22), height.mul(1.5)).add(vec2(time.mul(0.0012), 0))).a;
-  const wisps = smoothstep(0.42, 0.75, cloud).mul(smoothstep(0.02, 0.2, height));
+  // The disc: a soft edge, faint grey seas, and cloud drawn across its lower half.
+  // Measured on the picture plane, as a wide view would stretch it into an egg.
+  const onPlane = (toward: Vec3): Vec2 => {
+    const seen = cameraViewMatrix.mul(vec4(toward, 0)).xyz;
+    return seen.xy.div(seen.z.min(-0.01));
+  };
+  const onDisc = onPlane(direction).sub(onPlane(vec3(MOON))).div(MOON_SIZE);
+  const disc = smoothstep(1.05, 0.93, onDisc.length()).mul(direction.z.lessThan(0).select(float(1), float(0)));
+  const seas = smoothstep(0.4, 0.6, noise(onDisc.mul(0.17).add(vec2(0.12, 0.37))).r).mul(0.45).oneMinus();
+  const veil = smoothstep(0.36, 0.66, cloud).mul(0.55).oneMinus();
+  // The lake's view, from below, sees it brighter: ripples show only slivers of it.
+  const strength = cameraPosition.y.lessThan(WATER_LEVEL).select(float(9), float(0.8));
+  const moon = vec3(1, 0.93, 0.8).mul(disc.mul(seas).mul(veil).mul(strength));
 
   const toFlash = normalize(flash.position.sub(cameraPosition));
   const glow = exp(direction.dot(toFlash).oneMinus().mul(-24)).mul(0.055);
-  material.colorNode = night
-    .add(moonlight)
+  const scattered = moonGlow(direction);
+  const air = night
+    .add(scattered.mul(wisps.mul(0.9).add(0.7)))
     .add(vec3(0.012, 0.022, 0.045).mul(wisps))
     .add(flash.color.rgb.mul(glow).mul(wisps.mul(1.6).add(0.55)));
+  material.colorNode = air.add(nightLift(air)).add(moon);
 
   const sky = new Mesh(new SphereGeometry(300, 48, 32), material);
   sky.renderOrder = -10;
@@ -59,95 +90,172 @@ function makeSky(): Mesh {
 
 function makeStars(): InstancedMesh {
   const random = seededRandom(7);
-  const count = 520;
+  const count = 900;
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   const spark = uv().sub(0.5).length().mul(2).oneMinus().max(0).pow(2);
   const seed = float(instanceIndex).mul(1.618).fract();
   const twinkle = time.mul(seed.mul(1.7).add(0.5)).add(seed.mul(40)).sin().mul(0.25).add(0.75);
-  material.colorNode = mix(vec3(0.6, 0.76, 1), vec3(1, 0.86, 0.7), seed).mul(spark.mul(twinkle).mul(seed.pow(5).mul(2.2).add(0.35)));
+  material.colorNode = mix(vec3(0.6, 0.76, 1), vec3(1, 0.86, 0.7), seed).mul(spark.mul(twinkle).mul(seed.pow(6).mul(2.4).add(0.3)));
 
   const stars = new InstancedMesh(new PlaneGeometry(1, 1), material, count);
   const matrix = new Matrix4();
   const quaternion = new Quaternion();
   const forward = new Vector3(0, 0, 1);
   for (let i = 0; i < count; i++) {
-    const position = new Vector3((random() - 0.5) * 3, 0.12 + random() ** 1.3 * 1.1, -1).normalize();
+    const position = new Vector3((random() - 0.5) * 3, 0.1 + random() ** 1.3 * 1.1, -1).normalize();
+    // None may shine through the moon.
+    if (position.angleTo(MOON) < MOON_SIZE * 2) position.y += 0.1;
     quaternion.setFromUnitVectors(forward, position.clone().negate());
-    const size = 0.75 + random() ** 4 * 0.8;
+    const size = 0.6 + random() ** 5 * 0.9;
     stars.setMatrixAt(i, matrix.compose(position.multiplyScalar(280), quaternion, new Vector3(size, size, size)));
   }
   stars.frustumCulled = false;
   stars.renderOrder = -9;
+  // Mirrored in ripples, they would only be stray specks.
+  stars.layers.set(UNREFLECTED);
   return stars;
 }
 
+interface Ridge {
+  distance: number;
+  height: number;
+  seed: number;
+  tone: string;
+  /** Height of the trees that roughen the skyline, and how much snow lies near the top. */
+  trees: number;
+  snow: number;
+}
+
 /** One line of hills. Its foot dissolves into the haze, which is what makes it look far away. */
-function makeRidge(distance: number, height: number, seed: number, tone: string): Mesh {
-  const segments = 360;
+function makeRidge({ distance, height, seed, tone, trees, snow }: Ridge): Mesh {
+  const segments = 1200;
   const width = distance * 3.4;
   const geometry = new PlaneGeometry(width, 1, segments, 1);
   const position = geometry.getAttribute('position');
+  const crests = new Float32Array(position.count);
   const random = seededRandom(seed);
-  const waves = Array.from({ length: 9 }, (_, i) => ({ rate: 1.7 ** i * 1.3, phase: random() * 40, size: 0.62 ** i }));
+  const waves = Array.from({ length: 13 }, (_, i) => ({ rate: 1.7 ** i * 1.3, phase: random() * 40, size: 0.62 ** i }));
   for (let i = 0; i <= segments; i++) {
     const across = i / segments - 0.5;
     let crest = 0;
     for (const wave of waves) crest += (1 - Math.abs(Math.sin(across * wave.rate * 6 + wave.phase))) * wave.size;
     // Lower in the middle, leaving open sky for the fireworks.
     const valley = 0.42 + 0.58 * Math.min(1, Math.abs(across + 0.03) * 5.5) ** 1.4;
-    position.setY(i, WATER_LEVEL + crest * 0.42 * height * valley);
+    const top = WATER_LEVEL + crest * 0.42 * height * valley + (i % 2 ? random() ** 2 * trees : 0);
+    position.setY(i, top);
     position.setY(i + segments + 1, WATER_LEVEL - 1);
+    crests[i] = crests[i + segments + 1] = top;
   }
+  geometry.setAttribute('aCrest', new BufferAttribute(crests, 1));
+
   const material = new MeshBasicNodeMaterial({ side: DoubleSide });
   const rise = positionWorld.y.sub(WATER_LEVEL).div(height);
+  const below = attribute('aCrest', 'float').sub(positionWorld.y).div(height);
+  const across = positionWorld.x.div(height);
   const drift = noise(vec2(positionWorld.x.div(distance).mul(0.7).add(time.mul(0.002)), rise.mul(0.35))).r;
   const clear = smoothstep(-0.05, 0.75, rise.add(drift.sub(0.5).mul(0.55)));
-  material.colorNode = mix(HAZE, tint(tone), clear).add(flash.color.rgb.mul(clear.oneMinus().mul(0.016).add(0.003)));
+
+  // Spurs and gullies run down from the crest, meandering a little. The side of each that faces
+  // the light is paler, which gives the hills their bulk.
+  const meander = noise(vec2(across.mul(0.09), below.mul(0.3).add(seed * 0.13))).a.sub(0.5);
+  const spurs = noise(vec2(across.mul(0.15).add(meander.mul(0.34)), below.mul(0.27).add(seed * 0.31)));
+  const lean = spurs.g.mul(1.5).clamp(-1, 1);
+  const moonward = positionWorld.x.sub((MOON.x / -MOON.z) * distance).div(distance * 0.3).clamp(-1, 1);
+  const toMoon = normalize(positionWorld.sub(cameraPosition));
+  const glow = moonGlow(toMoon);
+  const lit = lean.mul(moonward).mul(0.5).add(0.5).clamp(0, 1).pow(2);
+  const upper = smoothstep(0.5, 0, below).mul(clear);
+  const edge = exp(below.mul(-70)).mul(lit);
+  const snowline = smoothstep(0.1, -0.12, below.add(spurs.r.sub(0.5).mul(0.55))).mul(smoothstep(0.42, 0.75, rise)).mul(snow);
+
+  const toFlash = positionWorld.xy.sub(flash.position.xy).div(distance * 0.32);
+  const flashed = float(1).div(toFlash.dot(toFlash).add(1)).mul(lean.mul(toFlash.x.clamp(-1, 1)).mul(0.6).add(0.5).clamp(0, 1));
+  material.colorNode = mix(HAZE, tint(tone).mul(lit.mul(1.7).add(0.35)), clear)
+    .add(vec3(0.02, 0.05, 0.1).mul(lit.mul(upper)))
+    .add(glow.mul(edge.mul(0.5).add(0.16)))
+    .add(vec3(0.045, 0.062, 0.09).mul(snowline.mul(lit.add(0.35))))
+    .add(flash.color.rgb.mul(flashed.mul(clear).mul(0.035).add(clear.oneMinus().mul(0.016))));
   const ridge = new Mesh(geometry, material);
   ridge.position.z = -distance;
   ridge.frustumCulled = false;
   return ridge;
 }
 
-/** Pampas grass on both banks: dark shapes that frame the water and give the eye a middle distance. */
+/** Pampas grass on both banks: dark clumps that frame the water and give the eye a middle distance. */
 function makeGrass(): Mesh {
   const random = seededRandom(21);
-  const count = 420;
-  const blade = new PlaneGeometry(1, 1, 1, 9);
-  blade.translate(0, 0.5, 0);
-  const place = new Float32Array(count * 4);
-  const shape = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const side = i % 5 < 3 ? -1 : 1;
-    const spread = random() ** 1.5;
-    const plume = random() < 0.2 ? 1 : 0;
-    place.set([side * (6.3 + spread * 7), WATER_LEVEL - 0.1, -3.6 - random() * 4.5 - spread * 2, random() * 6.28], i * 4);
-    shape.set([(1.5 + random() * 1.6) * (plume ? 1.25 : 1), 0.025 + random() * 0.03, 0.25 + random() * 0.8, plume], i * 4);
+  const place: number[] = [];
+  const shape: number[] = [];
+  const strand: number[] = [];
+  function addBlade(at: readonly number[], form: readonly number[], hair: readonly number[]): void {
+    place.push(...at);
+    shape.push(...form);
+    strand.push(...hair);
   }
-  blade.setAttribute('aPlace', new InstancedBufferAttribute(place, 4));
-  blade.setAttribute('aShape', new InstancedBufferAttribute(shape, 4));
+  for (let clump = 0; clump < 34; clump++) {
+    const side = clump % 5 < 3 ? -1 : 1;
+    const spread = random() ** 1.3;
+    const [x, z] = [side * (6.9 + spread * 7.2), -7.5 - random() * 2.6 - spread * 1.2];
+    const tall = 0.75 + random() * 0.5;
+    for (let i = 0; i < 30; i++) {
+      // Blades lean out from the middle of their clump.
+      const direction = random() * 6.28;
+      const out = random() ** 0.7;
+      const at = [x + Math.cos(direction) * out * 0.42, WATER_LEVEL - 0.1, z + Math.sin(direction) * out * 0.3, direction];
+      const plume = i < 2 && clump % 3 > 0;
+      // The last few are short and broad, and hide where the rest meet the water.
+      const tuft = i > 23;
+      const height = (plume ? 2.7 + random() * 0.7 : tuft ? 0.45 + random() * 0.4 : 1.1 + random() * 1.5) * tall;
+      const form = [height, plume ? 0.022 : tuft ? 0.1 : 0.035 + random() * 0.035, (plume ? 0.2 : 0.3) + out * 0.5 + random() * 0.25, plume ? 1 : 0];
+      addBlade(at, form, [0, 0, 0, random()]);
+      if (!plume) continue;
+      // The feathery head: fine strands that leave the stalk in turn and droop with the wind.
+      for (let j = 0; j < 22; j++) {
+        const along = j / 21;
+        addBlade(at, form, [0.74 + along * 0.25, 0.46 - along * 0.2 + random() * 0.1, direction + (random() - 0.5) * 2.4, random()]);
+      }
+    }
+  }
+
+  const blade = new PlaneGeometry(1, 1, 1, 7);
+  blade.translate(0, 0.5, 0);
+  const geometry = new InstancedBufferGeometry();
+  geometry.index = blade.index;
+  geometry.setAttribute('position', blade.getAttribute('position'));
+  geometry.setAttribute('aPlace', new InstancedBufferAttribute(new Float32Array(place), 4));
+  geometry.setAttribute('aShape', new InstancedBufferAttribute(new Float32Array(shape), 4));
+  geometry.setAttribute('aStrand', new InstancedBufferAttribute(new Float32Array(strand), 4));
+  geometry.instanceCount = place.length / 4;
 
   const at = attribute('aPlace', 'vec4');
   const form = attribute('aShape', 'vec4');
+  const hair = attribute('aStrand', 'vec4');
+  const isHair = hair.y.greaterThan(0).select(float(1), float(0));
   const up = positionGeometry.y;
-  const breeze = time.mul(0.8).add(at.x.mul(0.9)).add(at.w).sin().mul(0.05).add(time.mul(0.31).add(at.x.mul(0.25)).sin().mul(0.09));
-  const bend = form.z.add(breeze).mul(up.pow(2)).mul(form.x).mul(0.55);
-  const plumeWidth = smoothstep(0.62, 0.78, up).mul(smoothstep(1, 0.86, up)).mul(form.w).mul(0.045);
-  const width = form.y.mul(up.pow(3).oneMinus()).mul(mix(1, 0.4, form.w)).add(plumeWidth);
+  // A strand starts part of the way up its stalk and moves with it.
+  const along = mix(up, hair.x, isHair);
+  const gust = time.mul(0.31).add(at.x.mul(0.25)).sin().mul(0.09);
+  const breeze = time.mul(0.8).add(at.x.mul(0.9)).add(at.w).sin().mul(0.05).add(gust);
+  const bend = form.z.add(breeze).mul(along.pow(2)).mul(form.x).mul(0.55);
+  const reach = hair.y.mul(up);
+  const sway = time.mul(1.3).add(hair.w.mul(5)).add(at.x).sin().mul(0.05).add(gust);
+  const leaf = form.y.mul(up.pow(3).oneMinus()).mul(mix(0.12, 1, smoothstep(0, 0.4, up)));
+  const width = mix(leaf, up.oneMinus().mul(0.02).add(0.006), isHair);
 
   const material = new MeshBasicNodeMaterial({ side: DoubleSide });
   material.positionNode = vec3(
-    at.x.add(at.w.cos().mul(bend)).add(positionGeometry.x.mul(width)),
-    at.y.add(up.mul(form.x)).sub(bend.mul(form.z).mul(0.35)),
-    at.z.add(at.w.sin().mul(bend)),
+    at.x.add(at.w.cos().mul(bend)).add(hair.z.cos().mul(0.55).add(sway).mul(reach)).add(positionGeometry.x.mul(width)),
+    at.y.add(along.mul(form.x)).sub(bend.mul(form.z).mul(0.35)).add(reach.mul(up.mul(0.9).oneMinus())),
+    at.z.add(at.w.sin().mul(bend)).add(hair.z.sin().mul(0.4).mul(reach)),
   );
-  const straw = mix(vec3(0.012, 0.03, 0.036), vec3(0.1, 0.075, 0.05), form.w.mul(smoothstep(0.6, 0.75, up)));
-  material.colorNode = straw.mul(up.mul(0.8).add(0.2)).mul(lightInAir(positionWorld).mul(2.4).add(vec3(0.3, 0.45, 0.75)));
+  // Dark where the blades crowd together, with a crease down the middle of each leaf.
+  const crease = mix(positionGeometry.x.mul(1.6).add(0.85).clamp(0.45, 1.3), 1, isHair);
+  const open = along.mul(form.x).mul(0.42).clamp(0, 1).pow(1.4).mul(0.97).add(0.03);
+  const straw = mix(mix(vec3(0.01, 0.022, 0.024), vec3(0.03, 0.03, 0.018), hair.w), vec3(0.085, 0.07, 0.055), isHair);
+  const fromMoon = vec3(0.32, 0.5, 0.82).mul(positionWorld.x.div(14).add(0.75).clamp(0.4, 1.4));
+  material.colorNode = straw.mul(open.mul(crease)).mul(lightInAir(positionWorld).mul(2.2).add(fromMoon));
 
-  const mesh = new InstancedMesh(blade, material, count);
-  // The shader places each blade, so the per-instance matrices stay as they are.
-  const identity = new Matrix4();
-  for (let i = 0; i < count; i++) mesh.setMatrixAt(i, identity);
+  const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;
   return mesh;
 }
@@ -157,9 +265,9 @@ export function makeSurroundings(): Group {
   group.add(
     makeSky(),
     makeStars(),
-    makeRidge(210, 58, 8, '#142a4e'),
-    makeRidge(150, 32, 12, '#0b1a35'),
-    makeRidge(98, 13, 31, '#050d1d'),
+    makeRidge({ distance: 210, height: 58, seed: 8, tone: '#142a4e', trees: 0, snow: 1 }),
+    makeRidge({ distance: 150, height: 32, seed: 12, tone: '#0b1a35', trees: 0.35, snow: 0 }),
+    makeRidge({ distance: 98, height: 13, seed: 31, tone: '#050d1d', trees: 0.75, snow: 0 }),
     makeGrass(),
   );
   return group;

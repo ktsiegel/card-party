@@ -1,6 +1,6 @@
 import { Group, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { float, positionWorld, smoothstep, uv, vec2 } from 'three/tsl';
-import { lightInAir, noise, time, tint, UNREFLECTED, WATER_LEVEL } from './shared';
+import { lightInAir, nightLift, noise, time, tint, UNREFLECTED, WATER_LEVEL } from './shared';
 
 /** Distance from the table, height, thickness and drift speed of each bank of mist. */
 const BANKS = [
@@ -25,7 +25,9 @@ export function makeMist(): Group {
     const body = smoothstep(0.45, 0.62, large.mul(0.62).add(small.mul(0.38)));
     const profile = smoothstep(0, 0.42, up).mul(up.oneMinus().pow(1.3));
     const sides = smoothstep(0, 0.12, uv().x).mul(smoothstep(1, 0.88, uv().x));
-    material.colorNode = tint('#8fb0cf', 0.4).add(lightInAir(positionWorld).mul(0.17));
+    const pale = tint('#8fb0cf', 0.4);
+    const lit = pale.add(lightInAir(positionWorld).mul(0.17));
+    material.colorNode = lit.add(nightLift(lit).sub(nightLift(pale)));
     material.opacityNode = body.mul(profile).mul(sides).mul(float(thickness)).min(0.9);
     const bank = new Mesh(new PlaneGeometry(width, height), material);
     bank.position.set(0, WATER_LEVEL + height / 2, z);

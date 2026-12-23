@@ -50,7 +50,7 @@ import {
 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Layout } from './layout';
-import { type Float, LANTERNS, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec2, type Vec3 } from './shared';
+import { type Float, noise, ON_TABLE, seededRandom, UNREFLECTED, type Vec2, type Vec3 } from './shared';
 
 export const TABLE_TOP = 0.86;
 /** The table is built round, at this radius, then stretched into an oval. */
@@ -399,26 +399,7 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -6.3));
   group.add(piles);
 
-  // A post and arm for each lantern.
-  const posts: Mesh[] = [];
-  for (const { position, radius } of LANTERNS) {
-    const side = Math.sign(position.x);
-    const armHeight = position.y + radius * 2.68;
-    const postX = position.x + side * 1.15;
-    const post = new Mesh(new BoxGeometry(0.17, armHeight + 0.45, 0.17), darkWood);
-    post.position.set(postX, (armHeight + 0.45) / 2, position.z);
-    const arm = new Mesh(new BoxGeometry(1.75, 0.12, 0.12), darkWood);
-    arm.position.set(position.x + side * 0.45, armHeight + 0.05, position.z);
-    const brace = new Mesh(new BoxGeometry(0.75, 0.075, 0.075), darkWood);
-    brace.position.set(postX - side * 0.27, armHeight - 0.24, position.z);
-    brace.rotation.z = side * 0.8;
-    group.add(post, arm, brace);
-    posts.push(post, arm, brace);
-  }
-
   for (const mesh of group.children) mesh.receiveShadow = mesh.castShadow = true;
-  // The overhead light's shadow map barely reaches the posts and would cut them in half.
-  for (const mesh of posts) mesh.receiveShadow = mesh.castShadow = false;
   // Hidden from the lake's low viewpoint, or too dark to matter in it.
   for (const mesh of [top, apron, legs, deck]) mesh.layers.set(UNREFLECTED);
   return {
