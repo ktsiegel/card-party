@@ -16,4 +16,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: vendor/verify-hanabi-live.sh
+      - name: Check that the copy is unchanged
+        run: |
+          test "$(git rev-parse HEAD:vendor/hanabi-live)" = 837f8058477bfccc032c17ffb3d457c6e7078c3c ||
+            { echo "vendor/hanabi-live must not be edited. See vendor/README.md."; exit 1; }
