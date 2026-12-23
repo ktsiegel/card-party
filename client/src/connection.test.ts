@@ -86,11 +86,14 @@ function waitForRetry(): number {
 }
 
 const stored = new Map<string, string>();
+let page: EventTarget & { hidden: boolean };
 const logged = ['log', 'warn', 'error'] as const;
 beforeEach(() => {
   vi.useFakeTimers();
   FakeSocket.all = [];
   stored.clear();
+  page = Object.assign(new EventTarget(), { hidden: false });
+  vi.stubGlobal('document', page);
   vi.stubGlobal('WebSocket', FakeSocket);
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => stored.get(key) ?? null,
@@ -230,6 +233,32 @@ test('a rejected move changes nothing but the latest event', () => {
   expectGameAfter(1, connection.view());
 });
 
+test('other messages update only their part of the view', () => {
+  const connection = join();
+  const { game, latest } = connection.view();
+  const changed = { ...room, host: 2 };
+  FakeSocket.last.say(changed);
+  expect(connection.view().room).toEqual(changed);
+  expect(connection.view().latest).toBe(latest);
+  const nope: ServerMessage = { type: 'avatarAction', seat: 0, action: 'nope' };
+  FakeSocket.last.say(nope);
+  expect(connection.view().latest).toEqual(nope);
+  expect(connection.view().game).toBe(game);
+});
+
+test('a listener that fails does not stop the others', () => {
+  const connection = join();
+  const listener = vi.fn();
+  connection.subscribe(() => {
+    throw new Error('A broken screen');
+  });
+  connection.subscribe(listener);
+  FakeSocket.last.say(eventsOf(1));
+  expect(listener).toHaveBeenCalledOnce();
+  expect(console.error).toHaveBeenCalledOnce();
+  expectGameAfter(1, connection.view());
+});
+
 test('waits longer after each failure, with some randomness', () => {
   const random = vi.spyOn(Math, 'random').mockReturnValue(1);
   join();
@@ -243,6 +272,11 @@ test('waits longer after each failure, with some randomness', () => {
   FakeSocket.last.close();
   expect(waitForRetry()).toBe(15_000);
   FakeSocket.last.say(hello, joined);
+  vi.advanceTimersByTime(29_000); // Nor is getting the seat back, if it doesn't last.
+  FakeSocket.last.close();
+  expect(waitForRetry()).toBe(15_000);
+  FakeSocket.last.say(hello, joined);
+  vi.advanceTimersByTime(30_000);
   random.mockReturnValue(0);
   expect(waits()).toEqual([500, 1000, 2000, 4000, 7500, 7500]);
 });
@@ -253,6 +287,7 @@ test('waits as long as the server asks when it refuses a reconnect', () => {
   waitForRetry();
   FakeSocket.last.say(hello, { type: 'error', code: 'tooManyAttempts', retryAfterSeconds: 60 });
   expect(connection.view().status).toBe('connecting');
+  expect(FakeSocket.last.readyState).toBe(3);
   expect(waitForRetry()).toBeGreaterThanOrEqual(60_000);
   FakeSocket.last.say(hello);
   expect(FakeSocket.last.received).toEqual([{ type: 'reconnect', token: TOKEN }]);
@@ -279,6 +314,88 @@ test('a reload returns to the seat, and gives it up when it no longer exists', (
   expect(FakeSocket.last.received).toEqual([]);
   expect(connection.view().status).toBe('connected'); // Free to join another room.
   expect(stored.size).toBe(0);
+});
+
+test('a stored token that the server cannot read is dropped', () => {
+  stored.set('hanabi-seat-token', 'damaged');
+  const connection = connect(URL);
+  FakeSocket.last.say(hello);
+  expect(FakeSocket.last.received).toEqual([]);
+  expect(connection.view().status).toBe('connected');
+
+  stored.set('hanabi-seat-token', TOKEN);
+  const refused = connect(URL);
+  FakeSocket.last.say(hello, { type: 'error', code: 'invalidMessage' });
+  expect(refused.view().status).toBe('connected');
+  expect(stored.size).toBe(0);
+  // Later, it's only an error.
+  FakeSocket.last.say(joined, room, { type: 'error', code: 'invalidMessage' });
+  expect(refused.view()).toMatchObject({ code: 'H7KM2X', room });
+  expect(stored.size).toBe(1);
+});
+
+test('a newer seat from another tab survives when this one is gone', () => {
+  join();
+  const newer = 'f'.repeat(32);
+  stored.set('hanabi-seat-token', newer);
+  FakeSocket.last.say({ type: 'error', code: 'seatNotFound' });
+  expect([...stored.values()]).toEqual([newer]);
+});
+
+test('forgets the seat when asked, also between retries', () => {
+  const connection = join();
+  FakeSocket.last.close();
+  connection.forgetSeat();
+  expect(connection.view()).toEqual({ status: 'connecting' });
+  expect(stored.size).toBe(0);
+  expect(vi.getTimerCount()).toBe(0); // The retry is cancelled.
+  FakeSocket.last.say(hello);
+  expect(FakeSocket.last.received).toEqual([]);
+  expect(connection.view()).toEqual({ status: 'connected' });
+});
+
+test('a hidden tab waits until it is seen before it reconnects', () => {
+  const connection = join();
+  FakeSocket.last.close();
+  page.hidden = true;
+  vi.advanceTimersByTime(60_000);
+  expect(FakeSocket.all).toHaveLength(1);
+  page.hidden = false;
+  page.dispatchEvent(new Event('visibilitychange'));
+  expect(FakeSocket.all).toHaveLength(2);
+
+  // Forgetting the seat while it waits must not connect twice.
+  FakeSocket.last.close();
+  page.hidden = true;
+  vi.advanceTimersByTime(60_000);
+  connection.forgetSeat();
+  page.hidden = false;
+  page.dispatchEvent(new Event('visibilitychange'));
+  expect(FakeSocket.all).toHaveLength(3);
+});
+
+test('keeps the seat in memory when storage is full or blocked', () => {
+  const fail = () => {
+    throw new Error('Storage is blocked');
+  };
+  vi.stubGlobal('localStorage', { getItem: fail, setItem: fail, removeItem: fail });
+  const connection = join();
+  expectGameAfter(0, connection.view());
+  FakeSocket.last.close();
+  waitForRetry();
+  FakeSocket.last.say(hello);
+  expect(FakeSocket.last.received).toEqual([{ type: 'reconnect', token: TOKEN }]);
+  FakeSocket.last.say({ type: 'error', code: 'seatNotFound' });
+  expect(connection.view().status).toBe('connected');
+});
+
+test.each([
+  ['https:', 'wss://hanabi.test/socket'],
+  ['http:', 'ws://hanabi.test/socket'],
+])('connects to the server that sent the page, over %s', (protocol, address) => {
+  vi.stubGlobal('location', { protocol, host: 'hanabi.test' });
+  connect();
+  expect(FakeSocket.last.url).toBe(address);
 });
 
 test('stops when the seat was opened elsewhere', () => {

@@ -13,7 +13,7 @@ import {
   toGameAction,
   type Variant,
 } from '@hanabi-live/game';
-import { type ClientMessage, readServerMessage, type ServerMessage } from './messages.ts';
+import { type ClientMessage, readServerMessage, seatTokenSchema, type ServerMessage } from './messages.ts';
 
 type Received<Type extends ServerMessage['type']> = Extract<ServerMessage, { type: Type }>;
 
@@ -21,7 +21,7 @@ export interface Game {
   /** Goes in `move` and `restart` messages. */
   readonly number: number;
   readonly seat: PlayerIndex;
-  /** Names, by seat. */
+  /** Names, by seat. Other people typed them: show them only with `textContent` or on a canvas. */
   readonly players: readonly string[];
   readonly variant: Variant;
   /** What hanabi-live's rules functions need besides the state. Its player names are made up. */
@@ -32,22 +32,28 @@ export interface Game {
    * cards once their clues leave one possibility.
    */
   readonly state: GameState;
-  /** What the server said each card is, by number. Your own cards are missing until they're played. */
+  /**
+   * What the server said each card is, by number. Your own cards are missing until you play or
+   * discard them. In Throw It in a Hole, those you played can stay missing.
+   */
   readonly shown: Readonly<Partial<Record<number, KnownCardIdentity>>>;
 }
 
 export interface View {
   /**
-   * `connecting` is also after a drop, when the rest of the view stays as it was. The last two are
-   * final: the page must be reloaded.
+   * `connecting` is also after a drop, when the rest of the view stays as it was. After the last
+   * two, the page stops trying and must be reloaded.
    */
   readonly status: 'connecting' | 'connected' | 'openedElsewhere' | 'outdated';
   readonly code?: string | undefined;
   readonly room?: Received<'room'> | undefined;
   readonly game?: Game | undefined;
   /**
-   * The last thing that happened, already part of `game`. It's a new object each time. Animate
-   * `gameEvents`, but not `gameStarted`, which can be a whole history. A refused move is an `error`.
+   * The last thing that happened, already part of `game`. Animate `gameEvents`, but not
+   * `gameStarted`, which can be a whole history. A refused move is an `error`.
+   *
+   * It stays the same object when something else changes, such as `room`. So in the listener,
+   * compare it with the last one you handled.
    */
   readonly latest?:
     | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'restarted' | 'error'>
@@ -61,26 +67,43 @@ export interface Connection {
   subscribe(listener: () => void): () => void;
   /** Returns false, and sends nothing, unless `status` is `connected`. */
   send(message: Exclude<ClientMessage, { type: 'reconnect' }>): boolean;
+  /** For "that's not me": gives up this browser's seat for good, and connects again without one. */
+  forgetSeat(): void;
 }
 
 const TOKEN_KEY = 'hanabi-seat-token';
 const FIRST_WAIT = 1000;
 const LONGEST_WAIT = 15_000;
+/** How long a connection must last before the waits start again from the first. */
+const STABLE_AFTER = 30_000;
+const NO_SEAT = { code: undefined, room: undefined, game: undefined };
 
-/** Connects, and returns to this browser's seat if it has one. */
-export function connect(url: string): Connection {
+/**
+ * Connects, and returns to this browser's seat if it has one. Only tests may give an address: one
+ * from a link could send the token to a stranger.
+ */
+export function connect(
+  url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/socket`,
+): Connection {
   let view: View = { status: 'connecting' };
   const listeners = new Set<() => void>();
   /** Secret: whoever has it has the seat. */
-  let token = localStorage.getItem(TOKEN_KEY);
+  let token = seatTokenSchema.safeParse(useStorage((storage) => storage.getItem(TOKEN_KEY))).data;
   /** The only socket that is listened to. */
   let socket: WebSocket | undefined;
   let failures = 0;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  /** When this connection was ready to use. */
+  let readySince: number | undefined;
 
   function update(changes: Partial<View>): void {
     view = { ...view, ...changes };
     for (const listener of listeners) {
-      listener();
+      try {
+        listener();
+      } catch (error) {
+        console.error(error); // One broken screen must not stop the others.
+      }
     }
   }
 
@@ -100,7 +123,19 @@ export function connect(url: string): Connection {
     };
   }
 
+  /** A hidden tab waits, as it could take the seat back from the tab in use. */
+  function openWhenVisible(): void {
+    if (document.hidden) {
+      document.addEventListener('visibilitychange', openWhenVisible, { once: true });
+    } else {
+      open();
+    }
+  }
+
+  /** Also cancels a retry. */
   function close(): void {
+    clearTimeout(retryTimer);
+    document.removeEventListener('visibilitychange', openWhenVisible);
     const closing = socket;
     socket = undefined;
     closing?.close();
@@ -108,10 +143,14 @@ export function connect(url: string): Connection {
 
   function retry(leastWait = 0): void {
     close();
+    if (readySince !== undefined && performance.now() - readySince >= STABLE_AFTER) {
+      failures = 0;
+    }
+    readySince = undefined;
     // Random, so that everyone doesn't come back at the same moment after the server restarts.
     const wait = Math.min(LONGEST_WAIT, FIRST_WAIT * 2 ** failures) * (0.5 + Math.random() / 2);
     failures++;
-    setTimeout(open, leastWait + wait);
+    retryTimer = setTimeout(openWhenVisible, leastWait + wait);
   }
 
   function receive(data: unknown): void {
@@ -133,19 +172,19 @@ export function connect(url: string): Connection {
   function handle(message: ServerMessage): Partial<View> {
     switch (message.type) {
       case 'hello':
-        if (token !== null) {
+        if (token !== undefined) {
           socket?.send(JSON.stringify({ type: 'reconnect', token } satisfies ClientMessage));
           return {}; // Not `connected` until the server gives the seat back.
         }
-        failures = 0;
+        readySince = performance.now();
         return { status: 'connected' };
       case 'joined': {
-        ({ token } = message);
-        localStorage.setItem(TOKEN_KEY, token);
-        failures = 0;
-        const { code } = message;
-        const otherRoom = code !== view.code && { room: undefined, game: undefined };
-        return { status: 'connected', code, ...otherRoom };
+        const { code, token: newToken } = message;
+        token = newToken;
+        useStorage((storage) => storage.setItem(TOKEN_KEY, newToken));
+        readySince ??= performance.now();
+        const otherRoom = code !== view.code && NO_SEAT;
+        return { status: 'connected', ...otherRoom, code };
       }
       case 'room':
         return { room: message };
@@ -169,15 +208,19 @@ export function connect(url: string): Connection {
       close();
       return { status: 'openedElsewhere', latest: error };
     }
-    if (error.code === 'seatNotFound') {
-      // Another tab may have stored a newer seat.
-      if (localStorage.getItem(TOKEN_KEY) === token) {
-        localStorage.removeItem(TOKEN_KEY);
-      }
-      token = null;
-      return { status: 'connected', code: undefined, room: undefined, game: undefined, latest: error };
+    const reconnecting = view.status === 'connecting';
+    if (error.code === 'seatNotFound' || (reconnecting && error.code === 'invalidMessage')) {
+      useStorage((storage) => {
+        // Another tab may have stored a newer seat.
+        if (storage.getItem(TOKEN_KEY) === token) {
+          storage.removeItem(TOKEN_KEY);
+        }
+      });
+      token = undefined;
+      readySince ??= performance.now();
+      return { status: 'connected', ...NO_SEAT, latest: error };
     }
-    if (view.status === 'connecting') {
+    if (reconnecting) {
       retry((error.retryAfterSeconds ?? 0) * 1000); // The server can't give the seat back now.
     }
     return { latest: error };
@@ -197,7 +240,25 @@ export function connect(url: string): Connection {
       socket.send(JSON.stringify(message));
       return true;
     },
+    forgetSeat() {
+      close();
+      token = undefined;
+      useStorage((storage) => storage.removeItem(TOKEN_KEY));
+      failures = 0;
+      readySince = undefined;
+      open();
+      update({ status: 'connecting', ...NO_SEAT, latest: undefined });
+    },
   };
+}
+
+/** Storage can be full or blocked. Then the token is only in memory, and a reload loses the seat. */
+function useStorage<Result>(use: (storage: Storage) => Result): Result | undefined {
+  try {
+    return use(localStorage);
+  } catch {
+    return undefined;
+  }
 }
 
 function startGame(message: Received<'gameStarted'>): Game {
