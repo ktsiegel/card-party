@@ -2,6 +2,7 @@ import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedMesh, M
 import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
+import { flash } from '../shared';
 import { makeBomb, STRIKES } from './bomb';
 
 const SPOT = { x: 3.3, z: 1.6, size: 0.36 };
@@ -335,4 +336,29 @@ test('only so many loose things fly, and flat or hidden ones do no harm', () => 
   flown.instanceMatrix.addEventListener('dispose' as never, freed);
   bomb.show(0);
   expect(freed).toHaveBeenCalled();
+});
+
+test('the blast lights everything up once and fades, but not with reduced motion', () => {
+  /** How bright it is on the table and, from the flash, on the lake. */
+  const glare = (still: boolean): [light: number, flash: number][] => {
+    const { bomb, run } = setUp(still);
+    for (let i = 0; i < STRIKES; i++) bomb.strike();
+    run(1.7);
+    return Array.from({ length: 60 }, () => {
+      // As the fireworks do before the bomb's turn.
+      flash.color.value.setRGB(0, 0, 0);
+      const [light] = run(1 / 30);
+      return [light!, flash.color.value.r];
+    });
+  };
+  const [normal, calm] = [glare(false), glare(true)];
+  for (const [which, least] of [[0, 30], [1, 0.4]] as const) {
+    const levels = normal.map((each) => each[which]);
+    const brightest = levels.indexOf(Math.max(...levels));
+    expect(levels[brightest]).toBeGreaterThan(least);
+    // Bright within a few frames, and dimmer in each one after that.
+    expect(brightest).toBeLessThan(5);
+    levels.slice(brightest + 1).forEach((level, i) => expect(level).toBeLessThan(levels[brightest + i]!));
+    expect(Math.max(...calm.map((each) => each[which]))).toBe(0);
+  }
 });
