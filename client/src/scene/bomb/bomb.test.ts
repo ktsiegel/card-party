@@ -172,6 +172,25 @@ test('the third wrong card blows up the table, and starting again brings it back
   }
 });
 
+test('the pieces are as far on a slow device, and fly from where the bomb last stood', () => {
+  const blow = (slow: boolean, moved = false): Vector3[] => {
+    const { bomb, run, pieces } = setUp();
+    let now = 0;
+    // There is time for only one step of the physics in each frame.
+    const clock = slow ? vi.spyOn(performance, 'now').mockImplementation(() => (now += 20)) : undefined;
+    for (let i = 0; i < STRIKES; i++) bomb.strike();
+    run(1);
+    if (moved) bomb.place({ ...SPOT, x: -SPOT.x });
+    run(2.5);
+    clock?.mockRestore();
+    return pieces();
+  };
+  const usual = blow(false);
+  expect(usual.length).toBeGreaterThan(5);
+  expect(blow(true)).toEqual(usual);
+  expect(blow(false, true)).not.toEqual(usual);
+});
+
 test('after a reconnect, the table is gone at once, and the same wreck follows', () => {
   const [watched, back] = [setUp(), setUp()];
   for (let i = 0; i < STRIKES; i++) watched.bomb.strike();
