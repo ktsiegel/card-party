@@ -1,7 +1,10 @@
 //! Runs the real server program, and talks to it over the network.
 
+use hanabi_engine::DeckCard;
 use hanabi_server::messages::MAX_CLIENT_BYTES;
+use hanabi_server::saved_games::{SavedGame, SavedGames};
 use serde_json::{Value, json};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
@@ -18,6 +21,7 @@ struct Server {
     folder: PathBuf,
     /// Everything that it logged so far.
     log: Arc<Mutex<String>>,
+    settings: Vec<(&'static str, &'static str)>,
 }
 
 impl Server {
@@ -49,6 +53,7 @@ impl Server {
             address: String::new(),
             folder,
             log: Arc::default(),
+            settings: settings.to_vec(),
         };
         server.read_log()?;
         Ok(server)
@@ -79,6 +84,14 @@ impl Server {
             }
         });
         Ok(())
+    }
+
+    /// Kills the server, as a power cut would, and starts it again with the same saves.
+    fn kill_and_restart(&mut self) {
+        self.process.kill().unwrap(); // SIGKILL
+        self.process.wait().unwrap();
+        self.process = Self::spawn(&self.folder, &self.settings);
+        self.read_log().unwrap();
     }
 
     /// The answer to a request for this path, which is sent exactly as it is.
@@ -124,6 +137,13 @@ impl Server {
     fn browser(&self) -> Browser {
         let origin = format!("http://{}", self.address);
         self.open(&[("origin", &origin)]).unwrap()
+    }
+
+    /// The only game, as it is saved now.
+    fn save(&self) -> SavedGame {
+        let store = SavedGames::open(&self.folder.join("games.db")).unwrap();
+        let (_, game) = store.all().unwrap().pop().expect("there is a game");
+        game.unwrap()
     }
 }
 
@@ -205,6 +225,152 @@ fn reconnect(token: &str) -> Value {
     json!({ "type": "reconnect", "token": token })
 }
 
+fn play(game: u64, order: usize) -> Value {
+    json!({ "type": "move", "game": game, "action": { "type": "play", "order": order } })
+}
+
+/// A game, with everything that each browser was sent of it.
+struct Table {
+    server: Server,
+    deck: Vec<DeckCard>,
+    /// These three are by seat.
+    browsers: Vec<Browser>,
+    tokens: Vec<String>,
+    events: Vec<Vec<Value>>,
+    hands: Vec<Vec<usize>>,
+    /// The highest card played, by suit.
+    stacks: HashMap<usize, i32>,
+    turn: usize,
+    moves: usize,
+    over: bool,
+}
+
+impl Table {
+    fn start(server: Server, names: &[&str]) -> Self {
+        let mut host = server.browser();
+        let (code, token) = host.sit(create(names[0]));
+        let mut players = vec![(host, token)];
+        for name in &names[1..] {
+            let mut browser = server.browser();
+            let (_, token) = browser.sit(join(&code, name));
+            for (browser, _) in &mut players {
+                browser.expect("room");
+            }
+            players.push((browser, token));
+        }
+        players[0].0.send(json!({ "type": "startGame" }));
+
+        let mut seated = vec![];
+        for (mut browser, token) in players {
+            let room = browser.expect("room");
+            let start = browser.expect("gameStarted");
+            assert_eq!(start["seat"], room["seat"]);
+            seated.push((start["seat"].as_u64().unwrap(), browser, token, start));
+        }
+        seated.sort_by_key(|(seat, ..)| *seat);
+        let mut table = Self {
+            deck: server.save().deck,
+            server,
+            browsers: vec![],
+            tokens: vec![],
+            events: vec![vec![]; names.len()],
+            hands: vec![vec![]; names.len()],
+            stacks: HashMap::new(),
+            turn: 0,
+            moves: 0,
+            over: false,
+        };
+        let mut starts = vec![];
+        for (_, browser, token, start) in seated {
+            table.browsers.push(browser);
+            table.tokens.push(token);
+            starts.push(start);
+        }
+        table.see(&starts);
+        table
+    }
+
+    /// Checks what each browser was sent of the same events, against the deck in the save: a card
+    /// is named to everyone, but not to the player who draws it.
+    fn see(&mut self, messages: &[Value]) {
+        for (seat, message) in messages.iter().enumerate() {
+            let events = message["events"].as_array().unwrap().clone();
+            for event in &events {
+                let drawn = event["type"] == "draw";
+                let expected = event["order"]
+                    .as_u64()
+                    .map(|order| self.deck[order as usize]);
+                let expected = expected.filter(|_| !drawn || event["playerIndex"] != seat);
+                let expected = expected.map_or(Value::Null, |card| json!(card));
+                assert_eq!(event["identity"], expected, "seat {seat}: {event}");
+            }
+            self.events[seat].extend(events);
+        }
+        for event in messages[0]["events"].as_array().unwrap() {
+            let order = event["order"].as_u64().unwrap_or(0) as usize;
+            let kind = event["type"].as_str().unwrap();
+            if let Some(player) = event["playerIndex"].as_u64()
+                && ["draw", "play", "discard", "misplay"].contains(&kind)
+            {
+                let hand = &mut self.hands[player as usize];
+                hand.retain(|&card| card != order);
+                if kind == "draw" {
+                    hand.push(order);
+                }
+            }
+            match kind {
+                "play" => drop(
+                    self.stacks
+                        .insert(self.deck[order].suit_index, self.deck[order].rank),
+                ),
+                "turn" => self.turn = event["currentPlayerIndex"].as_u64().unwrap_or(0) as usize,
+                "gameOver" => self.over = true,
+                _ => {}
+            }
+        }
+    }
+
+    fn playable(&self, order: usize) -> bool {
+        let card = self.deck[order];
+        card.rank == self.stacks.get(&card.suit_index).unwrap_or(&0) + 1
+    }
+
+    /// Plays a card that fits, or else gives a clue, or else discards. All browsers must be told
+    /// at once, when it is saved.
+    fn make_move(&mut self) {
+        let hand = &self.hands[self.turn];
+        let next = (self.turn + 1) % self.hands.len();
+        let rank = self.deck[self.hands[next][0]].rank;
+        let mut actions = vec![
+            json!({ "type": "clue", "receiverIndex": next, "clue": { "type": "rank", "rank": rank } }),
+            json!({ "type": "discard", "order": hand[0] }),
+        ];
+        if let Some(&order) = hand.iter().find(|&&order| self.playable(order)) {
+            actions.insert(0, json!({ "type": "play", "order": order }));
+        }
+        let browser = &mut self.browsers[self.turn];
+        for action in actions {
+            browser.send(json!({ "type": "move", "game": 1, "action": action }));
+            let message = browser.next().unwrap();
+            if message["type"] == "gameEvents" {
+                self.moves += 1;
+                assert_eq!(self.server.save().moves.len(), self.moves, "not saved");
+                let told = self.browsers.iter_mut().enumerate().map(|(seat, browser)| {
+                    if seat == self.turn {
+                        message.clone()
+                    } else {
+                        browser.expect("gameEvents")
+                    }
+                });
+                let told: Vec<_> = told.collect();
+                return self.see(&told);
+            }
+            assert_eq!(message["code"], "illegalMove");
+        }
+        panic!("no move was legal");
+    }
+}
+
 #[test]
 fn serves_the_site_and_nothing_else() {
     let server = Server::start("site");
@@ -280,6 +446,73 @@ fn a_site_that_is_not_as_built_is_refused() {
 }
 
 #[test]
+fn a_full_game_shows_each_player_only_their_own_view() {
+    let mut table = Table::start(Server::start("full-game"), &["Ana", "Ben", "Cleo", "Zoë"]);
+    // A move out of turn is only answered to the player who tried it.
+    let other = (table.turn + 1) % 4;
+    let card = table.hands[other][0];
+    table.browsers[other].send(play(1, card));
+    table.browsers[other].expect_error("notYourTurn");
+    while !table.over {
+        table.make_move();
+    }
+    for browser in &mut table.browsers {
+        browser.expect_nothing();
+    }
+}
+
+#[test]
+fn a_kill_in_the_middle_of_a_game_loses_nothing() {
+    let mut table = Table::start(Server::start("kill"), &["Ana", "Ben", "Cleo"]);
+    for _ in 0..20 {
+        table.make_move();
+    }
+    table.server.kill_and_restart();
+    for seat in 0..3 {
+        assert!(table.browsers[seat].next().is_none());
+        table.browsers[seat] = table.server.browser();
+        let browser = &mut table.browsers[seat];
+        browser.send(reconnect(&table.tokens[seat]));
+        assert_eq!(browser.expect("joined")["token"], table.tokens[seat]);
+        browser.expect("room");
+        let start = browser.expect("gameStarted");
+        assert_eq!(start["seat"], seat);
+        assert_eq!(start["events"], json!(table.events[seat]));
+        for browser in &mut table.browsers[..seat] {
+            browser.expect("room");
+        }
+    }
+    while !table.over {
+        table.make_move();
+    }
+    let log = table.server.log.lock().unwrap();
+    assert!(table.tokens.iter().all(|token| !log.contains(token)));
+}
+
+#[test]
+fn a_restart_deals_a_new_game_to_everyone() {
+    let mut table = Table::start(Server::start("restart"), &["Ana", "Ben"]);
+    let restart = json!({ "type": "restart", "game": 1 });
+    table.browsers[1].send(restart.clone());
+    let refused = table.browsers[1].expect("error");
+    assert_eq!(refused["code"], "tooManyAttempts");
+    std::thread::sleep(Duration::from_secs(
+        refused["retryAfterSeconds"].as_u64().unwrap(),
+    ));
+    table.browsers[1].send(restart);
+    for browser in &mut table.browsers {
+        assert_eq!(browser.expect("restarted")["seat"], 1);
+        let room = browser.expect("room");
+        let start = browser.expect("gameStarted");
+        assert_eq!((&start["game"], &start["seat"]), (&json!(2), &room["seat"]));
+        // A late move for the old game is ignored.
+        browser.send(play(1, 0));
+        browser.expect_nothing();
+    }
+    assert!(table.server.save().deck != table.deck);
+}
+
+#[test]
 fn the_lobby_is_the_same_for_everyone() {
     let server = Server::start("lobby");
     let (mut ana, mut ben) = (server.browser(), server.browser());
@@ -303,7 +536,7 @@ fn the_lobby_is_the_same_for_everyone() {
             assert_eq!(browser.expect("room").pointer(field).unwrap(), value);
         }
     }
-    ben.send(json!({ "type": "chooseVariant", "variant": "r-y-g-b" }));
+    ben.send(json!({ "type": "startGame" }));
     ben.expect_error("hostOnly");
     // With another room, the old one is left.
     ben.sit(create("Ben"));
