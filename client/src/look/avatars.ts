@@ -489,11 +489,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const head = new Clay(
       blue,
       [[[0, 1.42, 0], [0.57, 0.53, 0.51]]],
-      [
-        [navy, [0, 1.72, -0.2], [0.42, 0.34, 0.5]],
-        // A pale nape.
-        [pale, [0, 1.12, -0.44], [0.32, 0.3, 0.32]],
-      ],
+      [[navy, [0, 1.72, -0.2], [0.42, 0.34, 0.5]]],
     );
     // The face is painted white, which its blush fades into.
     const face = new Clay({ color: white }, [[[0, 1.42, 0], [0.594, 0.554, 0.534]]]);
@@ -515,7 +511,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...both(head.patch(white, 0.2, 1.45, 0.235, 0.29, { spin: -0.1 })),
         head.patch(white, 0, 1.28, 0.4, 0.25),
         // Golden patches like a king penguin's, which show from behind.
-        ...both(head.patch('#ffc04d', 0, 1.32, 0.13, 0.22, { turn: 2, spin: 0.2, fade: 0.35 })),
+        ...both(head.patch('#ffc04d', 0, 1.25, 0.14, 0.25, { turn: 2.15, spin: 0.45, fade: 0.35 })),
         beak(1.36, 1.35, 0.72, 0.3),
         ...face.blush(0.27, 1.31, 0, 0.11),
       ],
