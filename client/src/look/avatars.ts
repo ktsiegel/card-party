@@ -916,7 +916,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
 
   sheep() {
     const wool: Paint = { color: '#fff4de', roughness: 0.95 };
-    const shade = new Color('#cfae98');
+    const shade = '#cfae98';
     const skin: Paint = { color: '#a87f74' };
     const hoof = '#4a3038';
     const pink = '#ffa3a6';
@@ -934,47 +934,52 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       const position = geometry.getAttribute('position');
       const normals = geometry.getAttribute('normal');
       let i = 0;
-      return repaint(geometry, (color, point, normal) => {
+      return repaint(geometry, (point, normal) => {
         const out = point.clone().sub(center).normalize();
         const curl = curls.reduce((a, b) => (a.distanceTo(out) < b.distanceTo(out) ? a : b));
         const across = out.sub(curl).divideScalar(0.33);
         const rim = Math.min(across.length(), 1);
-        color.lerp(shade, smoothstep(rim, 0.6, 1.2));
         point.addScaledVector(normal, 0.09 * (1 - rim * rim) - 0.03);
         normal.addScaledVector(across, 1.1 * (1 - smoothstep(rim, 0.65, 1.05))).normalize();
         position.setXYZ(i, point.x, point.y, point.z);
         normals.setXYZ(i++, normal.x, normal.y, normal.z);
+        return [shade, (rim - 0.6) / 0.6];
       });
     };
     const body = new Clay(wool, [[[0, 0.45, 0], [0.56, 0.5, 0.49]], [[0, 0.84, 0], [0.42, 0.26, 0.38]]]);
     const face = new Clay(skin, [[[0, 1.4, 0.08], [0.42, 0.42, 0.42]], [[0, 1.24, 0.34], [0.25, 0.2, 0.22]]]);
     const cap = new Clay(wool, [[[0, 1.5, -0.13], [0.56, 0.5, 0.47]]]);
-    const head = new Clay(skin, [...face.lumps, ...cap.lumps]);
-    const ear = lined(limb(skin, [[0.42, 1.52, -0.08], [0.69, 1.53, -0.1], [0.92, 1.37, -0.1]], [0.08, 0.14, 0.06], 0.5), pink);
+    /** What hands have to stay out of: the shape with its curls. */
+    const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.08, h + 0.05, d + 0.08]]);
+    // They point back a little, out of the way of a waving arm.
+    const ear = lined(limb(skin, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
     return {
-      bodyClay: body,
-      headClay: head,
+      bodyClay: new Clay(wool, thick(body)),
+      headClay: new Clay(skin, [...face.lumps, ...thick(cap)]),
       body: [
         woolly(body),
         ...both(leg(body, skin, 0.24, 0.13)),
         ...both(ball({ color: hoof, roughness: 0.5 }, [0.25, foot(0.1), 0.06], [0.15, 0.1, 0.19])),
-        // A tail low enough for flossing arms to miss.
-        ball(wool, [0, 0.05, -0.49], [0.13, 0.14, 0.13]),
       ],
       head: [
-        face.mesh(28),
+        face.mesh(26),
         woolly(cap),
         // A forelock.
         ...both(ball(wool, [0.15, 1.8, 0.24], [0.14, 0.13, 0.13])),
         ball(wool, [0, 1.76, 0.33], [0.13, 0.12, 0.12]),
-        head.dot({ color: pink, roughness: 0.4 }, 0, 1.33, [0.07, 0.045, 0.04]),
-        ...head.blush(0, 1.28, 0.7),
-        mirror(ear),
+        face.dot({ color: pink, roughness: 0.4 }, 0, 1.33, [0.07, 0.045, 0.04]),
+        ...face.blush(0, 1.28, 0.7),
       ],
-      mouth: head.smile(1.26, 0.1, 0.045),
+      mouth: face.smile(1.26, 0.1, 0.045),
       eye: [0.2, 1.47, 0.105],
-      arm: bent(body, skin, [0.38, 0.8, 0.05], [0.6, 0.58, 0.1], [0.55, 0.34, 0.26], [0.11, 0.115, 0.115], { paw: hoof }),
-      ear: { part: ear, pivot: [0.44, 1.52, -0.08], reach: -0.25 },
+      arm: bent(body, skin, [0.42, 0.8, 0.05], [0.63, 0.58, 0.1], [0.57, 0.34, 0.26], [0.12, 0.12, 0.115], { paw: hoof }),
+      loose: [
+        ...ears(ear, [0.48, 1.54, -0.12], [0.9, 1.4, -0.25], -0.25),
+        // A tail low enough for flossing arms to miss.
+        { part: ball(wool, [0, 0.05, -0.49], [0.13, 0.14, 0.13]), on: 'hips', pivot: [0, 0.07, -0.38], tip: [0, 0.05, -0.62], twitch: 0.5 },
+      ],
+      // Soft all through, and a little late with everything.
+      manner: { pace: 0.95, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
     };
   },
 
@@ -989,6 +994,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         [[0, 0.86, 0], [0.31, 0.3, 0.28]],
         ...sides([0.27, 0.77, 0.04], [0.13, 0.14, 0.14]),
       ],
+      [[white, [0, 0.62, 0.44], [0.26, 0.46, 0.32]]],
     );
     // Wide at the cheeks, with a slim muzzle.
     const head = new Clay(
@@ -998,39 +1004,43 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...sides([0.33, 1.3, 0.08], [0.24, 0.18, 0.26]),
         ...sides([0.53, 1.27, 0.02], [0.12, 0.08, 0.13]),
         [[0, 1.27, 0.44], [0.14, 0.115, 0.28]],
+        ...sides([0.08, 1.2, 0.41], [0.11, 0.085, 0.18]),
       ],
       [[white, [0, 1.12, 0.6], [0.26, 0.17, 0.4]], ...sides([0.36, 1.17, 0.32], [0.3, 0.19, 0.32]).map((lump): [string, ...Lump] => [white, ...lump])],
     );
     const ear = head.join(
-      repaint(lined(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42), white), (color, { x, y }) =>
-        color.lerp(new Color(dark), smoothstep(y + x * 0.27, 2.12, 2.17)),
-      ),
+      repaint(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42), ({ x, y }, { z }) => {
+        const [lining, tip] = [(z - 0.76) / 0.16, (y + x * 0.27 - 2.12) / 0.05];
+        return tip > lining || tip > 1 ? [dark, tip] : [white, lining];
+      }),
     );
     // It leaves low, so that flossing arms pass over it, then curls up behind.
     const tail = repaint(
       body.join(limb(fur, [[0, 0.14, -0.2], [0.08, 0, -0.6], [0.3, 0.1, -0.9], [0.48, 0.42, -0.98], [0.52, 0.72, -0.95], [0.46, 1.02, -0.85]], [0.12, 0.15, 0.24, 0.27, 0.19, 0.03])),
-      (color, { x, y }) => color.lerp(new Color(white), smoothstep(y + x * 0.35, 0.66, 0.74)),
+      ({ x, y }) => [white, (y + x * 0.35 - 0.68) / 0.04],
     );
     return {
       bodyClay: body,
       headClay: head,
       body: [
         body.mesh(34),
-        body.patch(white, 0, 0.62, 0.22, 0.4),
         ...both(leg(body, { color: dark }, 0.21, 0.135)),
         ...both(ball({ color: dark }, [0.22, foot(0.095), 0.09], [0.145, 0.095, 0.22], [0, 0.2, 0])),
-        tail,
       ],
       head: [
         head.mesh(48),
-        head.dot(NOSE, 0, 1.31, [0.07, 0.055, 0.055]),
+        head.dot(NOSE, 0, 1.33, [0.07, 0.055, 0.055]),
         ...head.blush(0, 1.27, 0.75),
-        mirror(ear),
       ],
-      mouth: head.smile(1.22, 0.1, 0.045),
+      mouth: head.smile(1.245, 0.1, 0.04),
       eye: [0.22, 1.5, 0.1],
       arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark }),
-      ear: { part: ear, pivot: [0.32, 1.72, -0.04], reach: -0.14 },
+      loose: [
+        ...ears(ear, [0.31, 1.72, -0.04], [0.47, 2.32, -0.02], -0.14),
+        { part: tail, on: 'hips', pivot: [0.02, 0.1, -0.35], tip: [0.46, 1.02, -0.85], wag: 0.14 },
+      ],
+      // Quick and light, with a tail that takes its time.
+      manner: { pace: 1.2, bounce: 0.9, hop: 1.05, weight: 0.75, step: 0.04 },
     };
   },
 };
