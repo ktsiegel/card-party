@@ -1,0 +1,219 @@
+import { Group, type Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { expect, test } from 'vitest';
+import type { Viewport } from '../viewport';
+import { CARD } from './cards';
+import type { GameScene } from './scene';
+import { type Arrangement, type Frame, TABLE_TOP } from './setting';
+import { makeTableView } from './table-view';
+
+const SCREENS: Record<string, [width: number, height: number]> = {
+  laptop: [1280, 800],
+  'iPhone 15': [393, 852],
+  "iPhone 15 with Safari's bars": [393, 659],
+  'iPhone 15 on its side': [852, 393],
+  "iPhone 15 on its side with Safari's bars": [734, 343],
+};
+const GAMES = [[2, 5], [3, 5], [4, 4], [5, 4]] as const;
+
+/** Runs a table's step without drawing anything. */
+function start(width: number, height: number) {
+  const camera = new PerspectiveCamera();
+  const arranged: Arrangement[] = [];
+  /** What the camera saw when the setting was arranged, which decides where the moon goes. */
+  const views: Matrix4[] = [];
+  let step: (frame: Frame) => void;
+  const setting = { arrange(arrangement: Arrangement) {
+      arranged.push(arrangement);
+      views.push(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
+    },
+  };
+  const table = makeTableView({ camera, setting, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene);
+  let viewport: Viewport;
+  const resize = (width: number, height: number) => (viewport = { width, height, pixelRatio: 1 });
+  const frame = (seconds = 0, still = false): void => {
+    camera.aspect = viewport.width / viewport.height;
+    step({ viewport, seconds, still } as Frame);
+    camera.updateProjectionMatrix();
+    camera.updateMatrixWorld();
+  };
+  resize(width, height);
+  return { camera, table, arranged, views, resize, frame };
+}
+
+/** Finds an upright or flat rectangle in the picture, in pixels, from the point at the middle of its lower or nearest edge. */
+function corners(camera: PerspectiveCamera, [width, height]: readonly [number, number], place: Object3D, wide: number, tall: number): Vector3[] {
+  const parent = new Group();
+  parent.add(place);
+  parent.updateMatrixWorld(true);
+  return [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([x, y]) => {
+    const { x: across, y: up, z } = place.localToWorld(new Vector3((x! * wide) / 2, y! * tall, 0)).project(camera);
+    return new Vector3(((across + 1) / 2) * width, ((1 - up) / 2) * height, z);
+  });
+}
+function standing({ x, z, turn }: { x: number; z: number; turn: number }): Object3D {
+  const place = new Object3D();
+  place.position.set(x, TABLE_TOP + 0.1, z);
+  place.rotation.y = turn;
+  return place;
+}
+function lying(x: number, z: number, deep: number): Object3D {
+  const place = new Object3D();
+  place.position.set(x, TABLE_TOP, z + deep / 2);
+  place.rotation.x = -Math.PI / 2;
+  return place;
+}
+
+/** True if no straight line runs between two shapes without dents. */
+function overlap(a: Vector3[], b: Vector3[]): boolean {
+  return [a, b].every((shape) =>
+    shape.every((from, i) => {
+      const to = shape[(i + 1) % shape.length]!;
+      const along = (points: Vector3[]) => points.map(({ x, y }) => (x - from.x) * (to.y - from.y) - (y - from.y) * (to.x - from.x));
+      const [ours, theirs] = [along(a), along(b)];
+      return Math.max(...ours) > Math.min(...theirs) && Math.max(...theirs) > Math.min(...ours);
+    }),
+  );
+}
+
+for (const [name, screen] of Object.entries(SCREENS)) {
+  test.each(GAMES)(`${name}: with %i players, every card can be seen`, (players, cards) => {
+    const { camera, table, frame } = start(...screen);
+    table.show(players);
+    frame();
+    const { card, hands, stacks, pile, bomb } = table.layout;
+    expect(hands).toHaveLength(players);
+    const [width, height] = [((cards - 1) * 0.9 + CARD.width) * card, CARD.height * card];
+    const seen: Record<string, Vector3[]> = {
+      stacks: corners(camera, screen, lying(0, stacks, height * 1.25), (4 * 1.09 + CARD.width * 1.25) * card, height * 1.25),
+      pile: corners(camera, screen, lying(pile.x, pile.z, height), CARD.width * card, height),
+      bomb: corners(camera, screen, standing({ ...bomb, turn: 0 }), bomb.size * 2, bomb.size * 2),
+    };
+    hands.forEach((hand, i) => (seen[`hand ${i}`] = corners(camera, screen, standing(hand), width, height)));
+    for (const [i] of hands.entries()) {
+      const [left, right] = seen[`hand ${i}`]!;
+      const pixels = Math.hypot(right!.x - left!.x, right!.y - left!.y) * ((CARD.width * card) / width);
+      expect(pixels, `a card of hand ${i} is wide enough to read`).toBeGreaterThan(name === 'laptop' ? 45 : 19);
+    }
+    for (const [what, points] of Object.entries(seen)) {
+      for (const { x, y } of points) {
+        expect(x > 0 && x < screen[0] && y > 0 && y < screen[1], `${what} is in the picture`).toBe(true);
+      }
+      for (const [other, others] of Object.entries(seen)) {
+        if (what < other) expect(overlap(points, others), `${what} and ${other} overlap`).toBe(false);
+      }
+    }
+  });
+}
+
+test.each([[1280, 800], [393, 852]])('hands go round the table clockwise, look at its middle, and have their players behind them, at %i by %i', (width, height) => {
+  for (const [players] of GAMES) {
+    const { table, frame } = start(width, height);
+    table.show(players);
+    frame();
+    const [yours, ...others] = table.layout.hands;
+    expect(yours!.z).toBeGreaterThan(0);
+    // From your left, over the far side, to your right.
+    const across = others.map(({ x }) => x);
+    expect(across).toEqual(across.toSorted((a, b) => a - b));
+    others.forEach(({ x, z, turn }, i) => {
+      const ahead = new Vector3(Math.sin(turn), 0, Math.cos(turn));
+      expect(ahead.dot(new Vector3(-x, 0, -z).normalize())).toBeGreaterThan(0.7);
+      const player = table.layout.players[i + 1]!;
+      expect(new Vector3(x - player.x, 0, z - player.z).normalize().dot(ahead)).toBeCloseTo(1);
+    });
+  }
+});
+
+test('the pile and the bomb are on the table', () => {
+  for (const [width, height] of [[1280, 800], [393, 852]] as const) {
+    for (const [players] of GAMES) {
+      const { table, frame } = start(width, height);
+      table.show(players);
+      frame();
+      const { table: half, card, pile, bomb } = table.layout;
+      const rim = (x: number, z: number) => (x / half.x) ** 2 + (z / half.z) ** 2;
+      expect(rim(Math.abs(pile.x) + (CARD.width * card) / 2, Math.abs(pile.z))).toBeLessThan(1);
+      expect(rim(bomb.x + bomb.size, bomb.z)).toBeLessThan(1);
+    }
+  }
+});
+
+test('refuses to lay the table for a number of players that there is no table for', () => {
+  const { table, frame } = start(1280, 800);
+  const before = table.layout;
+  for (const players of [1, 6, NaN]) expect(() => table.show(players)).toThrow(RangeError);
+  frame();
+  expect(table.layout.hands).toHaveLength(before.hands.length);
+});
+
+test('the layout is another object only when the screen or the number of players changes', () => {
+  const { table, arranged, resize, frame } = start(1280, 800);
+  frame();
+  const wide = table.layout;
+  frame(1);
+  expect(table.layout).toBe(wide);
+  expect(arranged).toHaveLength(1);
+
+  // The same table, for a new size, new panels or a new `sky`.
+  resize(1200, 800);
+  frame();
+  table.show(4);
+  frame();
+  expect(table.layout).toBe(wide);
+  expect(arranged).toHaveLength(3);
+
+  resize(393, 852);
+  frame();
+  const narrow = table.layout;
+  expect(narrow).not.toBe(wide);
+  table.show(5, { panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
+  expect(table.layout.hands).toHaveLength(5);
+  frame();
+  expect(table.layout).not.toBe(narrow);
+  expect(arranged.at(-1)).toEqual({ table: table.layout.table, viewport: { width: 393, height: 852, pixelRatio: 1 }, panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
+});
+
+test('on a narrow screen, there is room for something above the lake', () => {
+  const { camera, table, frame } = start(393, 852);
+  const tableTop = () => new Vector3(0, TABLE_TOP, 0).project(camera).y;
+  frame();
+  const usual = tableTop();
+  table.show(4, { sky: 4.2 });
+  frame();
+  expect(tableTop()).toBeLessThan(usual - 0.2);
+
+  const wide = start(1280, 800);
+  wide.table.show(4, { sky: 4.2 });
+  wide.frame(0, true);
+  wide.table.show(4);
+  wide.frame(0, true);
+  expect(wide.views[0]).toEqual(wide.views[1]);
+});
+
+test('the camera drifts a little around where it rests, and not with reduced motion', () => {
+  const { camera, table, frame } = start(1280, 800);
+  const places = Array.from({ length: 600 }, (_, seconds) => {
+    frame(seconds);
+    return camera.position.clone();
+  });
+  const { y, z } = table.layout.camera;
+  const rest = new Vector3(0, y, z);
+  const across = places.map(({ x }) => x);
+  const up = places.map((place) => place.y - y);
+  for (const [values, reach] of [[across, 0.22], [up, 0.07]] as const) {
+    expect(Math.min(...values)).toBeCloseTo(-reach, 2);
+    expect(Math.max(...values)).toBeCloseTo(reach, 2);
+  }
+  frame(9, true);
+  expect(camera.position).toEqual(rest);
+});
+
+test('the moon is placed for the camera at rest, whenever that is', () => {
+  const at = (seconds: number, still = false) => {
+    const { views, frame } = start(1280, 800);
+    frame(seconds, still);
+    return views;
+  };
+  const [still] = at(0, true);
+  for (const seconds of [0, 14, 20, 43]) expect(at(seconds)).toEqual([still]);
+});
