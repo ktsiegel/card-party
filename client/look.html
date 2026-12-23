@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Hanabi: look test</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body {
+        margin: 0;
+        overflow: hidden;
+        background: #060b1a;
+        color: #f4ead8;
+        font: 1rem/1.5 system-ui, sans-serif;
+      }
+      canvas {
+        display: block;
+        width: 100vw;
+        height: 100dvh;
+      }
+      #message {
+        max-width: 32rem;
+        margin: 20vh auto 0;
+        padding: 0 1.5rem;
+      }
+      #controls {
+        position: fixed;
+        right: 1.25rem;
+        bottom: 1.25rem;
+        display: flex;
+        gap: 0.5rem;
+      }
+      button {
+        border: 0;
+        cursor: pointer;
+        font: inherit;
+      }
+      button:focus-visible {
+        outline: 2px solid #ffcf87;
+        outline-offset: 3px;
+      }
+      .suit {
+        width: 2.25rem;
+        height: 2.25rem;
+        padding: 0.5rem;
+        border-radius: 50%;
+        background: var(--suit);
+        opacity: 0.72;
+      }
+      .suit:hover,
+      .suit[aria-pressed='true'] {
+        opacity: 1;
+      }
+      .suit[aria-pressed='true'] {
+        box-shadow: 0 0 0 2px #060b1a, 0 0 0 4px #ffcf87;
+      }
+      .suit svg {
+        display: block;
+        fill: var(--ink);
+      }
+      #fps {
+        position: fixed;
+        top: 1rem;
+        right: 1.25rem;
+        padding: 0;
+        background: none;
+        color: #ffcf87;
+        font-variant-numeric: tabular-nums;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="scene" role="img" aria-label="A lantern-lit table beside a lake at night. Click to launch a firework."></canvas>
+    <p id="message" role="alert" hidden></p>
+    <button id="fps" type="button" title="Hide (press F to bring it back)" hidden></button>
+    <div id="controls" role="group" aria-label="Launch a firework" hidden></div>
+    <script type="module" src="/src/look/main.ts"></script>
+  </body>
+</html>

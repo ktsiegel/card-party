@@ -14,3 +14,5 @@ npm run typecheck
 npm test
 npm run build      # type-checks, then writes client/dist
 ```
+
+With the dev server running, <http://127.0.0.1:5173/look.html> shows the look test: a throwaway scene for judging the art style. Click or press space to launch a firework, and press F to hide or show the frame rate.

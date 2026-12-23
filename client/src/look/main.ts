@@ -1,0 +1,169 @@
+import {
+  DirectionalLight,
+  HemisphereLight,
+  NeutralToneMapping,
+  PCFShadowMap,
+  PerspectiveCamera,
+  RenderPipeline,
+  Scene,
+  SpotLight,
+  Vector3,
+} from 'three/webgpu';
+import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
+import { bloom } from 'three/addons/tsl/display/BloomNode.js';
+import { startStage } from '../stage';
+import { makeCards } from './cards';
+import { makeFireworks } from './fireworks';
+import { summarise } from './frame-stats';
+import { makeLanterns } from './lanterns';
+import { makeMist } from './mist';
+import { flash, time, UNREFLECTED } from './shared';
+import { type SuitName, SUIT_NAMES, SUITS } from './suits';
+import { makeSurroundings } from './surroundings';
+import { makeFurniture } from './table';
+import { makeWater } from './water';
+
+const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+const message = document.querySelector<HTMLElement>('#message')!;
+const controls = document.querySelector<HTMLElement>('#controls')!;
+const readout = document.querySelector<HTMLButtonElement>('#fps')!;
+
+// ?webgl checks the fallback renderer.
+const query = new URLSearchParams(location.search);
+
+const stage = await startStage(canvas, message, { forceWebGL: query.has('webgl') });
+if (stage) {
+  const { renderer } = stage;
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.toneMappingExposure = 1;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
+
+  const scene = new Scene();
+  const camera = new PerspectiveCamera(46, 1, 0.3, 700);
+  camera.layers.enable(UNREFLECTED);
+
+  const { group: furniture, darkWood } = makeFurniture(renderer, camera);
+  const lanterns = makeLanterns(darkWood);
+  const fireworks = makeFireworks();
+  const water = makeWater(camera);
+  scene.add(makeSurroundings(), water.mesh, makeMist(), furniture, makeCards(darkWood), lanterns.group, fireworks.group);
+
+  // A lantern hanging over the table, just above the frame.
+  const overhead = new SpotLight('#ffc48c', 135, 0, 0.8, 1, 2);
+  overhead.position.set(-1.1, 7.2, 2.6);
+  overhead.target.position.set(0, 0.8, -0.2);
+  overhead.castShadow = true;
+  overhead.shadow.mapSize.set(2048, 2048);
+  overhead.shadow.radius = 5;
+  overhead.shadow.bias = -0.0004;
+  const moonlight = new DirectionalLight('#6fb0e8', 0.3);
+  moonlight.position.set(8, 6, -16);
+  const burstLight = new DirectionalLight('#ffffff', 0);
+  scene.add(overhead, overhead.target, moonlight, burstLight, new HemisphereLight('#2f6284', '#120a08', 0.5));
+
+  const scenePass = pass(scene, camera);
+  const seen = scenePass.getTextureNode('output');
+  const glow = bloom(seen, 0.36, 0.66, 0.9);
+  const corner = screenUV.sub(0.5).length();
+  const lit = seen.rgb.add(glow.rgb);
+  // Bright red leans to orange and bright blue to cyan as they overexpose, as on film. Without this
+  // the tone mapping fades them towards white, and red fireworks come out pink.
+  const spill = lit.r.sub(lit.b.max(0.75)).max(0).mul(0.3).add(lit.b.sub(lit.r.max(0.75)).max(0).mul(0.28));
+  const graded = lit.add(vec3(0, spill, 0)).mul(smoothstep(0.35, 0.95, corner).mul(0.55).oneMinus());
+  const pipeline = new RenderPipeline(renderer);
+  pipeline.outputColorTransform = false;
+  // Noise finer than one step of screen color, so the dark sky doesn't show bands.
+  const dither = interleavedGradientNoise(screenCoordinate.xy).sub(0.5).div(255);
+  pipeline.outputNode = vec4(renderOutput(vec4(graded, 1)).rgb.add(vec3(dither)), 1);
+
+  const stillCamera = matchMedia('(prefers-reduced-motion: reduce)');
+  const eye = new Vector3();
+  const aim = new Vector3();
+  function moveCamera(seconds: number): void {
+    const drift = stillCamera.matches ? 0 : 1;
+    eye.set(Math.sin(seconds * 0.11) * 0.22 * drift, 3.75 + Math.sin(seconds * 0.083) * 0.07 * drift, 7.9);
+    aim.set(Math.sin(seconds * 0.11) * 0.08 * drift, 2.55, -4);
+    camera.position.copy(eye);
+    camera.lookAt(aim);
+    camera.updateMatrixWorld();
+  }
+
+  let suit: SuitName = 'red';
+  let launches = 0;
+  function launch(): void {
+    // Successive fireworks take different places in the sky.
+    const place = launches++ % 4;
+    const spots = [0.4, -5.2, 5.6, -1.6];
+    fireworks.launch(suit, new Vector3(spots[place], 9.2 + (place % 2) * 0.9, -34 - (place % 3) * 2.5));
+  }
+
+  for (const name of SUIT_NAMES) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'suit';
+    button.setAttribute('aria-label', `${name} firework`);
+    button.setAttribute('aria-pressed', String(name === suit));
+    button.style.setProperty('--suit', SUITS[name].field);
+    button.style.setProperty('--ink', SUITS[name].ink);
+    button.innerHTML = `<svg viewBox="0 0 100 100" aria-hidden="true"><path fill-rule="evenodd" d="${SUITS[name].symbol}"/></svg>`;
+    button.addEventListener('click', () => {
+      suit = name;
+      for (const other of controls.querySelectorAll('.suit')) other.setAttribute('aria-pressed', String(other === button));
+      launch();
+    });
+    controls.append(button);
+  }
+  controls.hidden = readout.hidden = false;
+  canvas.addEventListener('click', launch);
+  addEventListener('keydown', (event) => {
+    if (event.repeat) return;
+    // Space on a focused button already presses that button.
+    if (event.code === 'Space' && !(event.target instanceof HTMLButtonElement)) {
+      event.preventDefault();
+      launch();
+    }
+    if (event.key === 'f') readout.hidden = !readout.hidden;
+  });
+  readout.addEventListener('click', () => (readout.hidden = true));
+
+  let recent: number[] = [];
+  function report(delta: number): void {
+    recent.push(delta);
+    if (recent.length < 60) return;
+    readout.textContent = `${Math.round(summarise(recent).fps)} fps`;
+    recent = [];
+  }
+
+  let previous: number | undefined;
+  let frame = 0;
+  await renderer.setAnimationLoop((now) => {
+    const elapsed = previous === undefined ? 0 : now - previous;
+    previous = now;
+    const resized = stage.resize();
+    if (resized) {
+      camera.aspect = resized.width / resized.height;
+      // Tall windows widen the view, so the table always fits across.
+      const across = Math.tan((46 * Math.PI) / 360) * Math.max(1, 1.12 / camera.aspect);
+      camera.fov = (Math.atan(across) * 360) / Math.PI;
+      camera.updateProjectionMatrix();
+    }
+    const seconds = now / 1000;
+    time.value = seconds;
+    moveCamera(seconds);
+    water.follow(camera);
+    lanterns.update(seconds);
+    // After a pause, such as a hidden tab, carry on from where the fireworks were.
+    fireworks.update(Math.min(elapsed, 100) / 1000, (2 * Math.tan((camera.fov * Math.PI) / 360)) / canvas.clientHeight);
+    burstLight.position.copy(flash.position.value);
+    burstLight.color.copy(flash.color.value);
+    burstLight.intensity = 1.1;
+
+    if (frame === 0) fireworks.warmUp(true);
+    if (frame === 1) fireworks.warmUp(false);
+    if (frame === 90) launch();
+    frame++;
+    pipeline.render();
+    if (elapsed) report(elapsed);
+  });
+}
