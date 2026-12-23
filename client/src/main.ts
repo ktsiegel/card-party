@@ -15,8 +15,23 @@ import { fitViewport, sameViewport, type Viewport } from './viewport';
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const message = document.querySelector<HTMLElement>('#message')!;
 
+function showMessage(text: string): void {
+  canvas.hidden = true;
+  message.textContent = text;
+  message.hidden = false;
+}
+
 const renderer = await createRenderer(canvas);
 if (renderer) {
+  // Assigning replaces Three.js's own handler, which logs the cause and blocks further rendering.
+  // Three.js doesn't report a loss for an intentional dispose().
+  const defaultDeviceLost = renderer.onDeviceLost;
+  renderer.onDeviceLost = (info) => {
+    defaultDeviceLost.call(renderer, info);
+    void renderer.setAnimationLoop(null);
+    showMessage('The graphics were interrupted. Reload the page.');
+  };
+
   const scene = new Scene();
   scene.background = new Color('#10131f');
 
@@ -50,9 +65,8 @@ if (renderer) {
     renderer.render(scene, camera);
   });
 } else {
-  canvas.hidden = true;
-  message.textContent =
+  showMessage(
     'Hanabi needs WebGPU or WebGL 2 to draw its table, and this browser could not start either. ' +
-    'Try updating your browser, or turning on hardware acceleration in its settings.';
-  message.hidden = false;
+      'Try updating your browser, or turning on hardware acceleration in its settings.',
+  );
 }
