@@ -1,0 +1,120 @@
+import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3, Vector4 } from 'three/webgpu';
+import { cameraPosition, exp, float, mix, normalize, positionWorld, reflector, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { flash, type Float, noise, ON_TABLE, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
+import { clock, curve, haze, RIVER, shore, SUN, thickness, travel } from './course';
+import { fromLogs, fromRaft } from './raft';
+
+/** How far apart the reflection samples are spread, in wave slopes, and how much each one counts. */
+const TAPS = [
+  [-1.6, 0.12],
+  [-0.8, 0.2],
+  [-0.2, 0.24],
+  [0.4, 0.2],
+  [1.1, 0.15],
+  [2, 0.09],
+] as const;
+
+export interface Water {
+  mesh: Mesh;
+  /** What floats in it: x, z and radius, or 0 for none. */
+  floats: { value: Vector4 }[];
+  /** Call before rendering, after the camera moves. */
+  follow(camera: PerspectiveCamera): void;
+}
+
+/** The river, which mirrors the sky, the banks and all that floats on it. */
+export function makeWater(camera: PerspectiveCamera, most: number): Water {
+  const mirror = reflector({ resolutionScale: 0.5, bounces: false });
+  mirror.target.rotation.x = -Math.PI / 2;
+  mirror.target.position.y = RIVER;
+  const seen = mirror.reflector.getVirtualCamera(camera).layers;
+  seen.disable(UNREFLECTED);
+  seen.enable(ON_TABLE);
+
+  /** Where the horizon falls on screen, from 0 at the top. Nothing is mirrored above it. */
+  const horizon = uniform(0.4);
+  /** Screen heights per radian. */
+  const perRadian = uniform(1);
+  const aspect = uniform(1);
+  const floats = Array.from({ length: most }, () => uniform(new Vector4()));
+
+  const at = positionWorld.xz;
+  const toCamera = cameraPosition.sub(positionWorld);
+  const distance = toCamera.length();
+  const facing = normalize(toCamera).y;
+
+  // The current carries the ripples along, a little faster than us, in strands drawn out down the river.
+  const stream = vec2(at.x.sub(curve(at.y)), at.y.sub(travel.mul(0.22)));
+  const drift = (x: number, y: number): Vec2 => vec2(x, y).mul(clock);
+  const swell = noise(stream.mul(vec2(0.034, 0.021)).add(drift(0.003, 0.004))).gb;
+  const ripples = noise(stream.mul(vec2(0.1, 0.085)).add(swell.mul(0.05)).add(drift(-0.006, 0.009))).gb;
+  const chop = noise(stream.mul(vec2(0.31, 0.29)).add(drift(0.013, 0.011))).gb;
+  const strands = noise(vec2(stream.x.mul(0.085), stream.y.mul(0.017)).add(swell.mul(0.08))).a;
+  const lively = smoothstep(0.34, 0.64, strands).mul(0.75).add(0.35);
+
+  // Rings spread from the raft and the tubes, which rock on the water.
+  const ringsOf = (away: Float, strength: number): Float => away.mul(8.5).sub(clock.mul(2.6)).sin().mul(exp(away.mul(-1.9))).mul(strength);
+  const raftAway = fromRaft(at);
+  let rings = ringsOf(raftAway.max(0), 0.5);
+  let contact = smoothstep(0.02, 0.75, raftAway).mul(0.62).add(0.38);
+  let lap = smoothstep(0.09, 0.01, fromLogs(at).add(chop.x.mul(0.04)));
+  for (const each of floats) {
+    const away = at.sub(each.xy).length().sub(each.z);
+    const there = each.z.greaterThan(0).select(float(1), float(0));
+    rings = rings.add(ringsOf(away.max(0), 0.8).mul(there));
+    contact = contact.mul(mix(1, smoothstep(-0.05, 0.5, away).mul(0.5).add(0.5), there));
+    lap = lap.max(smoothstep(0.1, 0.02, away.abs().add(chop.x.mul(0.04))).mul(there));
+  }
+
+  const slope = swell.mul(0.26).add(ripples.mul(0.55)).add(chop.mul(0.3)).mul(0.08).mul(lively).add(vec2(rings.mul(0.015), rings.mul(0.05)));
+  // At a shallow angle a wave moves a reflection far up or down but only slightly sideways.
+  let mirrored: Vec3 = vec3(0);
+  for (const [spread, weight] of TAPS) {
+    const tilt = slope.add(vec2(spread * 0.003, spread * 0.02).mul(lively));
+    const nearer = tilt.y.min(tilt.y.mul(0.3));
+    const offset = vec2(tilt.x.mul(facing.add(0.06)).mul(2.4).div(aspect), nearer.mul(2.6)).mul(perRadian);
+    const uv = screenUV.add(offset);
+    const limited = vec2(uv.x.clamp(0.002, 0.998), uv.y.max(horizon).min(0.998));
+    mirrored = mirrored.add(mirror.sample(limited.flipX()).rgb.mul(weight));
+  }
+
+  const waveFacing = facing.add(slope.y.mul(1.4)).clamp(0, 1);
+  const fresnel = waveFacing.oneMinus().pow(3).mul(0.8).add(0.16);
+  // Green and brown where it is shallow, near the banks.
+  const side = at.x.sub(curve(at.y));
+  const fromShore = shore(side.sign(), at.y.sub(travel)).sub(side.abs());
+  const shallow = exp(fromShore.max(0).mul(-0.75));
+  const depth = mix(tint('#0a3339'), tint('#2b2a12'), shallow).mul(0.75);
+  const flashed = flash.color.rgb.mul(slope.y.mul(9).add(0.5).clamp(0, 1)).mul(0.012);
+
+  // The sun's path: warm glints where the ripples lean the right way.
+  const beside = toCamera.x.div(toCamera.z.max(0.1)).sub(SUN.x / SUN.z);
+  const path = exp(beside.div(mix(0.2, 0.09, smoothstep(12, 60, distance))).pow(2).negate());
+  const spark = smoothstep(0.2, 0.85, chop.y.add(ripples.y.mul(0.7)));
+  const glints = vec3(1, 0.56, 0.2).mul(path.mul(spark.mul(0.75).add(0.06)).mul(lively).mul(smoothstep(9, 34, distance).mul(0.85).add(0.1)));
+
+  const river = mix(depth.add(flashed), mirrored, fresnel).add(glints).mul(contact);
+  const foam = lap.mul(smoothstep(-0.3, 0.5, chop.x.add(ripples.y))).max(smoothstep(0.16, 0.02, fromShore.abs().add(chop.x.mul(0.08))).mul(0.5));
+  const lapped = river.add(vec3(0.42, 0.36, 0.26).mul(foam).mul(0.35));
+  const direction = normalize(positionWorld.sub(cameraPosition));
+
+  const material = new MeshBasicNodeMaterial();
+  material.colorNode = mix(lapped, haze(direction).mul(0.62), thickness(distance).mul(0.7));
+  const mesh = new Mesh(new PlaneGeometry(420, 260), material);
+  mesh.rotation.x = -Math.PI / 2;
+  mesh.position.set(0, RIVER, -110);
+  mesh.layers.set(UNREFLECTED);
+
+  const point = new Vector3();
+  return {
+    mesh,
+    floats,
+    follow(current) {
+      current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
+      horizon.value = (1 - point.project(current).y) / 2 + 0.002;
+      perRadian.value = 1 / ((current.fov * Math.PI) / 180);
+      aspect.value = current.aspect;
+      mirror.target.updateMatrixWorld();
+    },
+  };
+}

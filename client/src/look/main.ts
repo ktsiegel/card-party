@@ -24,6 +24,7 @@ import { makeFireworks } from './fireworks';
 import { summarise } from './frame-stats';
 import { layoutFor } from './layout';
 import { makePlayers } from './players';
+import { makeRiver } from './river/river';
 import { sampleGame } from './sample';
 import { BODIES, flash, standIn, time, UNREFLECTED } from './shared';
 import { type SuitName, SUIT_NAMES, SUITS } from './suits';
@@ -53,7 +54,7 @@ if (stage) {
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
 
-  const setting = makeDock(renderer, camera);
+  const setting = (query.get('setting') === 'river' ? makeRiver : makeDock)(renderer, camera);
   const sample = sampleGame(count);
   const cards = makeCards(setting.darkWood, sample.start.hands.map((hand) => hand.map((order) => sample.deck[order]!)));
   const players = makePlayers(PLAYERS.slice(0, count), setting.sit);
