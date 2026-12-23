@@ -5,283 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hanabi</title>
     <link rel="icon" href="data:," />
-    <style>
-      body {
-        margin: 0;
-        background: #10131f;
-        color: #f4ead8;
-        font: 1rem/1.5 system-ui, sans-serif;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100dvh;
-      }
-      #message {
-        max-width: 32rem;
-        margin: 20vh auto 0;
-        padding: 0 1.5rem;
-      }
-      #panels {
-        position: fixed;
-        top: 1rem;
-        left: 1.25rem;
-        right: 1.25rem;
-        display: flex;
-        flex-direction: column;
-        align-items: start;
-        gap: 0.5rem;
-        /* Stops above the teammates' cards. */
-        max-height: calc(40dvh - 1rem);
-        font-size: 0.8125rem;
-        /* Clicks beside the panels reach the picture. */
-        pointer-events: none;
-      }
-      #discards,
-      #turns {
-        box-sizing: border-box;
-        border: 1px solid rgb(255 255 255 / 0.12);
-        border-radius: 0.6rem;
-        background: rgb(6 11 26 / 0.6);
-      }
-      #discards {
-        --card: 2.75rem;
-        flex: none;
-        max-width: min(27rem, 100vw - 7rem);
-        padding: 0.4rem 0.6rem 0.6rem;
-      }
-      #discards p {
-        margin: 0 0 0.2rem;
-        opacity: 0.8;
-      }
-      #discards div,
-      #discards span {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.25rem;
-      }
-      #discards div {
-        column-gap: 0.65rem;
-      }
-      #discards canvas {
-        width: var(--card);
-        height: auto;
-        border-radius: 0.2rem;
-      }
-      /* Each card still shows its number and symbol. */
-      #discards.many canvas + canvas {
-        margin-left: calc(var(--card) * -0.55);
-      }
-      #turns {
-        width: 18.5rem;
-        /* Three turns, however many discards are above it. */
-        min-height: 7.5rem;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        background: #0b1226;
-        pointer-events: auto;
-        scrollbar-width: thin;
-        scrollbar-color: rgb(255 255 255 / 0.3) transparent;
-      }
-      #turns:not([open]) {
-        flex: none;
-        width: auto;
-        min-height: 0;
-      }
-      #turns summary {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        padding: 0.4rem 0.6rem;
-        background: #0b1226;
-        cursor: pointer;
-        list-style: none;
-      }
-      #turns summary::-webkit-details-marker {
-        display: none;
-      }
-      #turns summary::after {
-        content: ' ▸';
-      }
-      #turns[open] summary::after {
-        content: ' ▾';
-      }
-      #turns summary:focus-visible {
-        border-radius: 0.6rem;
-        outline: 2px solid #ffcf87;
-        outline-offset: -2px;
-      }
-      #turns ol {
-        margin: 0;
-        padding: 0 0 0.3rem;
-        list-style: none;
-      }
-      #turns li {
-        display: grid;
-        grid-template-columns: 1.1rem 1fr 1.2fr 4.8rem;
-        align-items: center;
-        gap: 0.35rem;
-        height: 1.8rem;
-        padding: 0 0.6rem;
-        white-space: nowrap;
-      }
-      /* The newest. */
-      #turns li:last-child {
-        background: rgb(255 207 135 / 0.25);
-      }
-      #turns small {
-        opacity: 0.75;
-        font-variant-numeric: tabular-nums;
-      }
-      #turns bdi,
-      #turns span {
-        overflow: hidden;
-        text-align: left;
-        text-overflow: ellipsis;
-      }
-      #turns span:last-child {
-        display: flex;
-        align-items: center;
-        gap: 0.2rem;
-      }
-      #turns :is(b, svg) {
-        box-sizing: border-box;
-        flex: none;
-        min-width: 1.35rem;
-        height: 1.35rem;
-        border-radius: 0.3rem;
-      }
-      #turns b {
-        padding: 0 0.2rem;
-        background: #f4ead8;
-        color: #060b1a;
-        line-height: 1.35rem;
-        text-align: center;
-      }
-      #turns svg {
-        width: 1.35rem;
-        padding: 0.12rem;
-        /* Shows the edge of a dark suit. */
-        border: 1px solid rgb(255 255 255 / 0.35);
-        fill: #fff;
-        stroke: #000;
-        stroke-width: 9;
-        paint-order: stroke;
-      }
-      @media (max-width: 600px) {
-        #panels {
-          left: 0.75rem;
-          right: 0.75rem;
-          max-height: calc(43dvh - 1rem);
-        }
-        #discards {
-          --card: 2rem;
-        }
-        #discards div,
-        #discards span {
-          gap: 0.15rem;
-        }
-        #discards div {
-          column-gap: 0.35rem;
-        }
-      }
-      @media (max-height: 640px) {
-        #discards {
-          --card: 1.6rem;
-        }
-      }
-      /* Small windows, where the heading of the clue history (C46) goes in the top right corner. */
-      @media (max-width: 780px), (max-height: 500px) {
-        #turns {
-          align-self: end;
-        }
-        #turns summary {
-          padding-block: 0.7rem;
-        }
-        #turns:not([open]) {
-          position: absolute;
-          top: 2.75rem;
-          right: 0;
-        }
-      }
-      /* Beside that heading, as there is no room below the discards. */
-      @media (max-height: 500px) {
-        #turns,
-        #turns:not([open]) {
-          position: absolute;
-          top: 0;
-          right: 5.5rem;
-          max-height: 100%;
-        }
-      }
-      /* Starts below the panels, which stay in use. */
-      #ending {
-        position: fixed;
-        inset: 45dvh 0 auto;
-        box-sizing: border-box;
-        width: min(22rem, 100vw - 1.5rem);
-        max-height: 53dvh;
-        padding: 1rem 1.5rem 1.25rem;
-        overflow-y: auto;
-        border: 1px solid rgb(255 255 255 / 0.12);
-        border-radius: 1rem;
-        background: rgb(6 11 26 / 0.85);
-        color: inherit;
-        text-align: center;
-        text-wrap: balance;
-      }
-      #ending h2 {
-        margin: 0;
-        outline: none;
-        font-size: 1.25rem;
-        font-weight: 500;
-      }
-      #ending p {
-        margin: 0 0 0.75rem;
-      }
-      #ending b {
-        color: #ffcf87;
-        font-size: 3rem;
-        font-weight: 300;
-        line-height: 1.2;
-      }
-      #ending-note:empty {
-        display: none;
-      }
-      #ending button {
-        height: 2.75rem;
-        padding: 0 1.25rem;
-        border: 1px solid rgb(255 207 135 / 0.5);
-        border-radius: 0.6rem;
-        background: none;
-        color: inherit;
-        font: inherit;
-        cursor: pointer;
-      }
-      #ending button:focus-visible {
-        outline: 2px solid #ffcf87;
-        outline-offset: 2px;
-      }
-      /* A phone held sideways: it all fits without scrolling. */
-      @media (max-height: 500px) {
-        #ending {
-          width: min(32rem, 100vw - 1.5rem);
-          padding: 0.5rem 1rem 0.75rem;
-        }
-        #ending p {
-          margin-bottom: 0.25rem;
-        }
-        #ending b {
-          font-size: 2rem;
-        }
-      }
-      [hidden] {
-        display: none !important;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <canvas id="scene" role="img" aria-label="Test scene: a lit red shape on a table"></canvas>
+    <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
@@ -299,6 +26,25 @@
       <button type="button">Back to start</button>
     </dialog>
     <p id="message" role="alert" hidden></p>
+    <main id="start">
+      <h1>Hanabi</h1>
+      <section>
+        <form id="enter" novalidate hidden>
+          <label>Your name <input id="name" autocomplete="nickname" spellcheck="false" aria-describedby="note" /></label>
+          <button id="create" type="button">Create a room</button>
+          <span>or</span>
+          <div>
+            <label>
+              Room code
+              <input id="code" placeholder="From your friend" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="go" aria-describedby="note" />
+            </label>
+            <button id="join">Join</button>
+          </div>
+        </form>
+        <p id="note" role="status">Connecting…</p>
+        <button id="reload" type="button" hidden>Reload</button>
+      </section>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

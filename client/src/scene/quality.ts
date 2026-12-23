@@ -8,13 +8,15 @@ export interface Quality extends Limits {
   every: number;
   /** The width and height of the shadow map. */
   shadows: number;
+  /** The share of an effect's particles that is drawn. */
+  particles: number;
 }
 
 /** From the look test's own quality down. Each looks nearly like the one above at arm's length. */
 export const LEVELS = {
-  high: { ...SHARPEST, reflections: 0.5, every: 1, shadows: 2048 },
-  medium: { pixelRatio: 1.75, pixels: 5e6, reflections: 0.4, every: 2, shadows: 1024 },
-  low: { pixelRatio: 1.5, pixels: 3e6, reflections: 0.35, every: 3, shadows: 1024 },
+  high: { ...SHARPEST, reflections: 0.5, every: 1, shadows: 2048, particles: 1 },
+  medium: { pixelRatio: 1.75, pixels: 5e6, reflections: 0.4, every: 2, shadows: 1024, particles: 0.6 },
+  low: { pixelRatio: 1.5, pixels: 3e6, reflections: 0.35, every: 3, shadows: 1024, particles: 0.35 },
 } as const satisfies Record<string, Quality>;
 
 export type Level = keyof typeof LEVELS;

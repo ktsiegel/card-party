@@ -226,7 +226,7 @@ export function connect(
     return { latest: error };
   }
 
-  open();
+  openWhenVisible();
   return {
     view: () => view,
     subscribe(listener) {
@@ -252,8 +252,8 @@ export function connect(
   };
 }
 
-/** Storage can be full or blocked. Then the token is only in memory, and a reload loses the seat. */
-function useStorage<Result>(use: (storage: Storage) => Result): Result | undefined {
+/** Undefined if storage is full or blocked. Then the token is only in memory, and a reload loses the seat. */
+export function useStorage<Result>(use: (storage: Storage) => Result): Result | undefined {
   try {
     return use(localStorage);
   } catch {
