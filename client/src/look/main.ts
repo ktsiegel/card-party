@@ -143,7 +143,7 @@ if (stage) {
     controls.append(button);
   }
   function showStrikes(): void {
-    document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The table blew up.' : ''}`;
+    document.querySelector('#strikes')!.textContent = `${bomb.strikes} of ${STRIKES} wrong cards${bomb.exploded ? '. The bomb blew up.' : ''}`;
   }
   addEventListener('restart', () => bomb.reset());
 

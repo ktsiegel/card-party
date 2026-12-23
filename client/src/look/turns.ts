@@ -200,7 +200,7 @@ export function runSample({ sample: { deck, start }, history, cards, discards, c
     const player = game.turn % start.hands.length;
     const over = bomb.strikes === STRIKES;
     players.setTurn(player);
-    giver.startTurn(game, over ? 'The table blew up. Restart to play again' : player === 0 ? undefined : `${PLAYERS[player]}'s turn`);
+    giver.startTurn(game, over ? 'The bomb blew up. Restart to play again' : player === 0 ? undefined : `${PLAYERS[player]}'s turn`);
     hand.update(game, player === 0 && !over);
     clearTimeout(passing);
     if (player === 0 || over) return;
