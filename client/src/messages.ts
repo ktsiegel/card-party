@@ -34,7 +34,7 @@ export const nameSchema = z
 const receivedNameSchema = z.string().min(1).max(24);
 /** Put what the player typed in capitals before checking it with this. */
 export const roomCodeSchema = z.string().regex(/^[2-9A-HJKMNP-Z]{6}$/);
-const seatTokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
+export const seatTokenSchema = z.string().regex(/^[0-9a-f]{32}$/);
 const recipeSchema = z.string().regex(/^[a-z0-9._-]{1,100}$/);
 
 export const avatarSchema = z.enum([
