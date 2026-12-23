@@ -23,7 +23,7 @@ export const LANTERNS: readonly Lantern[] = [
   { position: new Vector3(6.05, 2.68, -5.06), radius: 0.47, brightness: 0.72 },
 ];
 
-/** Where each lantern's post stands, `side` units further out than the lantern. */
+/** Where each lantern's post stands, a little further out than the lantern. */
 export const postOf = ({ position }: Lantern) => ({ x: position.x + Math.sign(position.x) * 1.15, z: position.z });
 
 /** How much lantern and firework light reaches a point in the air, used to light mist and water. */

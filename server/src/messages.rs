@@ -9,15 +9,12 @@
 //! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then `room`,
 //!   then `gameStarted` if there is a game.
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
-//!   move, and `gameStarted` every start. A restart sends `restarted` just before it.
+//!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
+//!   `gameStarted`. A restart sends `restarted` before both.
 //!
 //! The types have no `Debug`, so that a token can't be logged by mistake.
 //!
 //! For later parts:
-//! - C13: compare names after NFKC and case folding, as names that differ only in that look the same.
-//!   Create tokens and codes with a secure random source.
-//! - C13: number a room's games with a counter in memory. Ignore a `move` or `restart` for any game
-//!   but the current one, without an error: its sender hadn't seen the new game yet.
 //! - C15: also give `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more.
 //! - C15: refuse to send a message to anyone but its `audience()`.
 
@@ -61,7 +58,7 @@ impl std::error::Error for InvalidText {}
 macro_rules! checked_text {
     ($(#[$doc:meta])+ $name:ident, $pattern:expr) => {
         $(#[$doc])+
-        #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+        #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
         #[serde(try_from = "String")]
         #[schemars(extend("pattern" = $pattern))]
         pub struct $name(String);
@@ -104,7 +101,7 @@ checked_text!(
     "^[a-z0-9._-]{1,100}$"
 );
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Avatar {
     Penguin,
@@ -195,7 +192,7 @@ pub enum ServerMessage {
     },
     /// The whole room, whenever anything in it changes.
     Room {
-        /// The recipient's. It can change until the game starts.
+        /// The recipient's. It can change in the lobby, and whenever a game starts or restarts.
         seat: PlayerIndex,
         #[schemars(length(min = 1, max = MAX_PLAYERS))]
         players: Vec<RoomPlayer>,
@@ -212,7 +209,8 @@ pub enum ServerMessage {
         seat: PlayerIndex,
         action: AvatarAction,
     },
-    /// This player restarted the game. `gameStarted` follows.
+    /// This player, by their seat before the restart, restarted the game. `room` and `gameStarted`
+    /// follow, with the new seats.
     Restarted {
         seat: PlayerIndex,
     },

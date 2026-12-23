@@ -1,7 +1,6 @@
 import {
   BufferGeometry,
   Float32BufferAttribute,
-  HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
   Matrix4,
@@ -10,6 +9,7 @@ import {
   QuadMesh,
   RenderTarget,
   RepeatWrapping,
+  SRGBColorSpace,
   type Texture,
   type Vector2,
   Vector3,
@@ -82,9 +82,12 @@ export interface Boards {
   span: Vector2;
 }
 
-/** Draws the boards into a texture once, so the grain is filtered smoothly and costs little per frame. */
+/**
+ * Draws the boards into a texture once, so the grain is filtered smoothly and costs little per frame. Eight
+ * bits a channel are enough for the wood's dark colors only because they are stored as sRGB.
+ */
 export function bakeWood(renderer: WebGPURenderer, span: Vector2, boardWidth: number): Boards {
-  const target = new RenderTarget(2048, 2048, { type: HalfFloatType, generateMipmaps: true, depthBuffer: false });
+  const target = new RenderTarget(2048, 2048, { colorSpace: SRGBColorSpace, generateMipmaps: true, depthBuffer: false });
   const map = target.texture;
   map.minFilter = LinearMipmapLinearFilter;
   map.magFilter = LinearFilter;

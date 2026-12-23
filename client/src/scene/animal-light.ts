@@ -49,12 +49,3 @@ export function atFeet(point: Vec2): Float {
   });
   return open;
 }
-
-/** Something upright that nothing may pass through, such as an animal. */
-export interface Solid {
-  x: number;
-  z: number;
-  radius: number;
-  bottom: number;
-  top: number;
-}

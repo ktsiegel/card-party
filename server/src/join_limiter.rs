@@ -31,7 +31,7 @@
 //!   join: the connection's own address is the proxy's, which all players share.
 //! - It is unconfirmed that Fly.io overwrites a `Fly-Client-IP` sent by the player. Test
 //!   that on the deployed app with a forged header.
-//! - Keep one limiter behind a lock, and read the clock while holding it.
+//! - `Rooms` has the limiter and uses it for every join. Read the clock while holding its lock.
 
 use std::collections::HashMap;
 use std::net::IpAddr;
