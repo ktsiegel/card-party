@@ -97,13 +97,13 @@ export function makePlayers(names: string[]): Players {
       // Now and then a teammate does something.
       if (seconds > nextAct) {
         const who = 1 + Math.floor(Math.random() * (players.length - 1));
-        if (!resting && !isGolfer(names[who]!)) avatarOf(players[who]!.animal).play(ACTIONS[Math.floor(Math.random() * ACTIONS.length)]!.id);
+        if (!resting) avatarOf(players[who]!.animal).play(ACTIONS[Math.floor(Math.random() * ACTIONS.length)]!.id);
         nextAct = seconds + 9 + Math.random() * 10;
       }
       players.forEach(({ animal }, i) => {
         if (seconds < nextSwing[i]!) return;
         if (!resting && isGolfer(names[i]!)) avatarOf(animal).play('golf');
-        nextSwing[i] = seconds + 5 + Math.random() * 7;
+        nextSwing[i] = seconds + 120;
       });
       for (const { animal } of players) avatarOf(animal).update(seconds);
     },
@@ -119,8 +119,8 @@ export function makePlayers(names: string[]): Players {
     },
     play(action) {
       avatarOf(players[0]!.animal).play(action);
-      // Long enough to finish.
-      nextSwing[0] = now + 5 + Math.random() * 7;
+      // Let it finish before any swing.
+      nextSwing[0] = Math.max(nextSwing[0]!, now + 8);
     },
     swap(ray) {
       const hit: Intersection | undefined = ray.intersectObjects(players.map(({ body }) => body.children[0]!), false)[0];
