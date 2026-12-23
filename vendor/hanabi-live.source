@@ -9,13 +9,10 @@
 source https://github.com/Hanabi-Live/hanabi-live
 commit 78562d6461574a9ad02f2c17aea04fbc7a90c44a
 
-# Workspace: licenses, manifests, lock files, tool versions and safety settings.
+# Workspace: license, Cargo and TypeScript config, lock file and safety settings.
 path LICENSE
 path .cargo/config.toml
 path rust-toolchain.toml
-path bun.lock
-path bunfig.toml
-path package.json
 path tsconfig.monorepo.json
 path server/Cargo.toml
 path server/Cargo.lock
