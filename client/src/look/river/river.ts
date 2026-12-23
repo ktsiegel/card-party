@@ -1,5 +1,6 @@
 import { DirectionalLight, Group, HemisphereLight, type Quaternion, SpotLight, Vector3 } from 'three/webgpu';
 import type { MakeSetting } from '../setting';
+import { LAMPS, standIn } from '../shared';
 import { clock, PACE, RIVER, travel } from './course';
 import { makeRaft, whole } from './raft';
 import { makeScenery } from './scenery';
@@ -23,12 +24,19 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
   daylight.shadow.mapSize.set(2048, 2048);
   daylight.shadow.radius = 6;
   daylight.shadow.bias = -0.0004;
-  const sunlight = new DirectionalLight('#ff8a35', 5);
+  // Drawn once a frame, however many reflections there are.
+  daylight.shadow.autoUpdate = false;
+  const sunlight = standIn(new DirectionalLight('#ff8a35', 5));
   sunlight.position.set(-1.1, 0.42, -0.8);
+  // The same two for the animals, which work out their own light. The sun is so far off that it hardly weakens across the raft.
+  LAMPS[0]!.position.value.set(-66, 25, -48);
+  LAMPS[0]!.color.value.setRGB(23, 10.6, 3.5);
+  LAMPS[1]!.position.value.set(-3, 9, 15);
+  LAMPS[1]!.color.value.setRGB(0.9, 0.66, 0.48);
 
   const group = new Group();
   group.add(makeScenery(), water.mesh, raft.group);
-  group.add(daylight, daylight.target, sunlight, new HemisphereLight('#8db4c8', '#2f5a5c', 1));
+  group.add(daylight, daylight.target, sunlight, standIn(new HemisphereLight('#8db4c8', '#2f5a5c', 1)));
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   let before: number | undefined;
@@ -61,6 +69,7 @@ export const makeRiver: MakeSetting = (renderer, camera) => {
       tubes.update((i, x, z, radius) => water.floats[i]!.value.set(x, z, radius, 0));
       whole.value = raft.parts[0]!.visible ? 1 : 0;
       water.follow(current);
+      daylight.shadow.needsUpdate = true;
     },
   };
 };
