@@ -390,13 +390,13 @@ export function makeFurniture(renderer: WebGPURenderer, camera: PerspectiveCamer
   deckMaterial.colorNode = mix(planks, vec3(0.62, 0.72, 0.8).mul(luminance(planks).mul(0.65).add(0.045)), 0.95).mul(underTable.mul(0.88).add(0.12));
   // On the finished light rather than the color, or the lamp's sheen would still show in it.
   deckMaterial.outputNode = vec4(output.rgb.mul(contact), output.a);
-  const deck = new Mesh(new BoxGeometry(17, 0.16, 15.9), deckMaterial);
-  deck.position.set(0, -0.08, 3.05);
+  const deck = new Mesh(new BoxGeometry(17, 0.16, 17.5), deckMaterial);
+  deck.position.set(0, -0.08, 2.25);
   group.add(deck);
 
   const random = seededRandom(2);
   const piles = new InstancedMesh(new CylinderGeometry(0.11, 0.12, 1.4, 16), darkWood, 9);
-  for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -4.7));
+  for (let i = 0; i < 9; i++) piles.setMatrixAt(i, new Matrix4().makeTranslation(-8 + i * 2 + random() * 0.05, -0.72, -6.3));
   group.add(piles);
 
   // A post and arm for each lantern.

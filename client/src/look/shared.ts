@@ -41,8 +41,8 @@ export interface Lantern {
 }
 
 export const LANTERNS: readonly Lantern[] = [
-  { position: new Vector3(-5.1, 3.75, -2.9), radius: 0.56, brightness: 1 },
-  { position: new Vector3(5.4, 3.1, -3.4), radius: 0.42, brightness: 0.72 },
+  { position: new Vector3(-5.76, 3.38, -4.64), radius: 0.633, brightness: 1 },
+  { position: new Vector3(6.05, 2.68, -5.06), radius: 0.47, brightness: 0.72 },
 ];
 
 /** Three.js's own node types are precise but long; these are the ones the scene's shaders pass about. */

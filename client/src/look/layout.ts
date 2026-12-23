@@ -5,7 +5,7 @@ interface Stand {
   size: number;
   /** The height that nothing may pass, even in a jump, so that you can see over it. Shrinks animals with tall ears. */
   below?: number;
-  /** Where its name goes. Above the tips of its ears unless `y` is given. */
+  /** Where its name goes. Above the tips of its ears, but no higher than `y`. */
   name?: { x: number; y?: number };
 }
 
@@ -44,10 +44,10 @@ const WIDE: Layout = {
   bomb: { x: 3.45, z: 1.55, size: 0.36 },
   side: { x: 4.38, z: -0.7, turn: 0.745 },
   players: [
-    { x: -1.88, z: 3.25, turn: Math.PI, size: 0.92, below: 2.6 },
-    { x: -5.63, z: -2.05, turn: 0.745, size: 1.2 },
-    { x: 0, z: -3.85, turn: 0, size: 1.35 },
-    { x: 5.63, z: -2.05, turn: -0.745, size: 1.2 },
+    { x: -1.78, z: 3.5, turn: Math.PI, size: 1, below: 2.64 },
+    { x: -6.31, z: -2.79, turn: 0.745, size: 1.41 },
+    { x: 0, z: -5.15, turn: 0, size: 1.64 },
+    { x: 6.31, z: -2.79, turn: -0.745, size: 1.41, below: 4.16, name: { x: 0, y: 3.5 } },
   ],
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05 },
@@ -58,16 +58,16 @@ const WIDE: Layout = {
 const NARROW: Layout = {
   table: { x: 5.1, z: 2.83 },
   yours: { x: 0.8, z: 2.3 },
-  stacks: 0.43,
+  stacks: 0.22,
   far: -2.46,
   pile: { x: -3.7, z: 1.2 },
-  bomb: { x: 3.2, z: 1.65, size: 0.36 },
+  bomb: { x: 3.3, z: 1.58, size: 0.36 },
   side: { x: 3.36, z: -0.42, turn: 0.71 },
   players: [
-    { x: -2.2, z: 3.4, turn: Math.PI, size: 0.88, below: 2.4 },
-    { x: -4.6, z: -1.86, turn: 0.71, size: 1.05, name: { x: 0.45 } },
-    { x: 0, z: -4.1, turn: 0, size: 1.25 },
-    { x: 4.6, z: -1.86, turn: -0.71, size: 1.05, name: { x: -0.45 } },
+    { x: -2.15, z: 3.55, turn: Math.PI, size: 0.97, below: 2.65 },
+    { x: -4.93, z: -2.24, turn: 0.71, size: 1.2, name: { x: 0.65 } },
+    { x: 0, z: -5.15, turn: 0, size: 1.5 },
+    { x: 4.93, z: -2.24, turn: -0.71, size: 1.2, name: { x: -0.65 } },
   ],
   letters: 12,
   camera: { y: 8.52, z: 8.8, aim: 3.1 },

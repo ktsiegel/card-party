@@ -66,7 +66,7 @@ const SETTLED = 11;
 /** Stronger than real gravity, so the pieces come down within the scene's few seconds. */
 const GRAVITY = 12;
 /** The far edge of the deck, beyond which pieces land in the lake. */
-const DECK_EDGE = -4.9;
+const DECK_EDGE = -6.5;
 
 export interface BombOptions {
   /** The parts of the table, tabletop first. They are swapped for broken pieces. The top's planks are told apart by `aPlank`. */

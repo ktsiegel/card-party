@@ -68,7 +68,7 @@ export function makePlayers(names: string[]): Players {
     const { top } = avatarOf(animal);
     // Raised arms and jumps reach a little above the ears.
     body.scale.setScalar(Math.min(size, below / (top * 1.09)));
-    label.sprite.position.set(name.x, name.y ?? top * body.scale.y + 0.2, 0);
+    label.sprite.position.set(name.x, Math.min(name.y ?? Infinity, top * body.scale.y + 0.15), 0);
   };
   let spots: Layout['players'];
 

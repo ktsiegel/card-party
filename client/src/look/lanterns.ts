@@ -102,7 +102,7 @@ export function makeLanterns(wood: MeshStandardNodeMaterial): Lanterns {
     const halo = makeHalo(lantern.radius * 10, 0.55 * lantern.brightness);
     halo.position.y = -drop;
     pivot.add(body, halo);
-    const light = new PointLight('#ff9a4c', 44 * lantern.brightness, 0, 2);
+    const light = new PointLight('#ff9a4c', 56 * lantern.brightness, 0, 2);
     light.position.copy(lantern.position);
     group.add(pivot, light);
     return pivot;
