@@ -1,0 +1,363 @@
+use hanabi_protocol::{
+    CardOrder, ClueTurn, DEFAULT_VARIANT_ID, GameOverTurn, MIN_PLAYERS, Milliseconds, PlayerClock,
+    PlayerIndex, TargetCard,
+};
+pub use hanabi_protocol::{Clue, ClueType, EndCondition, TimeControl};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
+pub struct Options {
+    pub num_players: usize,
+    pub variant_id: u32,
+    /// The clock of a timed game. `None` when the game is untimed.
+    pub time_control: Option<TimeControl>,
+}
+
+/// Must match `hanabi_protocol::GameOptions::default()`; a server test checks this.
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            num_players: MIN_PLAYERS,
+            variant_id: DEFAULT_VARIANT_ID.get(),
+            time_control: None,
+        }
+    }
+}
+
+impl Options {
+    /// The variant of the game, which the engine looks up by its ID.
+    pub fn variant(&self) -> anyhow::Result<&'static crate::Variant> {
+        crate::get_variant_by_id(self.variant_id)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Interpretation {
+    /// Actions are what players request. For an inverted card, such as an orange one, a play
+    /// request discards it and a discard request plays it.
+    #[default]
+    Live,
+    /// Actions are what happened, as games record them. The engine does not swap them again,
+    /// and a finished game has no completion timing.
+    Recorded,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DeckCard {
+    pub suit_index: usize,
+    pub rank: i32,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct GameSetup {
+    pub options: Options,
+    pub player_names: Vec<String>,
+    /// The seed that shuffled the deck. Absent for a game with its own deck, such as an imported
+    /// one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub seed: Option<String>,
+    pub deck: Option<Vec<DeckCard>>,
+    #[serde(default)]
+    pub interpretation: Interpretation,
+}
+
+/// The type of an action in a game's record: a turn, or the end of the game. The database stores
+/// the values of the turns in `game_actions`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "i32", into = "i32")]
+#[repr(i32)]
+pub enum RecordedActionType {
+    Play = 0,
+    Discard = 1,
+    ColorClue = 2,
+    RankClue = 3,
+    /// The game ended. The value is its `EndCondition`, and the target is the player who ended it,
+    /// if one did.
+    GameOver = 4,
+    /// The players voted to end the game.
+    GameOverByVote = 5,
+}
+
+impl TryFrom<i32> for RecordedActionType {
+    type Error = String;
+
+    fn try_from(value: i32) -> Result<Self, Self::Error> {
+        Ok(match value {
+            0 => Self::Play,
+            1 => Self::Discard,
+            2 => Self::ColorClue,
+            3 => Self::RankClue,
+            4 => Self::GameOver,
+            5 => Self::GameOverByVote,
+            _ => return Err(format!("Invalid RecordedActionType: {value}")),
+        })
+    }
+}
+
+impl From<RecordedActionType> for i32 {
+    fn from(value: RecordedActionType) -> Self {
+        value as Self
+    }
+}
+
+/// What a player does on their turn.
+pub use hanabi_protocol::PlayerAction;
+/// A turn, or the end of the game, in a game's record.
+pub use hanabi_protocol::ReplayGameAction as RecordedAction;
+
+/// The type of a recorded action.
+pub const fn recorded_action_type(action: &RecordedAction) -> RecordedActionType {
+    match action {
+        RecordedAction::Play(_) => RecordedActionType::Play,
+        RecordedAction::Discard(_) => RecordedActionType::Discard,
+        RecordedAction::Clue(ClueTurn {
+            clue: Clue::Color { .. },
+            ..
+        }) => RecordedActionType::ColorClue,
+        RecordedAction::Clue(ClueTurn {
+            clue: Clue::Rank { .. },
+            ..
+        }) => RecordedActionType::RankClue,
+        RecordedAction::GameOver(GameOverTurn {
+            end_condition: EndCondition::TerminatedByVote,
+            ..
+        }) => RecordedActionType::GameOverByVote,
+        RecordedAction::GameOver(_) => RecordedActionType::GameOver,
+    }
+}
+
+/// A player's action, split into the parts that the rules use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Move {
+    /// A play or a discard of the card `order`.
+    Card { order: usize, play: bool },
+    /// A clue to the player `target`.
+    Clue { target: usize, clue: Clue },
+}
+
+impl Move {
+    pub(crate) fn of(action: PlayerAction) -> Self {
+        match action {
+            PlayerAction::Play(card) => Self::Card {
+                order: card.order.index(),
+                play: true,
+            },
+            PlayerAction::Discard(card) => Self::Card {
+                order: card.order.index(),
+                play: false,
+            },
+            PlayerAction::Clue(ClueTurn {
+                receiver_index: target,
+                clue,
+            }) => Self::Clue {
+                target: target.index(),
+                clue,
+            },
+        }
+    }
+}
+
+/// A seat that the engine names. The engine only names seats that the game has.
+pub(crate) fn seat(index: usize) -> PlayerIndex {
+    PlayerIndex::new(index).expect("engine seats are below MAX_PLAYERS")
+}
+
+/// A card that the engine names. The engine only names cards that the game has.
+pub(crate) fn card_order(order: usize) -> CardOrder {
+    CardOrder::new(order).expect("engine card orders are below the largest deck")
+}
+
+/// A card that an action names.
+pub(crate) fn target_card(order: usize) -> TargetCard {
+    TargetCard {
+        order: card_order(order),
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EngineCard {
+    pub suit_index: usize,
+    pub rank: i32,
+    pub order: usize,
+    pub discarded: bool,
+    pub played: bool,
+    pub failed: bool,
+    pub cannot_be_played: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EnginePlayer {
+    pub name: String,
+    pub hand: Vec<usize>,
+}
+
+/// What a clue event shows of its clue to its recipient.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum EventClue {
+    /// The whole clue.
+    Full(Clue),
+    /// Only the clue's type, for a recipient who may not see its value.
+    TypeOnly(ClueType),
+    /// Nothing, for a recipient who may not see even the clue's type.
+    Hidden,
+}
+
+/// Converts a count or index, which a game bounds to a few hundred, to a wire integer.
+pub fn int(value: usize) -> i32 {
+    i32::try_from(value).expect("game counts and indexes are a few hundred at most")
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum EngineEvent {
+    Draw {
+        player_index: usize,
+        order: usize,
+        /// `None` in the events of a recipient who may not see the card.
+        suit_index: Option<usize>,
+        rank: Option<i32>,
+    },
+    Play {
+        player_index: usize,
+        order: usize,
+        /// `None` in the events of a recipient who may not see the card.
+        suit_index: Option<usize>,
+        rank: Option<i32>,
+    },
+    Discard {
+        player_index: usize,
+        order: usize,
+        /// `None` in the events of a recipient who may not see the card.
+        suit_index: Option<usize>,
+        rank: Option<i32>,
+        failed: bool,
+    },
+    Clue {
+        clue: EventClue,
+        giver: usize,
+        target: usize,
+        list: Vec<usize>,
+    },
+    Turn {
+        num: i32,
+        /// `None` when the game is over.
+        current_player_index: Option<usize>,
+    },
+    GameOver {
+        end_condition: EndCondition,
+        /// The player who caused the game to end, if one did.
+        player_index: Option<usize>,
+        votes: Option<Vec<usize>>,
+        /// Every player's time and the game's length. Only a live game that the server timed has
+        /// them.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        timing: Option<CompletionTiming>,
+    },
+}
+
+/// Which way a stack is built. Only reversible and Sudoku variants leave `Undecided`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum StackDirection {
+    /// No card has fixed the direction yet.
+    Undecided,
+    Up,
+    Down,
+    /// The stack is complete.
+    Finished,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct EngineState {
+    pub options: Options,
+    pub seed: Option<String>,
+    pub interpretation: Interpretation,
+    pub players: Vec<EnginePlayer>,
+    pub deck: Vec<EngineCard>,
+    pub deck_index: usize,
+    /// The rank on top of each play stack. `None` while a stack is empty.
+    pub stacks: Vec<Option<i32>>,
+    /// The first rank played on each Sudoku stack. `None` until the stack starts.
+    pub stack_starts: Vec<Option<i32>>,
+    pub play_stack_directions: Vec<StackDirection>,
+    pub turn: i32,
+    pub active_player_index: usize,
+    pub clue_tokens: i32,
+    pub score: i32,
+    pub max_score: i32,
+    pub strikes: i32,
+    /// The type of the last clue, which alternating-clue variants need to differ.
+    pub last_clue_type_given: Option<ClueType>,
+    /// How the game ended. `None` while it is in progress.
+    pub end: Option<GameEnd>,
+    /// The turn after the final round, once the deck has run out.
+    pub end_turn: Option<i32>,
+    pub events: Vec<EngineEvent>,
+    pub actions: Vec<RecordedAction>,
+}
+
+/// How a game ended.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct GameEnd {
+    pub condition: EndCondition,
+    /// The player whom the end names, such as the one who timed out.
+    pub player: Option<usize>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CompletionTiming {
+    pub player_times: Vec<PlayerClock>,
+    pub duration: Milliseconds,
+}
+
+impl CompletionTiming {
+    /// The timing of each player's clock and of the game, in milliseconds, if the wire accepts
+    /// them.
+    pub fn new(player_times: &[i64], duration: i64) -> anyhow::Result<Self> {
+        let invalid = || anyhow::anyhow!("Invalid completion timing.");
+        Ok(Self {
+            player_times: player_times
+                .iter()
+                .map(|&time| PlayerClock::new(time).ok_or_else(invalid))
+                .collect::<anyhow::Result<_>>()?,
+            duration: Milliseconds::new(duration).ok_or_else(invalid)?,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Termination {
+    pub actor_index: usize,
+    pub condition: EndCondition,
+    /// The player who ended the game, such as the one who timed out. Absent when no player did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub player_index: Option<usize>,
+    pub votes: Option<Vec<usize>>,
+}
+
+#[derive(Debug)]
+pub struct ActionRejected {
+    pub message: String,
+}
+impl std::fmt::Display for ActionRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.message.fmt(f)
+    }
+}
+impl std::error::Error for ActionRejected {}
+pub(crate) fn reject<T>(message: impl Into<String>) -> anyhow::Result<T> {
+    Err(ActionRejected {
+        message: message.into(),
+    }
+    .into())
+}

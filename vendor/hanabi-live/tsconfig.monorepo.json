@@ -1,0 +1,38 @@
+// This is a TypeScript configuration intended to be used by packages in this monorepo.
+{
+  "$schema": "https://raw.githubusercontent.com/complete-ts/complete/main/packages/complete-tsconfig/schemas/tsconfig-strict-schema.json",
+
+  // https://www.typescriptlang.org/docs/handbook/compiler-options.html
+  "compilerOptions": {
+    "types": ["bun"],
+    "rootDir": ".",
+
+    // "target" specifies the ECMAScript target version. Keep it in lockstep with Vite's build
+    // target: the newest version that its oldest browser (now Safari 16.4) fully supports. The
+    // "game" and "data" packages get their built-in types from it, and the client bundles them.
+    // When it reaches ES2024, turn on "regexp/require-unicode-sets-regexp" in ESLint. When it
+    // reaches ES2025, turn on "unicorn/prefer-iterator-to-array" and "unicorn/prefer-set-methods".
+    // When it reaches ES2026, turn on "unicorn/prefer-uint8array-base64".
+    "target": "ES2022",
+
+    // "resolveJsonModule" is required to import files with ".json" extensions. By default, it is
+    // false.
+    "resolveJsonModule": true,
+
+    // Bun executes TypeScript directly; browser entrypoints are bundled.
+    "module": "preserve",
+    "moduleResolution": "bundler",
+
+    // Relative imports in "packages/game" end in ".ts", and its build rewrites them to ".js".
+    "rewriteRelativeImportExtensions": true,
+
+    "paths": {
+      "@hanabi-live/client-core/*": ["./packages/client-core/src/*"],
+      "@hanabi-live/client-game/*": ["./packages/client-game/src/*"],
+      "@hanabi-live/client-lobby/*": ["./packages/client-lobby/src/*"],
+      "@hanabi-live/data": ["./packages/data/src/index.ts"],
+      "@hanabi-live/game": ["./packages/game/src/index.ts"],
+      "@hanabi-live/game/testing": ["./packages/game/src/testing.ts"],
+    },
+  },
+}

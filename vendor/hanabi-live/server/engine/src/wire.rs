@@ -1,0 +1,119 @@
+//! The wire form of the engine's events, which the server sends to clients.
+
+use crate::{
+    EngineEvent, EventClue,
+    types::{card_order, seat},
+};
+use hanabi_protocol::{
+    CardEvent, CardIdentity, CardRank, ClueEvent, GameEvent, GameOverEvent, GameTiming, SuitIndex,
+    Turn, TurnEvent,
+};
+
+/// A suit that the engine names. The engine only names suits that the variant has.
+fn suit(index: usize) -> SuitIndex {
+    SuitIndex::new(index).expect("engine suits are below MAX_SUITS")
+}
+
+/// A card rank that the engine names. The engine only names ranks that the catalog has.
+fn rank(rank: i32) -> CardRank {
+    CardRank::new(rank).expect("engine card ranks are catalog ranks")
+}
+
+/// A card's suit and rank, which the engine names.
+pub fn card_identity(suit_index: usize, card_rank: i32) -> CardIdentity {
+    CardIdentity {
+        suit_index: suit(suit_index),
+        rank: rank(card_rank),
+    }
+}
+
+/// A card's identity, unless the engine hides it from the recipient. The engine hides a card's
+/// suit and rank together.
+fn identity(suit_index: Option<usize>, card_rank: Option<i32>) -> Option<CardIdentity> {
+    Some(card_identity(suit_index?, card_rank?))
+}
+
+/// A card event that names the card's identity when the recipient may see it.
+fn card_event(
+    player_index: usize,
+    order: usize,
+    suit_index: Option<usize>,
+    card_rank: Option<i32>,
+) -> CardEvent {
+    CardEvent {
+        player_index: seat(player_index),
+        order: card_order(order),
+        identity: identity(suit_index, card_rank),
+    }
+}
+
+/// The wire form of an engine event, as the server sends it to clients.
+pub fn wire_event(event: &EngineEvent) -> GameEvent {
+    use EngineEvent as E;
+    match *event {
+        E::Draw {
+            player_index,
+            order,
+            suit_index,
+            rank,
+        } => GameEvent::Draw(card_event(player_index, order, suit_index, rank)),
+        E::Play {
+            player_index,
+            order,
+            suit_index,
+            rank,
+        } => GameEvent::Play(card_event(player_index, order, suit_index, rank)),
+        E::Discard {
+            player_index,
+            order,
+            suit_index,
+            rank,
+            failed,
+        } => {
+            let card = card_event(player_index, order, suit_index, rank);
+            if failed {
+                GameEvent::Misplay(card)
+            } else {
+                GameEvent::Discard(card)
+            }
+        }
+        E::Clue {
+            clue,
+            giver,
+            target,
+            ref list,
+        } => GameEvent::Clue(ClueEvent {
+            // The wire omits a clue, or its value, that the recipient may not see.
+            clue: match clue {
+                EventClue::Full(clue) => Some(clue.into()),
+                EventClue::TypeOnly(clue_type) => Some(clue_type.into()),
+                EventClue::Hidden => None,
+            },
+            player_index: seat(giver),
+            receiver_index: seat(target),
+            orders: list.iter().copied().map(card_order).collect(),
+            ignore_negative: false,
+        }),
+        E::Turn {
+            num,
+            current_player_index,
+        } => GameEvent::Turn(TurnEvent {
+            turn: Turn::new(num).expect("engine turns are below MAX_GAME_ACTIONS"),
+            current_player_index: current_player_index.map(seat),
+        }),
+        E::GameOver {
+            end_condition,
+            player_index,
+            ref votes,
+            ref timing,
+        } => GameEvent::GameOver(GameOverEvent {
+            end_condition,
+            player_index: player_index.map(seat),
+            voters: votes.iter().flatten().copied().map(seat).collect(),
+            timing: timing.as_ref().map(|timing| GameTiming {
+                player_times_ms: timing.player_times.clone(),
+                duration_ms: timing.duration,
+            }),
+        }),
+    }
+}

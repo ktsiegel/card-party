@@ -1,0 +1,499 @@
+[
+  {
+    "name": "Unknown",
+    "id": "uk",
+    "fill": "#cccccc",
+    "clueColors": [],
+    "pip": "none"
+  },
+  {
+    "name": "Red",
+    "id": "r",
+    "pip": "hanabiRed1",
+    "dark": {
+      "fill": "#8a0000"
+    }
+  },
+  {
+    "name": "Yellow",
+    "id": "y",
+    "pip": "hanabiYellow2",
+    "dark": {
+      "fill": "#8a8a00"
+    }
+  },
+  {
+    "name": "Green",
+    "id": "g",
+    "pip": "hanabiGreen3",
+    "dark": {
+      "fill": "#018e00"
+    }
+  },
+  {
+    "name": "Blue",
+    "id": "b",
+    "pip": "hanabiBlue4",
+    "dark": {
+      "fill": "#002199"
+    }
+  },
+  {
+    "name": "Purple",
+    "id": "p",
+    "pip": "hanabiWhite5",
+    "dark": {
+      "fill": "#3d007a"
+    }
+  },
+  {
+    "name": "Teal",
+    "id": "t",
+    "pip": "hanabiAltWhite6",
+    "dark": {
+      "fill": "#007a7a"
+    }
+  },
+  {
+    "name": "Black",
+    "id": "bk",
+    "pip": "katakanaHe",
+    "oneOfEach": true
+  },
+  {
+    "name": "Rainbow",
+    "id": "ra",
+    "abbreviation": "M",
+    "fillColors": ["#ff0000", "#ffff00", "#02ec00", "#0037ff", "#8000ff"],
+    "pip": "rainbow",
+    "allClueColors": true,
+    "dark": {
+      "fillColors": ["#a00000", "#a0a000", "#00a000", "#0000a0", "#5000a0"]
+    }
+  },
+  {
+    "name": "Pink",
+    "id": "pi",
+    "pip": "hashtag",
+    "allClueRanks": true,
+    "dark": {
+      "fill": "#800040"
+    }
+  },
+  {
+    "name": "White",
+    "id": "wh",
+    "fill": "#d9d9d9",
+    "pip": "moon",
+    "noClueColors": true,
+    "dark": {
+      "name": "Gray",
+      "abbreviation": "A",
+      "fill": "#555555"
+    }
+  },
+  {
+    "name": "Brown",
+    "id": "br",
+    "pip": "katakanaNu",
+    "noClueRanks": true,
+    "dark": {
+      "fill": "#271a0c"
+    }
+  },
+  {
+    "name": "Omni",
+    "id": "om",
+    "fillColors": [
+      "#ffffff",
+      "#8000ff",
+      "#0037ff",
+      "#02ec00",
+      "#ffff00",
+      "#ff0000",
+      "#ffffff"
+    ],
+    "pip": "infinity",
+    "allClueColors": true,
+    "allClueRanks": true,
+    "dark": {
+      "fillColors": [
+        "#000000",
+        "#5000a0",
+        "#0000a0",
+        "#00a000",
+        "#a0a000",
+        "#a00000",
+        "#000000"
+      ]
+    }
+  },
+  {
+    "name": "Null",
+    "id": "nu",
+    "abbreviation": "U",
+    "fill": "#ffffff",
+    "pip": "emptySet",
+    "noClueColors": true,
+    "noClueRanks": true,
+    "dark": {
+      "fill": "#a6a6a6"
+    }
+  },
+  {
+    "name": "Muddy Rainbow",
+    "id": "brra",
+    "abbreviation": "M",
+    "fillColors": ["#bb4321", "#bb8021", "#808000", "#8080ff", "#500030"],
+    "pip": "rainbow",
+    "allClueColors": true,
+    "noClueRanks": true,
+    "dark": {
+      "name": "Cocoa Rainbow",
+      "fillColors": ["#662211", "#664011", "#404000", "#404080", "#280018"]
+    }
+  },
+  {
+    "name": "Light Pink",
+    "id": "whpi",
+    "abbreviation": "I",
+    "fill": "#ffbbdd",
+    "pip": "hashtag",
+    "noClueColors": true,
+    "allClueRanks": true,
+    "dark": {
+      "name": "Gray Pink",
+      "fill": "#b05080"
+    }
+  },
+  {
+    "name": "Prism",
+    "id": "pr",
+    "abbreviation": "I",
+    "fill": "#d9d9d9",
+    "pip": "triangle",
+    "prism": true,
+    "dark": {
+      "fill": "#d9d9d9"
+    }
+  },
+  {
+    "name": "Orange",
+    "id": "or",
+    "pip": "unoReverse",
+    "inverted": true,
+    "dark": {
+      "fill": "#b05e00"
+    }
+  },
+  {
+    "name": "Tomato",
+    "id": "tomato",
+    "pip": "auto",
+    "clueColors": ["Red"],
+    "dark": {
+      "fill": "#8a0000"
+    }
+  },
+  {
+    "name": "Mahogany",
+    "id": "mahogany",
+    "fill": "#660000",
+    "pip": "auto",
+    "clueColors": ["Red"],
+    "dark": {
+      "fill": "#570000"
+    }
+  },
+  {
+    "name": "Carrot",
+    "id": "carrot",
+    "fill": "#f96401",
+    "pip": "auto",
+    "clueColors": ["Red"],
+    "dark": {
+      "fill": "#953c01"
+    }
+  },
+  {
+    "name": "Ruby",
+    "id": "ruby",
+    "fill": "#e0115f",
+    "pip": "auto",
+    "clueColors": ["Red"],
+    "dark": {
+      "fill": "#860a39"
+    }
+  },
+  {
+    "name": "Emerald",
+    "id": "emerald",
+    "pip": "auto",
+    "clueColors": ["Green"],
+    "dark": {
+      "fill": "#018e00"
+    }
+  },
+  {
+    "name": "Olive",
+    "id": "olive",
+    "fill": "#808000",
+    "pip": "auto",
+    "clueColors": ["Green"],
+    "dark": {
+      "fill": "#4d4d00"
+    }
+  },
+  {
+    "name": "Berry",
+    "id": "berry",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#002199"
+    }
+  },
+  {
+    "name": "Navy",
+    "id": "navy",
+    "fill": "#001a4d",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#001e57"
+    }
+  },
+  {
+    "name": "Sky",
+    "id": "sky",
+    "fill": "#3377ff",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#1f4799"
+    }
+  },
+  {
+    "name": "Ice EA",
+    "id": "iceea",
+    "displayName": "Ice",
+    "fill": "#e6eeff",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#8a8f99"
+    }
+  },
+  {
+    "name": "Aqua EA",
+    "id": "aquaea",
+    "displayName": "Aqua",
+    "fill": "#8aa5ff",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#536399"
+    }
+  },
+  {
+    "name": "Ocean EA",
+    "id": "oceanea",
+    "displayName": "Ocean",
+    "fill": "#00091a",
+    "pip": "auto",
+    "clueColors": ["Blue"],
+    "dark": {
+      "fill": "#00153d"
+    }
+  },
+  {
+    "name": "Peach",
+    "id": "peach",
+    "fill": "#ffac4d",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow"],
+    "dark": {
+      "fill": "#99672e"
+    }
+  },
+  {
+    "name": "Tangerine",
+    "id": "tangerine",
+    "fill": "#b35f00",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow"],
+    "dark": {
+      "fill": "#6b3900"
+    }
+  },
+  {
+    "name": "Yam",
+    "id": "yam",
+    "fill": "#cc9900",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow"],
+    "dark": {
+      "fill": "#7a5c00"
+    }
+  },
+  {
+    "name": "Gold",
+    "id": "gold",
+    "fill": "#ffff00",
+    "pip": "auto",
+    "clueColors": ["Red", "Green"],
+    "dark": {
+      "fill": "#999900"
+    }
+  },
+  {
+    "name": "Magenta",
+    "id": "magenta",
+    "fill": "#ff00ff",
+    "pip": "auto",
+    "clueColors": ["Red", "Blue"],
+    "dark": {
+      "fill": "#990099"
+    }
+  },
+  {
+    "name": "Violet",
+    "id": "violet",
+    "fill": "#7f00ff",
+    "pip": "auto",
+    "clueColors": ["Red", "Blue"],
+    "dark": {
+      "fill": "#4c0099"
+    }
+  },
+  {
+    "name": "Cardinal",
+    "id": "cardinal",
+    "fill": "#810735",
+    "pip": "auto",
+    "clueColors": ["Red", "Purple"],
+    "dark": {
+      "fill": "#4d0420"
+    }
+  },
+  {
+    "name": "Maroon",
+    "id": "maroon",
+    "fill": "#800000",
+    "pip": "auto",
+    "clueColors": ["Red", "Black"],
+    "dark": {
+      "fill": "#4d0000"
+    }
+  },
+  {
+    "name": "Lime",
+    "id": "lime",
+    "fill": "#00ff00",
+    "pip": "auto",
+    "clueColors": ["Yellow", "Green"],
+    "dark": {
+      "fill": "#009900"
+    }
+  },
+  {
+    "name": "Jungle",
+    "id": "jungle",
+    "fill": "#006400",
+    "pip": "auto",
+    "clueColors": ["Yellow", "Green"],
+    "dark": {
+      "fill": "#005700"
+    }
+  },
+  {
+    "name": "Jade",
+    "id": "jade",
+    "fill": "#00A86B",
+    "pip": "auto",
+    "clueColors": ["Yellow", "Blue"],
+    "dark": {
+      "fill": "#006540"
+    }
+  },
+  {
+    "name": "Tan",
+    "id": "tan",
+    "fill": "#999900",
+    "pip": "auto",
+    "clueColors": ["Yellow", "Black"],
+    "dark": {
+      "fill": "#5c5c00"
+    }
+  },
+  {
+    "name": "Cyan",
+    "id": "cyan",
+    "fill": "#00ffff",
+    "pip": "auto",
+    "clueColors": ["Green", "Blue"],
+    "dark": {
+      "fill": "#009999"
+    }
+  },
+  {
+    "name": "Indigo",
+    "id": "indigo",
+    "fill": "#4000ff",
+    "pip": "auto",
+    "clueColors": ["Blue", "Purple"],
+    "dark": {
+      "fill": "#260099"
+    }
+  },
+  {
+    "name": "Cobalt",
+    "id": "cobalt",
+    "fill": "#000066",
+    "pip": "auto",
+    "clueColors": ["Blue", "Black"],
+    "dark": {
+      "fill": "#000057"
+    }
+  },
+  {
+    "name": "Geas",
+    "id": "geas",
+    "fill": "#68b840",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow", "Green"],
+    "dark": {
+      "fill": "#3e6e26"
+    }
+  },
+  {
+    "name": "Beatnik",
+    "id": "beatnik",
+    "fill": "#3f6fa4",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow", "Green", "Blue"],
+    "dark": {
+      "fill": "#264362"
+    }
+  },
+  {
+    "name": "Plum",
+    "id": "plum",
+    "fill": "#281a58",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow", "Green", "Blue", "Purple"],
+    "dark": {
+      "fill": "#1a0d4a"
+    }
+  },
+  {
+    "name": "Taupe",
+    "id": "taupe",
+    "fill": "#381c12",
+    "pip": "auto",
+    "clueColors": ["Red", "Yellow", "Green", "Blue", "Purple", "Teal"],
+    "dark": {
+      "fill": "#4a1d0d"
+    }
+  }
+]

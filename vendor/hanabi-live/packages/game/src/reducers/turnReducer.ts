@@ -1,0 +1,122 @@
+/* eslint-disable no-param-reassign */
+
+import { assertDefined } from "complete-common";
+import type { Draft } from "immer";
+import { produce } from "immer";
+import { getMetadataVariant } from "../gameData.ts";
+import type { GameMetadata } from "../interfaces/GameMetadata.ts";
+import type { GameState } from "../interfaces/GameState.ts";
+import type { TurnState } from "../interfaces/TurnState.ts";
+import { isInitialDealFinished } from "../rules/deck.ts";
+import { endsByTermination } from "../rules/gameOver.ts";
+import { getEndTurn, getNextPlayerIndex } from "../rules/turn.ts";
+import type { GameAction } from "../types/gameActions.ts";
+
+export function turnReducer(
+  turn: TurnState,
+  action: GameAction,
+  gameState: GameState,
+  metadata: GameMetadata,
+): TurnState {
+  return produce(turn, (draft) => {
+    turnReducerFunction(draft, action, gameState, metadata);
+  });
+}
+
+function turnReducerFunction(
+  turn: Draft<TurnState>,
+  action: GameAction,
+  gameState: GameState,
+  metadata: GameMetadata,
+) {
+  switch (action.type) {
+    case "play":
+    case "discard":
+    case "misplay": {
+      turn.cardsPlayedOrDiscardedThisTurn++;
+
+      if (gameState.cardsRemainingInTheDeck === 0) {
+        if (turn.segment !== undefined) {
+          turn.segment++;
+        }
+
+        nextTurn(turn, gameState.cardsRemainingInTheDeck, metadata);
+      }
+
+      break;
+    }
+
+    case "clue": {
+      assertDefined(
+        turn.segment,
+        `A "${action.type}" action happened before all of the initial cards were dealt.`,
+      );
+
+      turn.segment++;
+      nextTurn(turn, gameState.cardsRemainingInTheDeck, metadata);
+      break;
+    }
+
+    case "draw": {
+      if (turn.segment === undefined) {
+        // If the initial deal is still going on.
+        if (
+          isInitialDealFinished(gameState.cardsRemainingInTheDeck, metadata)
+        ) {
+          turn.segment = 0;
+        }
+      } else if (turn.cardsPlayedOrDiscardedThisTurn > 0) {
+        // The turn ends when a card is drawn after a play or a discard. A draw of the final card of
+        // the deck to perform a bottom-deck blind play comes before the play, so it does not.
+        turn.segment++;
+        nextTurn(turn, gameState.cardsRemainingInTheDeck, metadata);
+      }
+
+      break;
+    }
+
+    case "gameOver": {
+      assertDefined(
+        turn.segment,
+        `A "${action.type}" action happened before all of the initial cards were dealt.`,
+      );
+
+      // Setting the current player index to undefined signifies that the game is over and will
+      // prevent any name frames from being highlighted on subsequent segments.
+      turn.currentPlayerIndex = undefined;
+
+      if (endsByTermination(action.endCondition)) {
+        turn.segment++;
+      }
+
+      break;
+    }
+
+    default: {
+      break;
+    }
+  }
+}
+
+function nextTurn(
+  state: Draft<TurnState>,
+  deckSize: number,
+  metadata: GameMetadata,
+) {
+  state.turnNum++;
+  state.currentPlayerIndex = getNextPlayerIndex(
+    state.currentPlayerIndex,
+    metadata.options.numPlayers,
+  );
+
+  // In "All or Nothing", the game does not end a round after the deck runs out.
+  if (
+    deckSize === 0
+    && state.endTurnNum === undefined
+    && !getMetadataVariant(metadata).allOrNothing
+  ) {
+    state.endTurnNum = getEndTurn(state.turnNum, metadata);
+  }
+
+  state.cardsPlayedOrDiscardedThisTurn = 0;
+}

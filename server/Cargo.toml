@@ -1,0 +1,14 @@
+[workspace]
+
+[package]
+name = "hanabi-server"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+# Move to [dependencies] when code other than tests first uses it.
+[dev-dependencies]
+hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }

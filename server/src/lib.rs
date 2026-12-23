@@ -1,0 +1,19 @@
+#[cfg(test)]
+mod tests {
+    use hanabi_engine::{GameSetup, Interpretation, Options, create_game};
+
+    #[test]
+    fn the_engine_deals_a_game() {
+        let game = create_game(GameSetup {
+            options: Options::default(),
+            player_names: vec!["A".into(), "B".into()],
+            seed: Some("test".into()),
+            deck: None,
+            interpretation: Interpretation::Live,
+        })
+        .unwrap();
+
+        assert_eq!(game.deck.len(), 50);
+        assert!(game.players.iter().all(|player| player.hand.len() == 5));
+    }
+}

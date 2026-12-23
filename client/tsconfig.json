@@ -5,6 +5,13 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "types": [],
+    "allowImportingTsExtensions": true,
+    "paths": {
+      "@hanabi-live/game": ["../vendor/hanabi-live/packages/game/src/index.ts"],
+      "complete-common": ["./node_modules/complete-common"],
+      "immer": ["./node_modules/immer"],
+      "zod": ["./node_modules/zod"]
+    },
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "noUnusedLocals": true,
