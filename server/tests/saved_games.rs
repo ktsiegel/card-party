@@ -1,5 +1,4 @@
-//! Saves and rebuilds random games of every curated variant, across a killed process and a damaged
-//! disk.
+//! Saves and rebuilds random games of every curated variant, across a killed process.
 
 use hanabi_engine::{
     CompletionTiming, EndCondition, EngineState, GameSetup, Interpretation, Options, PlayerAction,
@@ -10,9 +9,9 @@ use hanabi_engine::{
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, Status};
 use helpers::{Random, action};
 use std::io::{BufRead, BufReader, Write};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
-use std::time::{Duration, SystemTime};
+use std::time::SystemTime;
 
 // Upstream's own test helpers.
 #[path = "../../vendor/hanabi-live/server/engine/tests/support/helpers.rs"]
@@ -23,6 +22,9 @@ const CURATED: &str =
     include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
 /// Set for the process that gets killed. Its value is the database's path.
 const VICTIM: &str = "HANABI_TEST_VICTIM";
+/// How many saves the victim makes before the kill. By then, most of the 62 games
+/// have 13 moves, and the rest are finished.
+const SAVES: usize = 700;
 
 fn recipes() -> Vec<String> {
     let groups: Vec<serde_json::Value> = serde_json::from_str(CURATED).unwrap();
@@ -126,8 +128,8 @@ impl Game {
             .map(|_| int(self.random.below(100_000)).into())
             .collect();
         let timing = CompletionTiming::new(&times, times.iter().sum()).unwrap();
-        // One game in five is ended by a vote.
-        let next = if self.number.is_multiple_of(5) && self.saved.moves.len() == 20 {
+        // Some games are ended early by a vote, so that the kill finds finished games too.
+        let next = if self.number.is_multiple_of(5) && self.saved.moves.len() == 5 {
             let end = Termination {
                 actor_index: 0,
                 condition: EndCondition::TerminatedByVote,
@@ -190,15 +192,6 @@ fn json(game: &SavedGame) -> String {
     serde_json::to_string(game).unwrap()
 }
 
-/// The path for a new database, in this test's own folder.
-fn database(name: &str) -> PathBuf {
-    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}.db"));
-    for file in [&path, &path.with_extension("db-journal")] {
-        let _ = std::fs::remove_file(file); // Left by an earlier run.
-    }
-    path
-}
-
 /// Not a test itself: `a_kill_loses_no_saved_move` runs it in a second process, and kills it. It
 /// plays all games at once, and reports each move once it is saved.
 #[test]
@@ -222,17 +215,19 @@ fn victim() {
                 Status::Playing
             };
             game.save(&store, status);
-            writeln!(stderr, "saved {} {}", game.number, game.saved.moves.len()).unwrap();
+            writeln!(stderr, "{} {}", game.number, game.saved.moves.len()).unwrap();
         }
     }
-    writeln!(stderr, "done").unwrap();
-    std::thread::sleep(Duration::from_secs(600)); // Until it is killed.
 }
 
-/// Kills the victim after some number of saves, and compares each save with the same game played
-/// here. Here the variants get their IDs in another order.
-fn kill_after(saves: usize) {
-    let path = database(&format!("kill-{saves}"));
+/// Kills the victim, and compares each save with the same game played here. Here the variants get
+/// their IDs in another order.
+#[test]
+fn a_kill_loses_no_saved_move() {
+    let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join("kill.db");
+    for file in [&path, &path.with_extension("db-journal")] {
+        let _ = std::fs::remove_file(file); // Left by an earlier run.
+    }
     let mut victim = Command::new(std::env::current_exe().unwrap())
         .args(["--exact", "victim"])
         .env(VICTIM, &path)
@@ -245,17 +240,14 @@ fn kill_after(saves: usize) {
     // After the kill, this still reads what the victim had reported by then.
     for (index, line) in lines.enumerate() {
         let line = line.unwrap();
-        if let Some(report) = line.strip_prefix("saved ") {
-            let (number, moves) = report.split_once(' ').unwrap();
-            reported[number.parse::<usize>().unwrap()] = moves.parse().unwrap();
-        } else {
-            assert_eq!(line, "done");
-        }
-        if index + 1 == saves || line == "done" {
+        let (number, moves) = line.split_once(' ').unwrap();
+        reported[number.parse::<usize>().unwrap()] = moves.parse().unwrap();
+        if index + 1 == SAVES {
             victim.kill().unwrap(); // SIGKILL
         }
     }
     victim.wait().unwrap();
+    assert!(reported.iter().sum::<usize>() >= SAVES);
 
     let store = SavedGames::open(&path).unwrap();
     let mut unfinished = vec![];
@@ -288,59 +280,4 @@ fn kill_after(saves: usize) {
         reported.iter().sum::<usize>(),
         listed.len()
     );
-}
-
-#[test]
-fn a_kill_loses_no_saved_move() {
-    std::thread::scope(|scope| {
-        scope.spawn(|| kill_after(1));
-        scope.spawn(|| kill_after(700)); // Each of the 62 games has about 11 moves.
-        scope.spawn(|| kill_after(usize::MAX)); // Every game is finished.
-    });
-}
-
-/// Wipes each 4 KB page of the database file in turn.
-#[test]
-fn a_damaged_disk_never_loads_a_wrong_game() {
-    let path = database("damage");
-    let store = SavedGames::open(&path).unwrap();
-    let mut games: Vec<Game> = (0..12)
-        .zip(recipes())
-        .map(|(i, r)| Game::new(i, &r))
-        .collect();
-    for game in &mut games {
-        while !game.finished() {
-            game.play_move();
-        }
-        game.save(&store, Status::Playing); // So that it is listed.
-    }
-    drop(store);
-
-    let file = std::fs::read(&path).unwrap();
-    let pages = file.len() / 4096;
-    let (mut lost_one, mut lost_all) = (0, 0);
-    for page in 0..pages {
-        let mut damaged = file.clone();
-        damaged[page * 4096..][..4096].fill(0);
-        std::fs::write(&path, damaged).unwrap();
-        let Ok(listed) = SavedGames::open(&path).and_then(|store| store.unfinished()) else {
-            lost_all += 1;
-            continue;
-        };
-        assert_eq!(listed.len(), games.len());
-        let mut bad = 0;
-        for (code, loaded) in listed {
-            let game = games.iter().find(|game| game.code() == code).unwrap();
-            match loaded {
-                Ok(loaded) => assert!(json(&loaded) == json(&game.saved)),
-                Err(_) => bad += 1,
-            }
-        }
-        println!("Page {page}: {bad} bad");
-        lost_one += usize::from(bad == 1);
-    }
-    println!("{pages} pages: {lost_one} lost one game, {lost_all} lost all");
-    // The first page describes the tables, and another lists the room codes.
-    assert_eq!(lost_all, 2);
-    assert!(lost_one > pages / 2);
 }

@@ -18,3 +18,7 @@ __pycache__/
 
 # Logs
 *.log
+
+# Saved games
+*.db
+*.db-journal
