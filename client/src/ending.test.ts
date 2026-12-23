@@ -33,9 +33,13 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
-function open() {
-  const part = () => ({ textContent: '', addEventListener: (_: string, listener: () => void) => (press = listener) });
-  let press = () => {};
+/** Shows the ending before the browser enters the room, or once it already has this game. */
+function open(game?: ServerMessage) {
+  const listeners = new Map<string, () => void>();
+  const part = () => ({
+    textContent: '',
+    addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
+  });
   const parts = { h2: part(), b: part(), span: part(), '#ending-note': part(), button: part() };
   const dialog = {
     open: false,
@@ -44,11 +48,18 @@ function open() {
     querySelector: (selector: keyof typeof parts) => parts[selector],
   };
   const connection = connect('wss://hanabi.test/socket');
-  showEnding(connection, dialog as never, () => connection.forgetSeat());
-  enter();
+  const show = () => showEnding(connection, dialog as never, () => connection.forgetSeat());
+  if (game) {
+    enter();
+    say(game);
+    show();
+  } else {
+    show();
+    enter();
+  }
   const { h2, b, span, '#ending-note': note } = parts;
   return {
-    press: () => press(),
+    press: () => listeners.get('click')?.(),
     /** What it says, or undefined while it is hidden. */
     text: () => (dialog.open ? [h2.textContent, b.textContent + span.textContent, note.textContent] : undefined),
   };
@@ -102,6 +113,11 @@ test.each([
   const reloaded = open();
   say(start(all[name], all[name].last));
   expect(reloaded.text()).toEqual(expected);
+});
+
+test('shows a game that was already over', () => {
+  const { text } = open(start(all.deck, all.deck.last));
+  expect(text()).toEqual(['The deck ran out', '24 of 25', '']);
 });
 
 test('a new game clears it, and shows its own ending', () => {
