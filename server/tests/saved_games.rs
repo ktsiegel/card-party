@@ -7,7 +7,7 @@ use hanabi_engine::{
     terminate_game, variant_from_recipe,
 };
 use hanabi_server::messages::{Avatar, Name, SeatToken};
-use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, SavedSeat, Status, TokenHash};
+use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, SavedSeat, TokenHash};
 use helpers::{Random, action};
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
@@ -125,9 +125,9 @@ impl Game {
         self.state.end.is_some()
     }
 
-    fn save(&self, store: &SavedGames, status: Status) {
+    fn save(&self, store: &SavedGames) {
         let now = SystemTime::now();
-        store.save(&self.code(), status, &self.saved, now).unwrap();
+        store.save(&self.code(), &self.saved, now).unwrap();
     }
 
     fn play_move(&mut self) {
@@ -217,12 +217,7 @@ fn victim() {
     while games.iter().any(|game| !game.finished()) {
         for game in games.iter_mut().filter(|game| !game.finished()) {
             game.play_move();
-            let status = if game.finished() {
-                Status::Finished
-            } else {
-                Status::Playing
-            };
-            game.save(&store, status);
+            game.save(&store);
             writeln!(stderr, "{} {}", game.number, game.saved.moves.len()).unwrap();
         }
     }

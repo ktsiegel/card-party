@@ -3,7 +3,7 @@
 //! `apply` saves a move before the game changes, so a move that can't be saved never happened:
 //!
 //! ```ignore
-//! game.apply(seat, action, |status, saved| store.save(code, status, saved, now))?;
+//! game.apply(seat, action, |saved| store.save(code, saved, now))?;
 //! // Send each seat `game.last_move(seat)`.
 //! ```
 //!
@@ -11,7 +11,7 @@
 //! - Hold the room's lock from its check of the game's number until `apply` returns. A restart must
 //!   save its new game under the same lock, or the old game's save could replace the new one's.
 //! - Don't let `apply` be cancelled halfway. In an async handler, run it inside one `spawn_blocking`.
-//! - Save a new game with `status` and `saved` before showing it to anyone.
+//! - Save what `saved` returns for a new game before showing it to anyone.
 //! - `apply` answers a failed save with `ServerError` only, so log the reason in `save`.
 //!
 //! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
@@ -99,7 +99,7 @@ impl GameSession {
         &mut self,
         seat: PlayerIndex,
         action: PlayerAction,
-        save: impl FnOnce(Status, &SavedGame) -> Result<(), Error>,
+        save: impl FnOnce(&SavedGame) -> Result<(), Error>,
     ) -> Result<(), ErrorCode> {
         if self.state.end.is_none() && seat.index() != self.state.active_player_index {
             return Err(ErrorCode::NotYourTurn);
@@ -112,7 +112,7 @@ impl GameSession {
         apply_action(&mut next.state, seat.index(), &action, None)
             .map_err(|_| ErrorCode::IllegalMove)?;
         next.saved.moves.push(SavedMove::Action(action, None));
-        save(next.status(), &next.saved).map_err(|_| ErrorCode::ServerError)?;
+        save(&next.saved).map_err(|_| ErrorCode::ServerError)?;
         *self = next;
         Ok(())
     }
@@ -232,7 +232,7 @@ mod tests {
         action: PlayerAction,
     ) -> Result<GameSession, ErrorCode> {
         let mut next = copy(game);
-        next.apply(seat, action, |_, _| Ok(())).map(|()| next)
+        next.apply(seat, action, |_| Ok(())).map(|()| next)
     }
 
     /// The game after a random legal move. It is mostly a sensible one, unless they are careless.
@@ -404,7 +404,7 @@ mod tests {
             (0, clue(4, 1), ErrorCode::IllegalMove), // To nobody.
             (0, discard, ErrorCode::IllegalMove), // With all 8 clues left.
         ] {
-            let result = game.apply(seat(seat_index), action, |_, _| panic!("saved"));
+            let result = game.apply(seat(seat_index), action, |_| panic!("saved"));
             assert_eq!(result, Err(error));
             assert_same(&game, &before);
         }
@@ -418,14 +418,13 @@ mod tests {
             .unwrap();
         let before = copy(&game);
         let play = |order| action(json!({ "type": "play", "order": order }));
-        let failed = game.apply(seat(0), play(0), |_, _| Err(Error::Damaged));
+        let failed = game.apply(seat(0), play(0), |_| Err(Error::Damaged));
         assert_eq!(failed, Err(ErrorCode::ServerError));
         assert_same(&game, &before);
 
         // It is still their turn, and they can choose another card.
         let mut saves = vec![];
-        let mut save = |status, saved: &SavedGame| {
-            assert_eq!(status, Status::Playing);
+        let mut save = |saved: &SavedGame| {
             saves.push(to_value(saved).unwrap());
             Ok(())
         };
