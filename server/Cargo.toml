@@ -10,6 +10,8 @@ publish = false
 unsafe_code = "forbid"
 
 [dependencies]
+# The operating system's secure random numbers, for shuffling.
+getrandom = "0.4"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
 hanabi-protocol = { path = "../vendor/hanabi-live/server/protocol" }
 # "bundled" compiles SQLite into the server, which needs a C compiler.

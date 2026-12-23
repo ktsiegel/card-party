@@ -216,6 +216,7 @@ dependencies = [
 name = "hanabi-server"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
  "hanabi-engine",
  "hanabi-protocol",
  "rusqlite",
