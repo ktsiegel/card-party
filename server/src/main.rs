@@ -55,6 +55,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
 
     let server = Arc::new(Server {
         live: Mutex::new(live),
+        doors: Mutex::default(),
         origin: setting("HANABI_ORIGIN", &format!("http://{address}"))?,
         behind_fly,
     });

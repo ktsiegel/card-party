@@ -1,22 +1,32 @@
 //! The `/socket` connections: who may open one, and what goes in and out of it.
 
+use crate::limits::{Allowance, Doors, Limit};
 use crate::live::{Live, Player};
-use crate::messages::{MAX_CLIENT_BYTES, RoomCode};
+use crate::messages::{MAX_CLIENT_BYTES, RoomCode, ServerMessage};
 use crate::rooms::{Connection, HOLD};
+use axum::body::Bytes;
 use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{ConnectInfo, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 use tokio::time::{self, Instant};
 
-/// How long sending one message may take.
-const SEND: Duration = Duration::from_secs(25);
+/// How often every browser is sent a ping, which it answers by itself, and `alive`, for the page.
+const PING: Duration = Duration::from_secs(10);
+/// A connection ends when nothing came from the browser for this long.
+const SILENCE: Duration = Duration::from_secs(25);
+/// Everything that a browser sends counts, before it is read. Beyond this, its connection ends.
+const MESSAGES: Limit = Limit {
+    burst: 50,
+    refill: Duration::from_millis(200),
+};
 
 pub struct Server {
     pub live: Mutex<Live>,
+    pub doors: Mutex<Doors>,
     /// Our own site, such as "https://example.com". Pages of other sites can't open a connection.
     pub origin: String,
     /// Only true if every request comes through Fly.io's proxy. Otherwise, players could choose
@@ -46,7 +56,12 @@ impl Server {
             minutes.tick().await;
             // A panic is already logged, and the next minute tries again.
             let _ = self.with_live(Live::delete_expired).await;
+            self.doors().forget(Instant::now().into_std());
         }
+    }
+
+    fn doors(&self) -> MutexGuard<'_, Doors> {
+        self.doors.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     fn address(&self, connection: SocketAddr, headers: &HeaderMap) -> Option<IpAddr> {
@@ -79,18 +94,63 @@ pub async fn open(
     let Some(address) = server.address(connection, &headers) else {
         return StatusCode::BAD_REQUEST.into_response();
     };
+    let Some(visit) = Visit::start(server, address) else {
+        return StatusCode::TOO_MANY_REQUESTS.into_response();
+    };
     upgrade
+        // The default of 128 KB for each connection would add up to 64 MB.
+        .read_buffer_size(4096)
         .max_message_size(MAX_CLIENT_BYTES)
         .max_frame_size(MAX_CLIENT_BYTES)
-        .on_upgrade(move |socket| run(server, socket, address))
+        .on_upgrade(move |socket| run(visit, socket))
 }
 
-async fn run(server: Arc<Server>, mut socket: WebSocket, address: IpAddr) {
-    let (player, mut queue) = Player::new(address);
+/// A connection that `Doors` has counted, until this is dropped.
+struct Visit {
+    server: Arc<Server>,
+    address: IpAddr,
+}
+
+impl Visit {
+    fn start(server: Arc<Server>, address: IpAddr) -> Option<Self> {
+        let allowed = server.doors().open(address, Instant::now().into_std());
+        allowed.then(|| Self { server, address })
+    }
+}
+
+impl Drop for Visit {
+    fn drop(&mut self) {
+        self.server.doors().close(self.address);
+    }
+}
+
+async fn run(visit: Visit, mut socket: WebSocket) {
+    let start = Instant::now();
+    let (player, mut queue) = Player::new(visit.address, start.into_std());
+    let server = visit.server.clone();
     let mut browser = Browser { server, player };
+    let mut messages = Allowance::new(start.into_std());
+    let mut last_heard = start;
+    let mut pings = time::interval_at(start + PING, PING);
     loop {
+        // Sending can also take forever, if the browser stops reading.
+        let deadline = last_heard + SILENCE;
         tokio::select! {
+            () = time::sleep_until(deadline) => return,
+            _ = pings.tick() => {
+                let alive = Message::Text(ServerMessage::Alive {}.to_json().into());
+                for message in [Message::Ping(Bytes::new()), alive] {
+                    let sent = time::timeout_at(deadline, socket.send(message)).await;
+                    if !matches!(sent, Ok(Ok(()))) {
+                        return;
+                    }
+                }
+            }
             message = socket.recv() => {
+                last_heard = Instant::now();
+                if !messages.take(MESSAGES, last_heard.into_std()) {
+                    return;
+                }
                 let text = match message {
                     Some(Ok(Message::Text(text))) => text,
                     Some(Ok(Message::Binary(_))) => "".into(), // Refused like any bad message.
@@ -111,7 +171,7 @@ async fn run(server: Arc<Server>, mut socket: WebSocket, address: IpAddr) {
             message = queue.recv() => {
                 let last = message.is_none();
                 let message = message.map_or(Message::Close(None), Message::Text);
-                let sent = time::timeout(SEND, socket.send(message)).await;
+                let sent = time::timeout_at(deadline, socket.send(message)).await;
                 if last || !matches!(sent, Ok(Ok(()))) {
                     return;
                 }
@@ -159,6 +219,7 @@ mod tests {
         let live = Live::restore(store, Instant::now().into_std()).unwrap();
         Arc::new(Server {
             live: Mutex::new(live),
+            doors: Mutex::default(),
             origin: String::new(),
             behind_fly: false,
         })
@@ -166,7 +227,7 @@ mod tests {
 
     /// A browser that has sent this message, and what it is sent from then on.
     async fn browser(server: &Arc<Server>, message: String) -> (Browser, Receiver<Utf8Bytes>) {
-        let (player, queue) = Player::new([192, 0, 2, 1].into());
+        let (player, queue) = Player::new([192, 0, 2, 1].into(), std::time::Instant::now());
         let mut browser = Browser {
             server: server.clone(),
             player,
