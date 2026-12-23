@@ -849,7 +849,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       ],
       // It stamps.
       manner: { pace: 1, bounce: 1.1, hop: 0.9, weight: 1.35, waddle: 0.03, step: 0.08 },
-      moves: { hmm: STRAIN, wave: WHOLE_BODY_WAVE },
+      moves: { nope: NEARLY, hmm: STRAIN, wave: WHOLE_BODY_WAVE },
     };
   },
 
@@ -941,16 +941,17 @@ function pulse(seconds: number, period: number, length: number): number {
 
 /**
  * How far each part of a pose goes. Everything is 0 at rest. `elbows` sticks them out, to show from behind,
- * `swing` goes from -1 at the top of a golf swing through 0 at the ball to 1, and `pep` brings out the manner.
+ * `akimbo` holds them as wide as they go, for hands on hips,
+ * `swing` goes from -1 at the top of a golf swing through 0 at the ball to 1, `tap` lifts the toes of a foot, and `pep` brings out the manner.
  */
 const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'yaw', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
-  'swing', 'grip', 'sway', 'lift', 'elbows', 'hips', 'pep',
+  'swing', 'grip', 'sway', 'lift', 'elbows', 'akimbo', 'hips', 'tap', 'pep',
 ] as const;
 type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-type Place = 'rest' | 'crossed' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'crown' | 'grip' | 'floss';
+type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'crown' | 'grip' | 'floss';
 
 interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -975,6 +976,8 @@ interface Action {
 /** Side on, so that the club swings along the table and not into it. */
 const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 1.5, lean: 0.12, nod: 0.34 };
 const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.25, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** Hands on hips, chest out. */
+const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
 /** When the club comes down to the ball. */
 const IMPACT = 1.45;
 
@@ -983,9 +986,9 @@ const MOVES: Record<ActionId, Action> = {
     still: 1,
     end: 2.5,
     poses: [
-      [0, { hands: 'out', squash: -0.05, nod: -0.16, shut: 0.3, flat: 1 }],
-      [0.28, { hands: 'crossed', elbows: 1, flat: 1, squash: 0.06, nod: 0.04, shut: 0.4, pep: 0.6, speed: 15, shake: [['turn', 0.95, 1.6]] }],
-      [1.95, { hands: 'crossed', elbows: 1, flat: 1, squash: -0.03, nod: -0.22, tilt: 0.12, shut: 1 }],
+      [0, { hands: 'out', squash: 0.05, nod: 0.08, shut: 0.3, flat: 1 }],
+      [0.2, { ...AKIMBO, nod: 0.04, shut: 0.4, speed: 15, shake: [['turn', 0.95, 1.6], ['tap', 0.4, 3.2]] }],
+      [1.95, { ...AKIMBO, nod: -0.22, tilt: 0.12, shut: 1 }],
     ],
   },
   yay: {
@@ -1051,6 +1054,18 @@ const MOVES: Record<ActionId, Action> = {
       [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
     ],
   },
+};
+
+/** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
+const NEARLY: Action = {
+  still: 2,
+  end: 3,
+  poses: [
+    MOVES.nope.poses[0]!,
+    [0.2, { ...AKIMBO, nod: 0.36, lean: 0.06, shut: 0.3, speed: 15, shake: [['tilt', 0.13, 3.4], ['twist', 0.2, 3.4]] }],
+    [0.95, MOVES.nope.poses[1]![1]],
+    [2.45, MOVES.nope.poses[2]![1]],
+  ],
 };
 
 /** Hmm for arms too short to scratch a head: two tries, then the head comes down to the claw, for nothing. */
@@ -1257,13 +1272,21 @@ export function makeAvatar(name: AvatarName): Avatar {
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(neck);
-  const front = bodyClay.touch(0, 0.78).z;
   const belly = bodyClay.touch(0, 0.6).z;
   const overEye = headClay.touch(eye[0] * 0.85, eye[1] + 0.1).add(new Vector3(0, 0, 0.03));
   // The top of the head, behind any ears and beside any plates.
   const atCrown = headClay.over(0.13, -0.26);
   atCrown.addScaledVector(headClay.normal(atCrown), 0.1);
   const atChin = headClay.touch(0.02, Math.min(eye[1] - 0.4, 1.09), 0.3).add(new Vector3(0, -0.03, 0.08));
+  /** How far a hand goes on past its bone, and so how far off the hip that has to be for the two to touch. */
+  let fist = 0;
+  for (const part of animal.arm.parts) {
+    const points = part.getAttribute('position');
+    for (let i = 0; i < points.count; i++) fist = Math.max(fist, new Vector3().fromBufferAttribute(points, i).sub(hand).dot(lowerWay) - 0.03);
+  }
+  // At the side, a little to the front.
+  const onHip = bodyClay.touch(0, 0.4, 1.4);
+  onHip.addScaledVector(bodyClay.normal(onHip), fist);
   // Flossing arms go round the body, wherever it is widest.
   const girth = { side: bodyClay.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.2, back: 0.2 - bodyClay.touch(0, 0.4, Math.PI).z };
   /** Where the arms are in their swing from one side, -1, to the other, and which passes in front. */
@@ -1272,7 +1295,7 @@ export function makeAvatar(name: AvatarName): Avatar {
   /** For the hand at +x. The other's is its mirror image, but for `side`, which keeps the two from colliding. */
   const places: Record<Place, (side: number) => Vector3> = {
     rest: () => hand.clone(),
-    crossed: (side) => new Vector3(-0.2, 0.79 + 0.05 * side, front + 0.07 + 0.1 * side),
+    hip: () => onHip.clone(),
     low: () => new Vector3(shoulder.x + 0.32, 0.45, 0.25),
     high: () => new Vector3(shoulder.x + 0.82, 1.6, 0.32),
     wave: () => new Vector3(shoulder.x + 0.85, 1.92, -0.1),
@@ -1390,7 +1413,7 @@ export function makeAvatar(name: AvatarName): Avatar {
 
   /** Moves a hand out of the body and head, but not from where it rests. */
   function clear(point: Vector3, side: number): Vector3 {
-    const gap = 0.11 * smoothstep(point.distanceTo(placeHand('rest', side)), 0.02, 0.25);
+    const gap = MathUtils.lerp(0.11, fist, MathUtils.clamp(now('akimbo'), 0, 1)) * smoothstep(point.distanceTo(placeHand('rest', side)), 0.02, 0.25);
     if (!gap) return point;
     point.addScaledVector(bodyClay.normal(point), Math.max(0, gap - bodyClay.distance(point)));
     const still = point.clone().sub(neck).applyQuaternion(head.quaternion.clone().invert()).add(neck);
@@ -1415,18 +1438,22 @@ export function makeAvatar(name: AvatarName): Avatar {
     const end = line.multiplyScalar(length * longer).add(shoulder);
     // Elbows go out to the side only as far as the hand has left its rest.
     const out = MathUtils.clamp(now('elbows'), 0, 1) * smoothstep(end.distanceTo(hand), 0.05, 0.3);
-    // They hang down for a hand at the chest, and rise with it.
+    // They hang down for a low hand, and rise with it.
     const rise = MathUtils.clamp((end.y - shoulder.y) * 1.6, 0, 1);
     const elbowAt = new Vector3(0.6 + 0.3 * rise, -0.8 + 0.9 * rise, 0.45 - 0.15 * rise);
     // A hand on top of the head holds its elbow high and wide.
     const above = smoothstep(end.y - end.x, 1.2, 1.7) * smoothstep(-end.z, -0.15, 0.1);
     elbowAt.lerp(new Vector3(1.9, 1.75, -0.6), above);
     middle.lerp(elbowAt.multiplyScalar(a * Math.min(stretch, 1.2)).add(shoulder), out);
+    // For a hand on a hip it is far enough out to leave a gap beside the body, or as far as a short arm goes.
+    const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
+    const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(shoulder).clampLength(0, a * stretch * 1.1).add(shoulder);
+    middle.lerp(wide, akimbo);
     // An arm swinging past the belly bends round it.
     const buried = 0.13 - bodyClay.distance(middle);
     if (buried > 0) middle.addScaledVector(bodyClay.normal(middle), buried * smoothstep(Math.abs(now('hips')), 0, 0.05));
     // An arm far too short flails beside whatever it can't get to.
-    const short = out * smoothstep(wanted / stretch, 1, 1.2);
+    const short = Math.max(out, akimbo) * smoothstep(wanted / stretch, 1, 1.2);
     end.x += 0.2 * short;
     end.y += 0.1 * short * Math.sin((clock ?? 0) * 24 + arm.side);
     // The elbow lags a little, which hides the moment an arm passes straight and bends the other way.
@@ -1492,8 +1519,9 @@ export function makeAvatar(name: AvatarName): Avatar {
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.
         const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(stride) * (i ? 1 : -1));
-        foot.position.y = 0.1 + height * 0.12 + step;
-        foot.rotation.x = height * 0.5 + step * 3;
+        const toes = i ? Math.max(0, now('tap')) : 0;
+        foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
+        foot.rotation.x = height * 0.5 + step * 3 - toes;
       });
       chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
       // Arms too short to dance leave it all to the hips.
