@@ -1,5 +1,6 @@
 import { AdditiveBlending, Color, Group, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
 import { exp, positionGeometry, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { makeQuiet } from '../../shaders';
 import { type Frame, type Setting, TABLE_TOP } from '../setting';
 import { flash, seededRandom, time, UNREFLECTED } from '../shared';
 import { makeBody } from './body';
@@ -101,11 +102,10 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
   let prepared = false;
   /** The wreck should show, but isn't ready. */
   let waiting = false;
-  /**
-   * When this is 2, the pieces are made and drawn once, still in their places, so that the blast doesn't have to
-   * wait for that. The next frame clears them.
-   */
-  let warmUp = 2;
+  /** The pieces have to be made and drawn, so that the blast doesn't have to wait for that. */
+  let cold = true;
+  /** Set while they are drawn for that. It tells when their shaders are ready. */
+  let warm: (() => boolean) | undefined;
   /** The share of the fuse that was left at the last wrong card. */
   let before = 1;
   const burnt = (): number => Math.min(1, sinceStrike.value / BURN);
@@ -128,7 +128,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       body.scale.setScalar(size);
       // Everything else may have moved too, so the pieces have to be worked out again.
       if (!exploded) prepared = false;
-      warmUp = 2;
+      cold = true;
     },
     strike() {
       if (strikes === STRIKES) return;
@@ -161,15 +161,19 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
         explosions.set(table, explosion);
         group.add(explosion.group);
         prepared = false;
-        warmUp = 2;
+        cold = true;
       }
-      if (strikes < STRIKES && warmUp > 0) {
-        if (warmUp === 2) {
+      if (strikes < STRIKES) {
+        if (cold) {
           explosion.prepare(collar, body.position, quality);
-          explosion.show(-1);
-        } else explosion.clear();
-        warmUp--;
-      }
+          explosion.warmUp();
+          warm = makeQuiet(2);
+          cold = false;
+        } else if (warm?.()) {
+          explosion.clear();
+          warm = undefined;
+        }
+      } else warm = undefined;
       sinceStrike.value += delta;
       /** Seconds since the blast, negative before it. */
       const age = strikes < STRIKES ? -LONG_AGO : sinceStrike.value - BURN - BEAT;
