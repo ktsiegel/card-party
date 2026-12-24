@@ -181,7 +181,7 @@ body {
   }
 }
 /* Narrow like a phone: everything is above the lake, where an on-screen keyboard doesn't cover it. */
-@media (max-width: 500px) {
+@media (max-width: 500px), (max-width: 600px) and (min-height: 481px) {
   #start {
     justify-content: start;
     padding-top: 1.5rem;
@@ -720,6 +720,10 @@ body {
     align-self: end;
     gap: 0;
     margin: 0;
+  }
+  /* Long names reach past their column on both sides, and don't widen it. */
+  #seats li {
+    grid-template-columns: 100%;
   }
   #seats p {
     align-content: start;
@@ -1862,9 +1866,9 @@ body {
     content: '▾';
     text-indent: 0;
   }
-  /* All in one row, also on small phones. */
+  /* Five colors and the numbers are one row in most windows this low. */
   #giving .options label {
-    min-width: 2rem;
+    min-width: clamp(2rem, 5vw, 2.25rem);
   }
   #giving form .people {
     margin-left: 2.4rem;

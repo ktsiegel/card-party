@@ -1,4 +1,4 @@
-import { Box3, Light, Vector4 } from 'three/webgpu';
+import { Box3, Light, MathUtils, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -75,6 +75,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   let layout: Layout | undefined;
   /** The picture is as low as a phone held sideways. style.css has the same limit for the panels. */
   let low = false;
+  /** How much of the way to the edge a name can go in a low picture, from 0 to 1. */
+  let room = 1;
   function arrange(): void {
     layout = table.layout;
     const laid = layout.players.length === seated.length;
@@ -92,7 +94,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
-      sprite.position.set(x + at.x, Math.min(at.y ?? Infinity, (animal.top + 0.4) * scale), z);
+      sprite.position.set(x + at.x * room, Math.min(at.y ?? Infinity, (animal.top + 0.4) * scale), z);
     });
     group.visible = laid;
   }
@@ -106,8 +108,10 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       lit = true;
     }
     const { width, height } = frame.viewport;
-    if (table.layout !== layout || low !== height <= 500) {
-      low = height <= 500;
+    const nowLow = height <= 500;
+    const nowRoom = nowLow ? MathUtils.clamp((width / height - 1.7) / 0.4, 0, 1) : 1;
+    if (table.layout !== layout || low !== nowLow || room !== nowRoom) {
+      [low, room] = [nowLow, nowRoom];
       arrange();
     }
     /** A CSS pixel, as a share of the distance. */
