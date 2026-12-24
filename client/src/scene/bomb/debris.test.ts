@@ -90,6 +90,26 @@ test('heavy pieces bounce off the deck, and cards sail down slowly', () => {
   expect(card.thuds).toBe(0);
 });
 
+test('a card that falls in the water comes up once and lies still, without hopping', () => {
+  for (const tilt of [0, 0.4, 1.2]) {
+    const turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), tilt);
+    const card = box([0.8, 0.02, 1.1], { position: new Vector3(0, 3, -9), turn, density: 3, flutter: 1.6 });
+    const debris = new Debris([card], DOCK, []);
+    let [rising, turns, highest] = [false, 0, -Infinity];
+    while (!debris.done) {
+      debris.step();
+      if (!card.wet || card.asleep) continue;
+      if (card.v.y > 0.05 !== rising) [rising, turns] = [!rising, turns + 1];
+      if (turns) highest = Math.max(highest, card.p.y);
+    }
+    // Down, up, and still.
+    expect(turns).toBe(2);
+    expect(highest).toBeLessThan(DOCK.water + 0.02);
+    expect(card.p.y).toBeCloseTo(DOCK.water, 1);
+    expect(Math.abs(card.direction(1, new Vector3()).y)).toBeGreaterThan(0.98);
+  }
+});
+
 test('beams that cross edge on edge stop each other', () => {
   // Both turned onto an edge, the upper one across the lower.
   const lower = box([2, 0.3, 0.3], { density: undefined, position: new Vector3(0, 1, 0), turn: new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), Math.PI / 4) });
