@@ -1,6 +1,6 @@
 /* Pulling the page down doesn't load it again. */
 html {
-  overscroll-behavior: none;
+  overscroll-behavior-y: none;
 }
 body {
   margin: 0;

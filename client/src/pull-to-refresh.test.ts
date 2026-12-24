@@ -22,6 +22,7 @@ test('stops a pull at the top, and leaves scrolling and zooming alone', () => {
     return send('touchmove', 100 + x, 100 + y);
   };
   expect(stopped(2, 20)).toBe(true);
+  expect(stopped(0, 2)).toBe(false); // A tap.
   expect(stopped(2, -20)).toBe(false);
   expect(stopped(20, 2)).toBe(false);
   expect(stopped(2, 20, { scrollTop: 50 })).toBe(false);
