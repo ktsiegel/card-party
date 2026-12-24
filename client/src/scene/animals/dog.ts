@@ -23,6 +23,7 @@ export function dog(): Parts {
     limb({ color: brown }, [[0.28, 1.84, -0.03], [0.5, 1.82, 0.02], [0.63, 1.52, 0.08], [0.6, 1.18, 0.14]], [0.09, 0.14, 0.19, 0.14], 0.5),
   );
   return {
+    clay: { body, head },
     body: [
       body.mesh(34),
       ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.35, 0.055),
@@ -38,11 +39,11 @@ export function dog(): Parts {
       head.dot(NOSE, 0, 1.4, [0.095, 0.07, 0.065]),
       ...head.blush(0, 1.27, 0.85),
     ],
-    face: [...head.eyes(0.22, 1.54, 0.105), ...head.smile(1.29, 0.17, 0.07)],
-    arm: [
-      bent(body, fur, [0.33, 0.8, 0.05], [0.52, 0.58, 0.1], [0.48, 0.34, 0.26], [0.12, 0.115, 0.12]),
-      ball({ color: white }, [0.475, 0.31, 0.28], [0.13, 0.12, 0.13]),
-    ],
+    eye: [0.22, 1.54, 0.105],
+    face: [...head.smile(1.29, 0.17, 0.07)],
+    arm: bent(body, fur, [0.33, 0.8, 0.05], [0.52, 0.58, 0.1], [0.48, 0.34, 0.26], [0.12, 0.115, 0.12], {
+      more: [ball({ color: white }, [0.475, 0.31, 0.28], [0.13, 0.12, 0.13])],
+    }),
     loose: [
       ...ears(ear, [0.36, 1.84, 0], [0.6, 1.18, 0.14], 0.16),
       {
@@ -50,5 +51,8 @@ export function dog(): Parts {
         on: 'hips', pivot: [0, 0.24, -0.38], tip: [0.2, 0.7, -0.6], wag: 0.45,
       },
     ],
+    itch: 1.02,
+    // Eager, with a tail that says so.
+    manner: { pace: 1.15, bounce: 1.2, hop: 1, weight: 1 },
   };
 }
