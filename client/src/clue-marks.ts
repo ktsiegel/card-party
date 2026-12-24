@@ -3,7 +3,7 @@
 import { type CardState, START_CARD_RANK, type Variant } from '@hanabi-live/game';
 import { BURSTS, DARK, drawBurst, drawPicture, drawSkyline, HEIGHT, NUMBERS, WIDTH } from './card-face.ts';
 import { seededRandom } from './scene/shared.ts';
-import { DOUBLE, PALM, PEONY, RINGS, suitLook } from './suits.ts';
+import { DOUBLE, PALM, PEONY, RINGS, type SuitLook, suitLook } from './suits.ts';
 
 type Context = CanvasRenderingContext2D;
 
@@ -57,14 +57,16 @@ function stamp(context: Context, path: Path2D, line: number, colors: readonly st
   context.restore();
 }
 
+/** Rainbow has its stripes twice: for its number, and for its symbol. */
+const inkOf = ({ ink }: SuitLook) => (ink && ink.length > 8 ? ink.slice(ink.length / 2) : ink);
+
 /** A suit's symbols side by side, in the space of one. */
 function drawSuit(context: Context, variant: Variant, suitIndex: number, x: number, y: number, size: number): void {
-  const { symbols, colors, ink } = suitLook(variant, suitIndex);
-  // Rainbow has its stripes twice: for its number, and for its symbol.
-  const paint = ink && ink.length > 8 ? ink.slice(ink.length / 2) : ink;
+  const look = suitLook(variant, suitIndex);
+  const { symbols, colors } = look;
   const each = size * [1, 0.62, 0.45][symbols.length - 1]!;
   symbols.forEach((symbol, i) => {
-    const fill = paint ?? [symbols.length > 1 ? (colors[i] ?? '#ffffff') : colors[0]!];
+    const fill = inkOf(look) ?? [symbols.length > 1 ? (colors[i] ?? '#ffffff') : colors[0]!];
     stamp(context, new Path2D(symbol), 0, fill, [x + (i - (symbols.length - 1) / 2) * 130 * each, y, each]);
   });
 }
@@ -114,7 +116,7 @@ export function drawKnown(variant: Variant, { suits, ranks }: Known, width: numb
     }
   }
   if (rank !== undefined) {
-    const paint = look ? (look.ink ?? colors.slice(0, look.symbols.length)) : SILVER;
+    const paint = look ? (inkOf(look) ?? colors.slice(0, look.symbols.length)) : SILVER;
     for (const turn of [0, Math.PI]) {
       context.save();
       context.rotate(turn);

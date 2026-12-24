@@ -129,9 +129,20 @@ test('your own cards show what is known about them, and pictures that no card ha
   await nextFrame();
   expect(pictureOf(first)).toEqual([{ picture: known(1) }]);
   cards.show(second, red1);
-  expect(freed).toBe(0);
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
   gone.dispatchEvent({ type: 'dispose' } as never); // As `retire` does.
+  expect(freed).toBe(0); // The next pictures still need its shaders.
+  vi.runAllTimers();
+  vi.useRealTimers();
   expect(freed).toBe(2);
+
+  // Before the fronts of others, and not at all if it changes again first.
+  cards.make(rainbow1);
+  drawn.length = 0;
+  cards.mark(first, 2, known(2));
+  cards.mark(first, 3, known(3));
+  await nextFrame();
+  expect(drawn).toEqual([known(3)]);
   cards.show(first);
   expect(first.material).toBe(plain);
 });
