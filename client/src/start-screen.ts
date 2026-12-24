@@ -14,7 +14,7 @@ const STOPPED: Partial<Record<View['status'], string>> = {
 /** Which field to correct, if any, and what to say. */
 const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>> = {
   invalidName: ['name', 'Some characters in that name don’t work here. Try only letters and numbers.'],
-  nameTaken: ['name', 'Someone in that room already has this name. Choose another.'],
+  nameTaken: ['name', 'Someone in that room is using this name. If that’s you, close the game there and try again in a minute. If not, choose another.'],
   wrongCode: ['code', 'No room has that code. Check it, or ask your friend for it again.'],
   roomFull: ['code', 'That room is full. Join another, or create your own.'],
   serverFull: [undefined, 'There are too many rooms right now. Try again in a few minutes.'],

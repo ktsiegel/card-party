@@ -149,7 +149,14 @@ impl Live {
                 if let Some(wait) = player.wrong_codes.wait(WRONG_CODES, now) {
                     return Err(Refused::For(wait));
                 }
-                let joined = self.rooms.join(code, name, player.address, now);
+                let store = &self.store;
+                let room = code.clone();
+                let change_token = |game: &mut GameSession, seat, token| {
+                    game.change_token(seat, token, |saved| save(store, &room, saved))
+                };
+                let joined = self
+                    .rooms
+                    .join(code, name, player.address, now, change_token);
                 if matches!(joined, Err(Refused::Because(ErrorCode::WrongCode))) {
                     player.wrong_codes.take(WRONG_CODES, now);
                 }
