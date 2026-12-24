@@ -21,8 +21,9 @@ export interface Loose {
   on: 'head' | 'hips';
   pivot: Point;
   tip: Point;
-  /** Radians it turns by now and then, or all the time. */
+  /** Radians it turns by now and then. */
   twitch?: number;
+  /** Radians it turns by all the time when lively, which is about a third as far at rest. */
   wag?: number;
 }
 

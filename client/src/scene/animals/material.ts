@@ -6,6 +6,7 @@ import { flash, type Float, type Vec2, type Vec3 } from '../shared';
 /**
  * Felt, for all animals. The lanterns' and the fireworks' light is worked out here, not by the renderer's own
  * lights, so that it can stop at the animals' bodies, never bleach an arm close to a lantern, and wrap softly.
+ * Its `lightsNode` has to leave out the lights marked by `standIn`, or they would light it twice.
  */
 function makeFelt(): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
