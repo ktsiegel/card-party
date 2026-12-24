@@ -45,7 +45,7 @@ export function showAvatarActions(
 
   const update = (): void => {
     const { game, latest } = connection.view();
-    panel.hidden = !game;
+    panel.hidden = !game || !!game.watching;
     if (latest === handled) return;
     handled = latest;
     if (game && latest?.type === 'avatarAction') {

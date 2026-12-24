@@ -4,19 +4,20 @@
 //! All of it is behind one lock (`socket::Server`), and every message is put in its queue while the
 //! lock is held. So each browser is told of changes in the order in which they happened.
 //!
-//! Only `deliver` puts messages for a player in a queue, and it checks who may see each one.
+//! Only `deliver` puts messages for someone in a room in a queue, and it checks who may see each one.
 //!
 //! A queue ends its connection by having no sender left. A browser without a seat keeps its own
 //! sender, in `Player`. With a seat, `Live` has it, so that it can end the connection.
 
 use crate::game_session::GameSession;
 use crate::limits::{Allowance, Limit};
-use crate::messages::{Audience, ClientMessage, ErrorCode, RoomCode, SeatToken, ServerMessage};
+use crate::messages::{
+    Audience, ClientMessage, ErrorCode, Place, RoomCode, SeatToken, ServerMessage,
+};
 use crate::messages::{VERSION, read_client_message};
 use crate::rooms::{Connection, ConnectionId, NewGame, Refused, Room, Rooms};
 use crate::saved_games::{self, SavedGame, SavedGames, Status};
 use axum::extract::ws::Utf8Bytes;
-use hanabi_protocol::PlayerIndex;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::time::{Duration, Instant, SystemTime};
@@ -148,7 +149,14 @@ impl Live {
                 if let Some(wait) = player.wrong_codes.wait(WRONG_CODES, now) {
                     return Err(Refused::For(wait));
                 }
-                let joined = self.rooms.join(code, name, player.address, now);
+                let store = &self.store;
+                let room = code.clone();
+                let change_token = |game: &mut GameSession, seat, token| {
+                    game.change_token(seat, token, |saved| save(store, &room, saved))
+                };
+                let joined = self
+                    .rooms
+                    .join(code, name, player.address, now, change_token);
                 if matches!(joined, Err(Refused::Because(ErrorCode::WrongCode))) {
                     player.wrong_codes.take(WRONG_CODES, now);
                 }
@@ -212,11 +220,11 @@ impl Live {
                     return Ok(()); // They hadn't seen the new game yet.
                 };
                 game.apply(index, action, |saved| save(&self.store, code, saved))?;
-                self.broadcast(code, |room, seat| room.game()?.1.last_move(seat).ok());
+                self.broadcast(code, |room, place| room.game()?.1.last_move(place).ok());
             }
             ClientMessage::Restart { game } => {
                 // The restart changes the seats.
-                let (_, index) = self.rooms.room(seat)?;
+                let index = self.rooms.seat(seat)?;
                 if self
                     .rooms
                     .restart(seat, game, now, deal(&self.store, code))?
@@ -227,7 +235,7 @@ impl Live {
             }
             ClientMessage::ReturnToLobby { game } => {
                 // This changes the seats, too.
-                let (_, index) = self.rooms.room(seat)?;
+                let index = self.rooms.seat(seat)?;
                 let returned = self.rooms.return_to_lobby(seat, game, now, &self.store);
                 if returned.inspect_err(|refused| {
                     if *refused == Refused::Because(ErrorCode::ServerError) {
@@ -248,7 +256,7 @@ impl Live {
                 self.send_room(code, now);
             }
             ClientMessage::AvatarAction { action } => {
-                let (_, index) = self.rooms.room(seat)?;
+                let index = self.rooms.seat(seat)?;
                 // Dropped without an error, which other parts of the page could take for theirs.
                 if actions.take(ACTIONS, now) {
                     self.broadcast(code, |_, _| {
@@ -283,10 +291,10 @@ impl Live {
         };
         deliver(&mut self.queues, id, Audience::Connection, &joined);
         // The game comes before the room, or the page would show the lobby for a moment.
-        if let Ok((room, seat)) = self.rooms.room(&connection)
+        if let Ok((room, place)) = self.rooms.room(&connection)
             && room.game().is_some()
         {
-            tell(&mut self.queues, id, seat, view(room, seat));
+            tell(&mut self.queues, id, place, view(room, place));
         }
         self.send_room(&code, now);
         player.seat = Some(connection);
@@ -304,9 +312,11 @@ impl Live {
         had_seat
     }
 
-    /// Tells everyone in a room what it looks like now, if it still exists.
+    /// Tells everyone in a room what it looks like now, if it still exists. In a lobby, those who wait for
+    /// a place first get any that is open.
     pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
-        self.broadcast(code, |room, seat| Some(room.message(seat, now)));
+        self.rooms.seat_watchers(code, now);
+        self.broadcast(code, |room, place| Some(room.message(place, now)));
     }
 
     fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
@@ -318,13 +328,13 @@ impl Live {
     fn broadcast(
         &mut self,
         code: &RoomCode,
-        message: impl Fn(&Room<GameSession>, PlayerIndex) -> Option<ServerMessage>,
+        message: impl Fn(&Room<GameSession>, Place) -> Option<ServerMessage>,
     ) {
         let Some(room) = self.rooms.room_by_code(code) else {
             return;
         };
-        for (id, seat) in room.connections() {
-            tell(&mut self.queues, id, seat, message(room, seat));
+        for (id, place) in room.connections() {
+            tell(&mut self.queues, id, place, message(room, place));
         }
     }
 
@@ -345,24 +355,24 @@ impl Live {
 
 type Queues = HashMap<ConnectionId, mpsc::Sender<Utf8Bytes>>;
 
-/// Sends a player a message. Without one, the server failed to make it, and they would miss
+/// Sends someone in a room a message. Without one, the server failed to make it, and they would miss
 /// something. So their connection ends, and they get everything again when they reconnect.
-fn tell(queues: &mut Queues, id: ConnectionId, seat: PlayerIndex, message: Option<ServerMessage>) {
+fn tell(queues: &mut Queues, id: ConnectionId, place: Place, message: Option<ServerMessage>) {
     match message {
-        Some(message) => deliver(queues, id, Audience::Seat(seat), &message),
+        Some(message) => deliver(queues, id, Audience::Place(place), &message),
         None => {
             // Without the engine's error, as it could name cards.
-            eprintln!("Couldn't show a player their game");
+            eprintln!("Couldn't show someone their game");
             queues.remove(&id);
         }
     }
 }
 
-/// Puts a message in a browser's queue, but only if `to` may see it. `to` is a seat for what the
+/// Puts a message in a browser's queue, but only if `to` may see it. `to` is a place for what the
 /// whole room is told. The connection ends if the queue is full.
 fn deliver(queues: &mut Queues, id: ConnectionId, to: Audience, message: &ServerMessage) {
     let allowed = match message.audience() {
-        Audience::Room => matches!(to, Audience::Seat(_)),
+        Audience::Room => matches!(to, Audience::Place(_)),
         audience => audience == to,
     };
     if !allowed {
@@ -375,9 +385,9 @@ fn deliver(queues: &mut Queues, id: ConnectionId, to: Audience, message: &Server
 }
 
 /// `gameStarted`.
-fn view(room: &Room<GameSession>, seat: PlayerIndex) -> Option<ServerMessage> {
+fn view(room: &Room<GameSession>, place: Place) -> Option<ServerMessage> {
     let (number, game) = room.game()?;
-    game.view(seat, number).ok()
+    game.view(place, number).ok()
 }
 
 /// Deals a new game, and saves it before anyone sees it.
@@ -402,6 +412,7 @@ fn save(store: &SavedGames, code: &RoomCode, game: &SavedGame) -> saved_games::R
 mod tests {
     use super::*;
     use crate::messages::Setting;
+    use hanabi_protocol::PlayerIndex;
     use std::path::Path;
 
     #[test]
@@ -471,18 +482,21 @@ mod tests {
 
     #[test]
     fn a_message_for_another_seat_is_held_back() {
-        let seat = |n| Audience::Seat(PlayerIndex::new(n).unwrap());
+        let seat = |n| Audience::Place(PlayerIndex::new(n).unwrap().into());
+        let watching = Audience::Place(Place::Watching);
         let error = || Refused::from(ErrorCode::WrongCode).into();
         let restarted = || ServerMessage::Restarted {
             seat: PlayerIndex::new(0).unwrap(),
         };
-        let room = || ServerMessage::Room {
-            seat: PlayerIndex::new(1).unwrap(),
+        let room_of = |seat| ServerMessage::Room {
+            seat,
             players: vec![],
+            watchers: vec![],
             host: PlayerIndex::new(0).unwrap(),
             variant: "r".to_owned().try_into().ok().unwrap(),
             setting: Setting::River,
         };
+        let room = || room_of(PlayerIndex::new(1));
         for (to, message, allowed) in [
             (seat(1), room(), true),
             (seat(0), room(), false),
@@ -490,6 +504,10 @@ mod tests {
             (Audience::Connection, error(), true),
             (seat(0), error(), false),
             (seat(1), restarted(), true),
+            (watching, room(), false),
+            (watching, room_of(None), true),
+            (seat(1), room_of(None), false),
+            (watching, restarted(), true),
         ] {
             let (sender, mut receiver) = mpsc::channel(1);
             let mut queues = Queues::from([(1, sender)]);

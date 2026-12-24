@@ -50,6 +50,7 @@
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "avatar": "tRex", "connected": true, "holdsSeat": true}],
+      "watchers": [],
       "host": 0,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"
@@ -62,9 +63,18 @@
         {"name": "Ben", "avatar": "hippo", "connected": false, "holdsSeat": false},
         {"name": "Zoë B. 2", "avatar": "sheep", "connected": true, "holdsSeat": true}
       ],
+      "watchers": ["Dan", "Eve"],
       "host": 0,
       "variant": "r-y-g-b-ra",
       "setting": "river"
+    },
+    {
+      "type": "room",
+      "players": [{"name": "Ana", "avatar": "tRex", "connected": true, "holdsSeat": true}],
+      "watchers": ["Dan"],
+      "host": 0,
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {
       "type": "gameStarted",
@@ -247,6 +257,7 @@
       "type": "room",
       "seat": 0,
       "players": [{"name": "", "connected": true}],
+      "watchers": [],
       "host": 0,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"
@@ -260,11 +271,12 @@
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "connected": true}],
+      "watchers": [],
       "host": 5,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"
     },
-    {"type": "room", "seat": 0, "players": [], "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake"},
+    {"type": "room", "seat": 0, "players": [], "watchers": [], "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake"},
     {
       "type": "room",
       "seat": 0,
@@ -276,6 +288,7 @@
         {"name": "Ana", "connected": true},
         {"name": "Ana", "connected": true}
       ],
+      "watchers": [],
       "host": 0,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"
@@ -284,6 +297,7 @@
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "connected": true, "token": "0123456789abcdef0123456789abcdef"}],
+      "watchers": [],
       "host": 0,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"
@@ -292,6 +306,7 @@
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "connected": true, "avatar": null}],
+      "watchers": [],
       "host": 0,
       "variant": "r-y-g-b-p",
       "setting": "nightLake"

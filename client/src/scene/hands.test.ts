@@ -362,6 +362,32 @@ test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, an arrow on each 
   });
 });
 
+test('someone who watches sees the front of every card, also of the hand closest to them', () => {
+  const game = store();
+  const { seat: _, events, ...rest } = started(20);
+  const known = new Map(recorded.moves.flatMap((move) => (move.events as { order?: number; identity?: object }[]).flatMap(({ order, identity }) => (identity ? [[order, identity] as const] : []))));
+  // As the server sends it: with every card.
+  say({ ...rest, events: (events as { type: string; order: number }[]).map((event) => (event.type === 'draw' ? { ...event, identity: known.get(event.order) ?? { suitIndex: 0, rank: 5 } } : event)) });
+  show(game());
+  frame(1280, 800);
+  const { state, seat, watching } = game();
+  expect([watching, seat]).toEqual([true, 0]);
+  for (const order of state.hands.flat()) {
+    const card = hands.find(order)!;
+    const towards = camera.position.clone().sub(card.position);
+    expect(card.getWorldDirection(new Vector3()).dot(towards)).toBeGreaterThan(0);
+  }
+  // From oldest to newest, as a player sees their own.
+  const across = state.hands[0]!.map((order) => seenAt(order, 1280, 800).x);
+  expect(across).toEqual(across.toSorted((a, b) => a - b));
+
+  say(started(20, 8));
+  show(game());
+  frame(1280, 800);
+  const own = hands.find(game().state.hands[YOU]![0]!)!;
+  expect(own.getWorldDirection(new Vector3()).dot(camera.position.clone().sub(own.position))).toBeLessThan(0);
+});
+
 test('waits for a table with as many players', () => {
   const game = store();
   say(started(0));

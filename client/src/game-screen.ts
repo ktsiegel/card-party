@@ -26,6 +26,7 @@ import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import type { Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
+import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
@@ -310,7 +311,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const animals = game ? animalsOf(game, view.room) : [];
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);
-    seats.setAway(animals.flatMap(({ name }, i) => (i > 0 && isAway(name, view.room) ? i : [])));
+    seats.setAway(animals.flatMap(({ name }, i) => ((i > 0 || game!.watching) && isAway(name, view.room) ? i : [])));
     const coming = game ? [] : (view.room?.players.map(({ avatar }) => avatar) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
     rehearsed = JSON.stringify(coming);
@@ -372,12 +373,14 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showClues(landed, clues, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
+  // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
+  const leave = () => {
+    if (game && connection.view().status === 'connected') connection.forgetSeat();
+  };
+  showWatching(now, find('watching'), leave);
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
-  // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
-  showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), () => {
-    if (game && connection.view().status === 'connected') connection.forgetSeat();
-  });
+  showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), leave);
 
   const sizes = new ResizeObserver(layTable);
   for (const panel of panels) sizes.observe(panel);

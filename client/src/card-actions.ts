@@ -2,7 +2,7 @@
 
 import { type CardOrder, isDiscardAllowed } from '@hanabi-live/game';
 import { Vector3 } from 'three/webgpu';
-import type { Connection, Game, View } from './connection.ts';
+import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { CARD } from './scene/cards.ts';
 import type { Hands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -55,7 +55,7 @@ export function showCardActions(
   let next: CardOrder | undefined;
   let waiting: ReturnType<typeof setTimeout> | undefined;
 
-  const yours = (): readonly CardOrder[] => game?.state.hands[game.seat] ?? [];
+  const yours = (): readonly CardOrder[] => (game && !game.watching ? game.state.hands[game.seat]! : []);
 
   /** A point of a card, in its own space, on the page. */
   function onPage(order: number, x: number, y: number, z = 0): { x: number; y: number } | undefined {
@@ -203,7 +203,7 @@ export function showCardActions(
     const { status, game: now, latest } = connection.view();
     // An error can also be about something else. Then a second move can go out, and the server refuses it.
     if (now !== game || (latest?.type === 'error' && latest !== sent?.latest)) sent = undefined;
-    const nowOpen = !!now && status === 'connected' && !sent && now.state.turn.currentPlayerIndex === now.seat;
+    const nowOpen = !!now && status === 'connected' && !sent && isYou(now, now.state.turn.currentPlayerIndex);
     if (now === game && nowOpen === open) return;
     game = now;
     open = untouched = nowOpen;

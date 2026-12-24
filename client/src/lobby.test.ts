@@ -57,8 +57,8 @@ const joined: ServerMessage = { type: 'joined', code: 'H7KM2X', token: '0'.repea
 const ana = { name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true } as const;
 const ben = { name: '<b>Ben</b>', avatar: 'bear', connected: true, holdsSeat: true } as const;
 const cleo = { name: 'Cleo', avatar: 'dog', connected: false, holdsSeat: true };
-const room = (seat: number, players: object[], host = 0) =>
-  ({ type: 'room', seat, players, host, variant: 'r-y-g-b-p', setting: 'nightLake' }) as Room;
+const room = (seat: number | undefined, players: object[], host = 0, watchers: string[] = []) =>
+  ({ type: 'room', seat, players, watchers, host, variant: 'r-y-g-b-p', setting: 'nightLake' }) as Room;
 
 let parts: Map<string, FakeElement>;
 let lobby: FakeElement;
@@ -224,6 +224,21 @@ test('asks before starting without someone', () => {
     change();
     expect(part('#sure').open).toBe(false);
   }
+});
+
+test('says who has no place yet, also to themselves', () => {
+  const [dan, eve] = [{ ...ana, name: 'Dan', avatar: 'cow' }, { ...ana, name: 'Eve', avatar: 'penguin' }];
+  const five = [ana, ben, cleo, dan, eve];
+  open(room(0, five, 0, ['Fay', 'Gus']));
+  expect([part('#no-place').hidden, part('#no-place').textContent.replace(/[\u2068\u2069]/g, '')]).toEqual([false, 'Waiting for a place: Fay, Gus']);
+  expect(part('#animals').hidden).toBe(false);
+
+  open(room(undefined, five, 0, ['Fay']));
+  expect([lobby.hidden, part('#animals').hidden, part('#begin').hidden]).toEqual([false, true, true]);
+  expect(part('#waiting').textContent).toContain('All five places are taken');
+  say(room(4, [...five.slice(1), { ...ana, name: 'Fay' }]));
+  expect([part('#no-place').hidden, part('#animals').hidden]).toEqual([true, false]);
+  expect(part('#waiting').textContent).toBe('Waiting for <b>Ben</b> to start');
 });
 
 test('makes way for the game', () => {

@@ -4,7 +4,7 @@
 import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
-import { element } from './element.ts';
+import { element, isolate } from './element.ts';
 import { makeSettingPicker } from './setting-picker.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
@@ -43,6 +43,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const find = <E extends HTMLElement>(selector: string) => lobby.querySelector<E>(selector)!;
   const [title, code, back, welcome] = [find('h1'), find('h1 b'), find('#back'), find('#back span')];
   const [copy, link] = [find('#copy'), find<HTMLInputElement>('#link')];
+  const [animalPicker, waiting] = [find('#animals'), find('#no-place')];
   const [note, begin, sure, away] = [find('#waiting'), find('#begin'), find<HTMLDialogElement>('#sure'), find('#sure h2')];
 
   const picker = makeVariantPicker(connection, lobby);
@@ -95,16 +96,20 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
       return;
     }
     const connected = status === 'connected';
-    const you = room.players[room.seat]!;
+    /** Undefined if they watched the last game, and there is no place for them yet. */
+    const you = room.seat === undefined ? undefined : room.players[room.seat];
     code.textContent = view.code!;
-    back.hidden = !returned;
-    welcome.textContent = `Welcome back, ${you.name}.`;
+    back.hidden = !returned || !you;
+    welcome.textContent = `Welcome back, ${you?.name}.`;
     find('#seats').className = room.setting; // At the river they float.
     seats.forEach((seat, i) => showSeat(seat, room, i, remove));
+    waiting.hidden = room.watchers.length === 0;
+    waiting.textContent = `Waiting for a place: ${room.watchers.map(isolate).join(', ')}`;
+    animalPicker.hidden = !you;
     for (const { animal, button } of animals) {
       const owner = room.players.find(({ avatar, holdsSeat }) => avatar === animal && holdsSeat);
       const taken = owner && owner !== you;
-      button.setAttribute('aria-pressed', `${owner === you}`);
+      button.setAttribute('aria-pressed', `${!!owner && owner === you}`);
       button.setAttribute('aria-disabled', `${!!taken || !connected}`);
       button.setAttribute('aria-label', taken ? `${ANIMALS[animal]}, taken by ${owner.name}` : ANIMALS[animal]);
     }
@@ -119,6 +124,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     say(
       !connected ? 'Reconnecting…'
       : problem ? problem
+      : !you ? 'All five places are taken. You get one as soon as it’s free. Until then, you can watch.'
       : !isHost ? `Waiting for ${room.players[room.host]!.name} to start`
       : alone ? ALONE
       : '',

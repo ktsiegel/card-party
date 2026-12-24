@@ -39,6 +39,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
+vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
@@ -424,7 +425,7 @@ test('a tab whose seat is in use elsewhere shows no game and can’t give up the
 test('seats everyone’s own animal clockwise from you, whatever order the room has', () => {
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
-  say({ type: 'room', seat: 2, players, host: 1, variant: 'r', setting: 'river' }, startAt(0));
+  say({ type: 'room', seat: 2, players, watchers: [], host: 1, variant: 'r', setting: 'river' }, startAt(0));
   expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
   expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));
@@ -432,12 +433,16 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(seat).toHaveBeenCalledOnce();
   expect(setAway).toHaveBeenLastCalledWith([]);
   const [cleo, ...others] = players;
-  say({ type: 'room', seat: 2, players: [{ ...cleo!, connected: false }, ...others], host: 1, variant: 'r', setting: 'river' });
+  say({ type: 'room', seat: 2, players: [{ ...cleo!, connected: false }, ...others], watchers: [], host: 1, variant: 'r', setting: 'river' });
   expect(setAway).toHaveBeenLastCalledWith([1]);
   expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
   expect(play).toHaveBeenLastCalledWith(1, 'wave');
   expect(hear).toHaveBeenLastCalledWith('wave');
+  // Someone who watches also sees when the player in front of them is away.
+  const { seat: _, ...watched } = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
+  say({ type: 'room', players: [cleo!, others[1]!, { ...others[0]!, connected: false }], watchers: ['Dan'], host: 1, variant: 'r', setting: 'river' }, watched);
+  expect(setAway).toHaveBeenLastCalledWith([0]);
 });
 
 test('says when a move was refused, and when the connection is lost', () => {
