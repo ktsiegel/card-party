@@ -91,7 +91,7 @@ function rig(shapes: BufferGeometry[], material: Material): SkinnedMesh {
   return setUp(mesh);
 }
 
-/** The meshes in an object. What hangs on one goes with it. */
+/** The meshes in an object. What hangs on one stays behind. */
 function meshesIn(object: Object3D): Mesh[] {
   if (!object.visible) return [];
   return object instanceof Mesh ? [object] : object.children.flatMap(meshesIn);
