@@ -218,7 +218,7 @@ body {
   background: linear-gradient(90deg, #ffb45c 50%, transparent 50%);
 }
 #discards,
-#clues > *,
+#clues,
 #turns {
   box-sizing: border-box;
   border: 1px solid rgb(255 255 255 / 0.12);
@@ -265,18 +265,9 @@ body {
 #discards.many canvas + canvas {
   margin-left: calc(var(--card) * -0.55);
 }
-/* The list, and the clues of one card over it, in the same place. */
-#clues {
-  position: absolute;
-  top: 0;
-  right: 0;
-  display: grid;
-  grid-template: minmax(0, 1fr) / 100%;
+#clues,
+#turns {
   width: 18.5rem;
-  max-height: calc(40dvh - 1rem);
-}
-#clues > * {
-  grid-area: 1 / 1;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #0b1226;
@@ -284,19 +275,15 @@ body {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.3) transparent;
 }
-#clues details:not([open]) {
-  place-self: start end;
+#clues {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-height: calc(40dvh - 1rem);
 }
-#card {
+#clues > div {
   display: grid;
   grid-template-columns: 2.75rem 1fr 2.75rem;
-  align-content: start;
-  z-index: 1;
-}
-/* Still there for the keyboard and a screen reader. */
-#card:not(.open, :focus-within) {
-  clip-path: inset(50%);
-  pointer-events: none;
 }
 #clues :is(button, select) {
   box-sizing: border-box;
@@ -314,38 +301,27 @@ body {
   outline: 2px solid #ffcf87;
   outline-offset: -2px;
 }
-#card > button {
+#clues div button {
   font-size: 1.5rem;
   line-height: 1;
 }
-#card select {
+#clues select {
   text-align: center;
   text-overflow: ellipsis;
 }
-#card option {
+#clues option {
   background: #0b1226;
 }
-#card :is(p, ol) {
-  grid-column: 1 / -1;
-}
-#card p {
+#clues p {
   margin: 0;
-  padding: 0 0.6rem 0.3rem;
   color: #ffcf87;
   text-align: center;
 }
 #turns {
-  width: 18.5rem;
   /* Three turns, however many discards are above it. */
   min-height: 7.5rem;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  background: #0b1226;
-  pointer-events: auto;
-  scrollbar-width: thin;
-  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
 }
-#turns:not([open]) {
+#panels > details:not([open]) {
   flex: none;
   width: auto;
   min-height: 0;
@@ -397,6 +373,14 @@ body {
   padding: 0 0.6rem;
   text-align: left;
   white-space: nowrap;
+}
+/* For one card: the clues that touched it have a bar and bold names, and the others are fainter. */
+#clues .touches button {
+  box-shadow: inset 0.25rem 0 #ffcf87;
+  font-weight: 700;
+}
+#clues .one li:not(.touches) button {
+  opacity: 0.6;
 }
 /* The newest, or the one that points at its cards. */
 #clues [aria-pressed='true'],
@@ -492,7 +476,7 @@ body {
     min-height: 5.6rem;
   }
   /* Open, it is below the discards, and covers no card. */
-  #clues:has([open], .open, #card:focus-within) {
+  #clues[open] {
     position: static;
     align-self: end;
     min-height: 7.5rem;
@@ -511,16 +495,20 @@ body {
     right: 5.5rem;
     max-height: 100%;
   }
-  #clues:has([open], .open, #card:focus-within) {
+  #clues[open] {
     position: absolute;
     z-index: 2; /* Also over the heading of the turns. */
     min-height: 0;
     /* Ends where the cards begin. */
     max-height: calc(46dvh - 1rem);
   }
+  /* Leaves room for two clues. Another tap brings the whole list back. */
+  #clues:has(.one) summary {
+    display: none;
+  }
 }
 @media (pointer: coarse) {
-  #clues :is(li button, #card > button, select) {
+  #clues :is(li button, div button, select) {
     height: 2.75rem;
   }
 }

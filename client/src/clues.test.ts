@@ -16,6 +16,9 @@ class FakeElement {
   parent: FakeElement | undefined;
   hidden = false;
   open = false;
+  scrollTop = 0;
+  scrollHeight = 500;
+  clientHeight = 100;
   value = '';
   readonly dataset: Record<string, string> = {};
   readonly style = {};
@@ -58,10 +61,13 @@ class FakeElement {
     this.listeners.set(name, listener);
   }
   matches(selector: string): boolean {
-    return selector === this.tag || selector === `#${this.dataset.id}` || selector === ':focus-visible';
+    return selector === this.tag || selector === ':focus-visible';
   }
-  closest(): FakeElement | undefined {
-    return this.dataset.clue || this.dataset.order ? this : this.parent?.closest();
+  closest(selector: string): FakeElement | undefined {
+    return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.order)) ? this : this.parent?.closest(selector);
+  }
+  contains(other: FakeElement): boolean {
+    return other === this || (!!other.parent && this.contains(other.parent));
   }
   querySelectorAll(selector: string): FakeElement[] {
     return this.children.flatMap((child) => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
@@ -94,10 +100,9 @@ let page: Map<string, (event: object) => void>;
 /** `change` stands between the store and the panel. */
 function open(change = (view: View) => view) {
   const discards = new FakeElement('div', new FakeElement('div'));
-  const card = new FakeElement('div', new FakeElement('button'), new FakeElement('select', new FakeElement('option')), new FakeElement('button'), new FakeElement('p'), new FakeElement('ol'));
-  card.dataset.id = 'card';
-  const all = new FakeElement('details', new FakeElement('ol'));
-  const panel = new FakeElement('section', all, card);
+  const summary = new FakeElement('summary');
+  const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'p', 'ol'].map((tag) => new FakeElement(tag)));
+  panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
   const canvas = new FakeElement('canvas');
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn() };
@@ -106,12 +111,11 @@ function open(change = (view: View) => view) {
   showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);
   showClues(connection, panel as never, discards as never, canvas as never, pointer);
   enter();
-  const [list, ofCard] = panel.querySelectorAll('ol') as [FakeElement, FakeElement];
-  const [choice, status] = [card.querySelector('select')!, card.querySelector('p')!];
+  const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
-  const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2 });
+  const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2, preventDefault() {} });
   return {
-    connection, panel, card, canvas, pointer, discards, list, choice, mouse,
+    connection, panel, summary, canvas, pointer, discards, list, choice, mouse,
     pick(order?: number) {
       choice.value = `${order ?? ''}`;
       choice.listeners.get('change')!({});
@@ -119,8 +123,8 @@ function open(change = (view: View) => view) {
     row: (i: number) => list.children[i]!.firstElementChild!,
     /** What a screen reader says for each clue. */
     lines: () => list.children.map((row) => clean(row.text)),
-    /** The numbers of the clues that a card shows. */
-    ofCard: () => ofCard.children.flatMap(({ hidden }, i) => (hidden ? [] : i)),
+    /** The numbers of the clues that are in sight, or only of those that stand out. */
+    inSight: (name?: string) => list.children.flatMap(({ hidden, classes }, i) => (hidden || (name && !classes.has(name)) ? [] : i)),
     /** The names of all cards, by their order in the deck. */
     names: () => new Map(choice.options.slice(1).map((option) => [Number(option.value), clean(option.text)])),
     status: () => status.text,
@@ -158,10 +162,15 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-type Clue = { orders: number[]; playerIndex: number; receiverIndex: number };
-const cluesIn = (list: unknown) => events(list).filter((event) => event.type === 'clue') as unknown as Clue[];
+type Clue = { orders: number[]; playerIndex: number; receiverIndex: number; at: number };
+const cluesIn = (list: unknown) => events(list).flatMap((event, at) => (event.type === 'clue' ? { ...event, at } : [])) as unknown as Clue[];
+/** The place of what happened to a card among the events. */
+function when(list: unknown, type: string, order: number): number | undefined {
+  const at = events(list).findIndex((event) => event.type === type && 'order' in event && Number(event.order) === order);
+  return at < 0 ? undefined : at;
+}
 /** Checks each clue and each card against the events. */
-function check(list: unknown, { row, mouse, pointed, marked, pick, ofCard, status, names, lines, discards }: ReturnType<typeof open>) {
+function check(list: unknown, { row, mouse, pointed, marked, pick, inSight, status, names, lines, discards }: ReturnType<typeof open>) {
   const clues = cluesIn(list);
   expect(lines()).toHaveLength(clues.length);
   const discarded = discards.querySelectorAll('canvas').map(({ dataset }) => Number(dataset.order));
@@ -174,14 +183,19 @@ function check(list: unknown, { row, mouse, pointed, marked, pick, ofCard, statu
   const drawn = events(list).flatMap((event) => (event.type === 'draw' ? Number(event.order) : []));
   expect([...names().keys()].sort((a, b) => a - b)).toEqual(drawn);
   for (const order of drawn) {
+    // Its holder's clues while they had it, by the order of the events alone.
+    const [from, to] = [when(list, 'draw', order), when(list, 'play', order) ?? when(list, 'discard', order) ?? when(list, 'misplay', order) ?? Infinity];
+    const holder = (events(list)[from!] as unknown as Clue).playerIndex;
+    const inHand = clues.flatMap(({ receiverIndex, at }, i) => (receiverIndex === holder && at > from! && at < to ? i : []));
     const own = clues.flatMap(({ orders }, i) => (orders.includes(order) ? i : []));
     pick(order);
     expect(pointed()).toEqual([[order], 'picked']);
     expect(marked('picked')).toEqual(discarded.filter((other) => other === order));
-    expect(ofCard()).toEqual(own);
-    expect(status()).toBe(`${own.length || 'No'} ${own.length === 1 ? 'clue' : 'clues'} on this card`);
+    expect([inSight(), inSight('touches')]).toEqual([inHand, own]);
+    expect(status()).toBe(inHand.length ? `Clues that touched this card: ${own.length} of ${inHand.length}` : 'No clues while this card was in hand');
   }
   pick();
+  expect(inSight()).toHaveLength(clues.length);
 }
 
 test('every clue points to its cards, and every card shows its clues, after each move and a reconnect', () => {
@@ -213,7 +227,7 @@ test('every clue points to its cards, and every card shows its clues, after each
   // A restart begins with an empty list.
   opened.pick(3);
   say(start(moves[0]));
-  expect([opened.lines(), opened.card.classes.has('open'), opened.pointed()]).toEqual([[], false, [[], 'clued']]);
+  expect([opened.lines(), opened.choice.value, opened.pointed()]).toEqual([[], '', [[], 'clued']]);
   opened.connection.forgetSeat();
   expect(opened.panel.hidden).toBe(true);
 });
@@ -271,11 +285,11 @@ test('in "Throw It in a Hole", a played card is only in the hole, and one of you
   const yours = state.hole.filter((order) => !shown[order]);
   expect(new Set(yours.map((order) => names().get(order)))).toEqual(new Set(['In the hole: unknown']));
   pick(yours[0]);
-  expect(status()).toMatch(/on this card$/);
+  expect(status()).toMatch(/this card/);
 });
 
-test('a tap keeps the nearest card, and another tap on it, on the lake or Escape lets go', () => {
-  const { mouse, canvas, pointer, pointed, connection, card, choice, panel } = open();
+test('a tap keeps the nearest card, and another tap on it, elsewhere or Escape lets go', () => {
+  const { mouse, canvas, pointer, pointed, connection, choice, panel, discards } = open();
   say(start(moves.slice(0, 20).flat()));
   const tap = (order?: number) => {
     pointer.at.mockReturnValueOnce(order);
@@ -285,17 +299,15 @@ test('a tap keeps the nearest card, and another tap on it, on the lake or Escape
   const { hands, playStacks } = connection.view().game!.state;
   const tops = playStacks.flatMap((stack) => stack.at(-1) ?? []);
   expect(pointer.at).toHaveBeenLastCalledWith([...hands.flat(), ...tops], 1, 2, 24);
-  expect([pointed(), choice.value, card.classes.has('open')]).toEqual([[[3], 'picked'], '3', true]);
-  tap(3);
-  expect([pointed(), card.classes.has('open')]).toEqual([[[], 'clued'], false]);
-  tap(3);
-  mouse('click', panel, 'touch'); // Beside its buttons, or on another part's.
-  expect(pointed()).toEqual([[3], 'picked']);
-  tap();
-  expect(pointed()).toEqual([[], 'clued']);
-  tap(3);
-  page.get('keydown')!({ key: 'Escape' });
-  expect(pointed()).toEqual([[], 'clued']);
+  mouse('click', panel, 'touch'); // Beside its buttons.
+  expect([pointed(), choice.value]).toEqual([[[3], 'picked'], '3']);
+  const elsewhere = () => mouse('click', discards, 'touch'); // Such as in the panel for giving a clue.
+  for (const letGo of [() => tap(3), tap, elsewhere, () => page.get('keydown')!({ key: 'Escape' })]) {
+    if (!choice.value) tap(3);
+    expect(pointed()).toEqual([[3], 'picked']);
+    letGo();
+    expect([pointed(), choice.value]).toEqual([[[], 'clued'], '']);
+  }
   // A mouse is precise, and a finger doesn't hover.
   mouse('click', canvas);
   expect(pointer.at).toHaveBeenLastCalledWith(expect.anything(), 1, 2, 0);
@@ -304,18 +316,39 @@ test('a tap keeps the nearest card, and another tap on it, on the lake or Escape
   expect(pointed()).toEqual([[], 'clued']);
 });
 
+test('the mouse on a card lists only its clues, and then the list is as it was', () => {
+  const { mouse, canvas, pointer, panel, summary, inSight } = open();
+  say(start(moves.slice(0, 43).flat()));
+  const all = inSight();
+  for (const wasOpen of [true, false]) {
+    [panel.open, panel.scrollTop] = [wasOpen, 120];
+    pointer.at.mockReturnValueOnce(3);
+    mouse('pointermove', canvas);
+    expect(inSight().length).toBeLessThan(all.length);
+    expect([panel.open, panel.scrollTop]).toEqual([true, 0]);
+    mouse('pointermove', canvas); // Between two cards.
+    expect(inSight().length).toBeLessThan(all.length);
+    vi.advanceTimersByTime(200);
+    expect([inSight(), panel.open, panel.scrollTop]).toEqual([all, wasOpen, 120]);
+  }
+  // The heading does the same for a card that was tapped.
+  pointer.at.mockReturnValueOnce(3);
+  mouse('click', canvas, 'touch');
+  mouse('click', summary, 'touch');
+  expect([inSight(), panel.open]).toEqual([all, false]);
+});
+
 test('a clue in the list of a card points to all its cards, without losing the card', () => {
-  const { mouse, pick, pointed, choice, card, row } = open();
+  const { mouse, pick, pointed, choice, row, inSight } = open();
   const played = moves.slice(0, 43).flat();
   say(start(played));
   const clues = cluesIn(played);
   const index = clues.findIndex(({ orders }) => orders.length === 3);
   const { orders } = clues[index]!;
   pick(orders[0]);
-  const inList = card.querySelectorAll('button').find(({ dataset }) => dataset.clue === `${index}`)!;
-  mouse('click', inList, 'touch');
-  expect([pointed(), choice.value, inList.attributes.get('aria-pressed')]).toEqual([[orders, 'clued'], `${orders[0]}`, 'true']);
-  mouse('click', inList, 'touch');
+  const own = inSight();
+  mouse('click', row(index), 'touch');
+  expect([pointed(), choice.value, inSight(), row(index).attributes.get('aria-pressed')]).toEqual([[orders, 'clued'], `${orders[0]}`, own, 'true']);
+  mouse('click', row(index), 'touch');
   expect([pointed(), row(index).attributes.get('aria-pressed')]).toEqual([[[orders[0]], 'picked'], 'false']);
 });
-
