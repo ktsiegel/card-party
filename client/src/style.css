@@ -319,8 +319,10 @@ body {
 #giving label {
   position: relative;
   display: grid;
-  flex: 0 0 var(--option);
+  flex: none;
   place-items: center;
+  /* Wider for a color that is a word, in variants where no one suit has its symbol. */
+  min-width: var(--option);
   height: var(--option);
   border-radius: 0.4rem;
   background: rgb(255 255 255 / 0.1);
@@ -475,11 +477,11 @@ body {
 }
 #turns svg,
 #giving svg {
-  width: 1.35rem;
   padding: 0.12rem;
   /* Shows the edge of a dark suit. */
   border: 1px solid rgb(255 255 255 / 0.35);
   fill: #fff;
+  fill-rule: evenodd;
   stroke: #000;
   stroke-width: 9;
   paint-order: stroke;

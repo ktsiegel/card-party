@@ -119,17 +119,20 @@ export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['cl
   return matches.length === 1 ? suitIcon(matches[0]!, game) : element('b', getClueName(clue, game.variant));
 }
 
-/** A suit's symbol on its color. */
+/** A suit's symbols on its color. */
 function suitIcon(suitIndex: number, { variant }: Game): Element {
-  const { symbol, colors } = suitLook(variant, suitIndex);
+  const { symbols, colors } = suitLook(variant, suitIndex);
   const icon = document.createElementNS(SVG, 'svg');
-  icon.setAttribute('viewBox', '-75 -75 150 150');
+  icon.setAttribute('viewBox', `-75 -75 ${150 * symbols.length} 150`);
   icon.setAttribute('role', 'img');
   icon.setAttribute('aria-label', variant.suits[suitIndex]!.displayName);
   icon.style.background = colors.length > 1 ? `linear-gradient(${colors.join()})` : colors[0]!;
-  const path = document.createElementNS(SVG, 'path');
-  path.setAttribute('d', symbol);
-  icon.append(path);
+  symbols.forEach((symbol, i) => {
+    const path = document.createElementNS(SVG, 'path');
+    path.setAttribute('d', symbol);
+    path.setAttribute('transform', `translate(${150 * i})`);
+    icon.append(path);
+  });
   return icon;
 }
 
