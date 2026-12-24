@@ -27,7 +27,7 @@ import { flash, type Float, noise, ON_TABLE, seededRandom, type Vec3 } from './s
 export const MOST = 5;
 /** Seconds from launch to burst, and from launch until the last ember is out. */
 const RISE = 1.35;
-const LIFETIME = 7;
+export const LIFETIME = 7;
 /** Seconds between launches, at least. More than three flashes a second can set off seizures. */
 export const GAP = 0.4;
 /** How old a firework must be before another takes its place, so that none is cut off while it is bright. */
@@ -294,7 +294,7 @@ function makeGlowMaterial(): SpriteNodeMaterial {
 
 export interface Fireworks {
   /**
-   * Only for a play that completes a suit's stack. In variants that hide the result, never launch one during
+   * Only for a completed stack, or for the show once the game is won. In variants that hide the result, never launch one during
    * the game, as it would give that away. Nothing happens before the scene's first frame, or when launches
    * come faster than people play, as when a hidden tab catches up. That also keeps the flashes within the
    * limit of three a second, which the bomb's flash counts towards too.
@@ -362,7 +362,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     target.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     // As far off as a burst of that size on screen can be with its lowest sparks at the water.
     const spread = (radius * 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / height;
-    const distance = Math.min(55, (camera.position.y - setting.landing.water) / Math.max(0.05, spread * 0.95 - target.y));
+    const distance = Math.min(setting.farthest, (camera.position.y - setting.landing.water) / Math.max(0.05, spread * 0.95 - target.y));
     target.multiplyScalar(distance).add(camera.position);
     return (spread * distance) / REACH;
   }

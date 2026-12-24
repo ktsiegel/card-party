@@ -53,6 +53,8 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
     landing: { water: RIVER, posts: [] },
     // The sun is on the left.
     bursts: [0.47, 0.64, 0.54, 0.6],
+    // Behind the animals, and before the first trees that reach over the river.
+    farthest: 20,
     setQuality(quality) {
       water.setQuality(quality);
       daylight.shadow.mapSize.setScalar(quality.shadows);

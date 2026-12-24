@@ -17,7 +17,7 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
-import { makeFireworks } from './scene/fireworks.ts';
+import { LIFETIME, makeFireworks } from './scene/fireworks.ts';
 import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makePointer } from './scene/pointer.ts';
@@ -26,6 +26,7 @@ import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import type { Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
+import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
@@ -98,6 +99,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const table = makeTableView(scene);
   const seats = makeSeats(scene, table);
   const fireworks = makeFireworks(scene);
+  const winShow = makeWinShow(fireworks);
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const clueArrows = makeClueArrows(scene, hands, pointer);
@@ -124,6 +126,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let layout: Layout | undefined;
   /** Seconds that the end of the game still waits. */
   let wait = 0;
+  /** Seconds that the firework of a completed stack, or those for a win, still burn. */
+  let burning = 0;
   /** Cards that will be missed once they land in the discards. */
   let lost: number[] = [];
   /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
@@ -191,13 +195,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     }
     const suit = suitCompletedBy(game, order);
     if (suit < 0) return;
-    fireworks.launch(game.variant, suit);
     wait = FIREWORK;
+    burning = LIFETIME;
     // Not while another stack is still to be completed. A wrong card may still wait for the bomb.
-    if (isWon(game) && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
+    const last = game.state.log.findLast((entry) => entry.type === 'play');
+    if (isWon(game) && last?.action.order === order && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
+      winShow.start(game.variant, suit);
+      burning += LAST;
       sounds.play('win-fireworks');
       sounds.play('win-music');
-    } else sounds.play('firework');
+    } else {
+      fireworks.launch(game.variant, suit);
+      sounds.play('firework');
+    }
   }
 
   /** What is heard at once when moves come in, and what will be once their cards land. */
@@ -208,6 +218,16 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     lost.push(...lostBetween(last, next));
     // Where wrong cards are hidden, everyone still sees when too few were played.
     sad ||= news.some((entry) => entry.type === 'gameOver' && entry.endCondition !== 'strikeout' && entry.score < next.variant.maxScore);
+  }
+
+  /**
+   * Giving a clue waits until a completed stack's firework is out, from the moment that its last card is played. On phones,
+   * the other panels don't take its room meanwhile.
+   */
+  function makeWay(): void {
+    const watching = burning > 0 || (!!game && [...hands.leaving.keys()].some((order) => suitCompletedBy(game!, order) >= 0));
+    clueing.hold(watching);
+    find('panels').classList.toggle('low', watching);
   }
 
   let shown: { view: View; leaving: string } | undefined;
@@ -256,11 +276,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (!another && game && next) hear(game, next);
       game = next;
       if (another) {
-        wait = 0;
+        wait = burning = 0;
         lost = [];
         sad = blast = false;
         shock = undefined;
         sounds.hush();
+        winShow.stop();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
         pinch.showWhole();
@@ -281,6 +302,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const current = game?.state.turn.currentPlayerIndex ?? undefined;
     seats.setTurn(game && current !== undefined ? seatFrom(game.seat, current, game.players.length) : undefined);
     report();
+    makeWay();
     now.show({ ...view, game });
   }
 
@@ -311,7 +333,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     scene.camera.position.add(bomb.shake);
 
     showLanded();
+    winShow.update(frame);
     wait -= frame.delta;
+    burning -= frame.delta;
+    makeWay();
     const over = game?.state.log.some(({ type }) => type === 'gameOver');
     const done = over && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
     ended.show(done ? now.view() : unfinished);
@@ -330,12 +355,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
   showClues(landed, clues, discards, canvas, pointer);
-  showGiving(player, giving, pointer.point);
+  const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
-  showEnding(ended, find<HTMLDialogElement>('ending'), () => {
+  showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();
   });
 
