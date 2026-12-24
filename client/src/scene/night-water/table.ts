@@ -202,6 +202,8 @@ export function makeTable(boards: Boards, camera: PerspectiveCamera): Table {
       blur.value = 3 + Math.log2(quality.reflections);
     },
     arrange(table) {
+      // The panels may have moved, or the picture's size changed, but not the table.
+      if (size.value.x === table.x && size.value.y === table.z) return;
       size.value.set(table.x, table.z);
       top.scale.set(table.x / RADIUS, 1, table.z / RADIUS);
       apron.geometry.dispose();
