@@ -48,7 +48,7 @@ function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]
 }
 
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
-function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
+function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): Game | undefined {
   const { hands, playStacks, discardStacks, strikes, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
   const { variant } = game;
   const fits = (order: number): boolean => {
@@ -76,7 +76,7 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
   const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
-  return { game: { ...game, state, shown }, order };
+  return { ...game, state, shown };
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -135,7 +135,7 @@ if (stage) {
     for (let i = 0; i < players; i++) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
-      game = taken.game;
+      game = taken;
       hands.show({ game, cards });
       return showPieces();
     }
