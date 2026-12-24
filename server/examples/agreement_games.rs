@@ -8,6 +8,7 @@ use hanabi_engine::{
     events_for_recipient, find_variant_by_recipe, int, touched_orders, validate_action,
     variant_from_recipe, variant_rules, wire_event,
 };
+use hanabi_server::variants::RECIPES;
 use helpers::{Random, action, setup};
 use serde_json::{Value, json};
 use std::io::Write;
@@ -16,28 +17,17 @@ use std::io::Write;
 #[path = "../../vendor/hanabi-live/server/engine/tests/support/helpers.rs"]
 mod helpers;
 
-const CURATED: &str =
-    include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
-
 /// How often, in percent, players make a random move instead of a sensible one. Each game uses one
 /// of these, so that some games are perfect, some strike out, and the rest end in between.
 const CARELESSNESS: [u64; 4] = [0, 5, 20, 60];
 
 fn main() -> Result<()> {
-    let groups: Value = serde_json::from_str(CURATED)?;
-    let curated = groups
-        .as_array()
-        .into_iter()
-        .flatten()
-        .flat_map(|group| group["recipes"].as_array().expect("a group has recipes"))
-        .map(|recipe| recipe.as_str().expect("a recipe"))
-        .chain(["r-y-g-b-p-ra"]) // As in `variants.rs`.
-        .map(|recipe| (recipe, 20));
+    let listed = RECIPES.iter().map(|recipe| (recipe.as_str(), 20));
     let main = ["r-y-g-b-p", "r-y-g-b-ra"].map(|recipe| (recipe, 500));
 
     let mut out = std::io::stdout().lock();
     let mut seed = 0;
-    for (id, (recipe, games)) in (1..).zip(main.into_iter().chain(curated)) {
+    for (id, (recipe, games)) in (1..).zip(main.into_iter().chain(listed)) {
         let recipe = canonical_recipe(recipe)?;
         let variant = match find_variant_by_recipe(&recipe)? {
             Some(variant) => variant,

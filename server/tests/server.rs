@@ -8,7 +8,7 @@ use hanabi_engine::{
 use hanabi_server::messages::{Avatar, MAX_CLIENT_BYTES, Name, SeatToken, VERSION};
 use hanabi_server::rooms::RESTART_COOLDOWN;
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedSeat, TokenHash};
-use hanabi_server::variants::CuratedVariant;
+use hanabi_server::variants::{CuratedVariant, RECIPES};
 use helpers::Random;
 use serde_json::{Value, from_value, json};
 use std::collections::BTreeSet;
@@ -757,16 +757,7 @@ const HIDING: [&str; 3] = ["r-y-g-b-p-t_hole", "r-y-g-b-p_duck", "r-y-g-b-p_cowp
 /// `HANABI_SEED=2 cargo test every_variant` plays other games.
 #[test]
 fn in_every_variant_nobody_learns_what_they_may_not_know() {
-    let json = include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
-    let groups: Vec<Value> = serde_json::from_str(json).unwrap();
-    let recipes = groups
-        .iter()
-        .flat_map(|group| group["recipes"].as_array().unwrap());
-    let recipes: Vec<_> = recipes
-        .map(|recipe| recipe.as_str().unwrap())
-        .enumerate()
-        .collect();
-    assert_eq!(recipes.len(), 62);
+    let recipes: Vec<_> = RECIPES.iter().map(String::as_str).enumerate().collect();
     let seed = std::env::var("HANABI_SEED").map_or(1, |seed| seed.parse().unwrap());
     // A failure names its thread.
     let thread = |recipe| std::thread::Builder::new().name(format!("{recipe}, HANABI_SEED={seed}"));
