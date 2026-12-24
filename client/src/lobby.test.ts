@@ -12,7 +12,7 @@ class FakeElement {
   value = '';
   open = false;
   readonly dataset = {};
-  readonly style = { setProperty() {} };
+  readonly style = { setProperty: vi.fn() };
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
   click = () => {};
@@ -123,6 +123,8 @@ test('shows who is in, and changes as they come and go', () => {
   expect([lobby.hidden, part('h1 b').textContent]).toEqual([false, 'H7KM2X']);
   expect(part('h1').focus).toHaveBeenCalledOnce();
   expect(seats()).toEqual(['Fox Ana You, Host', 'Open', 'Open', 'Open', 'Open']);
+  // The last picture of the nine.
+  expect((animal('Fox').children[0] as FakeElement).style.setProperty).toHaveBeenCalledWith('--nth', '8');
   const [first] = (part('#seats').children[0] as FakeElement).children;
   say(room(0, [ana, ben, cleo]));
   expect(seats()).toEqual(['Fox Ana You, Host', 'Bear <b>Ben</b>', 'Dog Cleo Away', 'Open', 'Open']);

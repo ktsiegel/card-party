@@ -644,7 +644,7 @@ body {
     grid-column: 1 / -1;
   }
   #seats {
-    --tall: min(7.5rem, 18vh);
+    --tall: min(7.5rem, 18vh, 27vw);
   }
   #seats p {
     padding: 0.15rem 0.35rem 0.2rem;
@@ -660,7 +660,7 @@ body {
     gap: 0.35rem;
   }
   #animals span {
-    --face: 3.6rem;
+    --face: min(3.6rem, 14vw);
   }
   #lobby #settings button {
     flex: 1;
