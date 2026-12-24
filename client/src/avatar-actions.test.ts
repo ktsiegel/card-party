@@ -46,6 +46,8 @@ test('there is a button for each action, while there is a game', () => {
   expect(panel.hidden).toBe(false);
   change({ game: undefined });
   expect(panel.hidden).toBe(true);
+  change({ game: { ...game, watching: true } });
+  expect(panel.hidden).toBe(true);
 });
 
 test('quick taps send one action a second, and one that could not be sent does not count', () => {

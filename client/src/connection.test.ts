@@ -4,7 +4,7 @@ import * as z from 'zod';
 // A rainbow game of 3 from the Rust engine (server/examples/agreement_games.rs, seed 785): what the
 // player in seat 1 was sent for the deal and each move, and the engine's own state after it.
 import recorded from './connection.game.json';
-import { connect } from './connection.ts';
+import { connect, isYou } from './connection.ts';
 import type { ClientMessage, ServerMessage } from './messages.ts';
 
 const variant = variantRulesSchema.parse(recorded.rules);
@@ -20,6 +20,7 @@ const room: ServerMessage = {
   type: 'room',
   seat: SEAT,
   players: ['Ana', 'Ben', 'Cleo'].map((name) => ({ name, avatar: 'fox' as const, connected: true, holdsSeat: true })),
+  watchers: [],
   host: 0,
   variant: variant.variant.recipe,
   setting: 'nightLake',
@@ -155,6 +156,21 @@ function expectGameAfter(move: number, { game }: ReturnType<ReturnType<typeof co
   );
   expect(state.clues).toMatchObject(clues);
 }
+
+test('someone who joins during a game watches it, until they are dealt a hand', () => {
+  const { seat: _, ...watched } = gameAfter(3) as Extract<ServerMessage, { type: 'gameStarted' }>;
+  const { seat: __, ...around } = room as Extract<ServerMessage, { type: 'room' }>;
+  const connection = join();
+  FakeSocket.last.say(watched, { ...around, watchers: ['Dan'] });
+  const you = () => [0, 1, 2].filter((seat) => isYou(connection.view().game!, seat));
+  expect(connection.view()).toMatchObject({ game: { watching: true, seat: 0 }, room: { watchers: ['Dan'] } });
+  for (let move = 4; move < moves.length; move++) FakeSocket.last.say(eventsOf(move));
+  expect(connection.view().game!.state).toMatchObject({ score: 25, strikes: { length: 1 } });
+  expect(you()).toEqual([]);
+  FakeSocket.last.say({ type: 'restarted', seat: 0 }, room, gameAfter(0));
+  expect(connection.view().game).toMatchObject({ watching: false, seat: SEAT });
+  expect(you()).toEqual([SEAT]);
+});
 
 test('follows a full game', () => {
   const connection = join();

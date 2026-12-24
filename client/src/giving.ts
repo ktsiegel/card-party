@@ -1,7 +1,7 @@
 // The panel for giving a clue, over the picture. index.html has its elements, and style.css their style.
 
 import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueName, isCardTouchedByClue, type MsgClue, newColorClue, newRankClue, type PlayerIndex } from '@hanabi-live/game';
-import type { Connection, Game, View } from './connection.ts';
+import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import { clueIcon, isAway, player } from './panels.ts';
 
@@ -67,7 +67,8 @@ export function showGiving(
     return { label: element('label', input, content), input };
   }
 
-  function startTurn({ state, seat, players, variant }: Game): void {
+  function startTurn(now: Game): void {
+    const { state, seat, players, variant } = now;
     const others = players.map((_, i) => ((seat + i) % players.length) as PlayerIndex).slice(1);
     const teammates = others.map((other) => radio('receiver', player(other, game!, ''), () => (receiver = other)));
     people.replaceChildren(...teammates.map(({ label }) => label));
@@ -88,7 +89,7 @@ export function showGiving(
     const colors = variant.clueColors.length;
     options.replaceChildren(element('div', ...labels.slice(0, colors)), element('div', ...labels.slice(colors)));
     radios = clues.map(({ input }) => input);
-    if (state.turn.currentPlayerIndex === seat) {
+    if (isYou(now, state.turn.currentPlayerIndex)) {
       details.open = true;
     }
   }
@@ -96,7 +97,8 @@ export function showGiving(
   function refresh(): void {
     const current = game?.state.turn.currentPlayerIndex;
     panel.hidden = current === undefined;
-    details.hidden = held || current !== game?.seat;
+    const yourTurn = !!game && isYou(game, current);
+    details.hidden = held || !yourTurn;
     const choices = game && !details.hidden && receiver !== undefined ? cluesFor(game, receiver) : [];
     radios.forEach((input, i) => input.classList.toggle('blocked', choices[i]?.allowed === false));
     const choice = picked === undefined ? undefined : choices[picked];
@@ -110,7 +112,7 @@ export function showGiving(
     }
     const name = (seat: number) => player(seat, game!, 'You');
     const say = (...text: (Node | string)[]) => note.replaceChildren(...text);
-    if (current !== game.seat) say(name(current), away ? '’s turn (away)' : '’s turn');
+    if (!yourTurn) say(name(current), away ? '’s turn (away)' : '’s turn');
     else if (held) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more.');
     else if (receiver === undefined) say(); // The open panel says enough.

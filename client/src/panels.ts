@@ -2,7 +2,7 @@
 
 import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
-import type { Connection, Game, View } from './connection.ts';
+import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import { discardWidth } from './scene/table-view.ts';
 import { suitLook, suitOfColor } from './suits.ts';
@@ -155,8 +155,8 @@ function turnRow(entry: LogEntry, game: Game): HTMLElement | undefined {
 }
 
 /** Their name, or `you` if it's your seat. `bdi` keeps a right-to-left name from reordering the rest of the line. */
-export function player(seat: number, { players, seat: yours }: Game, you: string): HTMLElement {
-  return element('bdi', seat === yours ? you : players[seat]!);
+export function player(seat: number, game: Game, you: string): HTMLElement {
+  return element('bdi', isYou(game, seat) ? you : game.players[seat]!);
 }
 
 /** Whether a player has no connection now. By name, as the room can have the seats of the next game already. */

@@ -74,6 +74,7 @@ test('names that only the server allows are accepted from it', () => {
       type: 'room',
       seat: 0,
       players: [{ name, avatar: 'fox', connected: true, holdsSeat: true }],
+      watchers: [name],
       host: 0,
       variant: 'r-y-g-b-p',
       setting: 'river',

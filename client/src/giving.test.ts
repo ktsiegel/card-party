@@ -110,6 +110,13 @@ test('it says when the player whose turn it is has lost their connection', () =>
   expect(note()).toBe('Ana’s turn');
 });
 
+test('someone who watches gives no clues, also on the turn of the player in front of them', () => {
+  const { change, details, note } = open({ ...gameAfter(4), watching: true });
+  expect([details.hidden, note()]).toEqual([true, 'Ben’s turn']);
+  change({ game: gameAfter(4) });
+  expect(details.hidden).toBe(false);
+});
+
 test('it waits while a firework is in the air', () => {
   const { hold, change, details, note } = open(gameAfter(3));
   hold(true);

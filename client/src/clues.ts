@@ -1,8 +1,8 @@
 // The clue history, over the picture: every clue given, and the clues of one card. index.html has its elements, and style.css its style.
 
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
-import type { Connection, Game } from './connection.ts';
-import { element } from './element.ts';
+import { type Connection, type Game, isYou } from './connection.ts';
+import { element, isolate } from './element.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
@@ -243,8 +243,9 @@ function clueRow(clue: StateClue, index: number, game: Game): HTMLElement {
 }
 
 /** Such as "Ana told you Red, 2 cards: Your card 1, Discarded: Red 3". */
-function describe(clue: StateClue, { players, seat, variant }: Game, names: ReadonlyMap<number, string>): string {
-  const [giver, target] = [clue.giver, clue.target].map((who) => (who === seat ? 'you' : isolate(players[who]!)));
+function describe(clue: StateClue, game: Game, names: ReadonlyMap<number, string>): string {
+  const { players, variant } = game;
+  const [giver, target] = [clue.giver, clue.target].map((who) => (isYou(game, who) ? 'you' : isolate(players[who]!)));
   const cards = clue.list.map((order) => names.get(order));
   const count = `${cards.length || 'no'} ${cards.length === 1 ? 'card' : 'cards'}`;
   return `${giver === 'you' ? 'You' : giver} told ${target} ${getClueName(clue, variant)}, ${count}${cards.length ? ': ' : ''}${cards.join(', ')}`;
@@ -260,7 +261,7 @@ function cardNames(game: Game): Map<number, string> {
     const hand: readonly number[] = state.hands[holder]!;
     // The newest card is on its holder's right.
     (i === 0 ? hand : hand.toReversed()).forEach((order, place) => {
-      const name = i === 0 ? `Your card ${place + 1}` : `${isolate(players[holder]!)}’s card ${place + 1}: ${face(order)}`;
+      const name = isYou(game, holder) ? `Your card ${place + 1}` : `${isolate(players[holder]!)}’s card ${place + 1}: ${face(order)}`;
       names.set(order, name);
     });
   });
@@ -276,6 +277,3 @@ function cardNames(game: Game): Map<number, string> {
   }
   return names;
 }
-
-/** Keeps a right-to-left name from reordering the text around it. */
-const isolate = (name: string): string => `\u2068${name}\u2069`;

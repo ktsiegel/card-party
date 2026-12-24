@@ -1,10 +1,11 @@
-//! Runs one game: starts it, applies moves, and makes the messages that show it to each player.
+//! Runs one game: starts it, applies moves, and makes the messages that show it to each player and to
+//! those who watch.
 //!
 //! `apply` saves a move before the game changes, so a move that can't be saved never happened:
 //!
 //! ```ignore
 //! game.apply(seat, action, |saved| store.save(code, saved, now))?;
-//! // Send each seat `game.last_move(seat)`.
+//! // Send everyone `game.last_move(place)`.
 //! ```
 //!
 //! What the caller, `live`, takes care of:
@@ -17,7 +18,7 @@
 //! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
 //! so the room must put the players in a random order first.
 
-use crate::messages::{ErrorCode, GameStart, PlayerEvents, ServerMessage};
+use crate::messages::{ErrorCode, GameStart, Place, PlayerEvents, ServerMessage};
 use crate::rooms::NewGame;
 use crate::saved_games::{Error, SavedGame, SavedMove, Status};
 use crate::variants::CuratedVariant;
@@ -124,16 +125,20 @@ impl GameSession {
         Ok(())
     }
 
-    /// `gameStarted`: everything that this player may see of the game so far. `number` is the
+    /// `gameStarted`: everything that someone in this place may see of the game so far. `number` is the
     /// room's number for this game. Fails if the game has no such seat.
-    pub fn view(&self, seat: PlayerIndex, number: u32) -> hanabi_engine::Result<ServerMessage> {
-        let start = GameStart::for_player(&self.state, seat, number)?;
+    pub fn view(
+        &self,
+        place: impl Into<Place>,
+        number: u32,
+    ) -> hanabi_engine::Result<ServerMessage> {
+        let start = GameStart::for_place(&self.state, place.into(), number)?;
         Ok(ServerMessage::GameStarted(start))
     }
 
-    /// `gameEvents`: what this player may see of the last move. Fails if the game has no such seat.
-    pub fn last_move(&self, seat: PlayerIndex) -> hanabi_engine::Result<ServerMessage> {
-        let events = PlayerEvents::for_player(&self.state, seat, self.events_before)?;
+    /// `gameEvents`: what someone in this place may see of the last move. Fails if the game has no such seat.
+    pub fn last_move(&self, place: impl Into<Place>) -> hanabi_engine::Result<ServerMessage> {
+        let events = PlayerEvents::for_place(&self.state, place.into(), self.events_before)?;
         Ok(ServerMessage::GameEvents { events })
     }
 

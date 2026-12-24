@@ -20,7 +20,10 @@ type Received<Type extends ServerMessage['type']> = Extract<ServerMessage, { typ
 export interface Game {
   /** Goes in `move`, `restart` and `returnToLobby` messages. */
   readonly number: number;
+  /** Yours. If you are only `watching`, it is the player that you see the table from. For whether it is you, use `isYou`. */
   readonly seat: PlayerIndex;
+  /** You joined during the game. You see every hand, and can't do anything. */
+  readonly watching?: boolean;
   /** Names, by seat. Other people typed them: show them only with `textContent` or on a canvas. */
   readonly players: readonly string[];
   readonly variant: Variant;
@@ -38,6 +41,9 @@ export interface Game {
    */
   readonly shown: Readonly<Partial<Record<number, KnownCardIdentity>>>;
 }
+
+/** Whether a seat is the one of the player at this browser. */
+export const isYou = ({ seat: yours, watching }: Pick<Game, 'seat' | 'watching'>, seat: number | undefined): boolean => !watching && seat === yours;
 
 export interface View {
   /**
@@ -324,7 +330,8 @@ function startGame(message: Received<'gameStarted'>): Game {
   };
   const start: Game = {
     number: game,
-    seat,
+    seat: seat ?? 0,
+    watching: seat === undefined,
     players,
     variant,
     metadata,
