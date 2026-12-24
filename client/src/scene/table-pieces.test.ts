@@ -1,5 +1,5 @@
 import { gameEventSchema, getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
-import { type BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, Sprite, Vector3 } from 'three/webgpu';
+import { type BufferGeometry, Group, InstancedMesh, type Material, Matrix4, Mesh, type MeshBasicNodeMaterial, Sprite, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import curated from '../../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
@@ -31,8 +31,16 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('requestAnimationFrame', () => {}); // The pictures are never drawn.
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
-  const context = { clearRect: () => (written = undefined), strokeText() {}, fillText: (text: string) => (written = text) };
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: () => ({ getContext: () => context }) });
+  vi.stubGlobal('Path2D', class {});
+  const makeCanvas = () => {
+    const canvas = { width: 0, height: 0, getContext: () => context };
+    // The pile's number is on the only picture of this size. The rest are signs.
+    const write = (text?: string) => canvas.width === 192 && (written = text);
+    const own: Record<string, unknown> = { clearRect: () => write(), fillText: write };
+    const context = new Proxy(own, { get: (known, name: string) => known[name] ?? (() => {}) });
+    return canvas;
+  };
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: makeCanvas });
   vi.stubGlobal('WebSocket', class {
     static readonly OPEN = 1;
     onmessage() {}
@@ -91,7 +99,7 @@ function engineAfter(move: number) {
   return expected(cardsLeft, rules.suits.map((_, suit) => played.filter((order) => identities.get(order)!.suitIndex === suit).length));
 }
 const made = (playStacks: number[][], left: number, shown: Shown['shown'] = {}): Shown =>
-  ({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }) as unknown as Shown;
+  ({ state: { playStacks, playStackDirections: playStacks.map(() => 'Down'), playStackStarts: [], cardsRemainingInTheDeck: left }, shown }) as unknown as Shown;
 
 test('the stacks and the pile match the game after every event, a reconnect and a restart', () => {
   const connection = connect('wss://hanabi.test/socket');
@@ -137,6 +145,23 @@ test('the card on top is the last one played, whatever its number', () => {
   const shown = { 3: { suitIndex: 4, rank: 5 }, 9: { suitIndex: 4, rank: 4 }, 1: { suitIndex: 0, rank: 1 } } as const;
   table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT);
   expect(seen(table)).toEqual(expected(30, [1, 0, 0, 0, 2], [1, undefined, undefined, undefined, 4]));
+});
+
+test('only stacks that do not count up from 1 have a sign, which is drawn again when it changes', () => {
+  const table = setUp(getVariantByRecipe('r-y-g-b-p.rev'));
+  const signs = table.pieces.group.children.filter((part) => part instanceof Group);
+  expect(signs).toHaveLength(1);
+  const [board, symbol] = signs[0]!.children as Mesh[];
+  const { map } = board!.material as MeshBasicNodeMaterial;
+  const shown = { 3: { suitIndex: 4, rank: 5 } } as const;
+  const drawings = [[[], [], [], [], []], [[], [], [], [], [3]], [[], [], [], [], [3]]].map((stacks) => {
+    table.pieces.show(made(stacks, 30, shown), LAYOUT);
+    // The sign belongs to the last stack.
+    expect(signs[0]!.position.x).toBeCloseTo(new Vector3().setFromMatrixPosition(onStack(LAYOUT, table.variant, 4, 1)).x, 1);
+    return [map!.version, symbol!.visible];
+  });
+  const [first] = drawings[0]! as [number, boolean];
+  expect(drawings).toEqual([[first, true], [first + 1, false], [first + 1, false]]);
 });
 
 test('a new number reaches the graphics card, and all moves with the layout', () => {
@@ -192,8 +217,9 @@ test('every variant fits where five stacks do, and cards lie on each other', () 
   }
 });
 
-test('dispose frees all but the cards, which the hands share', () => {
-  const { cards, pieces } = setUp(getVariantByRecipe('r-y-g-b-p'));
+// Three meshes, three shapes, four materials and a picture. A sign adds two shapes, two materials and two pictures.
+test.each([['r-y-g-b-p', 11], ['r-y-g-b-p.rev', 17]])('dispose frees all but the cards, which the hands share: %s', (recipe, count) => {
+  const { cards, pieces } = setUp(getVariantByRecipe(recipe));
   const card = cards.make();
   const parts = new Set<object>();
   pieces.group.traverse((object) => {
@@ -209,6 +235,6 @@ test('dispose frees all but the cards, which the hands share', () => {
   const freed = new Set<object>();
   for (const part of parts) (part as BufferGeometry).addEventListener('dispose', () => freed.add(part));
   pieces.dispose();
-  expect(parts.size).toBe(11); // Three meshes, three shapes, four materials and a picture.
+  expect(parts.size).toBe(count);
   expect([...parts].filter((part) => !freed.has(part))).toEqual([card.geometry, card.material]);
 });

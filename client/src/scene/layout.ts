@@ -28,6 +28,11 @@ export interface Layout {
   hands: Spot[];
   /** The middle of the row of stacks is at 0 across, and here in depth. */
   stacks: number;
+  /**
+   * The signs of stacks that don't count up from 1. `z` is from the middle of the stack, as is `symbol`, where a stack
+   * without cards shows its suit. `brief` ones say only what is next.
+   */
+  signs: { y: number; z: number; width: number; brief: boolean; symbol: number };
   /** The draw pile. */
   pile: { x: number; z: number };
   /** Clear of the cards, as seen from the camera. `size` is its radius. */
@@ -72,6 +77,8 @@ const FOUR_WIDE: Plan = {
   sides: [{ x: -4.38, z: -0.7, turn: 0.745 }],
   far: -2.22,
   stacks: -1.21,
+  // In front, where they cover a card's lower corner. There is no room behind.
+  signs: { y: 0.2, z: 0.95, width: 1.03, brief: false, symbol: -0.25 },
   pile: { x: -4.35, z: 0.98 },
   bomb: { x: 3.55, z: 1.5, size: 0.36 },
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
@@ -134,6 +141,7 @@ const FOUR_NARROW: Plan = {
   sides: [{ x: -3.36, z: -0.42, turn: 0.71 }],
   far: -2.46,
   stacks: 0.22,
+  signs: { y: 0.15, z: -0.93, width: 0.87, brief: true, symbol: 0 },
   pile: { x: -3.93, z: 1.05 },
   bomb: { x: 3.33, z: 1.57, size: 0.36 },
   you: { x: -2.22, z: 3.65, size: 1.02, below: 2.85 },
