@@ -10,7 +10,7 @@ const FRONT = new Vector3(0, 0, 1);
 const UP = new Vector3(0, 1, 0);
 
 /** How far the legs hold the body off the ground. Everything is measured from the top of them. */
-const LEGS = 0.3;
+export const LEGS = 0.3;
 /** Where the chest swells from as it breathes, and where the head turns. */
 const HEART: Point = [0, 0.3, 0];
 const NECK: Point = [0, 0.95, 0];

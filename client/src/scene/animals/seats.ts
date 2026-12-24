@@ -8,15 +8,18 @@ import type { Solid } from '../shared';
 import type { TableView } from '../table-view';
 import { ANIMALS } from './animals';
 import { felt } from './material';
-import { type Animal, makeAnimal } from './rig';
+import { type Animal, makeAnimal, type Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
 
 interface Kept extends Animal {
+  parts: Parts;
   /** How far it reaches at its own size, ears included: up, and out from its middle. */
   top: number;
   radius: number;
+  /** How far what it sits in reaches. */
+  room: number;
 }
 
 export interface Seats {
@@ -30,13 +33,14 @@ export interface Seats {
 }
 
 /** Stands the animals round the table. Every light must be in the scene by the first frame, or it won't reach them. */
-export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
+export function makeSeats({ animals: group, setting, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
   const keep = (avatar: Avatar): Kept => {
     let animal = kept.get(avatar);
     if (!animal) {
-      animal = { ...makeAnimal(ANIMALS[avatar](), Object.keys(ANIMALS).indexOf(avatar) * 7.3), top: 0, radius: 0 };
+      const parts = ANIMALS[avatar]();
+      animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0 };
       animal.body.updateMatrixWorld(true); // Or its legs would be left out.
       const { min, max } = new Box3().setFromObject(animal.body);
       animal.top = max.y;
@@ -60,6 +64,7 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<Ta
       animal.body.position.set(x, 0, z);
       animal.body.rotation.y = turn;
       animal.body.scale.set(mirrored ? -scale : scale, scale, scale);
+      animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
     });
     group.visible = laid;
@@ -85,6 +90,6 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<Ta
       layout = undefined; // The next frame puts them in their places.
     },
     solids: () =>
-      seated.map(({ body: { position, scale }, top, radius }) => ({ x: position.x, z: position.z, radius: radius * scale.y, bottom: 0, top: top * scale.y })),
+      seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };
 }

@@ -16,7 +16,7 @@ function start() {
   new Scene().add(animals, standIn(new AmbientLight()), own);
   const table = { layout: layoutFor(1.6, 4) };
   let step: (frame: Frame) => void;
-  const seats = makeSeats({ animals, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
+  const seats = makeSeats({ animals, setting: {}, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
   const frame = () => step({ seconds: 20, still: true } as Frame);
   return { animals, own, table, seats, frame };
 }

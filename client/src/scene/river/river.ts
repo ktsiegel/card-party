@@ -7,7 +7,11 @@ import { makeLeaves, makeReeds, makeRocks } from './plants';
 import { makeRaft, whole } from './raft';
 import { makeSky } from './sky';
 import { makeTrees } from './trees';
+import { makeTubes } from './tubes';
 import { makeWater } from './water';
+
+/** As many as can play. */
+const SEATS = 5;
 
 /** The last daylight, from the open sky behind us. The only light that casts real shadows. */
 function makeDaylight(): SpotLight {
@@ -21,10 +25,11 @@ function makeDaylight(): SpotLight {
   return daylight;
 }
 
-/** Floating down a gentle river towards the setting sun, on a raft for a table. */
+/** Floating down a gentle river towards the setting sun, on a raft for a table, with everyone in an inner tube. */
 export const makeRiver: MakeSetting = (camera, renderer) => {
   const raft = makeRaft(renderer);
-  const water = makeWater(camera);
+  const tubes = makeTubes(SEATS);
+  const water = makeWater(camera, SEATS);
   const daylight = makeDaylight();
   // The sun shines from far enough to the side to warm one edge of everything.
   const sunlight = standIn(new DirectionalLight('#ff8a35', 5));
@@ -41,7 +46,7 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
   group.add(daylight, daylight.target, sunlight, standIn(new HemisphereLight('#8db4c8', '#2f5a5c', 1)));
 
   return {
-    description: 'A raft floating down a river at sunset.',
+    description: 'A raft floating down a river at sunset, with animals in inner tubes around it.',
     group,
     darkWood: raft.darkWood,
     table: raft.parts,
@@ -55,7 +60,9 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
       daylight.shadow.radius = (quality.shadows / 2048) * 6;
     },
     arrange: ({ table }) => raft.arrange(table),
-    update() {
+    sit: tubes.sit,
+    update({ seconds }) {
+      tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius, 0));
       whole.value = raft.parts[0]!.visible ? 1 : 0;
       water.follow(camera);
       // In every frame, or whatever moves would fall into the shadow it cast in the last one.
