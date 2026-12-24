@@ -12,6 +12,7 @@ import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { createInterface } from 'node:readline';
 import { createServer } from 'vite';
 
 // Unlike `import`, this also finds a Playwright that is installed for the whole computer.
@@ -58,10 +59,10 @@ async function playSome(address) {
     const env = { HANABI_ADDRESS: address, HANABI_SITE: join(here, 'dist'), HANABI_SAVES: join(saves, 'games.db') };
     const server = spawn(join(here, '../server/target/release/hanabi-server'), { env, stdio: ['ignore', 'ignore', 'pipe'] });
     await new Promise((resolve, reject) => {
-      server.stderr.on('data', (data) => {
-        if (`${data}`.startsWith('Listening on')) return resolve();
-        problems.push(`the server said: ${data}`);
-        reject(new Error(`${data}`)); // Changes nothing once it is listening.
+      createInterface({ input: server.stderr }).on('line', (line) => {
+        if (line.startsWith('Listening on')) return resolve();
+        problems.push(`the server said: ${line}`);
+        reject(new Error(line)); // Changes nothing once it is listening.
       });
       server.once('error', reject);
     });
