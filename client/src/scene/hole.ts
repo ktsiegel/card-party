@@ -6,7 +6,7 @@ import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { tint, UNREFLECTED } from './shared';
 
-/** Next to a card in hand. A card fits through it on its edge. */
+/** For cards of size 1. Theirs drop in at a slant, too fast to see that a corner can touch the rim. */
 const RADIUS = 0.8;
 /** How far below the table a card is gone. */
 const DEEP = 1.2;
@@ -34,7 +34,8 @@ export function makeHole() {
   return {
     mesh,
     place({ card, stacks }: Layout): void {
-      mesh.position.set(0, TABLE_TOP + 0.004, stacks);
+      // Just above the shadows of the hands, which reach under it.
+      mesh.position.set(0, TABLE_TOP + 0.005, stacks);
       mesh.scale.setScalar(RADIUS * card);
     },
     dispose(): void {

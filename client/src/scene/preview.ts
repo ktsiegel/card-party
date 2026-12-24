@@ -164,7 +164,7 @@ if (stage) {
     if (!variant.throwItInAHole) {
       strikes += failed.size; // Those in the air don't land any more.
       failed.clear();
-    }
+    } else if (failed.size >= STRIKES) strikes = STRIKES;
     game = { ...game, metadata: { ...game.metadata } };
     hands.show({ game: seen(game), cards });
     showPieces();

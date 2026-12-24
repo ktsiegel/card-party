@@ -81,7 +81,7 @@ export function onStack(layout: Layout, variant: Variant, suitIndex: number, num
 }
 
 /** Light digits with a dark edge, that face the camera. Nothing hides them. */
-function makeNumber(): { sprite: Sprite; write(text: string): void } {
+function makeNumber(): { sprite: Sprite; write(text: string): void; dispose(): void } {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [192, 160];
   const context = canvas.getContext('2d')!;
@@ -107,6 +107,10 @@ function makeNumber(): { sprite: Sprite; write(text: string): void } {
       context.strokeText(text, 96, 85);
       context.fillText(text, 96, 85);
       map.needsUpdate = true;
+    },
+    dispose() {
+      map.dispose();
+      sprite.material.dispose();
     },
   };
 }
@@ -194,12 +198,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
     },
     find: (order) => tops[stacks.findIndex((stack) => stack.includes(order))],
     dispose() {
-      for (const each of [...signs, ...(hole ? [hole] : [])]) each.dispose();
-      for (const { material } of [number, ...(hole ? [hole.number] : [])].map(({ sprite }) => sprite)) {
-        material.map!.dispose();
-        material.dispose();
-      }
-      for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark]) part.dispose();
+      for (const part of [...signs, number, ...(hole ? [hole, hole.number] : []), covered, empty, outline, pale, shadows, shadows.geometry, dark]) part.dispose();
     },
   };
 }
