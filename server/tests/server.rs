@@ -1,19 +1,22 @@
 //! Runs the real server program, and talks to it over the network.
 
 use hanabi_engine::{
-    EngineEvent, EngineState, EventClue, GameSetup, Interpretation, Options, PlayerAction,
-    apply_action, create_game, create_shuffled_deck, validate_action, variant_rules, wire_event,
+    EndCondition, EngineEvent, EngineState, EventClue, GameSetup, Interpretation, Options,
+    PlayerAction, apply_action, create_game, create_shuffled_deck, validate_action, variant_rules,
+    wire_event,
 };
 use hanabi_server::messages::{Avatar, MAX_CLIENT_BYTES, Name, SeatToken, VERSION};
+use hanabi_server::rooms::RESTART_COOLDOWN;
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedSeat, TokenHash};
 use hanabi_server::variants::CuratedVariant;
 use helpers::Random;
 use serde_json::{Value, from_value, json};
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
@@ -189,7 +192,8 @@ impl Browser {
             match self.socket.read() {
                 Ok(Message::Text(text)) => {
                     let message: Value = serde_json::from_str(&text).unwrap();
-                    // Otherwise `message` lacks something, such as a field that came twice.
+                    // `message` doesn't show the order of the fields, or one that came twice.
+                    assert!(text.starts_with(r#"{"type":"#), "{text}");
                     assert_eq!(message.to_string().len(), text.len(), "{text}");
                     if message != json!({ "type": "alive" }) {
                         return Some(message);
@@ -201,7 +205,11 @@ impl Browser {
                 Err(tungstenite::Error::Io(error)) if error.kind() == READ_TIMEOUT => {
                     panic!("no message came")
                 }
-                _ => return None,
+                Ok(end) => {
+                    assert_eq!(end, Message::Close(None));
+                    return None;
+                }
+                Err(_) => return None,
             }
         }
     }
@@ -273,6 +281,8 @@ struct Table {
     browsers: Vec<Browser>,
     tokens: Vec<String>,
     here: Vec<bool>,
+    /// What happened, of what `HIDING` must test.
+    reached: BTreeSet<&'static str>,
 }
 
 impl Table {
@@ -313,12 +323,17 @@ impl Table {
         // Once this has come, the game is saved.
         let rooms = players
             .iter_mut()
-            .map(|(browser, _)| browser.expect("room"));
+            .map(|(browser, token)| (token.clone(), browser.expect("room")));
         let rooms: Vec<_> = rooms.collect();
         let mut table = Self::new(server, code, number, players);
         table.here.fill(true);
-        for seat in 0..rooms.len() {
-            assert!(rooms.contains(&table.room(seat)), "{rooms:?}");
+        for (token, room) in rooms {
+            let seat = table
+                .tokens
+                .iter()
+                .position(|other| *other == token)
+                .unwrap();
+            assert_eq!(room, table.room(seat));
             assert_eq!(table.browsers[seat].next(), Some(table.view(seat)));
         }
         table
@@ -354,6 +369,7 @@ impl Table {
             random: Random(1),
             careless: 0,
             here: vec![false; browsers.len()],
+            reached: BTreeSet::new(),
             browsers,
             tokens,
         }
@@ -467,6 +483,36 @@ impl Table {
         self.here[seat] = true;
         self.expect_all(Self::room);
         assert_eq!(self.browsers[seat].next(), Some(self.view(seat)));
+        if self.state.strikes > 0 && self.state.end.is_none() {
+            self.reached.insert("a return after a failed play");
+        }
+    }
+
+    fn all_come_back(&mut self) {
+        for seat in 0..self.browsers.len() {
+            if !self.here[seat] {
+                self.come_back(seat);
+            }
+        }
+    }
+
+    /// The player opens the game on a second page, and tries something from the lobby there.
+    fn open_elsewhere(&mut self, seat: usize) {
+        let new = self.server.browser();
+        let mut old = std::mem::replace(&mut self.browsers[seat], new);
+        self.come_back(seat);
+        assert_eq!(old.next(), Some(error("openedElsewhere")));
+        assert_eq!(old.next(), None);
+        let browser = &mut self.browsers[seat];
+        browser.send(json!({ "type": "chooseAvatar", "avatar": "bear" }));
+        assert_eq!(browser.next(), Some(error("gameAlreadyStarted")));
+
+        // This is the same in every game.
+        static HEALTH: OnceLock<String> = OnceLock::new();
+        let health = self.server.get("/health");
+        let lines = health.lines().filter(|line| !line.starts_with("date: "));
+        let health = lines.collect::<Vec<_>>().join("\n");
+        assert_eq!(HEALTH.get_or_init(|| health.clone()), &health);
     }
 
     /// Makes a random move, and checks what everyone is told of it.
@@ -480,8 +526,16 @@ impl Table {
         let send = |browser: &mut Browser, action| {
             browser.send(json!({ "type": "move", "game": self.number, "action": action }));
         };
-        if self.random.chance(10) {
-            let action = self.random.pick(&refused).unwrap();
+        // With all 8 clues left, a player can't discard. The answer must not depend on the card.
+        let hand = &self.state.players[seat].hand;
+        let own = |action: &&PlayerAction| matches!(action, PlayerAction::Discard(card) if hand.contains(&card.order.index()));
+        let own: Vec<_> = refused.iter().filter(own).collect();
+        let wrong = match self.random.pick(&own) {
+            Some(&action) => Some(action),
+            None if self.random.chance(10) => self.random.pick(&refused),
+            None => None,
+        };
+        if let Some(action) = wrong {
             send(&mut self.browsers[seat], action);
             assert_eq!(self.browsers[seat].next(), Some(error("illegalMove")));
             if self.here[next] {
@@ -511,6 +565,15 @@ impl Table {
         // leaves sometimes, and so nobody reaches the limit of 50 messages.
         if self.state.turn % 7 == 0 {
             self.leave(seat);
+        } else if self.state.turn % 23 == 5 {
+            self.open_elsewhere(seat);
+        }
+    }
+
+    /// Goes on until this turn, or the end.
+    fn play_until(&mut self, turn: i32) {
+        while self.state.end.is_none() && self.state.turn < turn {
+            self.make_move();
         }
     }
 
@@ -551,23 +614,61 @@ impl Table {
         (legal.collect(), refused)
     }
 
-    /// Plays to the end. Then everyone leaves and comes back.
+    /// Plays to the end. Then everyone tries another move, leaves and comes back.
     fn finish(&mut self) {
-        while self.state.end.is_none() {
-            self.make_move();
-        }
+        self.play_until(i32::MAX);
+        self.all_come_back();
         for seat in 0..self.browsers.len() {
-            if !self.here[seat] {
-                self.come_back(seat);
-            }
-        }
-        for seat in 0..self.browsers.len() {
+            let late = play(self.number.into(), self.state.players[seat].hand[0]);
+            self.browsers[seat].send(late);
+            assert_eq!(self.browsers[seat].next(), Some(error("illegalMove")));
             self.leave(seat);
             self.come_back(seat);
         }
         for browser in &mut self.browsers {
             browser.expect_nothing();
         }
+        assert_eq!(*self.server.log.lock().unwrap(), "");
+
+        for event in &self.state.events {
+            self.reached.extend(match event {
+                EngineEvent::Play { .. } => Some("a play that worked"),
+                EngineEvent::Discard { failed: true, .. } => Some("a failed play"),
+                EngineEvent::Discard { .. } => Some("a discard"),
+                EngineEvent::GameOver {
+                    end_condition: EndCondition::Normal,
+                    ..
+                } => Some("a normal end"),
+                _ => None,
+            });
+        }
+    }
+
+    /// Restarts, and plays some moves. The server deals the new game at random.
+    fn restart(mut self) -> Self {
+        self.all_come_back();
+        std::thread::sleep(RESTART_COOLDOWN);
+        let restart = json!({ "type": "restart", "game": self.number });
+        self.browsers[1].send(restart.clone());
+        self.expect_all(|_, _| json!({ "type": "restarted", "seat": 1 }));
+        let players = self.browsers.into_iter().zip(self.tokens).collect();
+        let mut new = Self {
+            random: self.random,
+            careless: self.careless,
+            ..Self::deal(self.server, self.code, self.number + 1, players)
+        };
+        assert!(new.save.deck != self.save.deck);
+        new.browsers[0].send(json!({ "type": "restart", "game": new.number }));
+        new.browsers[0].expect_error("tooManyAttempts");
+        new.play_until(20);
+        new.all_come_back();
+        for browser in &mut new.browsers {
+            // Late messages for the old game are ignored.
+            browser.send(play(self.number.into(), 0));
+            browser.send(restart.clone());
+            browser.expect_nothing();
+        }
+        new
     }
 }
 
@@ -645,10 +746,8 @@ fn a_site_that_is_not_as_built_is_refused() {
     }
 }
 
-#[test]
-fn a_full_game_shows_each_player_only_their_own_view() {
-    Table::start(Server::start("full-game"), &["Ana", "Ben", "Cleo", "Zoë"]).finish();
-}
+/// The variants that hide more than your own cards.
+const HIDING: [&str; 3] = ["r-y-g-b-p-t_hole", "r-y-g-b-p_duck", "r-y-g-b-p_cowpig"];
 
 /// `HANABI_SEED=2 cargo test every_variant` plays other games.
 #[test]
@@ -664,22 +763,35 @@ fn in_every_variant_nobody_learns_what_they_may_not_know() {
         .collect();
     assert_eq!(recipes.len(), 62);
     let seed = std::env::var("HANABI_SEED").map_or(1, |seed| seed.parse().unwrap());
-    for games in recipes.chunks(4) {
-        std::thread::scope(|scope| {
-            for &(index, recipe) in games {
-                // A failure names its thread.
-                std::thread::Builder::new()
-                    .name(format!("{recipe}, HANABI_SEED={seed}"))
-                    .spawn_scoped(scope, move || play_variant(index, recipe, seed))
-                    .unwrap();
-            }
-        });
-    }
+    // A failure names its thread.
+    let thread = |recipe| std::thread::Builder::new().name(format!("{recipe}, HANABI_SEED={seed}"));
+    std::thread::scope(|scope| {
+        for recipe in HIDING {
+            let games = move || {
+                let games = (0..4).map(|number| play_variant(number, recipe, 6, seed));
+                let mut games: Vec<_> = games.collect();
+                let reached: BTreeSet<_> = games.iter().flat_map(|game| &game.reached).collect();
+                assert_eq!(reached.len(), 5, "only {reached:?}");
+                // Once after the end, and once in the middle.
+                games.swap_remove(1).restart().restart();
+            };
+            thread(recipe).spawn_scoped(scope, games).unwrap();
+        }
+        for games in recipes.chunks(4) {
+            std::thread::scope(|scope| {
+                for &(number, recipe) in games {
+                    let careless = [60, 5, 0][number % 3];
+                    let game = move || drop(play_variant(number, recipe, careless, seed));
+                    thread(recipe).spawn_scoped(scope, game).unwrap();
+                }
+            });
+        }
+    });
 }
 
-/// A game that depends on nothing but these three.
-fn play_variant(index: usize, recipe: &str, seed: u64) {
-    let tokens: Vec<_> = (0..2 + index % 4).map(|n| format!("{n:032x}")).collect();
+/// Plays a game that depends on nothing but these four.
+fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table {
+    let tokens: Vec<_> = (0..2 + number % 4).map(|n| format!("{n:032x}")).collect();
     let seat = |(n, token): (usize, &String)| SavedSeat {
         name: Name::try_from(format!("P{n}")).unwrap(),
         avatar: Avatar::Fox,
@@ -690,11 +802,11 @@ fn play_variant(index: usize, recipe: &str, seed: u64) {
         variant: recipe.into(),
         time_control: None,
         seats: tokens.iter().enumerate().map(seat).collect(),
-        deck: create_shuffled_deck(variant, &format!("{index} {seed}")),
+        deck: create_shuffled_deck(variant, &format!("{number} {seed}")),
         moves: vec![],
     };
     let code = "H7KM2X";
-    let server = Server::try_start(&format!("variant-{index}"), &[], |site| {
+    let server = Server::try_start(&format!("{recipe}-{number}-{careless}"), &[], |site| {
         let store = SavedGames::open(&site.with_file_name("games.db")).unwrap();
         store.save(code, &save, SystemTime::now()).unwrap();
     });
@@ -721,28 +833,20 @@ fn play_variant(index: usize, recipe: &str, seed: u64) {
     let players = tokens.into_iter().map(|token| (server.browser(), token));
     let players = players.collect();
     let mut table = Table {
-        random: Random(seed << 8 | (index as u64 + 1)),
-        careless: [60, 5, 0][index % 3],
+        random: Random(seed << 8 | (number as u64 + 1)),
+        careless,
         ..Table::new(server, code.into(), 1, players)
     };
-    for seat in 0..table.browsers.len() {
-        table.come_back(seat);
-    }
+    table.all_come_back();
     table.finish();
     eve.expect_nothing();
-    let hole = recipe == "r-y-g-b-p-t_hole";
-    assert!(
-        !hole || table.state.strikes > 0,
-        "there was nothing to hide"
-    );
+    table
 }
 
 #[test]
 fn a_kill_in_the_middle_of_a_game_loses_nothing() {
-    let mut table = Table::start(Server::start("kill"), &["Ana", "Ben", "Cleo"]);
-    for _ in 0..20 {
-        table.make_move();
-    }
+    let mut table = Table::start(Server::start("kill"), &["Ana", "Ben", "Zoë"]);
+    table.play_until(20);
     table.server.kill_and_restart();
     table.here.fill(false);
     for seat in 0..3 {
@@ -751,30 +855,6 @@ fn a_kill_in_the_middle_of_a_game_loses_nothing() {
         table.come_back(seat);
     }
     table.finish();
-    let log = table.server.log.lock().unwrap();
-    assert!(table.tokens.iter().all(|token| !log.contains(token)));
-}
-
-#[test]
-fn a_restart_deals_a_new_game_to_everyone() {
-    let mut table = Table::start(Server::start("restart"), &["Ana", "Ben"]);
-    let restart = json!({ "type": "restart", "game": 1 });
-    table.browsers[1].send(restart.clone());
-    let refused = table.browsers[1].expect("error");
-    assert_eq!(refused["code"], "tooManyAttempts");
-    std::thread::sleep(Duration::from_secs(
-        refused["retryAfterSeconds"].as_u64().unwrap(),
-    ));
-    table.browsers[1].send(restart);
-    table.expect_all(|_, _| json!({ "type": "restarted", "seat": 1 }));
-    let players = table.browsers.into_iter().zip(table.tokens).collect();
-    let mut new = Table::deal(table.server, table.code, 2, players);
-    for browser in &mut new.browsers {
-        // A late move for the old game is ignored.
-        browser.send(play(1, 0));
-        browser.expect_nothing();
-    }
-    assert!(new.save.deck != table.save.deck);
 }
 
 #[test]
