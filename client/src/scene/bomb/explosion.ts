@@ -225,8 +225,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       // Things that are there once come first, such as cards in hand, and then many alike, such as the draw pile.
       const things = [collar, ...loose.flatMap(meshesIn)].sort((a, b) => Number(a instanceof InstancedMesh) - Number(b instanceof InstancedMesh));
       for (const source of things) {
-        // Copies fly, so that the things themselves stay as they are.
-        const stand = source.clone();
+        // Copies fly, so that the things themselves stay as they are. A clue's marks on a card (pointer.ts) don't fly.
+        const stand = source.clone(false);
         strewn.add(stand);
         if (!(stand instanceof InstancedMesh)) flyFrom(source.matrixWorld, source.geometry, stand);
         else {

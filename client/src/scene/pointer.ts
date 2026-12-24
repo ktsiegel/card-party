@@ -83,7 +83,7 @@ export function makePointer({ camera, onFrame }: GameScene, find: (order: number
     picture = viewport;
     marks.forEach((mark, i) => {
       const card = i < shown.length ? find(shown[i]!) : undefined;
-      if (card && mark.group.parent !== card) attach(mark, card);
+      if (card) attach(mark, card); // Each time, as a card can turn on its way.
     });
   });
 
@@ -111,6 +111,7 @@ export function makePointer({ camera, onFrame }: GameScene, find: (order: number
     },
     at(orders, x, y, reach = 0) {
       const cards = orders.flatMap((order) => ({ order, card: find(order)! })).filter(({ card }) => card);
+      for (const { card } of cards) card.updateWorldMatrix(true, false); // It may have moved since the last frame.
       raycaster.setFromCamera(new Vector2((x / picture.width) * 2 - 1, 1 - (y / picture.height) * 2), camera);
       const hit = raycaster.intersectObjects(cards.map(({ card }) => card), false)[0]?.object;
       if (hit) return cards.find(({ card }) => card === hit)!.order;
