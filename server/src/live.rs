@@ -10,24 +10,33 @@
 //! sender, in `Player`. With a seat, `Live` has it, so that it can end the connection.
 
 use crate::game_session::GameSession;
+use crate::limits::{Allowance, Limit};
 use crate::messages::{Audience, ClientMessage, ErrorCode, RoomCode, SeatToken, ServerMessage};
 use crate::messages::{VERSION, read_client_message};
-use crate::rooms::{Connection, ConnectionId, Refused, Room, Rooms};
-use crate::saved_games::{self, SavedGames, Status};
+use crate::rooms::{Connection, ConnectionId, NewGame, Refused, Room, Rooms};
+use crate::saved_games::{self, SavedGame, SavedGames, Status};
 use axum::extract::ws::Utf8Bytes;
 use hanabi_protocol::PlayerIndex;
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 use tokio::sync::mpsc;
 
 /// How many messages can wait for a slow browser. With more, its connection ends, and it gets the
 /// whole game again when it reconnects.
 const QUEUE: usize = 32;
 
+/// Wrong codes from one connection. It is less than the limit for a home, `join_limiter::PER_ADDRESS`,
+/// so that one player's mistakes don't lock out the others there.
+const WRONG_CODES: Limit = Limit {
+    burst: 10,
+    refill: Duration::from_secs(60),
+};
+
 /// A browser, with or without a seat.
 pub struct Player {
     address: IpAddr,
+    wrong_codes: Allowance,
     seat: Option<Connection>,
     /// `None` once it has a seat: then it is in `Live::queues`.
     queue: Option<mpsc::Sender<Utf8Bytes>>,
@@ -35,12 +44,13 @@ pub struct Player {
 
 impl Player {
     /// Also returns the messages to send to the browser. When they end, close the connection.
-    pub fn new(address: IpAddr) -> (Self, mpsc::Receiver<Utf8Bytes>) {
+    pub fn new(address: IpAddr, now: Instant) -> (Self, mpsc::Receiver<Utf8Bytes>) {
         let (sender, receiver) = mpsc::channel(QUEUE);
         let hello = ServerMessage::Hello { version: VERSION };
         let _ = sender.try_send(hello.to_json().into());
         let player = Self {
             address,
+            wrong_codes: Allowance::new(now),
             seat: None,
             queue: Some(sender),
         };
@@ -113,7 +123,14 @@ impl Live {
                     })?
             }
             ClientMessage::JoinRoom { code, name } => {
-                self.rooms.join(code, name, player.address, now)?
+                if let Some(wait) = player.wrong_codes.wait(WRONG_CODES, now) {
+                    return Err(Refused::For(wait));
+                }
+                let joined = self.rooms.join(code, name, player.address, now);
+                if matches!(joined, Err(Refused::Because(ErrorCode::WrongCode))) {
+                    player.wrong_codes.take(WRONG_CODES, now);
+                }
+                joined?
             }
             ClientMessage::Reconnect { token } if seat.is_none() => {
                 let (connection, replaced) = self.rooms.reconnect(&token)?;
@@ -150,7 +167,29 @@ impl Live {
                 self.rooms.choose_variant(seat, &variant, now)?;
                 self.send_room(code, now);
             }
-            // Games come next. `AvatarAction` is for C44.
+            ClientMessage::StartGame {} => {
+                self.rooms.start(seat, now, deal(&self.store, code))?;
+                self.send_new_game(code, now);
+            }
+            ClientMessage::Move { game, action } => {
+                let Some((index, game)) = self.rooms.game_to_move_in(seat, game)? else {
+                    return Ok(()); // They hadn't seen the new game yet.
+                };
+                game.apply(index, action, |saved| save(&self.store, code, saved))?;
+                self.broadcast(code, |room, seat| room.game()?.1.last_move(seat).ok());
+            }
+            ClientMessage::Restart { game } => {
+                // The restart changes the seats.
+                let (_, index) = self.rooms.room(seat)?;
+                if self
+                    .rooms
+                    .restart(seat, game, now, deal(&self.store, code))?
+                {
+                    self.broadcast(code, |_, _| Some(ServerMessage::Restarted { seat: index }));
+                    self.send_new_game(code, now);
+                }
+            }
+            // `AvatarAction` is for C44.
             _ => return Err(ErrorCode::InvalidMessage.into()),
         }
         Ok(())
@@ -175,6 +214,11 @@ impl Live {
         };
         deliver(&mut self.queues, id, Audience::Connection, &joined);
         self.send_room(&code, now);
+        if let Ok((room, seat)) = self.rooms.room(&connection)
+            && room.game().is_some()
+        {
+            tell(&mut self.queues, id, seat, view(room, seat));
+        }
         player.seat = Some(connection);
     }
 
@@ -193,6 +237,11 @@ impl Live {
     /// Tells everyone in a room what it looks like now, if it still exists.
     pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
         self.broadcast(code, |room, seat| Some(room.message(seat, now)));
+    }
+
+    fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
+        self.send_room(code, now);
+        self.broadcast(code, view);
     }
 
     /// Sends everyone in a room their own message.
@@ -255,6 +304,30 @@ fn deliver(queues: &mut Queues, id: ConnectionId, to: Audience, message: &Server
     }
 }
 
+/// `gameStarted`.
+fn view(room: &Room<GameSession>, seat: PlayerIndex) -> Option<ServerMessage> {
+    let (number, game) = room.game()?;
+    game.view(seat, number).ok()
+}
+
+/// Deals a new game, and saves it before anyone sees it.
+fn deal(
+    store: &SavedGames,
+    code: &RoomCode,
+) -> impl FnOnce(NewGame) -> Result<GameSession, ErrorCode> {
+    move |new| {
+        let game = GameSession::start(new.variant, new.seats)?;
+        save(store, code, game.saved()).map_err(|_| ErrorCode::ServerError)?;
+        Ok(game)
+    }
+}
+
+/// Logs why it fails, as the players are only told that it did.
+fn save(store: &SavedGames, code: &RoomCode, game: &SavedGame) -> saved_games::Result<()> {
+    let saved = store.save(code.as_str(), game, SystemTime::now());
+    saved.inspect_err(|error| eprintln!("Couldn't save a game: {error}"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,8 +338,8 @@ mod tests {
         let now = Instant::now();
         let store = SavedGames::open(Path::new(":memory:")).unwrap();
         let mut live = Live::restore(store, now).unwrap();
-        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into());
-        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into());
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into(), now);
         live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
         let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
         let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
@@ -283,7 +356,7 @@ mod tests {
         assert_eq!(live.queues.len(), 1);
 
         // The same without a seat.
-        let (mut eve, mut to_eve) = Player::new([192, 0, 2, 1].into());
+        let (mut eve, mut to_eve) = Player::new([192, 0, 2, 1].into(), now);
         for _ in 0..QUEUE {
             live.receive(&mut eve, "", now);
         }

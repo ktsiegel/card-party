@@ -18,23 +18,15 @@ import {
 import { smoothstep, uv } from 'three/tsl';
 import type { Game } from '../connection';
 import { CARD, type Cards } from './cards';
+import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
-
-/** Where the layout puts the pieces. */
-export interface Spots {
-  /** The size of the cards, which are 1 at their own size. */
-  card: number;
-  /** The depth of the middle of the row of stacks. */
-  stacks: number;
-  pile: { x: number; z: number };
-}
 
 /** The stacks and the draw pile of one game. */
 export interface TablePieces {
   group: Group;
   /** Draws everything anew. Call it whenever the game or the layout has changed. */
-  show(game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] }, spots: Spots): void;
+  show(game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] }, layout: Layout): void;
   /** Frees its graphics memory, but not that of `cards`. Take the group out of the scene first. */
   dispose(): void;
 }
@@ -60,11 +52,11 @@ function lie(x: number, height: number, z: number, size: number, thickness = 1, 
 }
 
 /** Where a card of the draw pile lies in the scene. The lowest is number 1, and the next to be drawn is the number left. */
-export const onPile = ({ card, pile }: Spots, number: number): Matrix4 =>
+export const onPile = ({ card, pile }: Layout, number: number): Matrix4 =>
   lie(pile.x, (number - 0.5) * PILED * card, pile.z, card, PILED / CARD.thickness, number);
 
 /** Where a played card lies in the scene. The first on its stack is number 1. */
-export function onStack({ card, stacks }: Spots, { suits }: Variant, suitIndex: number, number: number): Matrix4 {
+export function onStack({ card, stacks }: Layout, { suits }: Variant, suitIndex: number, number: number): Matrix4 {
   // Six stacks are as wide as five, as the layouts leave no more room.
   const size = card * Math.min(1, (4 * APART + CARD.width * PLAYED) / ((suits.length - 1) * APART + CARD.width * PLAYED));
   const height = (number - 0.5) * CARD.thickness * PLAYED * size;
@@ -141,16 +133,16 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   group.add(...tops, covered, empty, shadows, number.sprite);
   return {
     group,
-    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, spots) {
-      const under = Array.from({ length: left }, (_, i) => onPile(spots, i + 1));
+    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout) {
+      const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
       const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
       const mark = (used: boolean, x: number, z: number, size: number) => flat[used ? 'used' : 'empty'].push(lie(x, 0.004, z, size));
-      const { x, z } = spots.pile;
-      mark(left > 0, x, z, spots.card);
+      const { x, z } = layout.pile;
+      mark(left > 0, x, z, layout.card);
       tops.forEach((top, suit) => {
         const stack = playStacks[suit]!;
-        for (let i = 1; i < stack.length; i++) under.push(onStack(spots, variant, suit, i));
-        onStack(spots, variant, suit, Math.max(1, stack.length)).decompose(top.position, top.quaternion, top.scale);
+        for (let i = 1; i < stack.length; i++) under.push(onStack(layout, variant, suit, i));
+        onStack(layout, variant, suit, Math.max(1, stack.length)).decompose(top.position, top.quaternion, top.scale);
         mark(stack.length > 0, top.position.x, top.position.z, top.scale.x);
         top.visible = stack.length > 0;
         cards.show(top, shown[stack.at(-1)!]);
@@ -159,9 +151,9 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
       setPlaces(empty, flat.empty);
       setPlaces(shadows, flat.used);
       number.write(`${left}`);
-      number.sprite.position.set(x, TABLE_TOP + (left * PILED + 0.1) * spots.card, z);
+      number.sprite.position.set(x, TABLE_TOP + (left * PILED + 0.1) * layout.card, z);
       // The digits are 72 of the picture's 160 pixels tall.
-      number.sprite.scale.set((DIGITS * spots.card * 192) / 72, (DIGITS * spots.card * 160) / 72, 1);
+      number.sprite.scale.set((DIGITS * layout.card * 192) / 72, (DIGITS * layout.card * 160) / 72, 1);
     },
     dispose() {
       for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
