@@ -219,7 +219,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
     const golfing = action === moves.golf && elapsed < action.end;
     // A swing that cuts off another first gets back to its start, or its club would sweep through whatever is near.
-    const ready = elapsed > 0.9 || Math.abs(now('swing')) < 0.3;
+    const ready = still || elapsed > 0.9 || Math.abs(now('swing')) < 0.3;
     const shown = golfing && pose.grip === 1 && now('grip') > 0.9 && ready;
     clubSize += MathUtils.clamp(+shown - clubSize, -delta / 0.05, delta / 0.05);
   }
@@ -386,8 +386,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         // A top speed smooths the moment a hand slips from one side of the body to another.
         // On the club, both hands go exactly where the swing does.
         const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1));
-        // A hand behind the body comes round its own side, not through it.
-        if (each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0 && each.hand.x * each.side < girth.side * 0.9) target.set(each.side * (girth.side + 0.1), each.hand.y, -0.25);
+        // A hand behind the body comes round its own side, not through it: first out, then forward.
+        if (each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
         if (each.press > 0.001) to.lerp(against(each.spot, each), each.press);
         each.hand.add(to.sub(each.hand).clampLength(0, (still ? 3 : 11) * delta));

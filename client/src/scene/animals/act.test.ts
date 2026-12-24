@@ -188,3 +188,15 @@ test('with reduced motion, eyes stay open even if the clock stops in a blink', (
   expect(shut(false)).toBeGreaterThan(0.9);
   expect(shut(true)).toBe(0);
 });
+
+test.each(AVATARS)('with reduced motion switched on halfway through a dance, %s still gets its paws back to rest', (name) => {
+  for (let cut = 100; cut < 170; cut += 8) {
+    const { body, update, play } = makeAnimal(ANIMALS[name](), 0);
+    const paws = (): Vector3[] => [9, 13].map((bone) => body.skeleton.bones[bone]!.position.clone());
+    update({ seconds: 0, delta: 0, still: false });
+    const rest = paws();
+    play('floss');
+    for (let frame = 1; frame <= cut + 500; frame++) update({ seconds: Math.min(frame, cut) / 60, delta: 1 / 60, still: frame > cut });
+    expect(change(rest, paws())).toBeLessThan(0.05);
+  }
+});

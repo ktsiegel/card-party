@@ -25,6 +25,8 @@ test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, c
       body.scale.set(mirrored ? -size : size, size, size);
       // Broad enough to look like one.
       expect(tubes.sit(i, body, parts)).toBeGreaterThan(0.8);
+      // As wide as animals get when they land.
+      body.skeleton.bones[0]!.scale.set(1.2, 0.6, 1.2);
       tubes.update(20, () => {});
       body.updateMatrixWorld(true);
       const tube = tubesOf(body)[0] as Mesh;

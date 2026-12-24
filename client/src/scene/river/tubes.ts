@@ -175,12 +175,15 @@ export function makeTubes(players: number): Tubes {
         if (!root || !body?.parent?.visible) return show(i, 0, 99, 0);
         // Pushed to and fro by dancing hips.
         tube.position.x = body.skeleton.bones[1]!.position.x;
+        // An animal grows wider as it lands, but its tube would then touch the raft.
+        tube.scale.set(1 / root.scale.x, 1, 1 / root.scale.z);
         const t = seconds + i * 2.3;
         body.position.y = Math.sin(t * 1.15) * 0.035 + Math.sin(t * 0.71) * 0.02;
         body.rotation.x = Math.sin(t * 0.83) * 0.018;
         body.rotation.z = Math.sin(t * 0.97 + 1) * 0.02;
         body.updateMatrix();
-        center.copy(root.position).applyMatrix4(body.matrix);
+        root.updateMatrix();
+        center.copy(tube.position).applyMatrix4(root.matrix).applyMatrix4(body.matrix);
         show(i, center.x, center.z, (radius - 0.03) * body.scale.y);
       });
     },
