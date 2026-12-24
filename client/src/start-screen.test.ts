@@ -174,7 +174,7 @@ test('bad names are not sent', () => {
 });
 
 test.for<[ErrorCode, string, string[]]>([
-  ['nameTaken', 'already has this name', ['name']],
+  ['nameTaken', 'is using this name', ['name']],
   ['wrongCode', 'No room has that code', ['code']],
   ['roomFull', 'is full', ['code']],
   ['serverError', 'Something went wrong', []],
