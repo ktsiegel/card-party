@@ -326,9 +326,14 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
     expect([panel.open, panel.scrollTop]).toEqual([true, 0]);
+    panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
+    vi.advanceTimersByTime(200);
+    expect(inSight().length).toBeLessThan(all.length);
     mouse('pointermove', canvas); // Between two cards.
     expect(inSight().length).toBeLessThan(all.length);
-    vi.advanceTimersByTime(200);
+    vi.advanceTimersByTime(100);
+    mouse('pointermove', canvas); // Still moving, off the cards.
+    vi.advanceTimersByTime(60);
     expect([inSight(), panel.open, panel.scrollTop]).toEqual([all, wasOpen, 120]);
   }
   // The heading does the same for a card that was tapped.

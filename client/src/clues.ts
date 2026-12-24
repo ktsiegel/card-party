@@ -42,8 +42,10 @@ export function showClues(
   let hovered: Target | undefined;
   /** A clue can be held together with the card whose clues are listed. */
   let held: Target = {};
-  /** How the whole list was, while only the clues for one card are listed: whether open, and how far from its end. */
-  let whole: { open: boolean; left: number } | undefined;
+  /** The card whose clues are listed, and how the whole list was before. */
+  let listed: number | undefined;
+  let whole = { open: false, top: 0, atNewest: false };
+  const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
 
   function show(): void {
     const clues = game?.state.clues ?? [];
@@ -61,12 +63,11 @@ export function showClues(
       }
     }
 
-    const before = whole;
-    if (card !== undefined) {
-      whole ??= { open: panel.open, left: panel.scrollHeight - panel.scrollTop };
+    if (listed === undefined && card !== undefined) {
+      whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
       panel.open = true;
     }
-    let [touching, listed] = [0, 0];
+    let [touching, count] = [0, 0];
     clues.forEach(({ list: touched, negativeList: others }, i) => {
       const row = list.children[i] as HTMLElement;
       const touches = (touched as readonly number[]).includes(card!);
@@ -74,20 +75,20 @@ export function showClues(
       row.hidden = card !== undefined && !touches && !(others as readonly number[]).includes(card);
       row.firstElementChild!.setAttribute('aria-pressed', `${i === clue}`);
       touching += Number(touches);
-      listed += Number(!row.hidden);
+      count += Number(!row.hidden);
     });
     list.classList.toggle('one', card !== undefined);
     choice.value = `${card ?? ''}`;
     status.textContent =
       card === undefined ? ''
-      : listed ? `Clues that touched this card: ${touching} of ${listed}`
+      : count ? `Clues that touched this card: ${touching} of ${count}`
       : 'No clues while this card was in hand';
-    if (card !== undefined && !before) {
-      panel.scrollTop = 0;
-    } else if (card === undefined && before) {
-      whole = undefined;
-      panel.open = before.open;
-      panel.scrollTop = panel.scrollHeight - before.left;
+    if (card !== listed) {
+      if (card === undefined) {
+        panel.open = whole.open;
+      }
+      panel.scrollTop = card !== undefined ? 0 : whole.atNewest ? panel.scrollHeight : whole.top;
+      listed = card;
     }
   }
 
@@ -98,7 +99,7 @@ export function showClues(
     }
     const newGame = now?.metadata !== game?.metadata;
     // Someone reading older clues stays where they are.
-    const atNewest = panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
+    const atNewest = isAtNewest();
     if (newGame) {
       [hovered, held] = [undefined, {}];
       show(); // While the clues of the last game are still there.
@@ -126,7 +127,7 @@ export function showClues(
     }
   }
   const scrollToNewest = () => {
-    if (!whole) {
+    if (listed === undefined) {
       panel.scrollTop = panel.scrollHeight;
     }
   };
@@ -147,28 +148,21 @@ export function showClues(
   };
 
   let leaving: ReturnType<typeof setTimeout> | undefined;
-  function hover(target: Target | undefined): void {
+  function change(nowHovered: Target | undefined, nowHeld = held): void {
     clearTimeout(leaving);
-    if (target?.card === hovered?.card && target?.clue === hovered?.clue) {
-      return;
-    }
-    const change = () => {
-      hovered = target;
-      show();
-    };
-    // Otherwise the whole list would flash between two cards.
-    if (!target && hovered?.card !== undefined) {
-      leaving = setTimeout(change, GAP);
-    } else {
-      change();
-    }
-  }
-  function hold(target: Target): void {
-    clearTimeout(leaving);
-    hovered = undefined;
-    held = target;
+    leaving = undefined;
+    [hovered, held] = [nowHovered, nowHeld];
     show();
   }
+  function hover(target: Target | undefined): void {
+    if (!target && hovered?.card !== undefined) {
+      // Otherwise the whole list would flash between two cards.
+      leaving ??= setTimeout(change, GAP, undefined);
+    } else if (leaving !== undefined || target?.card !== hovered?.card || target?.clue !== hovered?.clue) {
+      change(target);
+    }
+  }
+  const hold = (target: Target) => change(undefined, target);
 
   addEventListener('pointermove', (event) => {
     if (event.pointerType === 'mouse') {
@@ -176,6 +170,10 @@ export function showClues(
     }
   });
   document.documentElement.addEventListener('pointerleave', () => hover(undefined));
+  // On an iPhone or iPad, a tap makes a click only on an element with a listener of its own.
+  for (const tapped of [canvas, discards]) {
+    tapped.addEventListener('click', () => {});
+  }
   addEventListener('click', (event) => {
     const target = targetOf(event, (event as PointerEvent).pointerType === 'mouse' ? 0 : REACH);
     if (target?.clue !== undefined) {
@@ -184,7 +182,7 @@ export function showClues(
       hold(target.card === held.card && held.clue === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
       hold({}); // Also in the panel for giving a clue, whose cards the pointer shows only while nothing is looked up.
-    } else if (whole && (event.target as Element).closest('summary')) {
+    } else if (listed !== undefined && (event.target as Element).closest('summary')) {
       event.preventDefault(); // Back to the whole list, as it was.
       hold({});
     }
@@ -200,7 +198,12 @@ export function showClues(
       hover({ clue: Number(clue) });
     }
   });
-  panel.addEventListener('focusout', () => hover(undefined));
+  panel.addEventListener('focusout', () => {
+    // A clue also loses the focus when the mouse is on a card that it isn't listed for.
+    if (hovered?.clue !== undefined) {
+      hover(undefined);
+    }
+  });
 
   // The first option is all cards.
   const pick = (value: string) => hold(value ? { card: Number(value) } : {});
