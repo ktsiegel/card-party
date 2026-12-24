@@ -6,7 +6,8 @@ import { LEVELS } from './quality';
 
 test('a mirror draws only in its turns, and at once after a change', () => {
   const draw = vi.spyOn(Object.getPrototypeOf(reflector().reflector), 'updateBefore').mockReturnValue(undefined);
-  const mirror = makeMirror(new PerspectiveCamera(), 0, 1);
+  const camera = new PerspectiveCamera();
+  const mirror = makeMirror(camera, 0, 1);
   const info = { calls: 0 };
   /** Draws some frames as Three.js would, and marks those in which the mirror was drawn. */
   const frames = (count: number): string =>
@@ -21,6 +22,11 @@ test('a mirror draws only in its turns, and at once after a change', () => {
     }).join('');
   mirror.setQuality(LEVELS.low);
   expect(frames(8)).toBe('xx..x..x');
+  // Zooming redraws it at once. The camera's drift doesn't.
+  camera.setViewOffset(100, 100, 20, 20, 50, 50);
+  camera.position.x = 1;
+  camera.updateMatrixWorld();
+  expect(frames(6)).toBe('x.x..x');
   mirror.setQuality(LEVELS.high);
   expect(frames(4)).toBe('xxxx');
   expect(mirror.image.reflector.resolutionScale).toBe(LEVELS.high.reflections);
