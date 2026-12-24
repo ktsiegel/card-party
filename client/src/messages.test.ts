@@ -73,7 +73,7 @@ test('names that only the server allows are accepted from it', () => {
     const room = {
       type: 'room',
       seat: 0,
-      players: [{ name, connected: true }],
+      players: [{ name, avatar: 'fox', connected: true, holdsSeat: true }],
       host: 0,
       variant: 'r-y-g-b-p',
     };
