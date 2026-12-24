@@ -1,7 +1,7 @@
 // The panel for giving a clue, over the picture. index.html has its elements, and style.css their style.
 
 import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueName, isCardTouchedByClue, type MsgClue, newColorClue, newRankClue, type PlayerIndex } from '@hanabi-live/game';
-import type { Connection, Game } from './connection.ts';
+import type { Connection, Game, View } from './connection.ts';
 import { clueIcon, element, player } from './panels.ts';
 
 /** Windows with room for only one open panel. Matches style.css. */
@@ -42,6 +42,7 @@ export function showGiving(
   const [people, options, give] = [find<HTMLFieldSetElement>('.people'), find<HTMLFieldSetElement>('.options'), find<HTMLButtonElement>('form button')];
   let game: Game | undefined;
   let handled = connection.view().latest;
+  let status: View['status'] | undefined;
   let receiver: PlayerIndex | undefined;
   let picked: number | undefined;
   /** Waiting for the server, so that a second press can't send another move. */
@@ -104,7 +105,7 @@ export function showGiving(
     const name = (seat: number) => player(seat, game!, 'You');
     const say = (...text: (Node | string)[]) => note.replaceChildren(...text);
     if (details.hidden) say(name(current), '’s turn');
-    else if (!affordable) say('No clues left. Discard to get one');
+    else if (!affordable) say('Not enough clues left. Discard to get more');
     else if (receiver === undefined) say('Your turn. Pick a player');
     else if (!choice) say('Pick a color or number');
     else if (!choice.allowed) say('None of ', name(receiver), '’s cards match');
@@ -134,11 +135,16 @@ export function showGiving(
   share();
 
   const update = () => {
-    const { game: next, latest } = connection.view();
-    if (latest !== handled && latest?.type === 'error') {
-      sent = false; // Refused, so it's still your turn.
-    }
+    const { game: next, latest, status: now } = connection.view();
+    const refused = latest !== handled && latest?.type === 'error';
     handled = latest;
+    if (next === game && now === status && !refused) {
+      return; // Someone waved, say. Screen readers would read the note again.
+    }
+    status = now;
+    if (refused) {
+      sent = false; // It's still your turn.
+    }
     if (next !== game) {
       game = next;
       sent = false;

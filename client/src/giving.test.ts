@@ -184,7 +184,7 @@ test('says why a clue can’t be given, and doesn’t send it', () => {
   expect(give.disabled).toBe(true);
 
   change({ status: 'connected', game: deal('r-y-g-b-p', [[0, 1]], 0) });
-  expect([note(), options.disabled]).toEqual(['No clues left. Discard to get one', true]);
+  expect([note(), options.disabled]).toEqual(['Not enough clues left. Discard to get more', true]);
   pick(options, 0);
   submit();
   expect([give.disabled, pointed()]).toEqual([true, []]);

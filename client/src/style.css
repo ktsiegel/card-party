@@ -551,7 +551,7 @@ body {
     margin: -0.4rem 0 -0.4rem -0.6rem;
     padding: 0.9rem 0.6rem;
   }
-  #giving:has([open]) p {
+  #giving:has([open]:not([hidden])) p {
     padding-top: 0.45rem;
   }
 }
@@ -569,7 +569,7 @@ body {
   }
 }
 @media (max-width: 780px) {
-  #giving:has([open]) {
+  #giving:has([open]:not([hidden])) {
     width: 100%;
   }
   #giving .options div {
