@@ -2,12 +2,12 @@ import { getCardsPerHand, type Variant } from '@hanabi-live/game';
 import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
-import { CARD, type Cards, makeCards } from './cards';
+import { CARD, type Cards } from './cards';
 import type { Layout } from './layout';
 import { makePatches } from './patches';
 import type { GameScene } from './scene';
 import { TABLE_TOP } from './setting';
-import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
+import { ON_TABLE, retire, seededRandom, UNREFLECTED } from './shared';
 import type { TableView } from './table-view';
 import { hewnBeam } from './wood';
 
@@ -18,10 +18,10 @@ const RAISED = 0.1;
 
 export interface Hands {
   /**
-   * Shows the hands of a game as they are now, or none, which frees the cards' pictures. Nothing gets a place until
-   * the table is laid for as many players.
+   * Shows the hands of a game as they are now, or none. Nothing gets a place until the table is laid for as many
+   * players. `cards` are the ones that `makeTablePieces` has too, and are never disposed of here.
    */
-  show(game?: Game): void;
+  show(now?: { game: Game; cards: Cards }): void;
   /** A card that is in a hand, by its order in the deck. */
   find(order: number): Mesh | undefined;
   /** The order of the card at a point of the page, in CSS pixels, if one is in a hand there. */
@@ -62,7 +62,6 @@ function lightOf(variant: Variant, suitIndex: number): Color {
 /** Everyone's cards, standing in rails on the table. */
 export function makeHands({ cards: group, camera, setting, onFrame }: GameScene, table: TableView): Hands {
   let game: Game | undefined;
-  let cards: Cards | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();
   let rails: Mesh[] = [];
@@ -71,7 +70,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   group.add(lights, shadows);
 
   function clear(): void {
-    group.remove(...rails, ...held.values());
+    for (const mesh of [...rails, ...held.values()]) retire(mesh);
     for (const { geometry } of rails) geometry.dispose();
     rails = [];
     held.clear();
@@ -131,31 +130,28 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   raycaster.layers.enable(UNREFLECTED);
 
   return {
-    show(next) {
-      if (next?.variant !== game?.variant) {
-        cards?.dispose();
-        cards = next && makeCards(next.variant);
-      }
+    show(now) {
+      const next = now?.game;
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
       if (next?.metadata !== game?.metadata) {
         clear();
         if (next) setUp(next);
       }
       game = next;
-      if (!next) return;
+      if (!now || !next) return;
       const { state, seat: you, shown } = next;
       const inHand = new Set<number>(state.hands.flat());
       const yours = new Set<number>(state.hands[you]);
       for (const [order, card] of held) {
         if (inHand.has(order)) continue;
-        group.remove(card);
+        retire(card);
         held.delete(order);
       }
       // In the order of the deck, so that the scene is the same whether you watched or came back.
       for (const order of [...inHand].sort((a, b) => a - b)) {
         if (held.has(order)) continue;
         // `shown` never has your own, but nothing here should depend on that.
-        const card = cards!.make(yours.has(order) ? undefined : shown[order]);
+        const card = now.cards.make(yours.has(order) ? undefined : shown[order]);
         held.set(order, card);
         group.add(card);
       }

@@ -1,18 +1,30 @@
 //! Runs the real server program, and talks to it over the network.
 
-use hanabi_engine::DeckCard;
-use hanabi_server::messages::MAX_CLIENT_BYTES;
-use hanabi_server::saved_games::{SavedGame, SavedGames};
-use serde_json::{Value, json};
-use std::collections::HashMap;
+use hanabi_engine::{
+    EndCondition, EngineEvent, EngineState, EventClue, GameSetup, Interpretation, Options,
+    PlayerAction, apply_action, create_game, create_shuffled_deck, validate_action, variant_rules,
+    wire_event,
+};
+use hanabi_server::messages::{Avatar, MAX_CLIENT_BYTES, Name, SeatToken, VERSION};
+use hanabi_server::rooms::RESTART_COOLDOWN;
+use hanabi_server::saved_games::{SavedGame, SavedGames, SavedSeat, TokenHash};
+use hanabi_server::variants::CuratedVariant;
+use helpers::Random;
+use serde_json::{Value, from_value, json};
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::sync::{Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, SystemTime};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
+
+// Upstream's own test helpers.
+#[path = "../../vendor/hanabi-live/server/engine/tests/support/helpers.rs"]
+#[expect(dead_code, reason = "The tests use only some of the helpers.")]
+mod helpers;
 
 /// How long to wait for the server, so that a test fails instead of waiting forever.
 const LIMIT: Option<Duration> = Some(Duration::from_secs(15));
@@ -125,7 +137,8 @@ impl Server {
         match tungstenite::client(request, stream) {
             Ok((socket, _)) => {
                 let mut browser = Browser { socket, alive: 0 };
-                browser.expect("hello");
+                let hello = json!({ "type": "hello", "version": VERSION });
+                assert_eq!(browser.next(), Some(hello));
                 Ok(browser)
             }
             Err(tungstenite::HandshakeError::Failure(tungstenite::Error::Http(answer))) => {
@@ -179,17 +192,24 @@ impl Browser {
             match self.socket.read() {
                 Ok(Message::Text(text)) => {
                     let message: Value = serde_json::from_str(&text).unwrap();
-                    if message["type"] != "alive" {
+                    // `message` doesn't show the order of the fields, or one that came twice.
+                    assert!(text.starts_with(r#"{"type":"#), "{text}");
+                    assert_eq!(message.to_string().len(), text.len(), "{text}");
+                    if message != json!({ "type": "alive" }) {
                         return Some(message);
                     }
                     self.alive += 1;
                     assert!(self.alive < 5, "nothing else came");
                 }
-                Ok(Message::Ping(_) | Message::Pong(_)) => {}
+                Ok(Message::Ping(data) | Message::Pong(data)) => assert!(data.is_empty()),
                 Err(tungstenite::Error::Io(error)) if error.kind() == READ_TIMEOUT => {
                     panic!("no message came")
                 }
-                _ => return None,
+                Ok(end) => {
+                    assert_eq!(end, Message::Close(None));
+                    return None;
+                }
+                Err(_) => return None,
             }
         }
     }
@@ -240,145 +260,415 @@ fn play(game: u64, order: usize) -> Value {
     json!({ "type": "move", "game": game, "action": { "type": "play", "order": order } })
 }
 
-/// A game, with everything that each browser was sent of it.
+fn error(code: &str) -> Value {
+    json!({ "type": "error", "code": code })
+}
+
+/// A game that the test also plays by itself, on the deck in the save. So it knows every card, and
+/// exactly what each player must be sent: anything more or less fails.
 struct Table {
     server: Server,
-    deck: Vec<DeckCard>,
-    /// These three are by seat.
+    code: String,
+    /// The room's number for this game.
+    number: u32,
+    /// As it was dealt.
+    save: SavedGame,
+    state: EngineState,
+    random: Random,
+    /// How often, in percent, a move is any legal one instead of a sensible one.
+    careless: u64,
+    /// These three are by seat. Someone who is away has a browser that hasn't asked for the seat.
     browsers: Vec<Browser>,
     tokens: Vec<String>,
-    events: Vec<Vec<Value>>,
-    hands: Vec<Vec<usize>>,
-    /// The highest card played, by suit.
-    stacks: HashMap<usize, i32>,
-    turn: usize,
-    moves: usize,
-    over: bool,
+    here: Vec<bool>,
+    /// What happened, of what `HIDING` must test.
+    reached: BTreeSet<&'static str>,
 }
 
 impl Table {
+    /// Starts a game from the lobby.
     fn start(server: Server, names: &[&str]) -> Self {
-        let mut host = server.browser();
-        let (code, token) = host.sit(create(names[0]));
-        let mut players = vec![(host, token)];
-        for name in &names[1..] {
+        let lobby = |seat, count| {
+            let player = |name| json!({ "name": name, "connected": true });
+            let players: Vec<_> = names[..count].iter().map(player).collect();
+            json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": "r-y-g-b-p" })
+        };
+        let mut code = String::new();
+        let mut players: Vec<(Browser, String)> = vec![];
+        for (seat, name) in names.iter().enumerate() {
             let mut browser = server.browser();
-            let (_, token) = browser.sit(join(&code, name));
-            for (browser, _) in &mut players {
-                browser.expect("room");
+            browser.send(if seat == 0 {
+                create(name)
+            } else {
+                join(&code, name)
+            });
+            let joined = browser.expect("joined");
+            code = joined["code"].as_str().unwrap().into();
+            players.push((browser, joined["token"].as_str().unwrap().into()));
+            for (other, (browser, _)) in players.iter_mut().enumerate() {
+                assert_eq!(browser.next(), Some(lobby(other, seat + 1)));
             }
-            players.push((browser, token));
         }
         players[0].0.send(json!({ "type": "startGame" }));
+        Self::deal(server, code, 1, players)
+    }
 
-        let mut seated = vec![];
-        for (mut browser, token) in players {
-            let room = browser.expect("room");
-            let start = browser.expect("gameStarted");
-            assert_eq!(start["seat"], room["seat"]);
-            seated.push((start["seat"].as_u64().unwrap(), browser, token, start));
+    /// Checks what everyone is sent when a game starts or restarts.
+    fn deal(
+        server: Server,
+        code: String,
+        number: u32,
+        mut players: Vec<(Browser, String)>,
+    ) -> Self {
+        // Once this has come, the game is saved.
+        let rooms = players
+            .iter_mut()
+            .map(|(browser, token)| (token.clone(), browser.expect("room")));
+        let rooms: Vec<_> = rooms.collect();
+        let mut table = Self::new(server, code, number, players);
+        table.here.fill(true);
+        for (token, room) in rooms {
+            let seat = table
+                .tokens
+                .iter()
+                .position(|other| *other == token)
+                .unwrap();
+            assert_eq!(room, table.room(seat));
+            assert_eq!(table.browsers[seat].next(), Some(table.view(seat)));
         }
-        seated.sort_by_key(|(seat, ..)| *seat);
-        let mut table = Self {
-            deck: server.save().deck,
-            server,
-            browsers: vec![],
-            tokens: vec![],
-            events: vec![vec![]; names.len()],
-            hands: vec![vec![]; names.len()],
-            stacks: HashMap::new(),
-            turn: 0,
-            moves: 0,
-            over: false,
-        };
-        let mut starts = vec![];
-        for (_, browser, token, start) in seated {
-            table.browsers.push(browser);
-            table.tokens.push(token);
-            starts.push(start);
-        }
-        table.see(&starts);
         table
     }
 
-    /// Checks what each browser was sent of the same events, against the deck in the save: a card
-    /// is named to everyone, but not to the player who draws it.
-    fn see(&mut self, messages: &[Value]) {
-        for (seat, message) in messages.iter().enumerate() {
-            let events = message["events"].as_array().unwrap().clone();
-            for event in &events {
-                let drawn = event["type"] == "draw";
-                let expected = event["order"]
-                    .as_u64()
-                    .map(|order| self.deck[order as usize]);
-                let expected = expected.filter(|_| !drawn || event["playerIndex"] != seat);
-                let expected = expected.map_or(Value::Null, |card| json!(card));
-                assert_eq!(event["identity"], expected, "seat {seat}: {event}");
-            }
-            self.events[seat].extend(events);
+    /// The game in the save, with these browsers and tokens. Nobody is here yet.
+    fn new(server: Server, code: String, number: u32, mut players: Vec<(Browser, String)>) -> Self {
+        let save = server.save();
+        players.sort_by_key(|(_, token)| {
+            let token = TokenHash::new(&SeatToken::try_from(token.clone()).unwrap());
+            save.seats.iter().position(|seat| seat.token == token)
+        });
+        let (browsers, tokens): (Vec<_>, _) = players.into_iter().unzip();
+        let variant = CuratedVariant::find(&save.variant).unwrap();
+        let names = save.seats.iter().map(|seat| seat.name.as_str().into());
+        let state = create_game(GameSetup {
+            options: Options {
+                num_players: save.seats.len(),
+                variant_id: variant.engine_variant().id,
+                time_control: None,
+            },
+            player_names: names.collect(),
+            seed: None,
+            deck: Some(save.deck.clone()),
+            interpretation: Interpretation::Live,
+        });
+        Self {
+            server,
+            code,
+            number,
+            state: state.unwrap(),
+            save,
+            random: Random(1),
+            careless: 0,
+            here: vec![false; browsers.len()],
+            reached: BTreeSet::new(),
+            browsers,
+            tokens,
         }
-        for event in messages[0]["events"].as_array().unwrap() {
-            let order = event["order"].as_u64().unwrap_or(0) as usize;
-            let kind = event["type"].as_str().unwrap();
-            if let Some(player) = event["playerIndex"].as_u64()
-                && ["draw", "play", "discard", "misplay"].contains(&kind)
-            {
-                let hand = &mut self.hands[player as usize];
-                hand.retain(|&card| card != order);
-                if kind == "draw" {
-                    hand.push(order);
+    }
+
+    /// `room`, as this player must get it now.
+    fn room(&self, seat: usize) -> Value {
+        let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here });
+        let players: Vec<_> = self.save.seats.iter().zip(&self.here).map(player).collect();
+        json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": self.save.variant })
+    }
+
+    /// `gameStarted`, as this player must get it now.
+    fn view(&self, seat: usize) -> Value {
+        let names: Vec<_> = self.save.seats.iter().map(|seat| &seat.name).collect();
+        json!({
+            "type": "gameStarted",
+            "game": self.number,
+            "variant": variant_rules(self.state.options.variant().unwrap()).unwrap(),
+            "players": names,
+            "seat": seat,
+            "events": self.events(seat, 0),
+        })
+    }
+
+    /// What this player may know of the game's events, without the first `skip`. It doesn't use the
+    /// engine's own filter, as that is what the server uses.
+    ///
+    /// A card has the number of its place in the deck, which says nothing about it. Everyone sees
+    /// a card when it is drawn, but for the player who draws it. They see it when it leaves their
+    /// hand. Three variants hide more:
+    /// - "Throw It in a Hole": which card was played, and whether that worked.
+    /// - "Duck": the clue, but not the cards that it touches.
+    /// - "Cow & Pig": which color or number the clue names, but not which of the two it is.
+    fn events(&self, seat: usize, skip: usize) -> Vec<Value> {
+        let variant = self.save.variant.as_str();
+        let hole = variant == "r-y-g-b-p-t_hole";
+        let card = |kind: &str, player: usize, order: usize, shown: bool| {
+            let mut event = json!({ "type": kind, "playerIndex": player, "order": order });
+            if shown {
+                event["identity"] = json!(self.save.deck[order]);
+            }
+            event
+        };
+        let event = |event: &EngineEvent| match *event {
+            EngineEvent::Draw {
+                player_index,
+                order,
+                ..
+            } => card("draw", player_index, order, player_index != seat),
+            EngineEvent::Play {
+                player_index,
+                order,
+                ..
+            } => card("play", player_index, order, !hole),
+            EngineEvent::Discard {
+                player_index,
+                order,
+                failed,
+                ..
+            } => match (failed, hole) {
+                (false, _) => card("discard", player_index, order, true),
+                (true, false) => card("misplay", player_index, order, true),
+                (true, true) => card("play", player_index, order, false),
+            },
+            EngineEvent::Clue {
+                clue,
+                giver,
+                target,
+                ref list,
+            } => {
+                let mut event = json!({ "type": "clue", "playerIndex": giver, "receiverIndex": target, "orders": list });
+                let EventClue::Full(clue) = clue else {
+                    panic!("the test itself doesn't know the clue")
+                };
+                match variant {
+                    "r-y-g-b-p_duck" => {}
+                    "r-y-g-b-p_cowpig" => event["clue"] = json!({ "type": clue.clue_type() }),
+                    _ => event["clue"] = json!(clue),
                 }
+                event
             }
-            match kind {
-                "play" => drop(
-                    self.stacks
-                        .insert(self.deck[order].suit_index, self.deck[order].rank),
-                ),
-                "turn" => self.turn = event["currentPlayerIndex"].as_u64().unwrap_or(0) as usize,
-                "gameOver" => self.over = true,
-                _ => {}
+            EngineEvent::Turn { .. } | EngineEvent::GameOver { .. } => json!(wire_event(event)),
+        };
+        self.state.events[skip..].iter().map(event).collect()
+    }
+
+    /// Checks that everyone who is here is sent exactly this next.
+    fn expect_all(&mut self, message: impl Fn(&Self, usize) -> Value) {
+        for seat in 0..self.browsers.len() {
+            if self.here[seat] {
+                let expected = message(self, seat);
+                assert_eq!(self.browsers[seat].next(), Some(expected), "seat {seat}");
             }
         }
     }
 
-    fn playable(&self, order: usize) -> bool {
-        let card = self.deck[order];
-        card.rank == self.stacks.get(&card.suit_index).unwrap_or(&0) + 1
+    fn leave(&mut self, seat: usize) {
+        // The new page doesn't ask for the seat yet, so it must be sent nothing.
+        self.browsers[seat] = self.server.browser();
+        self.here[seat] = false;
+        self.expect_all(Self::room);
     }
 
-    /// Plays a card that fits, or else gives a clue, or else discards. All browsers must be told
-    /// at once, when it is saved.
+    fn come_back(&mut self, seat: usize) {
+        let (code, token) = (&self.code, &self.tokens[seat]);
+        let browser = &mut self.browsers[seat];
+        browser.send(reconnect(token));
+        let joined = json!({ "type": "joined", "code": code, "token": token });
+        assert_eq!(browser.next(), Some(joined));
+        self.here[seat] = true;
+        self.expect_all(Self::room);
+        assert_eq!(self.browsers[seat].next(), Some(self.view(seat)));
+        if self.state.strikes > 0 && self.state.end.is_none() {
+            self.reached.insert("a return after a failed play");
+        }
+    }
+
+    fn all_come_back(&mut self) {
+        for seat in 0..self.browsers.len() {
+            if !self.here[seat] {
+                self.come_back(seat);
+            }
+        }
+    }
+
+    /// The player opens the game on a second page, and tries something from the lobby there.
+    fn open_elsewhere(&mut self, seat: usize) {
+        let new = self.server.browser();
+        let mut old = std::mem::replace(&mut self.browsers[seat], new);
+        self.come_back(seat);
+        assert_eq!(old.next(), Some(error("openedElsewhere")));
+        assert_eq!(old.next(), None);
+        let browser = &mut self.browsers[seat];
+        browser.send(json!({ "type": "chooseAvatar", "avatar": "bear" }));
+        assert_eq!(browser.next(), Some(error("gameAlreadyStarted")));
+
+        // This is the same in every game.
+        static HEALTH: OnceLock<String> = OnceLock::new();
+        let health = self.server.get("/health");
+        let lines = health.lines().filter(|line| !line.starts_with("date: "));
+        let health = lines.collect::<Vec<_>>().join("\n");
+        assert_eq!(HEALTH.get_or_init(|| health.clone()), &health);
+    }
+
+    /// Makes a random move, and checks what everyone is told of it.
     fn make_move(&mut self) {
-        let hand = &self.hands[self.turn];
-        let next = (self.turn + 1) % self.hands.len();
-        let rank = self.deck[self.hands[next][0]].rank;
-        let mut actions = vec![
-            json!({ "type": "clue", "receiverIndex": next, "clue": { "type": "rank", "rank": rank } }),
-            json!({ "type": "discard", "order": hand[0] }),
-        ];
-        if let Some(&order) = hand.iter().find(|&&order| self.playable(order)) {
-            actions.insert(0, json!({ "type": "play", "order": order }));
+        let seat = self.state.active_player_index;
+        let next = (seat + 1) % self.browsers.len();
+        if !self.here[seat] {
+            self.come_back(seat);
         }
-        let browser = &mut self.browsers[self.turn];
-        for action in actions {
-            browser.send(json!({ "type": "move", "game": 1, "action": action }));
-            let message = browser.next().unwrap();
-            if message["type"] == "gameEvents" {
-                self.moves += 1;
-                assert_eq!(self.server.save().moves.len(), self.moves, "not saved");
-                let told = self.browsers.iter_mut().enumerate().map(|(seat, browser)| {
-                    if seat == self.turn {
-                        message.clone()
-                    } else {
-                        browser.expect("gameEvents")
-                    }
-                });
-                let told: Vec<_> = told.collect();
-                return self.see(&told);
+        let (mut legal, refused) = self.moves();
+        let send = |browser: &mut Browser, action| {
+            browser.send(json!({ "type": "move", "game": self.number, "action": action }));
+        };
+        // With all 8 clues left, a player can't discard. The answer must not depend on the card.
+        let hand = &self.state.players[seat].hand;
+        let own = |action: &&PlayerAction| matches!(action, PlayerAction::Discard(card) if hand.contains(&card.order.index()));
+        let own: Vec<_> = refused.iter().filter(own).collect();
+        let wrong = match self.random.pick(&own) {
+            Some(&action) => Some(action),
+            None if self.random.chance(10) => self.random.pick(&refused),
+            None => None,
+        };
+        if let Some(action) = wrong {
+            send(&mut self.browsers[seat], action);
+            assert_eq!(self.browsers[seat].next(), Some(error("illegalMove")));
+            if self.here[next] {
+                send(&mut self.browsers[next], action);
+                assert_eq!(self.browsers[next].next(), Some(error("notYourTurn")));
             }
-            assert_eq!(message["code"], "illegalMove");
         }
-        panic!("no move was legal");
+        if !self.random.chance(self.careless) {
+            // Plays a card that fits, or else does no harm, if possible.
+            let harm = |after: &EngineState| (after.strikes, -after.max_score);
+            let best = legal.iter().map(|(_, after)| (-after.score, harm(after)));
+            let best = best.min_by_key(|&(score, harm)| (harm, score)).unwrap();
+            legal.retain(|(_, after)| (-after.score, harm(after)) == best);
+        }
+        let choice = self.random.below(legal.len());
+        let (action, after) = legal.swap_remove(choice);
+        send(&mut self.browsers[seat], &action);
+        let events_before = self.state.events.len();
+        self.state = after;
+        self.expect_all(|table, seat| json!({ "type": "gameEvents", "events": table.events(seat, events_before) }));
+        assert_eq!(
+            self.server.save().moves.len(),
+            self.state.turn as usize,
+            "not saved"
+        );
+        // They miss the others' moves, and are back on their turn. With 2 to 5 players, everyone
+        // leaves sometimes, and so nobody reaches the limit of 50 messages.
+        if self.state.turn % 7 == 0 {
+            self.leave(seat);
+        } else if self.state.turn % 23 == 5 {
+            self.open_elsewhere(seat);
+        }
+    }
+
+    /// Goes on until this turn, or the end.
+    fn play_until(&mut self, turn: i32) {
+        while self.state.end.is_none() && self.state.turn < turn {
+            self.make_move();
+        }
+    }
+
+    /// The legal moves now, each with the game after it, and others that must be refused.
+    fn moves(&self) -> (Vec<(PlayerAction, EngineState)>, Vec<PlayerAction>) {
+        let player = self.state.active_player_index;
+        let variant = self.state.options.variant().unwrap();
+        let cards = 0..self.save.deck.len();
+        let cards = cards.flat_map(|order| {
+            ["play", "discard"].map(|kind| json!({ "type": kind, "order": order }))
+        });
+        let colors =
+            (0..variant.clue_colors.len()).map(|color| json!({ "type": "color", "color": color }));
+        let ranks = variant
+            .clue_ranks
+            .iter()
+            .map(|rank| json!({ "type": "rank", "rank": rank }));
+        let clues = colors.chain(ranks).flat_map(|clue| {
+            let clue = move |to| json!({ "type": "clue", "receiverIndex": to, "clue": clue });
+            (0..self.browsers.len()).map(clue)
+        });
+        let actions = cards.chain(clues).map(|action| from_value(action).unwrap());
+        let (legal, refused): (Vec<PlayerAction>, _) =
+            actions.partition(|action| validate_action(&self.state, player, action).is_ok());
+        // If only some discards were refused, that would tell the player something about their cards.
+        let hand = self.state.players[player].hand.len();
+        let count = |kind: fn(&&PlayerAction) -> bool| legal.iter().filter(kind).count();
+        assert_eq!(
+            count(|action| matches!(action, PlayerAction::Play(_))),
+            hand
+        );
+        assert!([0, hand].contains(&count(|action| matches!(action, PlayerAction::Discard(_)))));
+        let legal = legal.into_iter().map(|action| {
+            let mut after = self.state.clone();
+            apply_action(&mut after, player, &action, None).unwrap();
+            (action, after)
+        });
+        (legal.collect(), refused)
+    }
+
+    /// Plays to the end. Then everyone tries another move, leaves and comes back.
+    fn finish(&mut self) {
+        self.play_until(i32::MAX);
+        self.all_come_back();
+        for seat in 0..self.browsers.len() {
+            let late = play(self.number.into(), self.state.players[seat].hand[0]);
+            self.browsers[seat].send(late);
+            assert_eq!(self.browsers[seat].next(), Some(error("illegalMove")));
+            self.leave(seat);
+            self.come_back(seat);
+        }
+        for browser in &mut self.browsers {
+            browser.expect_nothing();
+        }
+        assert_eq!(*self.server.log.lock().unwrap(), "");
+
+        for event in &self.state.events {
+            self.reached.extend(match event {
+                EngineEvent::Play { .. } => Some("a play that worked"),
+                EngineEvent::Discard { failed: true, .. } => Some("a failed play"),
+                EngineEvent::Discard { .. } => Some("a discard"),
+                EngineEvent::GameOver {
+                    end_condition: EndCondition::Normal,
+                    ..
+                } => Some("a normal end"),
+                _ => None,
+            });
+        }
+    }
+
+    /// Restarts, and plays some moves. The server deals the new game at random.
+    fn restart(mut self) -> Self {
+        self.all_come_back();
+        std::thread::sleep(RESTART_COOLDOWN);
+        let restart = json!({ "type": "restart", "game": self.number });
+        self.browsers[1].send(restart.clone());
+        self.expect_all(|_, _| json!({ "type": "restarted", "seat": 1 }));
+        let players = self.browsers.into_iter().zip(self.tokens).collect();
+        let mut new = Self {
+            random: self.random,
+            careless: self.careless,
+            ..Self::deal(self.server, self.code, self.number + 1, players)
+        };
+        assert!(new.save.deck != self.save.deck);
+        new.browsers[0].send(json!({ "type": "restart", "game": new.number }));
+        new.browsers[0].expect_error("tooManyAttempts");
+        new.play_until(20);
+        new.all_come_back();
+        for browser in &mut new.browsers {
+            // Late messages for the old game are ignored.
+            browser.send(play(self.number.into(), 0));
+            browser.send(restart.clone());
+            browser.expect_nothing();
+        }
+        new
     }
 }
 
@@ -456,71 +746,115 @@ fn a_site_that_is_not_as_built_is_refused() {
     }
 }
 
+/// The variants that hide more than your own cards.
+const HIDING: [&str; 3] = ["r-y-g-b-p-t_hole", "r-y-g-b-p_duck", "r-y-g-b-p_cowpig"];
+
+/// `HANABI_SEED=2 cargo test every_variant` plays other games.
 #[test]
-fn a_full_game_shows_each_player_only_their_own_view() {
-    let mut table = Table::start(Server::start("full-game"), &["Ana", "Ben", "Cleo", "Zoë"]);
-    // A move out of turn is only answered to the player who tried it.
-    let other = (table.turn + 1) % 4;
-    let card = table.hands[other][0];
-    table.browsers[other].send(play(1, card));
-    table.browsers[other].expect_error("notYourTurn");
-    while !table.over {
-        table.make_move();
+fn in_every_variant_nobody_learns_what_they_may_not_know() {
+    let json = include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
+    let groups: Vec<Value> = serde_json::from_str(json).unwrap();
+    let recipes = groups
+        .iter()
+        .flat_map(|group| group["recipes"].as_array().unwrap());
+    let recipes: Vec<_> = recipes
+        .map(|recipe| recipe.as_str().unwrap())
+        .enumerate()
+        .collect();
+    assert_eq!(recipes.len(), 62);
+    let seed = std::env::var("HANABI_SEED").map_or(1, |seed| seed.parse().unwrap());
+    // A failure names its thread.
+    let thread = |recipe| std::thread::Builder::new().name(format!("{recipe}, HANABI_SEED={seed}"));
+    std::thread::scope(|scope| {
+        for recipe in HIDING {
+            let games = move || {
+                let games = (0..4).map(|number| play_variant(number, recipe, 6, seed));
+                let mut games: Vec<_> = games.collect();
+                let reached: BTreeSet<_> = games.iter().flat_map(|game| &game.reached).collect();
+                assert_eq!(reached.len(), 5, "only {reached:?}");
+                // Once after the end, and once in the middle.
+                games.swap_remove(1).restart().restart();
+            };
+            thread(recipe).spawn_scoped(scope, games).unwrap();
+        }
+        for games in recipes.chunks(4) {
+            std::thread::scope(|scope| {
+                for &(number, recipe) in games {
+                    let careless = [60, 5, 0][number % 3];
+                    let game = move || drop(play_variant(number, recipe, careless, seed));
+                    thread(recipe).spawn_scoped(scope, game).unwrap();
+                }
+            });
+        }
+    });
+}
+
+/// Plays a game that depends on nothing but these four.
+fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table {
+    let tokens: Vec<_> = (0..2 + number % 4).map(|n| format!("{n:032x}")).collect();
+    let seat = |(n, token): (usize, &String)| SavedSeat {
+        name: Name::try_from(format!("P{n}")).unwrap(),
+        avatar: Avatar::Fox,
+        token: TokenHash::new(&SeatToken::try_from(token.clone()).unwrap()),
+    };
+    let variant = CuratedVariant::find(recipe).unwrap().engine_variant();
+    let save = SavedGame {
+        variant: recipe.into(),
+        time_control: None,
+        seats: tokens.iter().enumerate().map(seat).collect(),
+        deck: create_shuffled_deck(variant, &format!("{number} {seed}")),
+        moves: vec![],
+    };
+    let code = "H7KM2X";
+    let server = Server::try_start(&format!("{recipe}-{number}-{careless}"), &[], |site| {
+        let store = SavedGames::open(&site.with_file_name("games.db")).unwrap();
+        store.save(code, &save, SystemTime::now()).unwrap();
+    });
+    let server = server.unwrap_or_else(|line| panic!("{line}"));
+
+    // Someone without a seat here can do nothing, also with a seat in another room.
+    let mut eve = server.browser();
+    let restart = json!({ "type": "restart", "game": 1 });
+    for (message, code) in [
+        (reconnect(&"f".repeat(32)), "seatNotFound"),
+        (join(code, "P0"), "gameAlreadyStarted"),
+        (play(1, 0), "invalidMessage"),
+        (restart.clone(), "invalidMessage"),
+    ] {
+        eve.send(message);
+        assert_eq!(eve.next(), Some(error(code)));
     }
-    for browser in &mut table.browsers {
-        browser.expect_nothing();
+    eve.sit(create("Eve"));
+    for message in [play(1, 0), restart] {
+        eve.send(message);
+        assert_eq!(eve.next(), Some(error("gameNotStarted")));
     }
+
+    let players = tokens.into_iter().map(|token| (server.browser(), token));
+    let players = players.collect();
+    let mut table = Table {
+        random: Random(seed << 8 | (number as u64 + 1)),
+        careless,
+        ..Table::new(server, code.into(), 1, players)
+    };
+    table.all_come_back();
+    table.finish();
+    eve.expect_nothing();
+    table
 }
 
 #[test]
 fn a_kill_in_the_middle_of_a_game_loses_nothing() {
-    let mut table = Table::start(Server::start("kill"), &["Ana", "Ben", "Cleo"]);
-    for _ in 0..20 {
-        table.make_move();
-    }
+    let mut table = Table::start(Server::start("kill"), &["Ana", "Ben", "Zoë"]);
+    table.play_until(20);
     table.server.kill_and_restart();
+    table.here.fill(false);
     for seat in 0..3 {
         assert!(table.browsers[seat].next().is_none());
         table.browsers[seat] = table.server.browser();
-        let browser = &mut table.browsers[seat];
-        browser.send(reconnect(&table.tokens[seat]));
-        assert_eq!(browser.expect("joined")["token"], table.tokens[seat]);
-        browser.expect("room");
-        let start = browser.expect("gameStarted");
-        assert_eq!(start["seat"], seat);
-        assert_eq!(start["events"], json!(table.events[seat]));
-        for browser in &mut table.browsers[..seat] {
-            browser.expect("room");
-        }
+        table.come_back(seat);
     }
-    while !table.over {
-        table.make_move();
-    }
-    let log = table.server.log.lock().unwrap();
-    assert!(table.tokens.iter().all(|token| !log.contains(token)));
-}
-
-#[test]
-fn a_restart_deals_a_new_game_to_everyone() {
-    let mut table = Table::start(Server::start("restart"), &["Ana", "Ben"]);
-    let restart = json!({ "type": "restart", "game": 1 });
-    table.browsers[1].send(restart.clone());
-    let refused = table.browsers[1].expect("error");
-    assert_eq!(refused["code"], "tooManyAttempts");
-    std::thread::sleep(Duration::from_secs(
-        refused["retryAfterSeconds"].as_u64().unwrap(),
-    ));
-    table.browsers[1].send(restart);
-    for browser in &mut table.browsers {
-        assert_eq!(browser.expect("restarted")["seat"], 1);
-        let room = browser.expect("room");
-        let start = browser.expect("gameStarted");
-        assert_eq!((&start["game"], &start["seat"]), (&json!(2), &room["seat"]));
-        // A late move for the old game is ignored.
-        browser.send(play(1, 0));
-        browser.expect_nothing();
-    }
-    assert!(table.server.save().deck != table.deck);
+    table.finish();
 }
 
 #[test]
