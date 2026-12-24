@@ -44,7 +44,7 @@ export function showClues(
   let held: Target = {};
   /** The card whose clues are listed, and how the whole list was before. */
   let listed: number | undefined;
-  let whole = { open: false, top: 0, atNewest: false };
+  let whole: { open: boolean; top: number; atNewest: boolean; other?: HTMLDetailsElement | undefined } = { open: false, top: 0, atNewest: false };
   const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
 
   function show(): void {
@@ -64,7 +64,9 @@ export function showClues(
     }
 
     if (listed === undefined) {
-      whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
+      // In small windows, opening this closes the panel that was open there.
+      const other = [...(panel.parentElement?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find((each) => each !== panel);
+      whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest(), other };
     }
     if (card !== undefined && card !== listed) {
       panel.open = true; // Another panel can have closed it.
@@ -86,8 +88,12 @@ export function showClues(
       : count ? `Clues that touched this card: ${touching} of ${count}`
       : 'No clues while this card was in hand';
     if (card !== listed) {
-      if (card === undefined) {
-        panel.open = whole.open;
+      // Unless another panel has closed this one meanwhile, such as at the start of your turn.
+      if (card === undefined && panel.open && !whole.open) {
+        panel.open = false;
+        if (whole.other) {
+          whole.other.open = true;
+        }
       }
       panel.scrollTop = card !== undefined ? 0 : whole.atNewest ? panel.scrollHeight : whole.top;
       listed = card;
@@ -183,6 +189,9 @@ export function showClues(
     } else if (target) {
       hold(target.card === held.card && held.clue === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
+      if ((event.target as Element).closest('summary')) {
+        whole.other = undefined; // The click itself opens or closes that panel.
+      }
       hold({}); // Also in the panel for giving a clue, whose cards the pointer shows only while nothing is looked up.
     } else if (listed !== undefined && (event.target as Element).closest('summary')) {
       event.preventDefault(); // Back to the whole list, as it was.

@@ -1121,8 +1121,8 @@ body {
     max-height: none;
   }
   /* Leaves room for a card's clues, until another tap brings the whole list back. */
-  #clues:has(.one) summary,
-  #panels:has(.one) #giving {
+  #clues[open]:has(.one) summary,
+  #panels:has(#clues[open] .one) #giving {
     display: none;
   }
 }
