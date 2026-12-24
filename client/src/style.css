@@ -9,6 +9,16 @@ body {
   display: block;
   width: 100vw;
   height: 100dvh;
+  /* Fingers on the table move the camera. Elsewhere they scroll and zoom the page as usual. */
+  touch-action: none;
+  /* Nor do long presses and quick taps select text or make it flash. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Someone who zoomed the page itself in needs the table too, to zoom it out again. */
+#scene.page-zoomed {
+  touch-action: auto;
 }
 #message {
   max-width: 32rem;
@@ -402,6 +412,124 @@ body {
     top: 0;
     right: 5.5rem;
     max-height: 100%;
+  }
+}
+/* For keyboards and screen readers. The cards themselves are in the picture. */
+#hand {
+  position: fixed;
+  clip-path: inset(50%);
+}
+#card-actions {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  min-width: 6rem;
+  padding: 0.3rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 0.6rem;
+  background: #0b1226;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* Points at the card. */
+#card-actions::before {
+  position: absolute;
+  top: -0.35rem;
+  left: calc(var(--tip) - 0.35rem);
+  width: 0.7rem;
+  height: 0.7rem;
+  background: inherit;
+  content: '';
+  rotate: 45deg;
+}
+/* Where one above the other would cover the cards. */
+#card-actions.row {
+  flex-direction: row;
+  align-items: center;
+}
+#card-actions p {
+  margin: 0 0.2rem;
+  font-size: 0.75rem;
+  text-align: center;
+}
+#card-actions.row p {
+  max-width: 5.5rem;
+  white-space: normal;
+}
+#card-actions p:empty {
+  display: none;
+}
+#card-actions button {
+  min-width: 5.3rem;
+  height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+#card-actions p + button {
+  background: #ffcf87;
+  color: #060b1a;
+  font-weight: 600;
+}
+#card-actions button[aria-disabled='true'] {
+  background: rgb(255 255 255 / 0.06);
+  color: rgb(244 234 216 / 0.65);
+  cursor: not-allowed;
+}
+#card-actions button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+#card-actions small {
+  display: block;
+  font-size: 0.6875rem;
+}
+#whole-table,
+#pinch-hint {
+  position: fixed;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.75);
+  color: inherit;
+}
+#whole-table {
+  right: 1.25rem;
+  bottom: 1.25rem;
+  height: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+#whole-table:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#pinch-hint {
+  /* Above the clues left. */
+  bottom: 6.5rem;
+  left: 50%;
+  translate: -50%;
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border-color: rgb(255 255 255 / 0.12);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* A phone held sideways: clear of the cards. */
+@media (max-height: 500px) {
+  #pinch-hint {
+    bottom: 1.25rem;
   }
 }
 /* Starts below the panels, which stay in use. */

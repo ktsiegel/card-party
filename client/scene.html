@@ -5,22 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Hanabi scene</title>
     <link rel="icon" href="data:," />
-    <style>
-      body {
-        margin: 0;
-      }
-      canvas {
-        display: block;
-        width: 100vw;
-        height: 100dvh;
-      }
-      [hidden] {
-        display: none !important;
-      }
-    </style>
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="scene" role="img"></canvas>
+    <button id="whole-table" type="button" hidden>Whole table</button>
+    <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <p id="message" role="alert" hidden></p>
     <script type="module" src="/src/scene/preview.ts"></script>
   </body>
