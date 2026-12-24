@@ -365,11 +365,10 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
   }
 });
 
-test('a played card lands on its stack, and any other out of the picture in the upper left', () => {
+test('a played card lands on its stack, and any other out of the picture in the upper left, but a wrong one waits first', () => {
   const landings: number[] = [];
   const scene = makeScene((order) => {
     expect(scene.hands.leaving.has(order)).toBe(false);
-    expect(scene.hands.moving).toBe(true); // The card that was drawn.
     landings.push(order);
   });
   const game = store();
@@ -377,6 +376,7 @@ test('a played card lands on its stack, and any other out of the picture in the 
   scene.show(game());
   scene.frame(1280, 800);
   const gone: number[] = [];
+  let strikes = 0;
   for (let i = 1; i < recorded.moves.length; i++) {
     const before = game().state.hands.flat();
     move(i);
@@ -385,6 +385,18 @@ test('a played card lands on its stack, and any other out of the picture in the 
     expect([...scene.hands.leaving.keys()]).toEqual(left);
     gone.push(...left);
     const flying = left.map((order) => scene.hands.leaving.get(order)!);
+    expect(scene.hands.moving).toBe(left.length > 0);
+    if (left[0] !== undefined && game().state.strikes[0]?.order === left[0]) {
+      strikes++;
+      vi.advanceTimersByTime(WAIT + FLIGHT);
+      scene.frame(1280, 800);
+      expect(scene.hands.moving).toBe(false);
+      expect([...scene.hands.leaving.keys()]).toEqual(left);
+      const stack = new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, game().shown[left[0]!]!.suitIndex, 1));
+      expect(Math.hypot(flying[0]!.position.x - stack.x, flying[0]!.position.z - stack.z)).toBeLessThan(1e-6);
+      expect(flying[0]!.position.y).toBeGreaterThan(stack.y + 0.5);
+      scene.hands.discardWrong();
+    }
     vi.advanceTimersByTime(FLIGHT - 1);
     scene.frame(1280, 800);
     expect(landings).toHaveLength(gone.length - left.length);
@@ -407,6 +419,7 @@ test('a played card lands on its stack, and any other out of the picture in the 
     });
   }
   expect(gone).toHaveLength(31);
+  expect(strikes).toBe(1);
 });
 
 test('all ends in place when moves come fast, in the background, after a drop, in a new layout and with reduced motion', () => {
@@ -473,6 +486,7 @@ test.each(['at once', 'one by one'])('several moves shown %s land in the order t
   for (let i = 1; i < 41; i++) {
     move(i);
     if (how === 'one by one') scene.show(game());
+    scene.hands.discardWrong();
     played.push(...shown.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
     if (how === 'one by one') shown = game().state.hands.flat();
   }
@@ -494,7 +508,8 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
     const card = scene.hands.find(order)!;
     const looks = card.material;
     const hands = before.state.hands.map((hand) => hand.filter((each) => each !== order));
-    scene.show({ ...before, state: { ...before.state, hands, hole: [order] } } as unknown as Game);
+    const strikes = order % 2 ? [{ segment: 1, order }] : []; // Some fail.
+    scene.show({ ...before, state: { ...before.state, hands, hole: [order], strikes } } as unknown as Game);
     expect(card.material).toBe(looks);
     scene.frame(1280, 800, true);
     expect(card.parent).toBeNull();
