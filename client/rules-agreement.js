@@ -24,6 +24,7 @@ const vite = await createServer({
   optimizeDeps: { noDiscovery: true },
 });
 const rules = await vite.ssrLoadModule('@hanabi-live/game');
+const { cluesFor } = await vite.ssrLoadModule('/src/giving.ts');
 
 let [games, moves, comparisons, disagreements] = [0, 0, 0, 0];
 for await (const line of createInterface({ input: engine.stdout })) {
@@ -63,6 +64,7 @@ function checkView(game, view) {
   };
 
   let state = rules.getInitialGameState(metadata);
+  const shown = {}; // As in src/connection.ts.
   for (const [move, { events, state: engine }] of game.moves.entries()) {
     const differences = [];
     const compare = (name, engineValue, clientValue) => {
@@ -86,12 +88,15 @@ function checkView(game, view) {
         if (event.type === 'gameOver') {
           predictedEnding = rules.getGameOver(state, metadata)?.endCondition ?? null;
         }
+        if ('identity' in event) {
+          shown[event.order] = event.identity;
+        }
         state = rules.gameReducer(state, rules.toGameAction(event), perspective, metadata);
       }
       if (engine.ending === null) {
         predictedEnding = rules.getGameOver(state, metadata)?.endCondition ?? null;
       }
-      compareStates(variant, game, engine, state, predictedEnding, view, compare);
+      compareStates(variant, game, engine, state, shown, predictedEnding, view, compare);
     } catch (error) {
       differences.push(`TypeScript failed: ${error.stack}`);
     }
@@ -102,7 +107,7 @@ function checkView(game, view) {
   return { move: game.moves.length - 1, differences: [] };
 }
 
-function compareStates(variant, game, engine, state, predictedEnding, view, compare) {
+function compareStates(variant, game, engine, state, shown, predictedEnding, view, compare) {
   const seesEverything = view === game.numPlayers;
   // In Throw It in a Hole, players aren't told whether a play worked. Their screen counts each play
   // as a point, and shows no strikes or stacks.
@@ -187,12 +192,12 @@ function compareStates(variant, game, engine, state, predictedEnding, view, comp
   }
   // The current player sees every card that they can give a clue about.
   if (engine.ending === null && (seesEverything || view === engine.currentPlayer)) {
-    compare('legal moves', engine.legalMoves, legalMoves(variant, state, engine.currentPlayer));
+    compare('legal moves', engine.legalMoves, legalMoves(variant, state, shown, engine.currentPlayer));
   }
 }
 
-/** The moves that the current player may make, and the cards that each clue touches. */
-function legalMoves(variant, state, player) {
+/** The moves that the current player may make, and the cards that each clue touches, as the page offers them. */
+function legalMoves(variant, state, shown, player) {
   const moves = [];
   for (const order of state.hands[player]) {
     moves.push({ action: { type: 'play', order }, touched: [] });
@@ -203,17 +208,12 @@ function legalMoves(variant, state, player) {
   if (state.clueTokens < rules.getClueCost(variant)) {
     return moves;
   }
-  const clues = [...variant.clueColors.map(rules.newColorClue), ...variant.clueRanks.map(rules.newRankClue)];
-  for (const [receiverIndex, hand] of state.hands.entries()) {
-    for (const clue of clues) {
-      const cards = hand.map((order) => state.deck[order]);
-      const matches = cards.some((card) => rules.doesCardMatchClue(variant, clue, card.suitIndex, card.rank));
-      if (receiverIndex !== player && matches) {
-        const touched = cards.filter((card) =>
-          rules.isCardTouchedByClue(variant, clue, card.suitIndex, card.rank),
-        );
-        const action = { type: 'clue', receiverIndex, clue: rules.clueToMsgClue(clue, variant) };
-        moves.push({ action, touched: touched.map((card) => card.order) });
+  for (const receiverIndex of state.hands.keys()) {
+    if (receiverIndex !== player) {
+      for (const { clue, touched, allowed } of cluesFor({ state, shown, variant }, receiverIndex)) {
+        if (allowed) {
+          moves.push({ action: { type: 'clue', receiverIndex, clue }, touched });
+        }
       }
     }
   }

@@ -22,8 +22,9 @@ import { CARD, type Cards } from './cards';
 import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
+import { hasSign, makeStackSign, stackOrder, type Stacks } from './stack-signs';
 
-/** The stacks and the draw pile of one game. */
+/** The stacks, with their signs if they have any, and the draw pile of one game. */
 export interface TablePieces {
   group: Group;
   /**
@@ -31,7 +32,7 @@ export interface TablePieces {
    * their way from a hand, aren't on their stacks yet. So call it after `show` of the hands, and when a card has landed.
    */
   show(
-    game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] },
+    game: { state: Stacks & Pick<Game['state'], 'cardsRemainingInTheDeck'>; shown: Game['shown'] },
     layout: Layout,
     leaving?: Pick<ReadonlySet<number>, 'has'>,
   ): void;
@@ -65,12 +66,17 @@ function lie(x: number, height: number, z: number, size: number, thickness = 1, 
 export const onPile = ({ card, pile }: Layout, number: number): Matrix4 =>
   lie(pile.x, (number - 0.5) * PILED * card, pile.z, card, PILED / CARD.thickness, number);
 
-/** Where a played card lies in the scene. The first on its stack is number 1. */
-export function onStack({ card, stacks }: Layout, { suits }: Variant, suitIndex: number, number: number): Matrix4 {
-  // Six stacks are as wide as five, as the layouts leave no more room.
+/** The middle of a stack, and the size of a card in the hand next to it. Six stacks are as wide as five, as the layouts leave no more room. */
+function stackSpot({ card }: Layout, { suits }: Variant, suitIndex: number): { x: number; size: number } {
   const size = card * Math.min(1, (4 * APART + CARD.width * PLAYED) / ((suits.length - 1) * APART + CARD.width * PLAYED));
+  return { x: (suitIndex - (suits.length - 1) / 2) * APART * size, size };
+}
+
+/** Where a played card lies in the scene. The first on its stack is number 1. */
+export function onStack(layout: Layout, variant: Variant, suitIndex: number, number: number): Matrix4 {
+  const { x, size } = stackSpot(layout, variant, suitIndex);
   const height = (number - 0.5) * CARD.thickness * PLAYED * size;
-  return lie((suitIndex - (suits.length - 1) / 2) * APART * size, height, stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
+  return lie(x, height, layout.stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
 }
 
 /** Light digits with a dark edge, that face the camera. Nothing hides them. */
@@ -115,6 +121,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   // "Throw It in a Hole" hides which stack a card went to, so there are none to show. C34 adds the hole.
   const suits = variant.throwItInAHole ? [] : variant.suits;
   const tops = suits.map(() => cards.make());
+  const signs = suits.flatMap((_, suit) => (hasSign(variant, suit) ? [{ suit, ...makeStackSign(variant, suit) }] : []));
 
   // All cards that only show their back or their edge: the pile, and those under the top of a stack.
   const { geometry, material } = cards.make();
@@ -140,11 +147,12 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
 
   const number = makeNumber();
   const group = new Group();
-  group.add(...tops, covered, empty, shadows, number.sprite);
+  group.add(...tops, ...signs.map((sign) => sign.group), covered, empty, shadows, number.sprite);
   let stacks: readonly (readonly number[])[] = [];
   return {
     group,
-    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout, leaving) {
+    show({ state, shown }, layout, leaving) {
+      const { playStacks, cardsRemainingInTheDeck: left } = state;
       stacks = playStacks;
       const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
       const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
@@ -159,6 +167,13 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
         top.visible = stack.length > 0;
         cards.show(top, shown[stack.at(-1)!]);
       });
+      for (const { suit, group: sign, show } of signs) {
+        const { x: middle, size } = stackSpot(layout, variant, suit);
+        sign.position.set(middle, TABLE_TOP, layout.stacks);
+        sign.scale.setScalar(size);
+        // It changes once the card has landed.
+        if (!playStacks[suit]!.some((order) => leaving?.has(order))) show(stackOrder(variant, state, shown, suit), layout.signs);
+      }
       setPlaces(covered, under);
       setPlaces(empty, flat.empty);
       setPlaces(shadows, flat.used);
@@ -169,6 +184,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
     },
     find: (order) => tops[stacks.findIndex((stack) => stack.includes(order))],
     dispose() {
+      for (const sign of signs) sign.dispose();
       for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
     },
   };

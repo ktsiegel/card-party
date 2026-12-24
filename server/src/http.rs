@@ -7,9 +7,11 @@ use axum::{Extension, Router};
 use hyper::server::conn::http1;
 use hyper_util::rt::{TokioIo, TokioTimer};
 use hyper_util::service::TowerToHyperService;
+use std::io;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::TcpListener;
+use tokio::net::{TcpListener, TcpSocket};
 use tokio::sync::Semaphore;
 use tokio::time;
 
@@ -24,6 +26,24 @@ const BUFFER: usize = 16 * 1024;
 /// How long a connection may last in all, with everything that it asks for. Otherwise, one that never
 /// reads its answers would keep its place. A WebSocket may last longer.
 pub const LONGEST: Duration = Duration::from_secs(60);
+
+/// The most that the system keeps of what a browser hasn't read yet. Linux doubles it. By itself it
+/// keeps up to 4 MB for each connection, so a few hundred of them would fill the memory.
+const UNREAD: u32 = 64 * 1024;
+
+/// Listens with small buffers, which every connection takes over.
+pub fn listen(address: SocketAddr) -> io::Result<TcpListener> {
+    let socket = match address {
+        SocketAddr::V4(_) => TcpSocket::new_v4()?,
+        SocketAddr::V6(_) => TcpSocket::new_v6()?,
+    };
+    // As `TcpListener::bind` does, so that the server can start again at once.
+    #[cfg(unix)]
+    socket.set_reuseaddr(true)?;
+    socket.set_send_buffer_size(UNREAD)?;
+    socket.bind(address)?;
+    socket.listen(1024)
+}
 
 /// Runs until the server stops. `longest` is `LONGEST`, except in tests.
 pub async fn serve(mut listener: TcpListener, router: Router, longest: Duration) {
@@ -56,11 +76,11 @@ mod tests {
     use axum::extract::ws::WebSocketUpgrade;
     use axum::routing::get;
     use std::io::{Read, Write};
-    use std::net::{SocketAddr, TcpStream};
+    use std::net::TcpStream;
     use tungstenite::Message;
 
     const LIMIT: Duration = Duration::from_millis(300);
-    /// More than the system's own buffers hold.
+    /// More than the system may keep, as its own limit is several MB.
     const LARGE: usize = 50_000_000;
 
     /// A server with a large file, and a WebSocket that sends back one message.
@@ -74,7 +94,7 @@ mod tests {
         let router = Router::new()
             .route("/large", get(async || vec![b'x'; LARGE]))
             .route("/socket", get(echo));
-        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = listen(([127, 0, 0, 1], 0).into()).unwrap();
         let address = listener.local_addr().unwrap();
         tokio::spawn(serve(listener, router, LIMIT));
         address
@@ -102,7 +122,7 @@ mod tests {
             received.len()
         });
         let received = received.await.unwrap();
-        assert!((1..LARGE).contains(&received), "{received}");
+        assert!((1..1_000_000).contains(&received), "{received}");
     }
 
     #[tokio::test]
