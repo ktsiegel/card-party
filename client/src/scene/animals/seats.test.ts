@@ -14,7 +14,7 @@ function start() {
   const animals = new Group();
   const own = new PointLight();
   new Scene().add(animals, standIn(new AmbientLight()), own);
-  const table = { layout: layoutFor(1.6, 4), show() {} };
+  const table = { layout: layoutFor(1.6, 4) };
   let step: (frame: Frame) => void;
   const seats = makeSeats({ animals, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
   const frame = () => step({ seconds: 20, still: true } as Frame);
@@ -35,6 +35,7 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
       expect(body.rotation.y).toBe(turn);
       expect(body.scale.x < 0).toBe(mirrored);
       expect(body.scale.y).toBeLessThanOrEqual(size);
+      body.boundingBox = null; // Kept from when it was first measured, right or wrong.
       const { max } = new Box3().setFromObject(body);
       expect(max.y).toBeLessThan(below);
       expect(seats.solids()[i]).toMatchObject({ x, z, top: expect.closeTo(max.y, 1) });

@@ -30,7 +30,7 @@ export interface Seats {
 }
 
 /** Stands the animals round the table. Every light must be in the scene by the first frame, or it won't reach them. */
-export function makeSeats({ animals: group, onFrame }: GameScene, table: TableView): Seats {
+export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
   const keep = (avatar: Avatar): Kept => {
