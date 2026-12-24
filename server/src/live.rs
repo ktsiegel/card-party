@@ -33,10 +33,18 @@ const WRONG_CODES: Limit = Limit {
     refill: Duration::from_secs(60),
 };
 
+/// Avatar actions from one connection. The page sends at most one a second. Any others are dropped, so
+/// that nobody can fill the queues of the rest of the room with them.
+const ACTIONS: Limit = Limit {
+    burst: 3,
+    refill: Duration::from_secs(1),
+};
+
 /// A browser, with or without a seat.
 pub struct Player {
     address: IpAddr,
     wrong_codes: Allowance,
+    actions: Allowance,
     seat: Option<Connection>,
     /// `None` once it has a seat: then it is in `Live::queues`.
     queue: Option<mpsc::Sender<Utf8Bytes>>,
@@ -51,6 +59,7 @@ impl Player {
         let player = Self {
             address,
             wrong_codes: Allowance::new(now),
+            actions: Allowance::new(now),
             seat: None,
             queue: Some(sender),
         };
@@ -143,7 +152,7 @@ impl Live {
             }
             message => {
                 let seat = seat.ok_or(ErrorCode::InvalidMessage)?;
-                return self.handle_seated(seat, message, now);
+                return self.handle_seated(seat, &mut player.actions, message, now);
             }
         };
         self.sit(player, connection, token, now);
@@ -154,6 +163,7 @@ impl Live {
     fn handle_seated(
         &mut self,
         seat: &Connection,
+        actions: &mut Allowance,
         message: ClientMessage,
         now: Instant,
     ) -> Result<(), Refused> {
@@ -200,7 +210,18 @@ impl Live {
                     self.send_new_game(code, now);
                 }
             }
-            // `AvatarAction` is for C44.
+            ClientMessage::AvatarAction { action } => {
+                let (_, index) = self.rooms.room(seat)?;
+                // Dropped without an error, which other parts of the page could take for theirs.
+                if actions.take(ACTIONS, now) {
+                    self.broadcast(code, |_, _| {
+                        Some(ServerMessage::AvatarAction {
+                            seat: index,
+                            action,
+                        })
+                    });
+                }
+            }
             _ => return Err(ErrorCode::InvalidMessage.into()),
         }
         Ok(())
@@ -377,6 +398,38 @@ mod tests {
             live.receive(&mut eve, "", now);
         }
         assert_eq!(std::iter::from_fn(|| to_eve.blocking_recv()).count(), QUEUE);
+    }
+
+    #[test]
+    fn avatar_actions_reach_the_whole_room_but_not_too_many() {
+        let now = Instant::now();
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let mut live = Live::restore(store, now).unwrap();
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into(), now);
+        let golf = r#"{"type":"avatarAction","action":"golf"}"#;
+        live.receive(&mut ben, golf, now);
+        live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
+        let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
+        let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
+        live.receive(&mut ben, &join, now);
+        let mut waiting = || {
+            [&mut to_ana, &mut to_ben].map(|queue| -> Vec<_> {
+                std::iter::from_fn(|| queue.try_recv().ok()).collect()
+            })
+        };
+        let [_, before] = waiting();
+        assert!(before[1].contains("invalidMessage"), "without a seat");
+
+        let seen = r#"{"type":"avatarAction","seat":1,"action":"golf"}"#;
+        for (seconds, passed) in [(0, 3), (1, 1), (60, 3)] {
+            for _ in 0..10 {
+                live.receive(&mut ben, golf, now + Duration::from_secs(seconds));
+            }
+            for messages in waiting() {
+                assert_eq!(messages, vec![seen; passed]);
+            }
+        }
     }
 
     #[test]
