@@ -871,7 +871,7 @@ body {
   grid-template-columns: minmax(8.5rem, 1fr) minmax(0, auto) minmax(8.5rem, 1fr);
   align-items: start;
   gap: 0.5rem;
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   /* Clicks beside the panels reach the picture. */
   pointer-events: none;
 }
@@ -938,18 +938,18 @@ body {
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 0.6rem;
   background: rgb(6 11 26 / 0.6);
-  font-size: 0.8125rem;
+  font-size: 0.9375rem;
   /* Clicks between the buttons reach the picture. */
   pointer-events: none;
 }
 #moves summary {
-  padding: 0.4rem 0.6rem 0.2rem;
+  padding: 0.25rem 0.5rem 0.15rem;
   cursor: pointer;
   list-style: none;
   pointer-events: auto;
 }
 #moves:not([open]) summary {
-  line-height: 2.1rem;
+  line-height: 2.25rem;
 }
 #moves summary::-webkit-details-marker {
   display: none;
@@ -963,11 +963,11 @@ body {
 #moves div {
   display: grid;
   grid-template-columns: repeat(7, var(--button));
-  gap: 0.25rem;
-  padding: 0 0.6rem 0.5rem;
+  gap: 0.27rem;
+  padding: 0 0.4rem 0.4rem;
 }
 #moves button {
-  height: 2.75rem;
+  height: 2.25rem;
   padding: 0;
   border: 0;
   border-radius: 0.4rem;
@@ -1008,10 +1008,10 @@ body {
   pointer-events: auto;
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.3) transparent;
-  padding: 0.4rem 0.6rem 0.6rem;
+  padding: 0.25rem 0.45rem 0.45rem;
 }
 #discards p {
-  margin: 0 0 0.2rem;
+  margin: 0 0 0.1rem;
   opacity: 0.8;
 }
 #discards div,
@@ -1062,10 +1062,10 @@ body {
 }
 /* At the top center, between the discards and the clue history (C46). */
 #giving {
-  --option: 2.25rem;
+  --option: 2.1rem;
   grid-area: 1 / 2;
   box-sizing: border-box;
-  padding: 0.4rem 0.6rem;
+  padding: 0.3rem 0.45rem;
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 0.6rem;
   background: rgb(6 11 26 / 0.6);
@@ -1079,7 +1079,7 @@ body {
 /* Beside the heading. Its text must not widen the panel. */
 #giving:has(details:not([hidden])) p {
   float: right;
-  width: calc(100% - 6rem);
+  width: calc(100% - 6.75rem);
   text-align: right;
 }
 #giving:has(details:not([hidden], [open])) p {
@@ -1102,15 +1102,15 @@ body {
 #giving form {
   display: grid;
   grid-template-columns: 1fr auto;
-  gap: 0.35rem 0.5rem;
+  gap: 0.3rem 0.4rem;
   clear: both;
-  padding: 0.35rem 0 0.2rem;
+  padding: 0.3rem 0 0.1rem;
 }
 /* Colors and numbers are one row, or two where that is too wide. */
 #giving :is(fieldset, .options div) {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.15rem;
+  gap: 0.22rem;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -1151,7 +1151,7 @@ body {
   white-space: nowrap;
 }
 #giving label bdi {
-  padding: 0 0.3rem;
+  padding: 0 0.2rem;
 }
 #giving label:hover {
   background: rgb(255 255 255 / 0.2);
@@ -1172,7 +1172,7 @@ body {
   opacity: 0.3;
 }
 #giving button {
-  padding: 0 0.7rem;
+  padding: 0 0.6rem;
   border: 0;
   border-radius: 0.4rem;
   background: #ffcf87;
@@ -1256,7 +1256,7 @@ body {
   position: sticky;
   top: 0;
   z-index: 1;
-  padding: 0.4rem 0.6rem;
+  padding: 0.3rem 0.5rem;
   background: #0b1226;
   cursor: pointer;
   list-style: none;
@@ -1282,21 +1282,21 @@ body {
 }
 #turns li {
   display: grid;
-  grid-template-columns: 1.1rem 1fr 1.2fr 4.8rem;
+  grid-template-columns: 1.1rem 1fr 1.2fr 5.2rem;
   align-items: center;
-  gap: 0.35rem;
-  height: 1.8rem;
-  padding: 0 0.6rem;
+  gap: 0.3rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
   white-space: nowrap;
 }
 #clues li button {
   display: grid;
-  grid-template-columns: 1.1rem 1fr auto 1fr auto 1.2rem;
+  grid-template-columns: 1.1rem 1fr auto 1fr auto 1.35rem;
   align-items: center;
-  gap: 0.35rem;
+  gap: 0.3rem;
   width: 100%;
-  height: 1.8rem;
-  padding: 0 0.6rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
   text-align: left;
   white-space: nowrap;
 }
@@ -1345,15 +1345,15 @@ body {
 #panels :is(b, svg) {
   box-sizing: border-box;
   flex: none;
-  min-width: 1.35rem;
-  height: 1.35rem;
+  min-width: 1.5rem;
+  height: 1.5rem;
   border-radius: 0.3rem;
 }
 #panels b {
   padding: 0 0.2rem;
   background: #f4ead8;
   color: #060b1a;
-  line-height: 1.35rem;
+  line-height: 1.5rem;
   text-align: center;
 }
 #panels svg {
@@ -1385,12 +1385,16 @@ body {
 }
 /* Small windows. */
 @media (max-width: 780px), (max-height: 500px) {
+  #panels,
+  #moves {
+    font-size: 0.875rem;
+  }
   #history {
     gap: 0.15rem;
     --heading: 1.95rem;
   }
   #history > details > summary {
-    padding-block: 0.25rem;
+    padding-block: 0.18rem;
   }
   /* The heading in front of the buttons. */
   #moves summary {
@@ -1398,25 +1402,25 @@ body {
     top: 0;
     left: 0;
     box-sizing: border-box;
-    width: 3.25rem;
+    width: 3.8rem;
     height: 100%;
     padding: 0;
     text-align: center;
   }
   #moves summary,
   #moves:not([open]) summary {
-    line-height: 2.75rem;
+    line-height: 2.25rem;
   }
   #moves div {
-    gap: 0.15rem;
-    margin-left: 3.25rem;
+    gap: 0.2rem;
+    margin-left: 3.8rem;
     padding: 0;
   }
   #moves:not([open]) {
-    width: 3.25rem;
+    width: 3.8rem;
   }
   #discards {
-    padding: 0.3rem 0.5rem;
+    padding: 0.2rem 0.4rem 0.3rem;
   }
   /* Clear of the end of the game, on a phone held sideways. */
   #clues-left div {
@@ -1469,27 +1473,47 @@ body {
   }
 }
 /* Fingers need 44 pixels. */
-@media (any-pointer: coarse), (max-width: 1150px), (max-height: 500px) {
+@media (any-pointer: coarse), (max-width: 780px), (max-height: 500px) {
+  #moves button {
+    height: 2.75rem;
+  }
   #giving {
     --option: 2.75rem;
   }
   #giving summary {
-    margin: -0.4rem 0 -0.4rem -0.6rem;
-    padding: 0.9rem 0.6rem;
+    margin: -0.3rem 0 -0.4rem -0.45rem;
+    padding: 0.75rem 0.45rem;
   }
   #giving:has([open]:not([hidden])) p {
-    padding-top: 0.45rem;
+    padding-top: 0.4rem;
   }
 }
-/* Six colors in a row on narrow phones. */
-@media (max-width: 370px) {
-  #giving label {
-    min-width: 0;
-  }
-}
-@media (max-height: 380px) {
+/* On phones the owner wants them slimmer. They are still as wide as they were, with gaps between them. */
+@media (max-width: 780px), (max-height: 500px) {
   #giving {
     --option: 2.25rem;
+  }
+  #giving summary {
+    margin-block: -0.3rem;
+    padding-block: 0.5rem;
+  }
+  #giving:has([open]:not([hidden])) p {
+    padding-top: 0.2rem;
+  }
+  #moves button {
+    height: 2.25rem;
+  }
+  #moves {
+    min-height: 2.25rem;
+  }
+}
+/* Six colors and seven moves in a row on narrow phones. */
+@media (max-width: 370px) {
+  #moves {
+    font-size: 0.75rem;
+  }
+  #giving label {
+    min-width: 0;
   }
 }
 /* The discards and the clue history side by side, above giving a clue. */
@@ -1544,8 +1568,8 @@ body {
     padding: 0;
   }
 }
-/* A phone held sideways, or as low. */
-@media (min-width: 461px) and (max-height: 500px), (min-width: 461px) and (max-width: 1150px) and (orientation: landscape) {
+/* A phone held sideways, or as low, and a small tablet, whose buttons are higher than a mouse needs. */
+@media (min-width: 461px) and (max-height: 500px), (min-width: 461px) and (max-width: 1150px) and (orientation: landscape) and (any-pointer: coarse) {
   #giving:has(details[open]:not([hidden])) {
     padding: 0.2rem 0.4rem;
   }
@@ -2072,12 +2096,13 @@ body {
   }
   /* Beside the names in the middle. */
   :is(#clues, #turns) {
+    font-size: 0.8125rem;
     width: min(12.5rem, 100%);
   }
   #moves {
     bottom: max(0.4rem, var(--safe-bottom));
     --button: clamp(2rem, 5vw, 2.25rem);
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
   }
   #whole-table {
     bottom: calc(var(--low) + 3rem);
@@ -2105,6 +2130,10 @@ body {
   #giving:has(details[open]:not([hidden])) {
     position: relative;
     padding-bottom: 1.15rem;
+  }
+  /* Nothing to say until a player is picked. Then it grows downwards, so no button moves. */
+  #giving:has(details[open]:not([hidden])):has(p:empty) {
+    padding-bottom: 0.2rem;
   }
   #giving [open]:not([hidden]) summary {
     position: absolute;
@@ -2134,6 +2163,7 @@ body {
   }
   #giving form .people {
     margin-left: 2.4rem;
+    /* Any larger, and four names are cut short. */
     font-size: 0.75rem;
   }
   #giving .people bdi {
@@ -2145,7 +2175,8 @@ body {
     float: none;
     width: auto;
     padding: 0;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
+    line-height: 1.1;
     text-align: center;
   }
 }
@@ -2219,6 +2250,28 @@ body {
   }
   #ending b {
     font-size: 2rem;
+  }
+}
+/* As slim as the buttons in the panels on phones. */
+@media (max-width: 780px), (max-height: 500px) {
+  #corner button {
+    height: 2.25rem;
+  }
+  #corner #feedback-game {
+    display: grid;
+    place-items: center;
+    width: 2.25rem;
+    padding: 0;
+  }
+  body:has(#panels:not([hidden])) #sound {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.4rem;
+  }
+}
+@media (min-width: 361px) and (max-width: 780px) and (min-height: 501px), (min-width: 761px) and (max-height: 500px) {
+  #corner button {
+    padding: 0 0.55rem;
   }
 }
 [hidden] {
