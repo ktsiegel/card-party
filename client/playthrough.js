@@ -16,8 +16,8 @@ import { createServer } from 'vite';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-/** Games at the same time. Each takes two pages, drawn without a graphics chip. */
-const AT_ONCE = Number(process.env.AT_ONCE ?? 3);
+/** Games at the same time, for a computer with four processors. */
+const AT_ONCE = 4;
 const FIRST_PORT = 8300;
 const SIZE = { width: 1280, height: 800 };
 /** Milliseconds between moves, and until nothing moves any more. */
@@ -153,6 +153,10 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     if (actual !== expected) problems.push(`turn ${game.turns}: ${what} is ${JSON.stringify(actual)}, not ${JSON.stringify(expected)}`);
   };
   const player = makePlayer(game, i);
+  for (const { page } of bySeat) {
+    await page.waitForSelector('#how:not([hidden])');
+    expect('the name on the Rules button', await page.textContent('#how small'), name);
+  }
   let pictured = false;
   while (!game.over) {
     if (game.turns > 150) throw new Error('The game never ends.');
@@ -221,7 +225,7 @@ async function giveClue(page, move, expect) {
   await page.click('#giving form button', { force: true });
 }
 
-/** Plays or discards with the buttons that a keyboard reaches. `type` is what the player means, not what an orange card needs. */
+/** Plays or discards with the buttons that a keyboard reaches. `type` is the button: for an orange card, `makePlayer` has swapped them. */
 async function pressCard(page, { type, order }, game, expect) {
   const slot = game.hands[game.current].indexOf(order);
   await page.evaluate((slot) => document.querySelectorAll('#hand button')[slot].click(), slot);

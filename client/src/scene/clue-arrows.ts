@@ -1,4 +1,4 @@
-// Arrows down at the cards that the latest clue touched, which say what the clue was.
+// Arrows at the cards that the latest clue touched, which say what the clue was.
 
 import { getClueName, type StateClue, type Variant } from '@hanabi-live/game';
 import { CanvasTexture, Sprite, SpriteNodeMaterial, SRGBColorSpace } from 'three/webgpu';
@@ -9,11 +9,12 @@ import type { Hands } from './hands';
 import { bobbing, type Pointer } from './pointer';
 import type { GameScene } from './scene';
 import { UNREFLECTED } from './shared';
+import { hasSign } from './stack-signs';
 
 export interface ClueArrows {
   /**
-   * Puts an arrow above each card that the latest clue touched, as long as it is in its hand. They stay until the next
-   * clue or the end of the game. Call it after `show` of the hands.
+   * Puts an arrow above each card that the latest clue touched, as long as it is in its hand, or below your own cards if
+   * the stacks have signs. They stay until the next clue or the end of the game. Call it after `show` of the hands.
    */
   show(game?: Game): void;
 }
@@ -41,13 +42,18 @@ export function arrowLook(clue: StateClue, variant: Variant): Look {
   return { color: colors[0]!, ink: look?.dark ? WHITE : DARK, symbol: look?.symbols[0] };
 }
 
-function makeMaterial({ color, ink, symbol, text }: Look): SpriteNodeMaterial {
+function makeMaterial({ color, ink, symbol, text }: Look, up: boolean): SpriteNodeMaterial {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const context = canvas.getContext('2d')!;
   context.scale(2, 2);
-  const arrow = new Path2D('M 36,12 H 92 V 66 H 114 L 64,116 L 14,66 H 36 Z');
+  const word = !!text && text.length > 1;
+  const arrow = new Path2D(word ? 'M 12,12 H 116 V 62 H 100 L 64,104 L 28,62 H 12 Z' : 'M 36,12 H 92 V 66 H 114 L 64,116 L 14,66 H 36 Z');
+  /** The middle of what is on it. */
+  const middle = up ? 74 : 54;
   context.lineJoin = 'round';
+  context.save();
+  if (up) context.transform(1, 0, 0, -1, 0, 128);
   // The pale rim shows a dark arrow against the night, and the dark one a pale arrow against a card.
   for (const [style, width] of [[DARK, 20], [WHITE, 11], [color, 3]] as const) {
     context.fillStyle = context.strokeStyle = style;
@@ -55,15 +61,16 @@ function makeMaterial({ color, ink, symbol, text }: Look): SpriteNodeMaterial {
     context.stroke(arrow);
     context.fill(arrow);
   }
+  context.restore();
   context.fillStyle = ink;
   if (text) {
-    context.font = `900 ${text.length > 1 ? 34 : 72}px system-ui, sans-serif`;
+    context.font = `900 ${word ? 38 : 72}px system-ui, sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(text, 64, 56, 58);
+    context.fillText(text, 64, word ? (up ? 90 : 38) : middle + 2, word ? 100 : 58);
   }
   if (symbol) {
-    context.translate(64, 54);
+    context.translate(64, middle);
     context.scale(0.42, 0.42);
     context.fill(new Path2D(symbol), 'evenodd');
   }
@@ -92,18 +99,24 @@ export function makeClueArrows({ onFrame }: GameScene, hands: Pick<Hands, 'find'
       if (!clue || game!.state.turn.currentPlayerIndex === null) return;
       const hand: readonly number[] = game!.state.hands[game!.seat]!;
       const look = arrowLook(clue, game!.variant);
-      const key = JSON.stringify(look);
-      const material = materials.get(key) ?? makeMaterial(look);
-      materials.set(key, material);
+      const signs = game!.variant.suits.some((_, suit) => hasSign(game!.variant, suit));
+      const materialOf = (up: boolean): SpriteNodeMaterial => {
+        const key = JSON.stringify([look, up]);
+        const material = materials.get(key) ?? makeMaterial(look, up);
+        materials.set(key, material);
+        return material;
+      };
       arrows = clue.list.flatMap((order) => {
         const card = hands.find(order);
         if (!card) return [];
-        const sprite = new Sprite(material);
-        sprite.layers.set(UNREFLECTED);
-        // Smaller and closer above your own cards, as the stacks are right behind them.
         const yours = hand.includes(order);
-        sprite.scale.setScalar(yours ? 0.5 : 0.62);
-        sprite.position.y = CARD.height / 2 + (yours ? 0.2 : 0.36);
+        const up = yours && signs;
+        const sprite = new Sprite(materialOf(up));
+        sprite.layers.set(UNREFLECTED);
+        // Smaller and closer above your own cards, as the stacks are right behind them. Signs on those would cover the
+        // arrows, so then they come from below, as the pointer's do.
+        sprite.scale.setScalar(yours && !signs ? 0.5 : 0.62);
+        sprite.position.y = up ? -CARD.height / 2 - 0.36 : CARD.height / 2 + (yours ? 0.2 : 0.36);
         sprite.visible = !pointer.covers(order);
         card.add(sprite);
         return { order, sprite };
