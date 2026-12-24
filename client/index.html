@@ -24,10 +24,6 @@
     <p id="restart-note" role="status"></p>
     <p id="trouble" role="status"></p>
     <div id="panels">
-      <div id="discards" role="img" hidden>
-        <p>Discards</p>
-        <div></div>
-      </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
         <details open>
@@ -56,10 +52,16 @@
         <ol></ol>
       </details>
     </div>
-    <details id="moves" open hidden>
-      <summary>Moves</summary>
-      <div role="group" aria-label="Moves for your animal"></div>
-    </details>
+    <div id="dock">
+      <details id="moves" open hidden>
+        <summary>Moves</summary>
+        <div role="group" aria-label="Moves for your animal"></div>
+      </details>
+      <div id="discards" role="img" hidden>
+        <p>Discards</p>
+        <div></div>
+      </div>
+    </div>
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>

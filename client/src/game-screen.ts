@@ -1,5 +1,6 @@
 // A game: puts its state on the table, and its panels and buttons over the picture. index.html has their elements.
 
+import { showAvatarActions } from './avatar-actions.ts';
 import { showCardActions } from './card-actions.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
@@ -243,6 +244,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showPanels(landed, discards, lists[0], find('clues-left'));
   showClues(landed, lists[1], discards, canvas, pointer);
   showGiving(player, giving, pointer.point);
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), seats.play);
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   showEnding(ended, find<HTMLDialogElement>('ending'), () => {

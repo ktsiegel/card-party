@@ -33,6 +33,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./giving.ts', () => ({ showGiving() {} }));
+vi.mock('./avatar-actions.ts', () => ({ showAvatarActions() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
 vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));

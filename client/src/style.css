@@ -766,7 +766,7 @@ body {
   top: 1rem;
   left: 1.25rem;
   right: 1.25rem;
-  /* All of them show at once: the turns, giving a clue and the clue history side by side, and the discards in the corner. */
+  /* All of them show at once: the turns, giving a clue and the clue history side by side here, and the rest in the corner. */
   display: grid;
   grid-template-columns: minmax(8.5rem, 1fr) minmax(0, auto) minmax(8.5rem, 1fr);
   align-items: start;
@@ -823,15 +823,89 @@ body {
   border-radius: 0.6rem;
   background: rgb(6 11 26 / 0.6);
 }
-#discards {
-  /* Low enough to stay below your cards, so in one row where the window is wide enough. */
-  --card: 2.25rem;
+/* The moves and the discards, in the bottom right corner. */
+#dock {
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
-  box-sizing: border-box;
+  display: flex;
+  align-items: end;
+  justify-content: end;
+  gap: 0.5rem;
   /* Clear of the clues left and the buttons beside them. */
-  max-width: min(36rem, 100vw - 15rem);
+  max-width: calc(100vw - 15rem);
+  font-size: 0.8125rem;
+  /* Clicks between the buttons reach the picture. */
+  pointer-events: none;
+}
+#moves {
+  --button: 3rem;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  min-height: 2.75rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.6);
+}
+#moves summary {
+  padding: 0.4rem 0.6rem 0.2rem;
+  cursor: pointer;
+  list-style: none;
+  pointer-events: auto;
+}
+#moves:not([open]) summary {
+  line-height: 2.1rem;
+}
+#moves summary::-webkit-details-marker {
+  display: none;
+}
+#moves summary::after {
+  content: ' ▸';
+}
+#moves[open] summary::after {
+  content: ' ▾';
+}
+#moves div {
+  display: grid;
+  grid-template-columns: repeat(7, var(--button));
+  gap: 0.25rem;
+  padding: 0 0.6rem 0.5rem;
+}
+#moves button {
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.1);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  pointer-events: auto;
+}
+#moves :is(summary, button) {
+  /* Quick taps don't zoom the page. */
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+}
+@media (hover: hover) {
+  #moves button:hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+}
+#moves button:active {
+  background: #ffcf87;
+  color: #060b1a;
+}
+#moves :is(summary, button):focus-visible {
+  border-radius: 0.4rem;
+  outline: 2px solid #ffcf87;
+  outline-offset: 1px;
+}
+#discards {
+  /* Low enough to stay below your cards, so in one row where the window is wide enough. */
+  --card: 2.25rem;
   padding: 0.4rem 0.6rem 0.6rem;
 }
 #discards p {
@@ -871,7 +945,7 @@ body {
 #discards.many canvas + canvas {
   margin-left: calc(var(--card) * -0.55);
 }
-@media (max-width: 780px), (max-height: 500px) {
+@media (max-width: 1300px), (max-height: 500px) {
   #discards canvas + canvas {
     margin-left: calc(var(--card) * -0.55);
   }
@@ -1190,10 +1264,6 @@ body {
     left: 0.75rem;
     gap: 0.6rem;
   }
-  #discards {
-    right: 0.75rem;
-    max-width: calc(100vw - 13rem);
-  }
   #whole-table {
     left: 0.75rem;
   }
@@ -1205,14 +1275,45 @@ body {
     column-gap: 0.35rem;
   }
 }
-/* Small windows. */
-@media (max-width: 780px), (max-height: 500px) {
+@media (max-width: 1300px), (max-height: 500px) {
   #discards {
     --card: 1.5rem;
-    padding: 0.2rem 0.5rem 0.4rem;
   }
   #discards.many {
     --card: 1.2rem;
+  }
+}
+@media (max-width: 1150px) and (orientation: portrait) {
+  #dock {
+    flex-direction: column;
+  }
+}
+/* Small windows. */
+@media (max-width: 780px), (max-height: 500px) {
+  /* The heading in front of the buttons. */
+  #moves summary {
+    position: absolute;
+    top: 0;
+    left: 0;
+    box-sizing: border-box;
+    width: 3.25rem;
+    height: 100%;
+    padding: 0;
+    line-height: 2.75rem;
+    text-align: center;
+  }
+  #moves div {
+    gap: 0.15rem;
+    margin-left: 3.25rem;
+    padding: 0;
+  }
+  #moves:not([open]) {
+    width: 3.25rem;
+  }
+  #discards,
+  #discards.many {
+    --card: 1.2rem;
+    padding: 0.2rem 0.5rem 0.3rem;
   }
   /* Clear of the end of the game, on a phone held sideways. */
   #clues-left div {
@@ -1254,16 +1355,52 @@ body {
     min-width: 0;
   }
 }
-/* On the smallest, the discards have a row of their own, above the clues left. */
-@media (max-width: 340px) {
-  #discards,
-  #discards.many {
-    --card: 1rem;
-    bottom: 4.5rem;
-    max-width: calc(100vw - 1.5rem);
+/* Leaves out what isn't needed, to stay below your cards. */
+@media (max-width: 780px) and (max-height: 850px), (max-height: 500px) {
+  #dock {
+    bottom: 0.4rem;
+    gap: 0.25rem;
   }
-  #discards p {
+  #discards:has(canvas) p {
     display: none;
+  }
+  #discards {
+    padding-top: 0.3rem;
+  }
+}
+@media (max-width: 700px) and (max-height: 500px) {
+  #moves {
+    --button: 2rem;
+  }
+  /* The rest scrolls. */
+  #discards {
+    max-height: 3.6rem;
+    overflow-y: auto;
+    pointer-events: auto;
+  }
+}
+@media (max-width: 780px) and (min-height: 501px) {
+  /* Keeps the moves above the clues left. */
+  #dock {
+    justify-content: space-between;
+    min-height: 7rem;
+  }
+}
+/* On the smallest phones, all of it is above the clues left. */
+@media (max-width: 340px) {
+  #dock {
+    bottom: 4.3rem;
+    min-height: 0;
+  }
+  #dock > #discards {
+    max-width: 100%;
+  }
+  #moves :is(summary, button) {
+    height: 2.25rem;
+    line-height: 2.25rem;
+  }
+  #moves {
+    min-height: 0;
   }
 }
 @media (max-height: 380px) {
@@ -1273,6 +1410,23 @@ body {
 }
 /* The turns and the clue history side by side, above giving a clue. */
 @media (max-width: 780px) and (min-height: 501px) {
+  /* The moves in a row above the discards. */
+  #dock {
+    left: 0.75rem;
+    right: 0.75rem;
+    flex-direction: column;
+    align-items: end;
+    max-width: none;
+  }
+  #moves[open] {
+    width: min(100%, 30rem);
+  }
+  #moves div {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  #discards {
+    max-width: calc(100% - 11.5rem);
+  }
   #panels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -1492,102 +1646,15 @@ body {
   /* Above who restarted the game. */
   translate: -50% -110%;
 }
-/* In the bottom right corner. Its buttons open upwards. */
-#moves {
-  position: fixed;
-  right: 1.25rem;
-  bottom: 1.25rem;
-  font-size: 0.875rem;
-}
-#moves :is(summary, button) {
-  box-sizing: border-box;
-  height: 2.75rem;
-  padding: 0 0.8rem;
-  border: 1px solid rgb(255 207 135 / 0.4);
-  border-radius: 1.375rem;
-  background: rgb(6 11 26 / 0.7);
-  color: inherit;
-  cursor: pointer;
-  font: inherit;
-  /* Quick taps don't zoom the page. */
-  touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-}
-#moves summary {
-  border-color: rgb(255 255 255 / 0.12);
-  border-radius: 0.4rem;
-  line-height: calc(2.75rem - 2px);
-  list-style: none;
-}
-#moves summary::-webkit-details-marker {
-  display: none;
-}
-#moves summary::after {
-  content: ' ▴';
-}
-#moves[open] summary::after {
-  content: ' ▾';
-}
-#moves div {
-  position: absolute;
-  right: 0;
-  bottom: calc(100% + 0.4rem);
-  display: grid;
-  grid-template-columns: repeat(7, 1fr);
-  gap: 0.25rem;
-  width: min(26rem, 100vw - 1.5rem);
-  /* Clicks between the buttons reach the picture. */
-  pointer-events: none;
-}
-#moves button {
-  padding: 0;
-  pointer-events: auto;
-}
-#moves button:active {
-  background: #ffcf87;
-  color: #060b1a;
-}
-#moves :is(summary, button):focus-visible {
-  outline: 2px solid #ffcf87;
-  outline-offset: 2px;
-}
-@media (hover: hover) {
-  #moves button:not(:active):hover {
-    background: #3a3340;
-  }
-}
-@media (max-width: 600px) {
-  #moves {
-    right: 0.75rem;
-    font-size: 0.8125rem;
-  }
-}
-/* A phone held sideways: two rows beside your cards, with the heading in their corner. On the smallest,
-   they cover part of your last card until they are closed. */
-@media (max-height: 500px) {
-  #moves {
-    font-size: 0.8125rem;
-  }
-  #moves summary {
-    width: 4.6rem;
-    padding: 0;
-    text-align: center;
-  }
-  #moves div {
-    bottom: 0;
-    grid-template-columns: repeat(3, 2.75rem) 4.6rem;
-    gap: 0.2rem;
-    width: auto;
-  }
-  /* The end of the game needs the space. */
-  body:has(#ending[open]) #moves {
-    visibility: hidden;
-  }
-}
 /* Play and Discard take their place. */
 @media (max-width: 1150px), (max-height: 500px) {
   body:has(#card-actions:not([hidden])) #moves {
+    visibility: hidden;
+  }
+}
+/* The end of the game needs the space. */
+@media (max-height: 500px) {
+  body:has(#ending[open]) #moves {
     visibility: hidden;
   }
 }
@@ -1609,18 +1676,6 @@ body {
   font-size: 0.875rem;
   cursor: pointer;
 }
-/* Above the moves. */
-#moves:not([hidden]) + #whole-table {
-  bottom: 4.5rem;
-}
-#moves[open]:not([hidden]) + #whole-table {
-  bottom: 7.75rem;
-}
-@media (max-width: 600px) {
-  #moves:not([hidden]) + #whole-table {
-    right: 0.75rem;
-  }
-}
 #whole-table:focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
@@ -1637,24 +1692,26 @@ body {
   white-space: nowrap;
   pointer-events: none;
 }
+/* Above the moves. */
+@media (max-width: 780px) and (min-height: 501px) {
+  #whole-table,
+  #pinch-hint {
+    bottom: 13rem;
+  }
+}
 /* A phone held sideways: the hint is clear of the cards. */
 @media (max-height: 500px) {
   #panels {
     top: 0.5rem;
   }
-  /* One low row, with its heading in front. */
-  #discards {
-    --card: 1.3rem;
-    display: flex;
-    gap: 0.5rem;
+  /* All in one low row. */
+  #dock {
     bottom: 0.4rem;
-    padding: 0.2rem 0.5rem;
+    max-width: calc(100vw - 14rem);
   }
-  #discards[hidden] {
-    display: none;
-  }
-  #discards.many {
-    --card: 1.1rem;
+  #moves {
+    --button: 2.25rem;
+    font-size: 0.75rem;
   }
   #whole-table {
     bottom: 4.25rem;
