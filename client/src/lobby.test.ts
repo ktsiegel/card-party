@@ -137,7 +137,7 @@ test('only a free animal can be picked', () => {
   open(room(0, [ana, ben]));
   animal('Bear, taken by <b>Ben</b>').click();
   expect(sent).toEqual([]);
-  animal('T. rex').click();
+  animal('T. Rex').click();
   expect(sent).toEqual([{ type: 'chooseAvatar', avatar: 'tRex' }]);
   expect(animal('Fox').attributes.get('aria-pressed')).toBe('true');
 

@@ -7,12 +7,13 @@ import { makeNightWater } from './scene/night-water/night-water';
 import { makeRiver } from './scene/river/river';
 import { startScene } from './scene/scene';
 import type { MakeSetting } from './scene/setting';
+import type { Sounds } from './sound';
 import { startStage } from './stage';
 
 const SETTINGS: Record<NonNullable<View['room']>['setting'], MakeSetting> = { nightLake: makeNightWater, river: makeRiver };
 
 /** Call it once per page. `message` is for when the graphics can't start. */
-export async function showTable(connection: Connection, message: HTMLElement): Promise<void> {
+export async function showTable(connection: Connection, sounds: Sounds, message: HTMLElement): Promise<void> {
   const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
   const stage = await startStage(canvas, message);
   if (!stage) return;
@@ -27,20 +28,23 @@ export async function showTable(connection: Connection, message: HTMLElement): P
     setTimeout(resolve, 2000);
   });
   /** The one that the room's host chose. */
-  const chosen = () => SETTINGS[connection.view().room?.setting ?? 'nightLake'];
+  const chosen = () => connection.view().room?.setting ?? 'nightLake';
   // The page's only scene. The start screen, the lobby and the game are all shown over it.
-  const view = startScene(stage, chosen());
-  const load = showLoading(view, document.querySelector<HTMLElement>('#loading')!);
   let shown = chosen();
+  const view = startScene(stage, SETTINGS[shown]);
+  const load = showLoading(view, document.querySelector<HTMLElement>('#loading')!);
   const showSetting = () => {
     // Whoever leaves keeps the one they see.
     if (connection.view().room && chosen() !== shown) {
-      view.useSetting((shown = chosen()));
+      shown = chosen();
+      view.useSetting(SETTINGS[shown]);
       load();
     }
+    sounds.loop('lake', shown === 'nightLake');
+    sounds.loop('river', shown === 'river');
     canvas.setAttribute('aria-label', view.setting.description);
   };
   connection.subscribe(showSetting);
   showSetting();
-  showGame(connection, view, canvas);
+  showGame(connection, view, canvas, sounds);
 }

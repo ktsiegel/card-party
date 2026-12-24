@@ -2,6 +2,8 @@ import animals from './animals.webp';
 import './zod-setup';
 import { connect } from './connection';
 import { showLobby } from './lobby';
+import { stopPullToRefresh } from './pull-to-refresh';
+import { makeSounds } from './sound';
 import { showStartScreen } from './start-screen';
 
 // Three.js and the scene are most of the page. They come by themselves, so that the screens before the game can be used at once.
@@ -9,14 +11,16 @@ const table = import('./table');
 // So that the lobby has its pictures from the start.
 new Image().src = animals;
 
+stopPullToRefresh();
 const connection = connect();
 const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
+const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
 
 const message = document.querySelector<HTMLElement>('#message')!;
 try {
   const { showTable } = await table;
-  await showTable(connection, message);
+  await showTable(connection, sounds, message);
 } catch (error) {
   console.error(error);
   message.textContent = 'The table could not be loaded. Check your internet connection, then reload the page.';
