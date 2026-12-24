@@ -7,6 +7,7 @@ import { connect } from './connection.ts';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from './connection.game.json';
 import type { ServerMessage } from './messages.ts';
+import { type Cards, makeCards } from './scene/cards.ts';
 import { makeHands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
@@ -180,7 +181,12 @@ beforeEach(() => {
   connection = connect('wss://hanabi.test/socket');
   // Before the hands know about a new game, as the order of the listeners must not matter.
   showCardActions(connection, view, hands, canvas as never, keys as never, menu as never);
-  connection.subscribe(() => hands.show(connection.view().game));
+  let cards: Cards | undefined;
+  connection.subscribe(() => {
+    const { game } = connection.view();
+    cards ??= game && makeCards(game.variant);
+    hands.show(game && { game, cards: cards! });
+  });
   enter();
 });
 afterEach(() => {
