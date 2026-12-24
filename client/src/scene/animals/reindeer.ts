@@ -24,6 +24,7 @@ export function reindeer(): Parts {
   );
   const ear = head.join(lined(limb(fur, [[0.36, 1.64, -0.06], [0.62, 1.66, -0.03], [0.86, 1.55, 0.02]], [0.08, 0.135, 0.05], 0.5), cream));
   return {
+    clay: { body, head },
     body: [
       body.mesh(34),
       ring(scarf, 0.96, 0.33, 0.085),
@@ -48,12 +49,16 @@ export function reindeer(): Parts {
       ),
       ...head.blush(0, 1.36, 0.75),
     ],
-    face: [...head.eyes(0.22, 1.57, 0.105), ...head.smile(1.18, 0.12, 0.055)],
-    arm: [bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.43, 0.34, 0.24], [0.11, 0.11, 0.09]), hoofed(hoof, fur, [0.425, 0.31, 0.27])],
+    eye: [0.22, 1.57, 0.105],
+    face: [...head.smile(1.18, 0.12, 0.055)],
+    arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.43, 0.34, 0.24], [0.11, 0.11, 0.09], { more: [hoofed(hoof, fur, [0.425, 0.31, 0.27])] }),
     loose: [
       ...ears(ear, [0.4, 1.64, -0.05], [0.86, 1.55, 0.02], 0.2),
       // A pale tail held up.
       { part: limb({ color: cream }, [[0, 0.22, -0.34], [0, 0.32, -0.48], [0, 0.42, -0.5]], [0.08, 0.09, 0.04]), on: 'hips', pivot: [0, 0.22, -0.34], tip: [0, 0.42, -0.5], twitch: 0.5 },
     ],
+    itch: 1.2,
+    // Light on its hooves, prancing.
+    manner: { pace: 1.05, bounce: 1, hop: 0.8, weight: 0.7, step: 0.09 },
   };
 }

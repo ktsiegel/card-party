@@ -34,7 +34,7 @@ function start() {
   const table = { layout: layoutFor(1.6, 4) };
   let step: (frame: Frame) => void;
   const seats = makeSeats({ animals, setting: {}, camera: new PerspectiveCamera(), onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
-  const frame = () => step({ seconds: 20, still: true, viewport: { width: 1280, height: 800, pixelRatio: 1 } } as Frame);
+  const frame = () => step({ seconds: 20, delta: 0, still: true, viewport: { width: 1280, height: 800, pixelRatio: 1 } } as Frame);
   const bodies = () => animals.children.filter((child) => child instanceof SkinnedMesh);
   return { animals, bodies, own, table, seats, frame };
 }

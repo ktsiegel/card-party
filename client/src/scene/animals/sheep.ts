@@ -30,13 +30,16 @@ export function sheep(): Parts {
   const body = new Clay(wool, [[[0, 0.42, 0], [0.57, 0.52, 0.53]], [[0, 0.85, 0], [0.31, 0.25, 0.3]]]);
   const face = new Clay(skin, [[[0, 1.4, 0.08], [0.42, 0.42, 0.42]], [[0, 1.24, 0.34], [0.25, 0.2, 0.22]]]);
   const cap = new Clay(wool, [[[0, 1.5, -0.13], [0.56, 0.5, 0.47]]]);
+  /** A shape with its curls. */
+  const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.02, h + 0.02, d + 0.02]]);
   /** The face and its wool, which the eyes sit on. */
-  const head = new Clay(skin, [...face.lumps, ...cap.lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.02, h + 0.02, d + 0.02]])]);
+  const head = new Clay(skin, [...face.lumps, ...thick(cap)]);
   // They point back a little, out of the way of a waving arm, and are darker, to tell them from it.
   const ear = lined(limb({ color: '#8a625a' }, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
   const tufts: Point[] = [[0, 0.22, -0.52], [-0.08, 0.13, -0.52], [0.08, 0.13, -0.52], [0, 0.12, -0.59]];
   const tail = mergeGeometries(tufts.map((at) => ball(wool, at, [0.09, 0.09, 0.09])));
   return {
+    clay: { body: new Clay(wool, thick(body)), head },
     body: [
       woolly(body),
       ...both(leg(body, skin, 0.24, 0.13)),
@@ -51,11 +54,14 @@ export function sheep(): Parts {
       face.dot({ color: pink, roughness: 0.4 }, 0, 1.33, [0.07, 0.045, 0.04]),
       ...face.blush(0, 1.28, 0.7),
     ],
-    face: [...head.eyes(0.2, 1.47, 0.105), ...face.smile(1.26, 0.1, 0.045)],
-    arm: [bent(body, skin, [0.3, 0.78, 0.08], [0.575, 0.57, 0.21], [0.575, 0.35, 0.31], [0.09, 0.09, 0.08]), hoofed(hoof, skin, [0.575, 0.33, 0.32])],
+    eye: [0.2, 1.47, 0.105],
+    face: [...face.smile(1.26, 0.1, 0.045)],
+    arm: bent(body, skin, [0.3, 0.78, 0.08], [0.575, 0.57, 0.21], [0.575, 0.35, 0.31], [0.09, 0.09, 0.08], { more: [hoofed(hoof, skin, [0.575, 0.33, 0.32])] }),
     loose: [
       ...ears(ear, [0.48, 1.54, -0.12], [0.9, 1.4, -0.25], -0.25),
       { part: tail, on: 'hips', pivot: [0, 0.16, -0.42], tip: [0, 0.14, -0.66], twitch: 0.5 },
     ],
+    // Springy, and soft all through.
+    manner: { pace: 1.05, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
   };
 }

@@ -59,7 +59,7 @@ function reshape(geometry: BufferGeometry, change: (point: Vector3, normal: Vect
 }
 
 /** Stores the paint in the vertices, so that every part of every animal shares one material. */
-function paint(geometry: BufferGeometry, { color, roughness = 0.78, glow = 0 }: Paint): BufferGeometry {
+export function paint(geometry: BufferGeometry, { color, roughness = 0.78, glow = 0 }: Paint): BufferGeometry {
   const { count } = geometry.getAttribute('position');
   const fill = (...values: number[]) => new Float32BufferAttribute(Array.from({ length: count }, () => values).flat(), values.length);
   geometry.deleteAttribute('uv');
@@ -186,7 +186,7 @@ export class Clay {
   }
 
   /** The first point of the surface met from `from`. */
-  private hit(from: Vector3, direction: Vector3): Vector3 {
+  hit(from: Vector3, direction: Vector3): Vector3 {
     const point = from.clone();
     for (let i = 0; i < 60; i++) {
       const step = this.distance(point) * 0.7;
@@ -197,7 +197,7 @@ export class Clay {
   }
 
   /** The surface at x, y as seen from the front, or from `turn` radians round to the side. */
-  private touch(x: number, y: number, turn = 0): Vector3 {
+  touch(x: number, y: number, turn = 0): Vector3 {
     return this.hit(new Vector3(x, y, 2.5).applyAxisAngle(UP, turn), new Vector3(0, 0, -1).applyAxisAngle(UP, turn));
   }
 
