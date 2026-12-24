@@ -1,4 +1,4 @@
-import { getDeceptiveClueRank, getNumCopiesOfCard, getVariantByRecipe } from '@hanabi-live/game';
+import { doesCardMatchClueColor, doesCardMatchClueRank, getDeceptiveClueRank, getNumCopiesOfCard, getVariantByRecipe, type SuitIndex } from '@hanabi-live/game';
 import { expect, test } from 'vitest';
 import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
 import { rulesOf } from './variant-rules.ts';
@@ -7,14 +7,26 @@ import { VARIANT_GROUPS } from './variants.ts';
 const variants = VARIANT_GROUPS.flatMap((group) => group.variants).map(({ recipe }) => getVariantByRecipe(recipe));
 const changes = (recipe: string) => rulesOf(getVariantByRecipe(recipe)).changes;
 
-// The texts are written by hand, so this compares what they say with the rules.
+// The texts are written by hand. This compares the parts that a test can read with the rules. It leaves out
+// the basics, prism's colors, and how many copies there are when it's more than one.
 test('the texts agree with the rules', () => {
   for (const variant of variants) {
-    const { recipe, suits, ranks, clueRanks } = variant;
+    const { recipe, suits, ranks, clueColors, clueRanks } = variant;
     const text = changes(recipe).join(' ');
-    const special = /^r-y-g-b(-p)?-(?!t)/.test(recipe) && suits.at(-1)!;
-    if (special) {
-      expect(text, recipe).toContain(special.name.toLowerCase());
+    // The special suits, 1s and 5s: which clues touch them.
+    if (/^r-y-g-b(-p)?(-(?!p$|p[_.-]|t)|_[15])/.test(recipe)) {
+      const [line] = changes(recipe);
+      const suit = suits.at(-1)!;
+      const rank = /_5/.test(recipe) ? 5 : 1;
+      if (!recipe.includes('_')) {
+        expect(line, recipe).toContain(suit.name.toLowerCase());
+      }
+      const colors = clueColors.filter((color) => doesCardMatchClueColor(variant, color, suit, rank)).length;
+      const numbers = clueRanks.filter((said) => doesCardMatchClueRank(variant, said, (suits.length - 1) as SuitIndex, suit, rank)).length;
+      expect(/every (color )?clue/i.test(line!), recipe).toBe(colors === clueColors.length);
+      expect(/no (color )?clue/i.test(line!), recipe).toBe(colors === 0);
+      expect(/every (number )?clue/i.test(line!), recipe).toBe(numbers === clueRanks.length);
+      expect(/no (number )?clue/i.test(line!), recipe).toBe(numbers === 0);
     }
     expect(/backwards/.test(text), recipe).toBe(variant.hasInverted);
     expect(/only one copy/.test(text), recipe).toBe(

@@ -16,7 +16,7 @@ export const BASICS: readonly { title: string; text: string }[] = [
   { title: 'Your turn', text: 'Do one of three things: give a clue, play a card or discard a card.' },
   {
     title: 'Give a clue',
-    text: 'Pick a teammate and say a color or a number. The game points out all the cards in their hand that the clue touches, and there must be at least one. It costs one of the team’s 8 clues.',
+    text: 'Pick a teammate and say a color or a number. The game points out all the cards in their hand that the clue touches, and there must be at least one. It costs one of the team’s 8 clues, and you can’t give one when none are left.',
   },
   {
     title: 'Play a card',
@@ -41,7 +41,7 @@ const MORE: readonly [part: RegExp, text: string][] = [
   [/\.dark/, 'Lose one of them, and that suit can’t be finished.'],
   [
     /or$|or\.dark/,
-    'Choosing Discard on one of those cards is a strike if its suit doesn’t need it next. In this game, you can choose Discard even while the team has all 8 clues.',
+    'Choosing Discard on one of those cards is a strike if its suit doesn’t need it next. In this game, you can choose Discard even while the team has all 8 clues, but that doesn’t add a ninth.',
   ],
   [/\.rev/, 'The purple 1 finishes the suit, so don’t lose it.'],
   [/crit/, 'Lose one, and its suit can’t get past it.'],
@@ -49,7 +49,7 @@ const MORE: readonly [part: RegExp, text: string][] = [
   [/_cb|_nb/, 'A clue must still match at least one card, and it still costs a clue.'],
   [
     /updown/,
-    'After a Start card, the next card is a 2 or a 4, and that settles the direction. Color clues touch Start cards, but number clues don’t.',
+    'After a Start card, the next card is a 2 or a 4, and that settles the direction. If a suit’s 1 or 5 is lost, its Start card can still take that place. Color clues touch Start cards, but number clues don’t.',
   ],
   [/hole/, 'Three failed plays still end the game with a score of zero. Finishing a suit doesn’t give a clue back.'],
   [
