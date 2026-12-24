@@ -26,6 +26,7 @@ import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import type { Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
+import { makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
@@ -98,6 +99,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const table = makeTableView(scene);
   const seats = makeSeats(scene, table);
   const fireworks = makeFireworks(scene);
+  const winShow = makeWinShow(fireworks);
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const clueArrows = makeClueArrows(scene, hands, pointer);
@@ -191,13 +193,16 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     }
     const suit = suitCompletedBy(game, order);
     if (suit < 0) return;
-    fireworks.launch(game.variant, suit);
     wait = FIREWORK;
     // Not while another stack is still to be completed. A wrong card may still wait for the bomb.
     if (isWon(game) && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
+      winShow.start(game.variant, suit);
       sounds.play('win-fireworks');
       sounds.play('win-music');
-    } else sounds.play('firework');
+    } else {
+      fireworks.launch(game.variant, suit);
+      sounds.play('firework');
+    }
   }
 
   /** What is heard at once when moves come in, and what will be once their cards land. */
@@ -261,6 +266,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         sad = blast = false;
         shock = undefined;
         sounds.hush();
+        winShow.stop();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
         pinch.showWhole();
@@ -311,6 +317,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     scene.camera.position.add(bomb.shake);
 
     showLanded();
+    winShow.update(frame);
     wait -= frame.delta;
     const over = game?.state.log.some(({ type }) => type === 'gameOver');
     const done = over && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;

@@ -473,3 +473,22 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
   step(0);
   expect(settle.mock.lastCall![0]).toMatchObject({ panels: longest });
 });
+
+test('a win sets off many fireworks, but not for someone who comes back later, and a new game ends them', () => {
+  say(startAt(45));
+  for (let i = 0; i < 5; i++) step(1);
+  expect(launch).not.toHaveBeenCalled();
+
+  say(startAt(0));
+  say(startAt(44));
+  step(0);
+  say(goOn(moves[45]));
+  step(ARRIVED);
+  for (let i = 0; i < 5; i++) step(1);
+  expect(launch.mock.calls.length).toBeGreaterThan(4);
+  expect(parts.ending.view().game).toBeDefined();
+  launch.mockClear();
+  say({ ...startAt(0), game: 8 } as ServerMessage);
+  for (let i = 0; i < 5; i++) step(1);
+  expect(launch).not.toHaveBeenCalled();
+});
