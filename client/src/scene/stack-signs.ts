@@ -140,7 +140,8 @@ function drawSign(context: CanvasRenderingContext2D, { played, next, later }: St
   }
 }
 
-function makePicture(width: number, height: number): { map: CanvasTexture; material: MeshBasicNodeMaterial; context: CanvasRenderingContext2D } {
+/** Something to draw on, and a material that shows it flat and unlit. */
+export function makePicture(width: number, height: number): { map: CanvasTexture; material: MeshBasicNodeMaterial; context: CanvasRenderingContext2D } {
   const canvas = document.createElement('canvas');
   [canvas.width, canvas.height] = [width, height];
   const map = new CanvasTexture(canvas);

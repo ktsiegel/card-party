@@ -105,14 +105,21 @@ body {
   display: none;
 }
 #start h1 {
+  --wide: 25.5rem;
+  flex: none;
+  width: min(100%, var(--wide));
   margin: 0;
-  /* Balances the space after the last letter. */
-  padding-left: 0.3em;
-  font-size: 3.5rem;
-  font-weight: 300;
-  letter-spacing: 0.3em;
-  line-height: 1.2;
-  text-shadow: 0 0 1.5rem rgb(255 170 80 / 0.7);
+}
+/* Thick strokes of a brush, with a dark edge like the names in a game. */
+#start h1 svg {
+  display: block;
+  overflow: visible;
+  fill: #fff3dc;
+  stroke: #1a0f2e;
+  stroke-width: 9;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  filter: drop-shadow(0 0.25rem 0 #1a0f2e) drop-shadow(0 0 1.2rem rgb(255 150 60 / 0.75));
 }
 #start section {
   box-sizing: border-box;
@@ -216,7 +223,7 @@ body {
     padding-bottom: calc(0.6rem + var(--safe-bottom));
   }
   #start h1 {
-    font-size: 2.25rem;
+    --wide: 11rem;
   }
   #start section {
     display: flex;
@@ -239,7 +246,7 @@ body {
     padding-top: 1.5rem;
   }
   #start h1 {
-    font-size: 2.5rem;
+    --wide: 18rem;
   }
   #start section {
     padding: 1rem;
@@ -392,6 +399,8 @@ body {
 #seats span {
   position: relative;
   height: 100%;
+  /* Dimmer, with some light round them, as if they stood among the lanterns. */
+  filter: brightness(0.93) drop-shadow(0 0 0.5rem rgb(255 170 90 / 0.35));
 }
 #seats .open div::before {
   border: 2px dashed rgb(244 234 216 / 0.55);
@@ -723,10 +732,29 @@ body {
   }
   #seats {
     --tall: min(7.5rem, 18vh, 27vw);
+    gap: 0;
+    /* Almost to the edges of the screen. */
+    width: calc(100% + 1rem);
   }
+  #seats li {
+    grid-template-columns: 100%;
+  }
+  /* Small enough for most names. The end of a longer one is cut off, as it would be hard to read over two lines. */
   #seats p {
-    padding: 0.15rem 0.35rem 0.2rem;
-    font-size: 0.9375rem;
+    display: block;
+    width: 100%;
+    min-height: 0;
+    padding: 0 0.05rem;
+    background: none;
+    font-size: 0.78125rem;
+    letter-spacing: -0.03em;
+    text-shadow: 0 0 0.3rem #060b1a, 0 0 0.3rem #060b1a;
+  }
+  #seats :is(bdi, small) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   #setup section {
     grid-template-columns: 1fr;
@@ -743,6 +771,44 @@ body {
   #lobby #settings button {
     flex: 1;
     height: 3.25rem;
+  }
+}
+/* A computer or a tablet: the animals stand on the dock, with their names above them, and it all fits without scrolling. */
+@media (min-width: 761px) and (min-height: 481px) {
+  #lobby {
+    gap: 0.6rem;
+    padding-top: 0.8rem;
+  }
+  #lobby > header {
+    gap: 0.4rem;
+    margin-bottom: 0;
+  }
+  #seats {
+    --tall: min(15rem, 27vh);
+    width: min(100%, 60rem);
+    margin: auto 0 0;
+  }
+  #seats li {
+    align-self: end;
+  }
+  #seats p {
+    order: -1;
+  }
+  #setup section {
+    gap: 0.6rem 1.25rem;
+    padding: 0.75rem 1.1rem 0.9rem;
+  }
+  #animals div {
+    grid-template-columns: repeat(10, 1fr);
+  }
+  #animals span {
+    --face: 3.6rem;
+  }
+}
+/* Wide enough for the sound and Feedback buttons beside the last of it. */
+@media (min-width: 1280px) and (min-height: 481px) {
+  #lobby {
+    padding-bottom: 0.9rem;
   }
 }
 /* A phone on its side: the friends on the left, the choices on the right. */

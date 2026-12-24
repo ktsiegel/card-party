@@ -19,6 +19,13 @@ import type { Parts } from './rig';
 const NOBODY = new Vector4(0, 99, 0.1, 0);
 /** From the top of an animal to the middle of its name, as a share of the height of the letters. */
 const ABOVE = 1.15;
+/**
+ * How far down the panels reach on a phone held sideways, in CSS pixels, with a little room: in the corners, and in the
+ * middle, where giving a clue is this wide. From style.css.
+ */
+const PANELS = { corners: 130, middle: 109, wide: 412 };
+/** `ABOVE` on a phone, for the others. Their names are smaller there, and would seem to touch the ears. */
+const ABOVE_ON_PHONE = 1.8;
 
 interface Kept extends Animal {
   parts: Parts;
@@ -73,7 +80,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
 
   let seated: Kept[] = [];
   let players: readonly Player[] = [];
-  let current: number | undefined = 0;
+  let current: number | undefined;
   /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
   const labels = BODIES.map(() => makeLabel(9, true));
   group.add(...labels.map(({ sprite }) => sprite));
@@ -107,7 +114,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
       sprite.position.set(x + at.x * room, 0, z);
-      highest[i] = at.y ?? Infinity;
+      // In a low picture the others only have to stay below the panels.
+      highest[i] = (low ? name.low : name)?.y ?? Infinity;
     });
     group.visible = laid;
   }
@@ -131,13 +139,24 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   }
 
   /** Names keep their size on the screen, so their distance from the ears has to as well, near or far. */
-  function placeNames(letters: number): void {
+  function placeNames(letters: number, width: number, height: number): void {
     const ahead = camera.getWorldDirection(new Vector3());
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    const tan = Math.tan((camera.fov * Math.PI) / 360);
+    /** How high a name's middle can be in a low picture, so that its capitals are below the panels. */
+    const belowPanels = ({ x, z }: Vector3, depth: number, wide: number): number => {
+      const from = new Vector3(x, 0, z).sub(camera.position);
+      const across = ((Math.abs(x - camera.position.x) + (wide * letters * depth) / 2) / (depth * tan)) * height;
+      const top = across < PANELS.wide && width > 600 ? PANELS.middle : PANELS.corners;
+      const slope = (1 - (2 * top) / height) * tan - letters * 0.65;
+      return (slope * from.dot(ahead) - from.dot(up)) / (up.y - slope * ahead.y);
+    };
     seated.forEach(({ body, top }, i) => {
       const { position } = labels[i]!.sprite;
       position.y = top * body.scale.y;
       const depth = position.clone().sub(camera.position).dot(ahead);
-      position.y = Math.min(highest[i]!, position.y + letters * depth * ABOVE);
+      position.y = Math.min(highest[i]!, position.y + letters * depth * (i > 0 && (low || camera.aspect < 1.1) ? ABOVE_ON_PHONE : ABOVE));
+      if (low && i > 0) position.y = Math.min(position.y, belowPanels(position, depth, labels[i]!.wide));
       if (i === 0) fitYours(depth, letters, ahead);
     });
   }
@@ -161,9 +180,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     // Smaller on the narrowest phones, where there is less room between them.
     // And in a low picture, where the panels are close above them.
-    const letters = Math.min(table.layout.letters, low ? 14 : Infinity) * Math.min(1, width / 375) * pixel;
+    const letters = Math.max(Math.min(table.layout.letters, low ? 12.5 : Infinity) * Math.min(1, width / 375), 10.1) * pixel;
     for (const { resize } of labels) resize(letters);
-    if (group.visible) placeNames(letters);
+    if (group.visible) placeNames(letters, width, height);
     for (const { update } of seated) update(frame);
   });
 

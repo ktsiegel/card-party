@@ -39,6 +39,7 @@ beforeEach(() => {
     // The pile's number is on the only picture of this size. The rest are signs.
     const isNumber = () => canvas.width === 192;
     const own: Record<string, unknown> = {
+      createLinearGradient: () => ({ addColorStop() {} }),
       clearRect: () => (isNumber() ? (written = undefined) : (said = [])),
       measureText: () => ({ width: 0 }),
       fillText: (text: string) => (isNumber() ? (written = text) : said.push(text)),
@@ -79,12 +80,14 @@ function seen({ variant, cards, pieces }: ReturnType<typeof setUp>, layout = LAY
     return points.filter((point) => Math.hypot(point.x - x, point.z - z) < 0.1).length;
   };
   const [under, outlines] = [places(covered!), places(empty!)];
-  const tops = parts.filter((part): part is Mesh => part instanceof Mesh && !(part instanceof InstancedMesh) && part.visible);
+  const flat = parts.filter((part): part is Mesh => part instanceof Mesh && !(part instanceof InstancedMesh) && part.visible);
+  const isCard = ({ geometry }: Mesh) => geometry === cards.make().geometry;
+  const [tops, slots] = [flat.filter(isCard), flat.filter((part) => !isCard(part))];
   const stacks = variant.suits.map((_, suit) => {
     const place = onStack(layout, variant, suit, 1);
     const top = tops.filter(({ position }) => near([position], place));
     const face = variant.ranks.find((rank) => top[0] && String(materials(cards.make({ suitIndex: suit, rank } as never))) === String(materials(top[0])));
-    return { cards: near(under, place) + top.length, face, outline: near(outlines, place) };
+    return { cards: near(under, place) + top.length, face, outline: near(slots.map(({ position }) => position), place) };
   });
   const pile = onPile(layout, 1);
   expect(under.length + tops.length).toBe(near(under, pile) + stacks.reduce((sum, stack) => sum + stack.cards, 0));
@@ -248,8 +251,8 @@ test('every variant fits where five stacks do, and cards lie on each other', () 
   }
 });
 
-// Three meshes, three shapes, four materials and a picture. A sign adds two shapes, two materials and two pictures, and the hole a shape, two materials and a picture.
-test.each([['r-y-g-b-p', 11], ['r-y-g-b-p.rev', 17], ['r-y-g-b-p-t_hole', 15]])('dispose frees all but the cards, which the hands share: %s', (recipe, count) => {
+// Three meshes, three shapes, four materials and a picture, and for each stack a shape, a material and a picture. A sign adds two shapes, two materials and two pictures, and the hole a shape, two materials and a picture.
+test.each([['r-y-g-b-p', 26], ['r-y-g-b-p.rev', 32], ['r-y-g-b-p-t_hole', 15]])('dispose frees all but the cards, which the hands share: %s', (recipe, count) => {
   const { cards, pieces } = setUp(getVariantByRecipe(recipe));
   const card = cards.make();
   const parts = new Set<object>();

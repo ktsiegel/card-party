@@ -3,7 +3,7 @@ import { UNREFLECTED } from './shared';
 
 export interface Label {
   sprite: Sprite;
-  /** `lit` gives the letters a lantern's glow. */
+  /** `lit` makes the letters gold, with a glow round them. */
   write(text: string, lit?: boolean): void;
   /** How wide the text is, with its edge, as a multiple of the height of its capitals. */
   readonly wide: number;
@@ -43,12 +43,14 @@ export function makeLabel(letters: number, keepsSize = false): Label {
       context.textBaseline = 'middle';
       context.lineJoin = 'round';
       context.lineWidth = FONT * 0.17;
-      context.shadowBlur = lit ? FONT * 0.2 : 0;
-      context.shadowColor = context.strokeStyle = lit ? '#7a2c06' : '#0a0d1c';
-      context.strokeText(text, ...at);
+      context.shadowBlur = lit ? FONT * 0.24 : 0;
+      context.shadowColor = '#ffc21a';
+      context.strokeStyle = '#0a0d1c';
+      // One glow over another, or it would be too faint to see over the lake.
+      for (let i = 0; i < (lit ? 4 : 1); i++) context.strokeText(text, ...at);
       wide = (Math.min(context.measureText(text).width, at[2]) + context.lineWidth) / (FONT * CAPITALS);
-      context.shadowColor = '#ff9d3c';
-      context.fillStyle = lit ? '#ffd48a' : '#fff3dc';
+      context.shadowBlur = 0;
+      context.fillStyle = lit ? '#ffd52e' : '#fff3dc';
       context.fillText(text, ...at);
       map.needsUpdate = true;
     },
