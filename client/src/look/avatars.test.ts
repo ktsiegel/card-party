@@ -7,8 +7,8 @@ function make(name: AvatarName, reducedMotion = false) {
   const avatar = makeAvatar(name);
   const body = avatar.group.children[0] as SkinnedMesh;
   const joints = body.geometry.getAttribute('skinIndex');
-  // Every seventh point, without the club, ball and tears, which come and go.
-  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 21);
+  // Every seventh point, without the club and tears, which come and go.
+  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 20);
   /** Where those points are now. */
   const points = (): Vector3[] => {
     avatar.group.updateMatrixWorld(true);

@@ -1117,7 +1117,7 @@ function pulse(seconds: number, period: number, length: number): number {
 /**
  * How far each part of a pose goes. Everything is 0 at rest. `elbows` sticks them out, to show from behind,
  * `akimbo` holds them as wide as they go, for hands on hips,
- * `swing` goes from -1 at the top of a golf swing through 0 at the ball to 1, `tap` lifts the toes of a foot, and `pep` brings out the manner.
+ * `swing` goes from -1 at the top of a golf swing through 0 at the ground to 1, `tap` lifts the toes of a foot, and `pep` brings out the manner.
  */
 const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'yaw', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
@@ -1153,7 +1153,7 @@ const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 1.5, lean: 0.12, nod: 0.34 
 const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.25, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
 /** Hands on hips, chest out. */
 const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
-/** When the club comes down to the ball. */
+/** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
 const MOVES: Record<ActionId, Action> = {
@@ -1274,7 +1274,7 @@ const CHEST: Point = [0, 0.3, 0];
 const NECK: Point = [0, 0.95, 0];
 const DROPS = 6;
 /** The bones, in the order they are made. An arm has four: upper, elbow, lower and hand. Loose parts have one each. */
-const [ROOT, HIPS, CHESTBONE, HEAD, FOOT, OTHER_FOOT, ARM, OTHER_ARM, CLUB, BALL, DROP] = [0, 1, 2, 3, 4, 5, 6, 10, 14, 15, 16] as const;
+const [ROOT, HIPS, CHESTBONE, HEAD, FOOT, OTHER_FOOT, ARM, OTHER_ARM, CLUB, DROP] = [0, 1, 2, 3, 4, 5, 6, 10, 14, 15] as const;
 const LOOSE = DROP + DROPS;
 
 /** The shortest turn from one direction to another, or a `share` of it. */
@@ -1367,7 +1367,6 @@ export function makeAvatar(name: AvatarName): Avatar {
       });
     }),
     ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
-    tie(paint(new SphereGeometry(0.065, 8, 6), { color: '#ffffff', glow: 0.2 }), () => [[BALL, 1]]),
     ...Array.from({ length: DROPS }, (_, i) => tie(makeTear(), () => [[DROP + i, 1]])),
   ]);
 
@@ -1419,7 +1418,6 @@ export function makeAvatar(name: AvatarName): Avatar {
     return { side, lay, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * side) };
   });
   const club = bone(CHEST, chest, CHEST, [0, 0, 0]);
-  const ball = bone(GROUND, root, GROUND, [0, 0, 0]);
   const drops = Array.from({ length: DROPS }, () => bone(NECK, head, NECK, [0, 0, 0]));
   const loose = animal.loose.map(({ on, pivot, tip, twitch = 0, wag = 0 }) => {
     const [parent, from] = { head: [head, NECK], chest: [chest, CHEST], hips: [hips, WAIST] }[on] as [Bone, Point];
@@ -1479,7 +1477,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     face: () => overEye.clone(),
     chin: () => atChin.clone(),
     side: () => atSide.clone(),
-    // Low in front of the belly at the ball, and up beside the shoulder at both ends, one hand above the other.
+    // Low in front of the belly at the ground, and up beside the shoulder at both ends, one hand above the other.
     grip: (side) => {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
@@ -1519,11 +1517,8 @@ export function makeAvatar(name: AvatarName): Avatar {
   /** The belly's wobble, which lags behind the squash, and its speed. */
   let wobbled = 0;
   let wobbling = 0;
-  /** The sizes of the club and ball, which pop in and out, and the seconds since the ball was hit. */
+  /** The size of the club, which pops in and out. */
   let clubSize = 0;
-  let ballSize = 0;
-  let flight = 0;
-  const tee = new Vector3();
   let clock: number | undefined;
 
   function step(delta: number): void {
@@ -1569,11 +1564,8 @@ export function makeAvatar(name: AvatarName): Avatar {
     wobbled += wobbling * delta;
 
     const golfing = action === moves.golf && elapsed < action.end;
-    const pop = (size: number, shown: boolean): number => size + MathUtils.clamp(+shown - size, -delta / 0.05, delta / 0.05);
-    clubSize = pop(clubSize, golfing && pose.grip === 1 && now('grip') > 0.9);
-    if (golfing && !calm.matches && elapsed > IMPACT && now('swing') > -0.03 && !flight) flight = 1e-6;
-    if (flight) flight += delta;
-    ballSize = pop(ballSize, flight ? flight < 0.7 : golfing && elapsed > 0.4 && !calm.matches);
+    const shown = golfing && pose.grip === 1 && now('grip') > 0.9;
+    clubSize += MathUtils.clamp(+shown - clubSize, -delta / 0.05, delta / 0.05);
   }
 
   /** How lively it is, from 0 to 1. */
@@ -1669,7 +1661,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     group,
     play(id) {
       action = moves[id];
-      elapsed = flight = 0;
+      elapsed = 0;
     },
     update(seconds) {
       // Small steps keep the springs steady. After a pause, such as a hidden tab, there is little catching up.
@@ -1733,7 +1725,7 @@ export function makeAvatar(name: AvatarName): Avatar {
         reach(each, each.hand, delta);
       });
 
-      // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the ball,
+      // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the bottom,
       // and lies back over a shoulder at either end.
       club.position.copy(arms[1]!.end).sub(new Vector3(...CHEST));
       chest.updateMatrix();
@@ -1744,11 +1736,8 @@ export function makeAvatar(name: AvatarName): Avatar {
       const away = Math.max(MathUtils.lerp(0.4, swung > 0 ? -0.5 : -0.65, smoothstep(Math.abs(swung), 0.3, 1)), Math.cos(round) > 0 ? Math.sqrt(1 - across ** 2) : -1);
       const broad = Math.sqrt(1 - away ** 2);
       const down = new Vector3(Math.sin(round) * broad, -Math.cos(round) * broad, away);
-      if (flight === 0 && elapsed < 0.45) tee.copy(held).addScaledVector(down, CLUB_LENGTH).add(new Vector3(0.14, 0, 0.08)).setY(0.065);
       club.quaternion.setFromUnitVectors(UP.clone().negate(), down.applyQuaternion(chest.quaternion.clone().invert()));
       club.scale.setScalar(clubSize);
-      ball.position.set(tee.x + flight * 6.5, tee.y + flight * 3.6 - flight ** 2 * 3, tee.z);
-      ball.scale.setScalar(ballSize);
 
       const tears = MathUtils.clamp(now('tears'), 0, 1);
       drops.forEach((drop, i) => {
