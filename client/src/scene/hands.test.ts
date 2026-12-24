@@ -10,7 +10,7 @@ import { type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
 import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
-import type { Frame } from './setting';
+import { type Frame, TABLE_TOP } from './setting';
 import { onStack } from './table-pieces';
 import { makeTableView } from './table-view';
 
@@ -551,5 +551,7 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
     return card.position.toArray();
   });
   expect(new Set(places.map(String)).size).toBe(1);
-  expect(places[0]![0]).toBeCloseTo(0, 1); // In the middle of the table, and not with the discards.
+  const [x, y] = places[0]!;
+  expect(x).toBe(0); // In the middle of the table, and not with the discards.
+  expect(y).toBeLessThan(TABLE_TOP - 0.5); // Out of sight.
 });
