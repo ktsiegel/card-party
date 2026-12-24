@@ -1323,7 +1323,7 @@ body {
     overflow: visible;
   }
   #turns:not([open]) summary {
-    border-radius: inherit;
+    border-radius: 0.55rem;
   }
   #turns:not([open]) summary::before {
     position: absolute;
