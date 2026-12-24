@@ -106,7 +106,7 @@ test('it waits while a firework is in the air', () => {
   change({ game: gameAfter(4) });
   expect([details.hidden, note()]).toEqual([true, 'Your turn']);
   hold(false);
-  expect([details.hidden, details.open, note()]).toEqual([false, true, 'Your turn. Pick a player.']);
+  expect([details.hidden, details.open, note()]).toEqual([false, true, '']);
 });
 
 test('in a whole game, each of your clues shows the cards that the engine then touched, and is sent once', () => {
@@ -116,7 +116,7 @@ test('in a whole game, each of your clues shows the cards that the engine then t
     if (event?.type !== 'clue' || event.playerIndex !== YOU || !event.clue) continue;
     clues++;
     const { change, pick, people, options, give, submit, send, note, pointed, panel, details } = open(gameAfter(move - 1));
-    expect([panel.hidden, details.hidden, details.open, give.disabled, note()]).toEqual([false, false, true, true, 'Your turn. Pick a player.']);
+    expect([panel.hidden, details.hidden, details.open, give.disabled, note()]).toEqual([false, false, true, true, '']);
     submit();
     expect(send).not.toHaveBeenCalled();
     // The next player comes first.
@@ -134,7 +134,7 @@ test('in a whole game, each of your clues shows the cards that the engine then t
 
     // Your next turn starts afresh.
     change({ game: gameAfter(move - 1) });
-    expect([note(), give.disabled]).toEqual(['Your turn. Pick a player.', true]);
+    expect([note(), give.disabled]).toEqual(['', true]);
     pick(people, event.receiverIndex === 2 ? 0 : 1);
     pick(options, event.clue.type === 'color' ? event.clue.color! : 3 + event.clue.rank!);
     expect(give.disabled).toBe(false);

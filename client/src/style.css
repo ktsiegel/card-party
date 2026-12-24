@@ -2131,6 +2131,10 @@ body {
     position: relative;
     padding-bottom: 1.15rem;
   }
+  /* Nothing to say until a player is picked. Then it grows downwards, so no button moves. */
+  #giving:has(details[open]:not([hidden])):has(p:empty) {
+    padding-bottom: 0.2rem;
+  }
   #giving [open]:not([hidden]) summary {
     position: absolute;
     z-index: 1;

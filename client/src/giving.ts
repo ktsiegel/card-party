@@ -111,7 +111,7 @@ export function showGiving(
     if (current !== game.seat) say(name(current), '’s turn');
     else if (held) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more.');
-    else if (receiver === undefined) say('Your turn. Pick a player.');
+    else if (receiver === undefined) say(); // The open panel says enough.
     else if (!choice) say('Pick a color or number');
     else if (!choice.allowed) say('None of ', name(receiver), '’s cards match');
     else if (choice.touched.length === 0) say('Touches no cards in this variant');
