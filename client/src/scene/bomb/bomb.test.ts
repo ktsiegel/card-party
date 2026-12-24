@@ -329,4 +329,10 @@ test('only so many loose things fly, and flat or hidden ones do no harm', () => 
   });
   expect(flying).toBeGreaterThan(40);
   expect(flying).toBeLessThan(60);
+
+  const freed = vi.fn();
+  const flown = strewn().find((copy) => copy instanceof InstancedMesh) as InstancedMesh;
+  flown.instanceMatrix.addEventListener('dispose' as never, freed);
+  bomb.show(0);
+  expect(freed).toHaveBeenCalled();
 });

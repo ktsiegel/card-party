@@ -144,7 +144,10 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
   let wood: { mesh: SkinnedMesh; shapes: Shape[] }[] = [];
   let brokenAs = '';
   /** Frees what the graphics keep for something that was drawn. Three.js would keep it for as long as its material. */
-  const free = (object: Object3D): void => object.traverse((each) => each.dispatchEvent({ type: 'dispose' } as never));
+  const free = (object: Object3D): void => object.traverse((each) => {
+    if (each instanceof InstancedMesh) each.dispose(); // Its places too.
+    else each.dispatchEvent({ type: 'dispose' } as never);
+  });
   /** Breaks the table where it stands, again only if its shape has changed. */
   function breakTable(): void {
     const now = [...table.map(({ geometry }) => geometry.uuid), ...top.matrixWorld.elements].join();
