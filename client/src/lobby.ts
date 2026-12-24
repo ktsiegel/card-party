@@ -5,6 +5,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element } from './panels.ts';
+import { makeSettingPicker } from './setting-picker.ts';
 import { linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
 
@@ -42,6 +43,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const [note, begin, sure, away] = [find('#waiting'), find('#begin'), find<HTMLDialogElement>('#sure'), find('#sure h2')];
 
   const picker = makeVariantPicker(connection, lobby);
+  const showSetting = makeSettingPicker(connection, lobby);
 
   let before: View = connection.view();
   /** This page came back to a seat, and didn't ask for a name. */
@@ -101,6 +103,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     }
 
     picker.show(room, connected);
+    showSetting(room, connected);
     const isHost = room.seat === room.host;
     const alone = room.players.filter(({ holdsSeat }) => holdsSeat).length < MIN_PLAYERS;
     const missing = awayFrom(room);

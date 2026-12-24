@@ -18,7 +18,8 @@
 //! so the room must put the players in a random order first.
 
 use crate::messages::{ErrorCode, GameStart, PlayerEvents, ServerMessage};
-use crate::saved_games::{Error, SavedGame, SavedMove, SavedSeat, Status};
+use crate::rooms::NewGame;
+use crate::saved_games::{Error, SavedGame, SavedMove, Status};
 use crate::variants::CuratedVariant;
 use hanabi_engine::{
     DeckCard, EngineState, GameSetup, Interpretation, Options, apply_action, create_deck,
@@ -37,12 +38,18 @@ pub struct GameSession {
 
 impl GameSession {
     /// Deals a new game to these players, in seat order.
-    pub fn start(variant: CuratedVariant, seats: Vec<SavedSeat>) -> Result<Self, ErrorCode> {
+    pub fn start(new: NewGame) -> Result<Self, ErrorCode> {
+        let NewGame {
+            variant,
+            setting,
+            seats,
+        } = new;
         if seats.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers);
         }
         let saved = SavedGame {
             variant: variant.engine_variant().recipe.clone(),
+            setting,
             time_control: None,
             seats,
             deck: new_deck(variant).map_err(|_| ErrorCode::ServerError)?,
@@ -163,8 +170,8 @@ mod helpers;
 mod tests {
     use super::helpers::Random;
     use super::*;
-    use crate::messages::{Avatar, Name, SeatToken};
-    use crate::saved_games::TokenHash;
+    use crate::messages::{Avatar, Name, SeatToken, Setting};
+    use crate::saved_games::{SavedSeat, TokenHash};
     use hanabi_engine::{CompletionTiming, EndCondition, create_shuffled_deck};
     use serde_json::{Value, from_value, json, to_value};
     use std::collections::{BTreeMap, HashSet};
@@ -206,10 +213,19 @@ mod tests {
         (0..count).map(seat).collect()
     }
 
+    fn new_game(variant: &str, players: usize) -> NewGame {
+        NewGame {
+            variant: find(variant),
+            setting: Setting::default(),
+            seats: seats(players),
+        }
+    }
+
     /// A game that is the same in every run, unlike those of `start`.
     fn fixed_save(variant: &str, players: usize, seed: usize) -> SavedGame {
         SavedGame {
             variant: variant.into(),
+            setting: Setting::default(),
             time_control: None,
             seats: seats(players),
             deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
@@ -498,16 +514,14 @@ mod tests {
         let mut decks = HashSet::new();
         for recipe in curated_recipes() {
             for players in 2..=5 {
-                let game = GameSession::start(find(&recipe), seats(players))
-                    .ok()
-                    .unwrap();
+                let game = GameSession::start(new_game(&recipe, players)).ok().unwrap();
                 assert_eq!(game.status(), Status::Playing);
                 assert_eq!(game.state.seed, None);
                 let deck = to_value(&game.saved.deck).unwrap().to_string();
                 assert!(decks.insert(deck), "{recipe}: the same deck again");
             }
         }
-        let error = GameSession::start(find("r-y-g-b-p"), seats(1)).err();
+        let error = GameSession::start(new_game("r-y-g-b-p", 1)).err();
         assert_eq!(error, Some(ErrorCode::NotEnoughPlayers));
     }
 

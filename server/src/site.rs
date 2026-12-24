@@ -12,8 +12,9 @@ use std::sync::Arc;
 use std::{fs, io};
 
 /// Sent with every answer. The page may only run our own code and talk to our own server, and no
-/// other site may show it in a frame. `data:` is for the empty icon in index.html. Trusted types stop
-/// scripts from turning text into HTML. The opener policy cuts the page off from a site that opened
+/// other site may show it in a frame. `data:` is for the empty icon in index.html and
+/// for small pictures, which Vite puts in the style sheet. Trusted types stop scripts from turning
+/// text into HTML. The opener policy cuts the page off from a site that opened
 /// it, which could otherwise change the room code in its address.
 const SECURITY_HEADERS: [(HeaderName, &str); 3] = [
     (
@@ -75,6 +76,7 @@ fn answer(files: &HashMap<String, Bytes>, path: &str) -> Response {
         Some("/" | "html") => "text/html; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
+        Some("webp") => "image/webp",
         _ => "application/octet-stream",
     };
     // Vite puts a hash of the content in the names of these files, so they never change.
