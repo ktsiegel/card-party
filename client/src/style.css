@@ -1267,7 +1267,8 @@ body {
   outline-offset: 2px;
 }
 /* In the middle of the picture, for a few seconds. */
-#restart-note {
+#restart-note,
+#trouble {
   position: fixed;
   /* Above the end of the game. */
   bottom: 56dvh;
@@ -1286,8 +1287,13 @@ body {
   pointer-events: none;
 }
 /* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
-#restart-note:empty {
+#restart-note:empty,
+#trouble:empty {
   opacity: 0;
+}
+#trouble {
+  /* Above who restarted the game. */
+  translate: -50% -110%;
 }
 #whole-table,
 #pinch-hint {

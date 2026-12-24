@@ -22,6 +22,9 @@ const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>
   seatNotFound: [undefined, 'You no longer have a seat in your last room. Create a room, or join one.'],
 };
 
+/** The page has stopped trying, and this screen says why. */
+export const isStopped = ({ status }: View): boolean => status in STOPPED;
+
 /**
  * Reads the code from what someone typed, a whole invite link, or `location.hash`. An invite link is
  * the site's address with `#` and the code: browsers never send that part to any server.

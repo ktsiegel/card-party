@@ -1,0 +1,173 @@
+import { gameEventSchema, variantRulesSchema } from '@hanabi-live/game';
+import { Group, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as z from 'zod';
+// A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
+import recorded from './connection.game.json';
+import { type Connection, connect } from './connection.ts';
+import games from './ending.games.json';
+import { showGame } from './game-screen.ts';
+import type { ServerMessage } from './messages.ts';
+import { FLIGHT } from './scene/flights.ts';
+import { WAIT } from './scene/hands.ts';
+import type { GameScene } from './scene/scene.ts';
+import type { Frame } from './scene/setting.ts';
+
+/** What the parts on the page were given. The hands, the table and the connection are the real ones. */
+const { bomb, launch, parts } = vi.hoisted(() => ({
+  bomb: { strikes: 0, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
+  launch: vi.fn(),
+  parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
+}));
+vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
+vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange() {} }) }));
+vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
+vi.mock('./scene/table-pieces.ts', async (original) => ({
+  ...(await original<object>()),
+  makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
+}));
+vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
+vi.mock('./giving.ts', () => ({ showGiving() {} }));
+vi.mock('./restart.ts', () => ({ showRestart() {} }));
+vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
+vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));
+vi.mock('./ending.ts', () => ({
+  showEnding(feed: Connection, _: unknown, leave: () => void) {
+    [parts.ending, parts.leave] = [feed, leave];
+  },
+}));
+
+const events = (list: unknown) => z.array(gameEventSchema).parse(list);
+const moves = recorded.moves.map((move) => events(move.events));
+const start = (rules: unknown, before: unknown, players = 3): ServerMessage => ({
+  type: 'gameStarted',
+  game: 7,
+  variant: variantRulesSchema.parse(rules),
+  players: ['Ana', 'Ben', 'Cleo'].slice(0, players),
+  seat: 1,
+  events: events(before),
+});
+/** The recorded game after some moves. */
+const startAt = (move: number) => start(recorded.rules, moves.slice(0, move + 1).flat());
+const goOn = (list: unknown): ServerMessage => ({ type: 'gameEvents', events: events(list) });
+
+let socket: { onmessage(event: { data: string }): void; onclose(): void };
+const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
+const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
+const trouble = { textContent: '' };
+let connection: Connection;
+let step: (seconds: number) => void;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.clearAllMocks();
+  Object.assign(bomb, { strikes: 0, group: new Group(), shake: new Vector3() });
+  bomb.strike.mockImplementation(() => bomb.strikes++);
+  bomb.show.mockImplementation((strikes: number) => (bomb.strikes = strikes));
+  trouble.textContent = '';
+  class Socket {
+    static readonly OPEN = 1;
+    readonly readyState = 1;
+    onmessage = () => {};
+    onclose = () => {};
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  }
+  vi.stubGlobal('WebSocket', Socket);
+  vi.stubGlobal('location', { hash: '' });
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('ResizeObserver', class { observe() {} });
+  vi.stubGlobal('requestAnimationFrame', () => 0);
+  const element = { hidden: true, getBoundingClientRect: () => ({}) };
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : element) });
+
+  const steps: ((frame: Frame) => void)[] = [];
+  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
+  const [camera, cards, effects] = [new PerspectiveCamera(), new Group(), new Group()];
+  const scene = { camera, cards, effects, setting, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
+  step = (seconds) => {
+    vi.advanceTimersByTime(seconds * 1000);
+    const viewport = { width: 1280, height: 800, pixelRatio: 1 };
+    for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
+  };
+  connection = connect('wss://hanabi.test/socket');
+  showGame(connection, scene, {} as HTMLCanvasElement);
+  enter();
+});
+afterEach(() => vi.useRealTimers());
+
+/** Long enough for all cards to arrive. */
+const ARRIVED = (WAIT + FLIGHT) / 1000 + 0.01;
+const discarded = () => parts.panels.view().game!.state.discardStacks.flat().length;
+
+test('a firework goes off only once a completed stack’s last card has landed', () => {
+  say(startAt(0));
+  step(0);
+  moves.forEach((move, i) => {
+    if (i === 0) return;
+    say(goOn(move));
+    const completes = [14, 22, 28, 40, 45].includes(i);
+    expect(launch).not.toHaveBeenCalled();
+    step(ARRIVED);
+    expect(launch).toHaveBeenCalledTimes(completes ? 1 : 0);
+    launch.mockClear();
+  });
+});
+
+test('a wrong card burns the fuse and joins the discards once it is out of the way', () => {
+  say(startAt(33));
+  step(0);
+  const before = discarded();
+  say(goOn(moves[34]));
+  step(0.1);
+  expect([bomb.strikes, discarded()]).toEqual([0, before]);
+  step(ARRIVED);
+  expect([bomb.strikes, discarded()]).toEqual([1, before + 1]);
+});
+
+test('the end waits for the bomb, but not when coming back to a finished game', () => {
+  const { rules, before, last } = games.strikes;
+  say(start(rules, before, 2));
+  step(0);
+  expect(bomb.strikes).toBe(2);
+  say(goOn(last));
+  step(ARRIVED);
+  expect(bomb.strikes).toBe(3);
+  expect(parts.ending.view().game).toBeUndefined();
+  step(10);
+  expect(parts.ending.view().game).toBeDefined();
+
+  say(start(rules, [...before, ...last], 2));
+  step(0);
+  expect(bomb.strike).toHaveBeenCalledOnce();
+  expect(parts.ending.view().game).toBe(connection.view().game);
+});
+
+test('a tab whose seat is in use elsewhere shows no game and can’t give up the seat', () => {
+  say(startAt(5));
+  step(0);
+  const forget = vi.spyOn(connection, 'forgetSeat');
+  say({ type: 'error', code: 'openedElsewhere' });
+  step(0);
+  expect([parts.actions, parts.panels].map((part) => part.view().game)).toEqual([undefined, undefined]);
+  parts.leave();
+  expect(forget).not.toHaveBeenCalled();
+});
+
+test('says when a move was refused, and when the connection is lost', () => {
+  say(startAt(1));
+  const error: ServerMessage = { type: 'error', code: 'illegalMove' };
+  say(error);
+  expect(trouble.textContent).toBe(''); // About something else.
+  const move = { type: 'move', game: 7, action: { type: 'play', order: 5 } } as unknown as Parameters<Connection['send']>[0];
+  parts.actions.send(move);
+  say(error);
+  expect(trouble.textContent).toMatch('didn’t go through');
+  parts.actions.send(move);
+  expect(trouble.textContent).toBe('');
+  socket.onclose();
+  expect(trouble.textContent).toBe('Reconnecting…');
+});

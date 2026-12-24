@@ -5,7 +5,7 @@ import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element } from './panels.ts';
-import { linkedRoom } from './start-screen.ts';
+import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
 
 type Room = NonNullable<View['room']>;
@@ -78,9 +78,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     }
     before = view;
 
-    const stopped = status === 'openedElsewhere' || status === 'outdated';
     const appears = lobby.hidden;
-    lobby.hidden = !room || !!view.game || stopped || !!linkedRoom(view);
+    lobby.hidden = !room || !!view.game || isStopped(view) || !!linkedRoom(view);
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
       picker.close();

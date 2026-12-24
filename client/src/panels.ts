@@ -12,7 +12,7 @@ const MANY = 16;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
-export function showPanels(connection: Connection, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
+export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
   const scrollToNewest = () => {

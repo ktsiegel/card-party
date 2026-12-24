@@ -1,0 +1,207 @@
+// A game: puts its state on the table, and its panels and buttons over the picture. index.html has their elements.
+
+import { showCardActions } from './card-actions.ts';
+import type { Connection, Game, View } from './connection.ts';
+import { showEnding } from './ending.ts';
+import { showGiving } from './giving.ts';
+import { showPanels } from './panels.ts';
+import { makePinchZoom } from './pinch-zoom.ts';
+import { showRestart } from './restart.ts';
+import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
+import { type Cards, makeCards } from './scene/cards.ts';
+import { makeFireworks } from './scene/fireworks.ts';
+import { makeHands } from './scene/hands.ts';
+import type { Layout } from './scene/layout.ts';
+import { makePointer } from './scene/pointer.ts';
+import type { GameScene } from './scene/scene.ts';
+import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
+import { makeTableView } from './scene/table-view.ts';
+import { isStopped, linkedRoom } from './start-screen.ts';
+
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework or the bomb first. */
+const [FIREWORK, BLAST] = [4, 5];
+/** Without a game, the table is laid as in the lobby's design. `sky` makes room for the screens above it on a phone. */
+const LOBBY = { players: 4, sky: 4.2 };
+
+/** What one part of the page sees of the connection, which can be later than it happens. */
+function makeFeed() {
+  let view: View = { status: 'connecting' };
+  const listeners = new Set<() => void>();
+  return {
+    view: () => view,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    show(next: View): void {
+      if (next === view) return;
+      view = next;
+      for (const listener of listeners) {
+        try {
+          listener();
+        } catch (error) {
+          console.error(error); // One broken panel must not stop the others, or the picture.
+        }
+      }
+    },
+  };
+}
+
+/** The wrong cards so far. "Throw It in a Hole" only tells once the third has ended the game. */
+function strikesIn({ state }: Game): number {
+  const blown = state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout');
+  return blown ? STRIKES : state.strikes.length;
+}
+
+/** The suit whose stack a card completed, or -1. */
+const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
+  state.playStacks.findIndex((stack) => stack.length === variant.stackSize && stack.at(-1) === order);
+
+/** Shows the game whenever this browser is in one, and a table without cards otherwise. Call it once per page. */
+export function showGame(connection: Connection, scene: GameScene, canvas: HTMLCanvasElement): void {
+  const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
+  const [discards, trouble] = [find('discards'), find('trouble')];
+
+  // Each adds a step to the frame, in this order: the camera, what moves, then the bomb below.
+  const table = makeTableView(scene);
+  const fireworks = makeFireworks(scene);
+  const hands = makeHands(scene, table, land);
+  const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
+  // Animals for the wreckage to go round come with C43.
+  const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: () => [] });
+  scene.effects.add(bomb.group);
+
+  /** At once, for your own moves. */
+  const now = makeFeed();
+  /** Once a card that was played or discarded has left the picture or lies on its stack. */
+  const settled = makeFeed();
+  /** Only a game that is over, once nothing moves any more. */
+  const ended = makeFeed();
+  const unfinished: View = { status: 'connected' };
+
+  let game: Game | undefined;
+  /** Kept for the next game of the same variant. */
+  let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
+  /** The layout that the bomb and the pieces have their places in. */
+  let layout: Layout | undefined;
+  /** Seconds that the end of the game still waits. */
+  let wait = 0;
+  let handled: View['latest'];
+  /** A move is on its way to the server. */
+  let moving = false;
+  let refused = false;
+
+  /** Like the connection's own, for moves. */
+  function sendMove(message: Parameters<Connection['send']>[0]): boolean {
+    refused = false;
+    moving = connection.send(message);
+    report();
+    return moving;
+  }
+
+  /** Only a new text, or a screen reader would repeat it. */
+  function report(): void {
+    const text =
+      !game ? ''
+      : connection.view().status !== 'connected' ? 'Reconnecting…'
+      : refused ? 'That move didn’t go through. Try again.'
+      : '';
+    if (trouble.textContent !== text) trouble.textContent = text;
+  }
+
+  function cardsFor({ variant }: Game): Cards {
+    if (set?.recipe !== variant.recipe) {
+      hands.show();
+      set?.pieces.group.removeFromParent();
+      set?.pieces.dispose();
+      set?.cards.dispose();
+      const cards = makeCards(variant);
+      set = { recipe: variant.recipe, cards, pieces: makeTablePieces(variant, cards) };
+      scene.cards.add(set.pieces.group);
+    }
+    return set.cards;
+  }
+
+  function showPieces(): void {
+    if (!set) return;
+    set.pieces.group.visible = !!game;
+    if (game) set.pieces.show(game, table.layout, hands.leaving);
+  }
+
+  function land(order: number): void {
+    showPieces();
+    const suit = game ? suitCompletedBy(game, order) : -1;
+    if (!game || suit < 0) return;
+    fireworks.launch(game.variant, suit);
+    wait = FIREWORK;
+  }
+
+  /** The moon and the fireworks keep clear of the discards, which grow. */
+  function layTable(): void {
+    const panels = game && !discards.hidden ? [discards.getBoundingClientRect()] : [];
+    fireworks.arrange(panels);
+    if (game) table.show(game.players.length, { panels });
+    else table.show(LOBBY.players, { sky: LOBBY.sky });
+  }
+
+  function update(): void {
+    const view = connection.view();
+    // The start screen is there instead.
+    const next = isStopped(view) || linkedRoom(view) ? undefined : view.game;
+    if (moving && view.latest !== handled && view.latest?.type === 'error') [moving, refused] = [false, true];
+    handled = view.latest;
+    if (next !== game) {
+      moving = refused = false;
+      // Also after coming back to the same game.
+      const another = next?.metadata !== game?.metadata;
+      game = next;
+      if (another) {
+        wait = 0;
+        bomb.show(game ? strikesIn(game) : 0); // First, as this also puts a broken table back.
+        layTable();
+        pinch.showWhole();
+        if (game) pinch.showHint();
+      }
+      // The blast shakes the camera more from close by.
+      if (game && bomb.strikes < STRIKES && strikesIn(game) === STRIKES) pinch.showWhole();
+      hands.show(game && { game, cards: cardsFor(game) });
+      showPieces();
+    }
+    report();
+    now.show({ ...view, game });
+  }
+
+  scene.onFrame((frame) => {
+    if (table.layout !== layout) {
+      layout = table.layout;
+      bomb.place(layout.bomb);
+      showPieces();
+    }
+    if (game && bomb.strikes < strikesIn(game) && !hands.moving) {
+      bomb.strike();
+      if (bomb.strikes === STRIKES) wait = BLAST;
+    }
+    bomb.update(frame);
+    scene.camera.position.add(bomb.shake);
+
+    if (!hands.leaving.size) settled.show(now.view());
+    wait -= frame.delta;
+    const over = game?.state.log.some(({ type }) => type === 'gameOver');
+    ended.show(over && !hands.moving && wait <= 0 ? now.view() : unfinished);
+  });
+
+  const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
+  const player = { ...now, send: sendMove };
+  showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  showPanels(settled, discards, find<HTMLDetailsElement>('turns'), find('clues-left'));
+  showGiving(player, find('giving'), pointer.point);
+  showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
+  // Not while the start screen is there instead: this tab could take the seat from the one in use.
+  showEnding(ended, find<HTMLDialogElement>('ending'), () => game && connection.forgetSeat());
+
+  new ResizeObserver(layTable).observe(discards);
+  window.addEventListener('hashchange', update);
+  connection.subscribe(update);
+  layTable();
+  update();
+}
