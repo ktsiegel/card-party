@@ -1,6 +1,5 @@
 import { getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
 import {
-  CanvasTexture,
   Euler,
   Group,
   InstancedMesh,
@@ -11,15 +10,13 @@ import {
   PlaneGeometry,
   Quaternion,
   RingGeometry,
-  Sprite,
-  SpriteNodeMaterial,
-  SRGBColorSpace,
   Vector3,
 } from 'three/webgpu';
 import { smoothstep, uv } from 'three/tsl';
 import type { Game } from '../connection';
 import { CARD, type Cards } from './cards';
 import { makeHole } from './hole';
+import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
@@ -80,41 +77,6 @@ export function onStack(layout: Layout, variant: Variant, suitIndex: number, num
   return lie(x, height, layout.stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
 }
 
-/** Light digits with a dark edge, that face the camera. Nothing hides them. */
-function makeNumber(): { sprite: Sprite; write(text: string): void; dispose(): void } {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [192, 160];
-  const context = canvas.getContext('2d')!;
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const sprite = new Sprite(new SpriteNodeMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
-  sprite.renderOrder = 1;
-  sprite.layers.set(UNREFLECTED);
-  let written = '';
-  return {
-    sprite,
-    write(text) {
-      if (text === written) return;
-      written = text;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.font = '800 100px system-ui, sans-serif';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.lineJoin = 'round';
-      context.lineWidth = 17;
-      context.strokeStyle = '#0a0d1c';
-      context.fillStyle = '#fff3dc';
-      context.strokeText(text, 96, 85);
-      context.fillText(text, 96, 85);
-      map.needsUpdate = true;
-    },
-    dispose() {
-      map.dispose();
-      sprite.material.dispose();
-    },
-  };
-}
-
 function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
   places.forEach((place, i) => mesh.setMatrixAt(i, place));
   mesh.count = places.length;
@@ -124,7 +86,7 @@ function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
 /** `cards` are the game's own, which the hands share. */
 export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   // "Throw It in a Hole" hides which stack a card went to, so there are none to show.
-  const hole = variant.throwItInAHole ? { ...makeHole(), number: makeNumber() } : undefined;
+  const hole = variant.throwItInAHole ? { ...makeHole(), number: makeLabel(2) } : undefined;
   const suits = variant.throwItInAHole ? [] : variant.suits;
   const tops = suits.map(() => cards.make());
   const signs = suits.flatMap((_, suit) => (hasSign(variant, suit) ? [{ suit, ...makeStackSign(variant, suit) }] : []));
@@ -151,16 +113,15 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   // Their cards move, and Three.js would only work out once whether they are in view.
   for (const mesh of [covered, empty, shadows]) mesh.frustumCulled = false;
 
-  const number = makeNumber();
+  const number = makeLabel(2);
   const group = new Group();
   group.add(...tops, ...signs.map((sign) => sign.group), covered, empty, shadows, number.sprite);
   if (hole) group.add(hole.mesh, hole.number.sprite);
   /** Writes how many cards are in a place. */
-  const count = ({ sprite, write }: typeof number, cards: number, x: number, height: number, z: number, card: number): void => {
+  const count = ({ sprite, write, resize }: typeof number, cards: number, x: number, height: number, z: number, card: number): void => {
     write(`${cards}`);
     sprite.position.set(x, TABLE_TOP + height * card, z);
-    // The digits are 72 of the picture's 160 pixels tall.
-    sprite.scale.set((DIGITS * card * 192) / 72, (DIGITS * card * 160) / 72, 1);
+    resize(DIGITS * card);
   };
   let stacks: readonly (readonly number[])[] = [];
   return {
