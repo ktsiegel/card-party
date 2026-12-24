@@ -102,7 +102,7 @@ say how to play only some variants.
 (cd server && cargo build --release)
 cd client
 npm run build
-npm install --no-save playwright && npx playwright install chromium
+npm install --no-save playwright@1.63.0 && npx playwright install chromium
 npm run playthrough
 ```
 

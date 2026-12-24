@@ -49,8 +49,9 @@ function makeMaterial({ color, ink, symbol, text }: Look, up: boolean): SpriteNo
   context.scale(2, 2);
   const word = !!text && text.length > 1;
   const arrow = new Path2D(word ? 'M 12,12 H 116 V 62 H 100 L 64,104 L 28,62 H 12 Z' : 'M 36,12 H 92 V 66 H 114 L 64,116 L 14,66 H 36 Z');
-  /** The middle of what is on it. */
-  const middle = up ? 74 : 54;
+  /** The middle of what is on it, from the top. */
+  const inside = word ? 38 : 54;
+  const middle = up ? 128 - inside : inside;
   context.lineJoin = 'round';
   context.save();
   if (up) context.transform(1, 0, 0, -1, 0, 128);
@@ -67,7 +68,7 @@ function makeMaterial({ color, ink, symbol, text }: Look, up: boolean): SpriteNo
     context.font = `900 ${word ? 38 : 72}px system-ui, sans-serif`;
     context.textAlign = 'center';
     context.textBaseline = 'middle';
-    context.fillText(text, 64, word ? (up ? 90 : 38) : middle + 2, word ? 100 : 58);
+    context.fillText(text, 64, word ? middle : middle + 2, word ? 100 : 58);
   }
   if (symbol) {
     context.translate(64, middle);

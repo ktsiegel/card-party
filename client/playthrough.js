@@ -1,6 +1,6 @@
 // Plays a full game of every variant that players can choose, in two real browser pages on a real server, and prints
-// whatever goes wrong. It plays as someone who sees both hands: most games are won, and some blow up on purpose. In each,
-// it gives every clue the variant has that it gets the chance to, loses a card, and restarts the server halfway.
+// whatever goes wrong. It plays as someone who sees both hands: most games end with a high score, and every fifth with the bomb.
+// In each, it gives every clue the variant has that it gets the chance to, plays a wrong card, and restarts the server once.
 //
 //   npm run playthrough                      all of them
 //   npm run playthrough -- r-y-g-b-p_duck    only these recipes
@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createServer } from 'vite';
 
+// Unlike `import`, this also finds a Playwright that is installed for the whole computer.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
 /** Games at the same time, for a computer with four processors. */
@@ -57,12 +58,20 @@ async function playSome(address) {
     const env = { HANABI_ADDRESS: address, HANABI_SITE: join(here, 'dist'), HANABI_SAVES: join(saves, 'games.db') };
     const server = spawn(join(here, '../server/target/release/hanabi-server'), { env, stdio: ['ignore', 'ignore', 'pipe'] });
     await new Promise((resolve, reject) => {
-      server.stderr.once('data', resolve);
+      server.stderr.on('data', (data) => {
+        if (`${data}`.startsWith('Listening on')) return resolve();
+        problems.push(`the server said: ${data}`);
+        reject(new Error(`${data}`)); // Changes nothing once it is listening.
+      });
       server.once('error', reject);
     });
     return server;
   };
-  const stop = (server) => new Promise((resolve) => server.once('exit', resolve).kill());
+  const stop = (server) =>
+    new Promise((resolve) => {
+      if (server.exitCode !== null || server.signalCode !== null) return resolve();
+      server.once('exit', resolve).kill();
+    });
   const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
   let server = await startServer();
   let pages;
@@ -165,9 +174,17 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     await (move.type === 'clue' ? giveClue(page, move, expect) : pressCard(page, move, game, expect));
     game.turns++;
     for (const each of bySeat) await until(() => each.received.moves.length === game.turns, `move ${game.turns}, ${JSON.stringify(move)}`);
+    const [event] = bySeat[game.current].received.moves.at(-1);
     if (move.type === 'clue') {
-      const { orders } = bySeat[game.current].received.moves.at(-1)[0];
-      expect('the number of cards that the panel said the clue touches', move.said, orders.length);
+      const { clue, touched } = game.choices(1 - game.current)[move.choice];
+      expect('the number of cards that the panel said the clue touches', move.said, touched.length);
+      expect('the cards that the clue touched', `${event.orders}`, `${touched}`);
+      const value = ({ type, color, rank }) => `${type} ${color ?? rank}`;
+      const { duck, cowAndPig } = game.variant; // Even the giver isn't told again there.
+      if (!duck && !cowAndPig) expect('the clue', value(event.clue), value(clue));
+    } else {
+      expect('the card', event.order, move.order);
+      expect('what happened to the card', event.type, move.becomes);
     }
     const { strikes } = game;
     game.apply(bySeat.map(({ received }) => received.moves.at(-1)));
@@ -199,6 +216,7 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     const points = blown ? '0' : game.variant.throwItInAHole ? `Up to ${Math.min(game.score + game.strikes, game.variant.maxScore)}` : `${game.score}`;
     expect('the score', score, points + most);
     const perfect = game.score === game.variant.maxScore && !game.variant.throwItInAHole;
+    expect('a bomb that blew up', blown, player.reckless);
     if (blown) expect('the ending', how, 'The bomb blew up');
     else if (perfect) expect('the ending', how, 'A perfect score');
     else expect('the ending', ['The deck ran out', 'No more points were possible'].includes(how) && how, how);
@@ -251,11 +269,8 @@ async function comeBack(bySeat, restart, expect) {
         }),
       ),
     );
-  const before = [];
-  for (const { page } of bySeat) {
-    await page.waitForTimeout(STILL);
-    before.push(await read(page));
-  }
+  await bySeat[0].page.waitForTimeout(STILL);
+  const before = await Promise.all(bySeat.map(({ page }) => read(page)));
   await restart();
   for (const [seat, { page, player, received }] of bySeat.entries()) {
     await until(() => received.again, `${player} to come back`);
@@ -337,7 +352,7 @@ function makeModel(bySeat) {
 /** Decides the moves. It sees every hand, but not the deck. */
 function makePlayer(game, i) {
   const { variant } = game;
-  /** Every fifth game ends with the bomb. */
+  /** Plays wrong cards from 60% of the points on. */
   const reckless = i % 5 === 3;
   const total = variant.clueColors.length + variant.clueRanks.length;
   const given = new Set();
@@ -345,11 +360,13 @@ function makePlayer(game, i) {
   const same = (a, b) => a.suitIndex === b.suitIndex && a.rank === b.rank;
   const fits = ({ suitIndex, rank }) => game.next(suitIndex).includes(rank);
   const played = ({ suitIndex, rank }) => game.stacks[suitIndex].includes(rank);
-  /** An orange card swaps the two buttons. */
+  /** The button for playing or discarding a card, as an orange card swaps the two, and what must become of it. */
   const press = (order, type) => {
     const { suitIndex, rank } = game.cards[order];
+    // "Throw It in a Hole" calls every play one.
+    const becomes = type === 'play' && !variant.throwItInAHole && !fits(game.cards[order]) ? 'misplay' : type;
     const swapped = rules.isCardInverted(variant, suitIndex, rank);
-    return { type: swapped ? { play: 'discard', discard: 'play' }[type] : type, order };
+    return { type: swapped ? { play: 'discard', discard: 'play' }[type] : type, order, becomes };
   };
   /** How much losing a card hurts. */
   const worth = (card) =>
@@ -358,7 +375,8 @@ function makePlayer(game, i) {
     : 10 - Math.abs(card.rank - (game.stacks[card.suitIndex].at(-1) ?? 0));
 
   return {
-    missing: () => Array.from({ length: total }, (_, choice) => choice).filter((choice) => !given.has(choice)),
+    reckless,
+    missing: () => Array.from({ length: total }, (_, choice) => choice).filter((choice) => !given.has(choice)).map((choice) => variant.clueColors[choice]?.name ?? variant.clueRanks[choice - variant.clueColors.length]),
     next() {
       const hand = game.hands[game.current];
       const cheap = hand.toSorted((a, b) => worth(game.cards[a]) - worth(game.cards[b]));
