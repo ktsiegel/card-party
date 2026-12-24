@@ -11,7 +11,7 @@ class FakeElement {
   readonly attributes = new Map<string, string>();
   readonly listeners = new Map<string, (event: object) => void>();
   constructor(readonly id: string) {
-    this.hidden = id === 'enter' || id === 'reload'; // As in index.html.
+    this.hidden = ['enter', 'reload', 'stay'].includes(id); // As in index.html.
   }
   set innerHTML(_: string) {
     throw new Error('Names and codes must never be HTML.');
@@ -33,21 +33,25 @@ const joined: ServerMessage = { type: 'joined', code: 'H7KM2X', token: TOKEN };
 const refused = (code: ErrorCode, retryAfterSeconds?: number): ServerMessage => ({ type: 'error', code, retryAfterSeconds });
 
 let focused: string | undefined;
-let page: Record<'enter' | 'name' | 'code' | 'create' | 'join' | 'note' | 'reload', FakeElement>;
+let page: Record<'enter' | 'name' | 'code' | 'create' | 'join' | 'note' | 'reload' | 'stay', FakeElement>;
+let screen: { hidden: boolean };
+let notMe: () => void;
 let socket: { onmessage(event: { data: string }): void; onclose(): void };
 let sent: object[];
 const stored = new Map<string, string>();
-const address = { hash: '', pathname: '/', reload: vi.fn() };
+const address = { hash: '', pathname: '/', reload: vi.fn(), replace: (hash: string) => openLink(hash) };
 const say = (message: ServerMessage) => socket.onmessage({ data: JSON.stringify(message) });
 
 /** Opens the site. The server hasn't said anything yet. */
 function open(hash = '') {
   address.hash = hash;
   focused = undefined;
-  const ids = ['enter', 'name', 'code', 'create', 'join', 'note', 'reload'] as const;
+  const ids = ['enter', 'name', 'code', 'create', 'join', 'note', 'reload', 'stay'] as const;
   page = Object.fromEntries(ids.map((id) => [id, new FakeElement(id)])) as typeof page;
   const connection = connect('wss://hanabi.test/socket');
-  showStartScreen(connection, { querySelector: (id: string) => page[id.slice(1) as keyof typeof page] } as never);
+  const found = { hidden: false, querySelector: (id: string) => page[id.slice(1) as keyof typeof page] };
+  screen = found;
+  notMe = showStartScreen(connection, found as never);
   return connection;
 }
 const create = () => page.create.listeners.get('click')!({});
@@ -109,8 +113,7 @@ test('creating a room asks for a name first, and remembers it', () => {
   expect(sent).toEqual([{ type: 'createRoom', name: 'Ana' }]);
   expect([page.note.textContent, busy()]).toEqual(['Creating a room… If this takes long, reload the page.', ['true', 'true']]);
   say(joined);
-  expect(page.enter.hidden).toBe(true);
-  expect(page.note.textContent).toContain('H7KM2X');
+  expect(screen.hidden).toBe(true);
 
   stored.delete('hanabi-seat-token');
   open();
@@ -194,22 +197,54 @@ test('too many tries says how long to wait', () => {
 
 test('a browser with a seat goes back to it, and gets the form only if the seat is gone', () => {
   stored.set('hanabi-seat-token', TOKEN);
-  open('#ABCDEF');
+  open();
   say(hello);
   expect(page.enter.hidden).toBe(true);
   say(joined);
-  expect(page.enter.hidden).toBe(true);
-  expect(page.note.textContent).toContain('H7KM2X');
-  expect(address.hash).toBe('#ABCDEF'); // C38 asks about it.
+  expect(screen.hidden).toBe(true);
 
-  const connection = open();
+  open();
   say(hello);
   say(refused('seatNotFound'));
-  expect(page.enter.hidden).toBe(false);
+  expect([screen.hidden, page.enter.hidden]).toEqual([false, false]);
   expect(page.note.textContent).toContain('no longer have a seat');
-  connection.forgetSeat();
+});
+
+test('“that’s not me” asks for another name', () => {
+  stored.set('hanabi-seat-token', TOKEN).set('hanabi-name', 'Ana');
+  open('#H7KM2X');
   say(hello);
-  expect([page.enter.hidden, page.note.textContent]).toEqual([false, '']);
+  say(joined);
+  expect(screen.hidden).toBe(true); // The link is to the same room.
+  notMe();
+  say(hello);
+  expect([screen.hidden, page.enter.hidden, page.note.textContent]).toEqual([false, false, '']);
+  expect([page.name.value, focused, page.code.value, stored.has('hanabi-seat-token')]).toEqual(['', 'name', 'H7KM2X', false]);
+});
+
+test('a link to another room asks before giving up the seat', () => {
+  const room: ServerMessage = { type: 'room', seat: 0, players: [{ name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true }], host: 0, variant: 'r-y-g-b-p' };
+  stored.set('hanabi-seat-token', TOKEN).set('hanabi-name', 'Ana');
+  open('#ABCDEF');
+  say(hello);
+  say(joined);
+  sent = [];
+  expect([screen.hidden, page.enter.hidden, page.code.value]).toEqual([false, false, 'ABCDEF']);
+  expect(page.note.textContent).toContain('give up your place in room H7KM2X');
+  page.stay.listeners.get('click')!({});
+  expect([screen.hidden, sent]).toEqual([true, []]);
+
+  openLink('#ABCDEF');
+  expect([screen.hidden, page.stay.hidden]).toEqual([false, false]);
+  join();
+  say(room); // News from the old room isn't the answer.
+  expect(page.note.textContent).toContain('Joining');
+  say(refused('roomFull'));
+  expect(page.note.textContent).toContain('is full');
+  join();
+  say({ ...joined, code: 'ABCDEF' } as ServerMessage);
+  expect([screen.hidden, address.hash]).toEqual([true, '']);
+  expect(sent).toEqual(Array(2).fill({ type: 'joinRoom', code: 'ABCDEF', name: 'Ana' }));
 });
 
 test('a dropped connection keeps what was typed, and asks to try again', () => {

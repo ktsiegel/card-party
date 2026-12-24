@@ -63,9 +63,11 @@ export function showClues(
       }
     }
 
-    if (listed === undefined && card !== undefined) {
+    if (listed === undefined) {
       whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
-      panel.open = true;
+    }
+    if (card !== undefined && card !== listed) {
+      panel.open = true; // Another panel can have closed it.
     }
     let [touching, count] = [0, 0];
     clues.forEach(({ list: touched, negativeList: others }, i) => {

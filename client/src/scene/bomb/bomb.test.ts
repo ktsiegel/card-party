@@ -1,7 +1,8 @@
-import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
+import { flash } from '../shared';
 import { makeBomb, STRIKES } from './bomb';
 
 const SPOT = { x: 3.3, z: 1.6, size: 0.36 };
@@ -337,4 +338,51 @@ test('only so many loose things fly, and flat or hidden ones do no harm', () => 
   flown.instanceMatrix.addEventListener('dispose' as never, freed);
   bomb.show(0);
   expect(freed).toHaveBeenCalled();
+});
+
+test('the blast lights everything up once and fades, but not with reduced motion', () => {
+  /** How bright it is on the table and, from the flash, on the lake. */
+  const glare = (still: boolean): [light: number, flash: number][] => {
+    const { bomb, run } = setUp(still);
+    for (let i = 0; i < STRIKES; i++) bomb.strike();
+    run(1.7);
+    return Array.from({ length: 60 }, () => {
+      // As the fireworks do before the bomb's turn.
+      flash.color.value.setRGB(0, 0, 0);
+      const [light] = run(1 / 30);
+      return [light!, flash.color.value.r];
+    });
+  };
+  const [normal, calm] = [glare(false), glare(true)];
+  for (const [which, least] of [[0, 30], [1, 0.4]] as const) {
+    const levels = normal.map((each) => each[which]);
+    const brightest = levels.indexOf(Math.max(...levels));
+    expect(levels[brightest]).toBeGreaterThan(least);
+    // Bright within a few frames, and dimmer in each one after that.
+    expect(brightest).toBeLessThan(5);
+    levels.slice(brightest + 1).forEach((level, i) => expect(level).toBeLessThan(levels[brightest + i]!));
+    expect(Math.max(...calm.map((each) => each[which]))).toBe(0);
+  }
+});
+
+test('the fire burns with the blast, with dust and splashes from what lands, and goes out', () => {
+  const { bomb, run, wreck } = setUp();
+  const swarms = (): Mesh<InstancedBufferGeometry>[] => {
+    const found: Mesh<InstancedBufferGeometry>[] = [];
+    wreck.traverseVisible((object) => object instanceof Mesh && object.geometry instanceof InstancedBufferGeometry && found.push(object as Mesh<InstancedBufferGeometry>));
+    return found;
+  };
+  for (let i = 0; i < STRIKES; i++) bomb.strike();
+  run(6);
+  // Dust is the palest smoke, and only what lands gives rise to it, to rings and to drops.
+  const [ripples, drops, puffs, sparks] = swarms().map(({ geometry }) => {
+    const [move, look] = [geometry.getAttribute('aMove'), geometry.getAttribute('aLook')];
+    const alive = Array.from({ length: geometry.instanceCount }, (_, i) => i).filter((i) => move.getW(i) > 0);
+    return { all: alive.length, dust: alive.filter((i) => look.getZ(i) > 1).length };
+  });
+  for (const count of [ripples!.all, drops!.all, puffs!.dust, sparks!.all]) expect(count).toBeGreaterThan(0);
+  expect(puffs!.all).toBeGreaterThan(puffs!.dust);
+  // It goes out, though everything has long come to rest.
+  run(6);
+  expect(swarms()).toEqual([]);
 });

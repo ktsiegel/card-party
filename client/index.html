@@ -9,12 +9,35 @@
   </head>
   <body>
     <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
-    <div id="clues-left" role="img" hidden></div>
+    <div id="corner">
+      <div id="clues-left" role="img" hidden></div>
+      <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
+    </div>
+    <dialog id="confirm-restart" aria-labelledby="confirm-title" aria-describedby="confirm-note">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-note">This ends the game for everyone and deals a new one.</p>
+      <div>
+        <button id="restart-no" type="button" autofocus>No, keep playing</button>
+        <button id="restart-yes" type="button">Yes, restart</button>
+      </div>
+    </dialog>
+    <p id="restart-note" role="status"></p>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
         <div></div>
       </div>
+      <section id="giving" aria-label="Give a clue" hidden>
+        <p role="status"></p>
+        <details>
+          <summary>Give a clue</summary>
+          <form>
+            <fieldset class="people" aria-label="Player"></fieldset>
+            <fieldset class="options" aria-label="Color or number"></fieldset>
+            <button>Give clue</button>
+          </form>
+        </details>
+      </section>
       <details id="clues" hidden>
         <summary>Clues</summary>
         <div role="group" aria-label="Clues for one card">
@@ -63,8 +86,52 @@
           </div>
         </form>
         <p id="note" role="status">Connecting…</p>
+        <button id="stay" type="button" hidden></button>
         <button id="reload" type="button" hidden>Reload</button>
       </section>
+    </main>
+    <main id="lobby" hidden>
+      <div id="back" hidden><span></span><button type="button">That’s not me</button></div>
+      <header>
+        <h1 tabindex="-1">Room code <b></b></h1>
+        <button id="copy" type="button" aria-live="polite">Copy invite link</button>
+        <input id="link" aria-label="Invite link, to copy" readonly hidden />
+      </header>
+      <ul id="seats" role="list" aria-label="Players" aria-live="polite"></ul>
+      <div id="setup">
+        <div id="go">
+          <p id="waiting" role="status"></p>
+          <button id="begin" type="button" aria-describedby="waiting">Start the game</button>
+        </div>
+        <section>
+          <div id="animals" role="group" aria-labelledby="animals-title">
+            <h2 id="animals-title">Pick your animal</h2>
+            <div></div>
+          </div>
+          <!-- The scenery (C45) goes here, on the left of the variant. -->
+          <div id="rules">
+            <h2 id="rules-title"></h2>
+            <button id="variant" type="button" aria-describedby="rules-title"><b></b><small></small></button>
+          </div>
+        </section>
+      </div>
+      <dialog id="variants" aria-labelledby="variants-title" closedby="any">
+        <header>
+          <h2 id="variants-title">Pick a variant</h2>
+          <button id="variants-close" type="button">Close</button>
+          <input id="find" type="search" placeholder="Search, such as rainbow" aria-label="Search the variants" autocomplete="off" />
+        </header>
+        <div id="variant-list"></div>
+        <p id="none" role="status"></p>
+      </dialog>
+      <dialog id="sure" aria-labelledby="sure-title" aria-describedby="sure-note">
+        <h2 id="sure-title"></h2>
+        <p id="sure-note">They’ll come back to their seat in the game when they return.</p>
+        <div>
+          <button id="wait" type="button">Wait</button>
+          <button id="anyway" type="button">Start anyway</button>
+        </div>
+      </dialog>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
