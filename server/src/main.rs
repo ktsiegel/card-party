@@ -16,10 +16,10 @@ use hanabi_server::saved_games::SavedGames;
 use hanabi_server::site;
 use hanabi_server::socket::{self, Server};
 use std::error::Error;
+use std::io;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
-use tokio::net::TcpListener;
 
 fn main() -> Result<(), Box<dyn Error>> {
     // One thread is enough, as the hosted server has only one processor.
@@ -47,8 +47,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
         .parse()
         .map_err(|_| "HANABI_BEHIND_FLY must be true or false")?;
     let address = setting("HANABI_ADDRESS", "127.0.0.1:8080")?;
-    let listener = TcpListener::bind(&address)
-        .await
+    let listener = address
+        .parse()
+        .map_err(io::Error::other)
+        .and_then(http::listen)
         .map_err(|error| format!("can't listen on {address}: {error}"))?;
     let address = listener.local_addr()?;
 

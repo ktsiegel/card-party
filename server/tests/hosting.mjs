@@ -153,6 +153,7 @@ try {
   console.log(`Played all ${turns} turns, with at most ${Math.round(peak / 2 ** 20)} MB of memory`);
 } finally {
   console.log(docker('logs', NAME));
+  console.log(docker('inspect', '-f', 'Out of memory: {{.State.OOMKilled}}', NAME));
   docker('rm', '-f', NAME);
   docker('volume', 'rm', NAME);
 }
