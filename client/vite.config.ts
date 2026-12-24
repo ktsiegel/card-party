@@ -16,11 +16,11 @@ export default defineConfig({
     host: '127.0.0.1',
     fs: { allow: ['.', `${rules}/src`, `${packages}/data/src/json`] },
     // The game server, if it runs. README.md says how.
-    proxy: { '/socket': { target: 'ws://127.0.0.1:8080', ws: true } },
+    proxy: { '/socket': { target: 'ws://127.0.0.1:8080', ws: true }, '/feedback/entries': 'http://127.0.0.1:8080' },
   },
   preview: { host: '127.0.0.1' },
   // Three.js's WebGPU build and the rules are one large chunk, above Vite's 500 kB default.
-  build: { chunkSizeWarningLimit: 1200 },
+  build: { chunkSizeWarningLimit: 1200, rolldownOptions: { input: ['index.html', 'feedback.html'] } },
   test: {
     projects: [
       { extends: true, test: { name: 'client', include: ['src/**/*.test.ts'] } },
