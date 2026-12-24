@@ -161,7 +161,7 @@ export function makeTubes(players: number): Tubes {
       const root = body.skeleton.bones[0]!;
       for (const { tube } of tubes) root.remove(tube);
       const own = tubes[player]!;
-      // On its first bone, so that it hops, turns and steps back along with it.
+      // On its first bone, so that it hops and steps back along with it.
       root.add(own.tube);
       shape(own.tube, fit, height, wide);
       own.radius = fit.hole + wide * 2;

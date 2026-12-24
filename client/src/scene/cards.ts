@@ -7,6 +7,8 @@ import { ON_TABLE, UNREFLECTED, type Vec3 } from './shared';
 
 /** A card's size in the scene, before any scaling. */
 export const CARD = { width: 0.79, height: (0.79 * HEIGHT) / WIDTH, thickness: 0.02 };
+/** How high they stand in the rail of a hand, so that their bottom numbers show. */
+export const RAISED = 0.1;
 const CORNER = 0.063;
 /** Added to the level of detail of the pictures. */
 const SHARPEN = -0.7;

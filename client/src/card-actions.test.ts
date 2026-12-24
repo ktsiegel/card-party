@@ -90,6 +90,8 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 let frame: () => void;
 let hands: ReturnType<typeof makeHands>;
 let camera: PerspectiveCamera;
+/** What style.css keeps free below the popover. */
+let spare: number;
 let connection: ReturnType<typeof connect>;
 
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
@@ -140,6 +142,8 @@ beforeEach(() => {
   sent = [];
   page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
+  spare = 0;
+  vi.stubGlobal('getComputedStyle', () => ({ marginBottom: `${spare}px` }));
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('requestAnimationFrame', () => 0); // Cards wait for this to draw their pictures.
   vi.stubGlobal('document', {
@@ -327,6 +331,13 @@ test('puts the buttons side by side where one above the other would cover the ca
   size.height = 150;
   move(middle(2));
   expect(menu.classes.has('row')).toBe(true);
+});
+
+test('stays clear of the home bar of a phone', () => {
+  open(7);
+  spare = HEIGHT - middle(1).y;
+  move(middle(1));
+  expect(menu.getBoundingClientRect().bottom).toBeCloseTo(HEIGHT - spare);
 });
 
 test('Discard is unavailable and says why when the rules forbid it', () => {

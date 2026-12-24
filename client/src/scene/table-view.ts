@@ -1,5 +1,6 @@
 import { MathUtils, Vector3 } from 'three/webgpu';
 import type { Viewport } from '../viewport';
+import { CARD, RAISED } from './cards';
 import { type Layout, layoutFor } from './layout';
 import type { GameScene } from './scene';
 import { type Panel, type Setting, TABLE_TOP } from './setting';
@@ -30,6 +31,15 @@ export interface TableView {
    * It goes no further than the whole picture or `CLOSEST`, and never leaves the table.
    */
   look(factor: number, from: Point, to: Point): void;
+}
+
+/** How wide your own cards are on the screen, in CSS pixels, in a window of this size with the whole table in view. */
+export function yourCardWidth(width: number, height: number, players: number): number {
+  const { camera: { y, z, aim, up, across }, card, hands: [yours] } = layoutFor(width / height, players);
+  const ahead = new Vector3(0, aim - y, -4 - z).normalize();
+  // To their upper edges, which are the closest.
+  const away = new Vector3(0, TABLE_TOP + (RAISED + CARD.height) * card - y, yours!.z - z).dot(ahead);
+  return Math.ceil((CARD.width * card * height) / 2 / Math.max(up, (across * height) / width) / away);
 }
 
 /** Fits the table and the camera to the screen. Call this before adding steps that read the layout. */
