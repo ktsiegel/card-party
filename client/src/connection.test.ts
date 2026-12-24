@@ -398,6 +398,15 @@ test('forgets the seat when asked, also between retries', () => {
   expect(connection.view()).toEqual({ status: 'connected' });
 });
 
+test('tells the server when it gives up the seat, but keeps the seat of another tab', () => {
+  const connection = join();
+  const [seat] = FakeSocket.all;
+  stored.set('hanabi-seat-token', 'f'.repeat(32));
+  connection.forgetSeat();
+  expect(seat!.received.at(-1)).toEqual({ type: 'leaveRoom' });
+  expect(stored.get('hanabi-seat-token')).toBe('f'.repeat(32));
+});
+
 test('a page opened in a hidden tab leaves the seat alone until it is seen', () => {
   page.hidden = true;
   connect(URL);

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import examples from '../../messages/examples.json';
 import { connect } from './connection.ts';
 import { showLobby } from './lobby.ts';
 import { clientMessageSchema, type ServerMessage } from './messages.ts';
@@ -16,6 +17,7 @@ class FakeElement {
   click = () => {};
   readonly focus = vi.fn();
   readonly select = vi.fn();
+  scrollTop = 0;
   readonly scrollIntoView = vi.fn();
   set innerHTML(_: string) {
     throw new Error('Names must never be HTML.');
@@ -177,6 +179,21 @@ test('asks before starting without someone', () => {
   part('#begin').click();
   say(room(0, [ana, ben]));
   expect(part('#sure').open).toBe(false);
+
+  // Nobody can start now: the connection drops, or someone else becomes the host.
+  for (const change of [() => socket.onclose(), () => say(room(0, [ana, ben, cleo], 1))]) {
+    open(room(0, [ana, ben, cleo]));
+    part('#begin').click();
+    expect(part('#sure').open).toBe(true);
+    change();
+    expect(part('#sure').open).toBe(false);
+  }
+});
+
+test('makes way for the game', () => {
+  open(room(0, [ana, ben]));
+  say(examples.server.find(({ type }) => type === 'gameStarted') as ServerMessage);
+  expect(lobby.hidden).toBe(true);
 });
 
 test('the host picks a variant, and the others see it', () => {
@@ -198,9 +215,11 @@ test('the host picks a variant, and the others see it', () => {
   part('#variant').click();
   expect([list.open, options().length]).toEqual([true, 62]);
   expect(options()[0]!.focus).toHaveBeenCalledOnce();
+  part('#variant-list').scrollTop = 300;
   part('#find').value = ' Rainbow  sixth';
   part('#find').click(); // Stands for typing.
   expect(names()).toEqual(['Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
+  expect(part('#variant-list').scrollTop).toBe(0);
   part('#find').value = 'rainbow?';
   part('#find').click();
   expect([names(), part('#none').textContent]).toEqual([[], 'No variant matches. Try a shorter word.']);
@@ -213,8 +232,25 @@ test('the host picks a variant, and the others see it', () => {
   part('#variant').click();
   say({ ...room(0, [ana, ben], 1), variant: 'r-y-g-b-p_duck' });
   expect(list.open).toBe(false);
-  expect(part('#variant')).toMatchObject({ disabled: true });
+  part('#variant').click();
+  expect([list.open, part('#variant').attributes.get('aria-disabled')]).toEqual([false, 'true']);
   expect([part('#rules-title').textContent, part('#variant b').textContent]).toEqual(['<b>Ben</b>’s variant', 'Duck']);
+
+  // An open list would block the page.
+  const link = () => {
+    address.hash = '#ABCDEF';
+    window.dispatchEvent(new Event('hashchange'));
+  };
+  for (const change of [link, () => socket.onclose()]) {
+    address.hash = '';
+    open(room(0, [ana, ben]));
+    part('#variant').click();
+    expect(part('#variants').open).toBe(true);
+    change();
+    expect(part('#variants').open).toBe(false);
+  }
+  part('#variant').click(); // Still not connected.
+  expect(part('#variants').open).toBe(false);
 });
 
 test('only someone who comes back is asked whether it is them', () => {
@@ -253,9 +289,10 @@ test('makes way for a link to another room, and for another tab', () => {
   address.hash = '#ABCDEF';
   window.dispatchEvent(new Event('hashchange'));
   expect([lobby.hidden, part('#sure').open]).toEqual([true, false]); // An open dialog would block the page.
+  say({ type: 'error', code: 'wrongCode' }); // The start screen shows this.
   address.hash = '';
   window.dispatchEvent(new Event('hashchange'));
-  expect(lobby.hidden).toBe(false);
+  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, 'Cleo is away.']);
   say({ type: 'error', code: 'openedElsewhere' });
   expect(lobby.hidden).toBe(true);
 });
