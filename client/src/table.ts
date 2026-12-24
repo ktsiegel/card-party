@@ -30,12 +30,17 @@ export async function showTable(connection: Connection, message: HTMLElement): P
   const chosen = () => SETTINGS[connection.view().room?.setting ?? 'nightLake'];
   // The page's only scene. The start screen, the lobby and the game are all shown over it.
   const view = startScene(stage, chosen());
+  const load = showLoading(view, document.querySelector<HTMLElement>('#loading')!);
+  let shown = chosen();
   const showSetting = () => {
-    if (connection.view().room) view.useSetting(chosen()); // Whoever leaves keeps the one they see.
+    // Whoever leaves keeps the one they see.
+    if (connection.view().room && chosen() !== shown) {
+      view.useSetting((shown = chosen()));
+      load();
+    }
     canvas.setAttribute('aria-label', view.setting.description);
   };
   connection.subscribe(showSetting);
   showSetting();
   showGame(connection, view, canvas);
-  showLoading(view, document.querySelector<HTMLElement>('#loading')!);
 }

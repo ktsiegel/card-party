@@ -9,6 +9,7 @@ import { showGiving } from './giving.ts';
 import type { Avatar } from './messages.ts';
 import { showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
+import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
@@ -27,7 +28,7 @@ const NOTE = 6000;
 /** How long the end of the game waits, in seconds, so that everyone sees the last firework or the bomb first. */
 const [FIREWORK, BLAST] = [4, 5];
 /** Without a game, the table is laid as in the lobby's design. `sky` makes room for the screens above it on a phone. */
-const LOBBY = { players: 4, sky: 4.2 };
+const LOBBY = { players: PLAYERS, sky: 4.2 };
 
 /** What one part of the page sees of the connection, which can be later than it happens. */
 function makeFeed() {
@@ -83,6 +84,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
+  const rehearse = makeRehearsal(scene, table, seats);
 
   /** At once, for your own moves. */
   const now = makeFeed();
@@ -95,6 +97,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let game: Game | undefined;
   /** What the seats show, as text to compare. */
   let seated = '[]';
+  /** The same for the lobby. */
+  let rehearsed = '[]';
   /** Kept for the next game of the same variant. */
   let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
   /** The layout that the bomb and the pieces have their places in. */
@@ -217,6 +221,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const animals = game ? animalsOf(game, view.room) : [];
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);
+    const coming = game ? [] : (view.room?.players.map(({ avatar }) => avatar) ?? []);
+    if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
+    rehearsed = JSON.stringify(coming);
     const current = game?.state.turn.currentPlayerIndex ?? undefined;
     seats.setTurn(game && current !== undefined ? seatFrom(game.seat, current, game.players.length) : undefined);
     report();

@@ -12,6 +12,12 @@ let [started, finished] = [0, 0];
 /** How much there has been to compile so far, and how much of that is ready to draw with. */
 export const shaders = (): { started: number; finished: number } => ({ started, finished });
 
+/** Call the result in every frame. It answers whether nothing was left to compile in the last few. */
+export function makeQuiet(frames: number): () => boolean {
+  let quiet = 0;
+  return () => (quiet = started === finished ? quiet + 1 : 0) >= frames;
+}
+
 function wait(promise: Promise<unknown>): void {
   started++;
   waiting.add(promise);
