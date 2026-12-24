@@ -17,7 +17,7 @@ import type { TableView } from './table-view';
 import { hewnBeam } from './wood';
 
 /** From the middle of one card to the next. */
-const SPACING = 0.9;
+export const SPACING = 0.9;
 /** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
 export const WAIT = 250;
 /** Into a hand and out of one, clear of the hands and of each other. */

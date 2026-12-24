@@ -4,7 +4,7 @@ import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type Lo
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
 import { element } from './element.ts';
-import { yourCardWidth } from './scene/table-view.ts';
+import { discardWidth } from './scene/table-view.ts';
 import { suitLook, suitOfColor } from './suits.ts';
 
 /** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
@@ -76,7 +76,7 @@ export function sortedDiscards({ state, shown }: Game): number[][] {
  */
 export function showDiscards(panel: HTMLElement, game: Game): void {
   const { shown, state, variant } = game;
-  const pixels = Math.round(yourCardWidth(innerWidth, innerHeight, game.players.length) * Math.max(1, devicePixelRatio));
+  const pixels = Math.round(discardWidth(innerWidth, innerHeight, game.players.length) * Math.max(1, devicePixelRatio));
   const names: string[] = [];
   const sorted = sortedDiscards(game);
   const all = sorted.flat();
@@ -102,9 +102,9 @@ export function showDiscards(panel: HTMLElement, game: Game): void {
   fitDiscards(panel, game);
 }
 
-/** As big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */
+/** They look as big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */
 function fitDiscards(panel: HTMLElement, { players }: Game): void {
-  panel.style.setProperty('--card', `${yourCardWidth(innerWidth, innerHeight, players.length)}px`);
+  panel.style.setProperty('--card', `${discardWidth(innerWidth, innerHeight, players.length)}px`);
   panel.classList.remove('many');
   for (const rows of ROWS) {
     if (panel.scrollHeight <= panel.clientHeight) break;

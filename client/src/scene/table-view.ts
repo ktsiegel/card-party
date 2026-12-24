@@ -42,6 +42,22 @@ export function yourCardWidth(width: number, height: number, players: number): n
   return Math.ceil((CARD.width * card * height) / 2 / Math.max(up, (across * height) / width) / away);
 }
 
+/**
+ * How wide to show discards, in CSS pixels. On a computer they look as big as your own cards, which seem shorter than
+ * they are as you see them from above: they take up as much of the screen. On a phone they are as wide, to be readable.
+ */
+export function discardWidth(width: number, height: number, players: number): number {
+  if (width <= 780 || height <= 500) return yourCardWidth(width, height, players);
+  const { camera: { y, z, aim, up, across }, card, hands: [yours] } = layoutFor(width / height, players);
+  const ahead = new Vector3(0, aim - y, -4 - z).normalize();
+  const upwards = new Vector3(0, -ahead.z, ahead.y);
+  const pixels = height / 2 / Math.max(up, (across * height) / width);
+  const from = (part: number) => new Vector3(0, TABLE_TOP + (RAISED + CARD.height * part) * card - y, yours!.z - z);
+  const [bottom, top] = [0, 1].map((part) => (from(part).dot(upwards) / from(part).dot(ahead)) * pixels) as [number, number];
+  const wide = (CARD.width * card * pixels) / from(0.5).dot(ahead);
+  return Math.round(Math.sqrt((wide * (top - bottom) * CARD.width) / CARD.height));
+}
+
 /** Fits the table and the camera to the screen. Call this before adding steps that read the layout. */
 export function makeTableView({ camera, setting, onFrame }: GameScene): TableView {
   let [players, sky, panels] = [4, 0, [] as readonly Panel[]];
