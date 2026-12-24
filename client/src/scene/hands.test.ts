@@ -2,6 +2,7 @@ import { getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
 import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
 import { Box3, Group, type InstancedMesh, type Material, Matrix4, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { knownOf } from '../clue-marks';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
@@ -131,7 +132,8 @@ test.each([
     known += yours.filter((order) => state.deck[order]?.suitIndex != null && state.deck[order].rank != null).length;
     const versions: Game[] = [
       real,
-      { ...real, state: { ...state, deck: [] } },
+      // What the rules worked out a card to be must not show. What it can still be may, on its back.
+      { ...real, state: { ...state, deck: state.deck.map((card) => ({ ...card, suitIndex: undefined, rank: undefined })) } } as Game,
       { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
     ];
     scenes.forEach((scene, i) => scene.show(versions[i]!));
@@ -145,10 +147,10 @@ test.each([
       for (const other of others) expect(other).toEqual(seen);
     }
 
-    // And yours are all alike, and look away.
+    // And yours are alike if you know the same about them, and look away.
     const [{ hands, table }] = scenes as [(typeof scenes)[0]];
     const backs = new Set(yours.map((order) => hands.find(order)!.material));
-    expect(backs.size).toBe(1);
+    expect(backs.size).toBe(new Set(yours.map((order) => JSON.stringify(knownOf(state.deck[order]!)))).size);
     expect(table.layout.hands).toHaveLength(3);
     state.hands.forEach((hand, player) => {
       for (const order of hand) {
@@ -162,6 +164,37 @@ test.each([
   }
   // Otherwise this game shows nothing about a card that only the rules know.
   expect(known).toBeGreaterThan(0);
+});
+
+test('marks what the clues say, and the same after coming back', () => {
+  const game = store();
+  const marksAt = (scene: ReturnType<typeof makeScene>, set: Cards) => {
+    const mark = vi.spyOn(set, 'mark');
+    scene.hands.show({ game: game(), cards: set });
+    return new Map(game().state.hands.flat().map((order) => {
+      const [, clues, known] = mark.mock.calls.findLast(([card]) => card === scene.hands.find(order))!;
+      return [order, { clues, known }];
+    }));
+  };
+  say(started(0));
+  const [scene, set] = [makeScene(), makeCards(game().variant)];
+  const watched = recorded.moves.slice(1, 40).map(({ events }) => {
+    say({ type: 'gameEvents', events });
+    return marksAt(scene, set);
+  });
+  let touched = 0;
+  watched.forEach((marks, i) => {
+    say(started(i + 1));
+    expect(marksAt(makeScene(), makeCards(game().variant))).toEqual(marks);
+    const { hands: all, clues } = game().state;
+    for (const [order, { clues: count, known }] of marks) {
+      expect(count).toBe(clues.filter(({ list }) => list.some((each) => each === order)).length);
+      // Teammates' cards show their fronts.
+      expect(!!known).toBe(all[YOU]!.some((each) => each === order));
+      if (known && count) touched++;
+    }
+  });
+  expect(touched).toBeGreaterThan(0);
 });
 
 test('a card that stays in a hand is the same object, and one that leaves is gone', () => {
