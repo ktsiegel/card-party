@@ -1,0 +1,321 @@
+import { gameEventSchema, variantRulesSchema } from '@hanabi-live/game';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as z from 'zod';
+import { showClues } from './clues.ts';
+import recorded from './connection.game.json';
+import { connect, type Connection, type View } from './connection.ts';
+import games from './ending.games.json';
+import type { ServerMessage } from './messages.ts';
+import { showPanels } from './panels.ts';
+
+// Node has no canvas.
+vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }));
+
+/** The little of the DOM that the panel uses. It has no way to read HTML. */
+class FakeElement {
+  parent: FakeElement | undefined;
+  hidden = false;
+  open = false;
+  value = '';
+  readonly dataset: Record<string, string> = {};
+  readonly style = {};
+  readonly classes = new Set<string>();
+  readonly classList = { toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)) };
+  readonly attributes = new Map<string, string>();
+  readonly listeners = new Map<string, (event: object) => void>();
+  nodes: (FakeElement | string)[] = [];
+  constructor(readonly tag: string, ...nodes: (FakeElement | string)[]) {
+    this.append(...nodes);
+  }
+  get children() {
+    return this.nodes.filter((node) => typeof node !== 'string');
+  }
+  get firstElementChild() {
+    return this.children[0];
+  }
+  get options() {
+    return this.children;
+  }
+  set textContent(text: string) {
+    this.nodes = [text];
+  }
+  append(...nodes: (FakeElement | string)[]) {
+    this.nodes.push(...nodes);
+    for (const node of nodes) if (typeof node !== 'string') node.parent = this;
+  }
+  appendChild(node: FakeElement) {
+    this.append(node);
+    return node;
+  }
+  replaceChildren(...nodes: (FakeElement | string)[]) {
+    this.nodes = [];
+    this.append(...nodes);
+  }
+  setAttribute(name: string, value: string) {
+    this.attributes.set(name, value);
+  }
+  addEventListener(name: string, listener: () => void) {
+    this.listeners.set(name, listener);
+  }
+  matches(selector: string): boolean {
+    return selector === this.tag || selector === `#${this.dataset.id}` || selector === ':focus-visible';
+  }
+  closest(): FakeElement | undefined {
+    return this.dataset.clue || this.dataset.order ? this : this.parent?.closest();
+  }
+  querySelectorAll(selector: string): FakeElement[] {
+    return this.children.flatMap((child) => [...(child.matches(selector) ? [child] : []), ...child.querySelectorAll(selector)]);
+  }
+  querySelector(selector: string) {
+    return this.querySelectorAll(selector)[0];
+  }
+  get text(): string {
+    return this.nodes.map((node) => (typeof node === 'string' ? node : (node.attributes.get('aria-label') ?? node.text))).join(' ');
+  }
+}
+
+type Rules = object & { variant: object };
+const events = (list: unknown) => z.array(gameEventSchema).parse(list);
+const moves = recorded.moves.map((move) => events(move.events));
+const start = (list: unknown, rules: Rules = recorded.rules, players = 3): ServerMessage => ({
+  type: 'gameStarted',
+  game: 7,
+  variant: variantRulesSchema.parse(rules),
+  players: ['Ana', 'Ben', '<b>Cleo</b>', 'Dee', 'Eli'].slice(0, players),
+  seat: 1,
+  events: events(list),
+});
+
+let socket: { onmessage(event: { data: string }): void; onclose(): void };
+const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
+const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
+let page: Map<string, (event: object) => void>;
+
+/** `change` stands between the store and the panel. */
+function open(change = (view: View) => view) {
+  const discards = new FakeElement('div', new FakeElement('div'));
+  const card = new FakeElement('div', new FakeElement('button'), new FakeElement('select', new FakeElement('option')), new FakeElement('button'), new FakeElement('p'), new FakeElement('ol'));
+  card.dataset.id = 'card';
+  const all = new FakeElement('details', new FakeElement('ol'));
+  const panel = new FakeElement('section', all, card);
+  panel.hidden = true; // As in index.html.
+  const canvas = new FakeElement('canvas');
+  const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn() };
+  const store = connect('wss://hanabi.test/socket');
+  const connection = { ...store, view: () => change(store.view()) } as Connection;
+  showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);
+  showClues(connection, panel as never, discards as never, canvas as never, pointer);
+  enter();
+  const [list, ofCard] = panel.querySelectorAll('ol') as [FakeElement, FakeElement];
+  const [choice, status] = [card.querySelector('select')!, card.querySelector('p')!];
+  const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
+  const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2 });
+  return {
+    connection, panel, card, canvas, pointer, discards, list, choice, mouse,
+    pick(order?: number) {
+      choice.value = `${order ?? ''}`;
+      choice.listeners.get('change')!({});
+    },
+    row: (i: number) => list.children[i]!.firstElementChild!,
+    /** What a screen reader says for each clue. */
+    lines: () => list.children.map((row) => clean(row.text)),
+    /** The numbers of the clues that a card shows. */
+    ofCard: () => ofCard.children.flatMap(({ hidden }, i) => (hidden ? [] : i)),
+    /** The names of all cards, by their order in the deck. */
+    names: () => new Map(choice.options.slice(1).map((option) => [Number(option.value), clean(option.text)])),
+    status: () => status.text,
+    pointed: () => pointer.look.mock.lastCall,
+    marked: (name: string) => discards.querySelectorAll('canvas').flatMap(({ classes, dataset }) => (classes.has(name) ? Number(dataset.order) : [])),
+  };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  page = new Map();
+  vi.stubGlobal('addEventListener', (name: string, listener: () => void) => page.set(name, listener));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
+  vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+  vi.stubGlobal('document', {
+    hidden: false,
+    removeEventListener() {},
+    documentElement: new FakeElement('html'),
+    createElement: (tag: string) => new FakeElement(tag),
+    createElementNS: (_: string, tag: string) => new FakeElement(tag),
+  });
+  vi.stubGlobal('WebSocket', class {
+    onmessage() {}
+    onclose() {}
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+type Clue = { orders: number[]; playerIndex: number; receiverIndex: number };
+const cluesIn = (list: unknown) => events(list).filter((event) => event.type === 'clue') as unknown as Clue[];
+/** Checks each clue and each card against the events. */
+function check(list: unknown, { row, mouse, pointed, marked, pick, ofCard, status, names, lines, discards }: ReturnType<typeof open>) {
+  const clues = cluesIn(list);
+  expect(lines()).toHaveLength(clues.length);
+  const discarded = discards.querySelectorAll('canvas').map(({ dataset }) => Number(dataset.order));
+  expect(discarded.toSorted()).toEqual(events(list).flatMap((event) => (event.type === 'discard' || event.type === 'misplay' ? Number(event.order) : [])).sort());
+  clues.forEach(({ orders }, i) => {
+    mouse('pointermove', row(i));
+    expect(pointed()).toEqual([orders, 'clued']);
+    expect(marked('clued').sort()).toEqual(orders.filter((order) => discarded.includes(order)).sort());
+  });
+  const drawn = events(list).flatMap((event) => (event.type === 'draw' ? Number(event.order) : []));
+  expect([...names().keys()].sort((a, b) => a - b)).toEqual(drawn);
+  for (const order of drawn) {
+    const own = clues.flatMap(({ orders }, i) => (orders.includes(order) ? i : []));
+    pick(order);
+    expect(pointed()).toEqual([[order], 'picked']);
+    expect(marked('picked')).toEqual(discarded.filter((other) => other === order));
+    expect(ofCard()).toEqual(own);
+    expect(status()).toBe(`${own.length || 'No'} ${own.length === 1 ? 'clue' : 'clues'} on this card`);
+  }
+  pick();
+}
+
+test('every clue points to its cards, and every card shows its clues, after each move and a reconnect', () => {
+  const opened = open();
+  expect(opened.panel.hidden).toBe(true);
+  say(start(moves[0]));
+  expect(opened.panel.hidden).toBe(false);
+  check(moves[0], opened);
+  for (let move = 1; move < moves.length; move++) {
+    say({ type: 'gameEvents', events: moves[move]! });
+    check(moves.slice(0, move + 1).flat(), opened);
+  }
+  const all = opened.lines();
+  expect(all.slice(4, 6)).toEqual([
+    'You told Ana Green, 3 cards: Ana’s card 5: Green 3, Played: Green 4, Played: Green 5',
+    'You told <b>Cleo</b> Yellow, 2 cards: <b>Cleo</b>’s card 4: Yellow 1, <b>Cleo</b>’s card 2: Yellow 1',
+  ]);
+  const names = opened.names();
+
+  socket.onclose();
+  expect(opened.lines()).toEqual(all);
+  vi.advanceTimersToNextTimer();
+  enter();
+  say(start(moves.slice(0, 36).flat()));
+  check(moves.slice(0, 36).flat(), opened);
+  say({ type: 'gameEvents', events: moves.slice(36).flat() });
+  expect([opened.lines(), opened.names()]).toEqual([all, names]);
+
+  // A restart begins with an empty list.
+  opened.pick(3);
+  say(start(moves[0]));
+  expect([opened.lines(), opened.card.classes.has('open'), opened.pointed()]).toEqual([[], false, [[], 'clued']]);
+  opened.connection.forgetSeat();
+  expect(opened.panel.hidden).toBe(true);
+});
+
+test.each(['deck', 'strikes', 'noPoints', 'hole'] as const)('the same in a whole other game: %s', (name) => {
+  const { rules, players, before, last } = games[name];
+  const opened = open();
+  say(start([...before, ...last], rules, players));
+  check([...before, ...last], opened);
+});
+
+test('cards are named by their place as you see it, and never by what only the rules worked out', () => {
+  let known = 0;
+  const play = (change?: (view: View) => View) => {
+    const { connection, names, lines } = open(change);
+    return moves.map((events, move) => {
+      say(move ? { type: 'gameEvents', events } : start(events));
+      const { state } = connection.view().game!;
+      known += state.hands[1]!.filter((order) => state.deck[order]?.suitIndex !== undefined).length;
+      return [...names().values(), ...lines()];
+    });
+  };
+  const seen = play();
+  expect(known).toBeGreaterThan(0);
+  expect(play((view) => (view.game ? { ...view, game: { ...view.game, state: { ...view.game.state, deck: [] } } } : view))).toEqual(seen);
+
+  const { names } = open();
+  say(start([...moves[0]!, ...moves[1]!, { type: 'discard', playerIndex: 1, order: 9, identity: { suitIndex: 1, rank: 4 } }]));
+  expect([...names().values()].join()).toMatchInlineSnapshot(`"Your card 1,Your card 2,Your card 3,Your card 4,<b>Cleo</b>’s card 1: Rainbow 1,<b>Cleo</b>’s card 2: Red 1,<b>Cleo</b>’s card 3: Red 2,<b>Cleo</b>’s card 4: Rainbow 2,<b>Cleo</b>’s card 5: Green 3,Ana’s card 1: Rainbow 2,Ana’s card 2: Blue 2,Ana’s card 3: Green 4,Ana’s card 4: Green 3,Ana’s card 5: Green 2,Played: Red 1,Discarded: Yellow 4"`);
+});
+
+const clue = (more: object) => events([{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders: [5, 6], ...more }]);
+test.each([
+  [{ duck: true }, clue({}), 'Quack, 2 cards: Your card 1, Your card 2', 'Quack'],
+  [{ cowAndPig: true }, clue({ clue: { type: 'color' } }), 'Moo, 2 cards: Your card 1, Your card 2', 'Moo'],
+  [{ cowAndPig: true }, clue({ clue: { type: 'rank' } }), 'Oink, 2 cards: Your card 1, Your card 2', 'Oink'],
+  [{ colorCluesTouchNothing: true }, clue({ orders: [], clue: { type: 'color', color: 0 } }), 'Red, no cards', 'Red'],
+])('says no more than the server did in a variant with %o', (more, given, told, icon) => {
+  const { lines, row } = open();
+  say(start(moves[0], { ...recorded.rules, variant: { ...recorded.rules.variant, ...more } }));
+  say({ type: 'gameEvents', events: given });
+  expect(lines()).toEqual([`Ana told you ${told}`]);
+  const { length } = (given[0] as unknown as Clue).orders;
+  expect(row(0).text.replace(/\s+/g, ' ')).toBe(`1 Ana → You ${icon} ×${length}`);
+});
+
+test('in "Throw It in a Hole", a played card is only in the hole, and one of yours is unknown', () => {
+  const { rules, before, players } = games.hole;
+  const { names, connection, pick, status } = open();
+  say(start(before, rules, players));
+  const { shown, state } = connection.view().game!;
+  const holes = state.hole.map((order) => names().get(order)!);
+  expect(holes.length).toBeGreaterThan(20);
+  expect(holes.every((name) => name.startsWith('In the hole: '))).toBe(true);
+  const yours = state.hole.filter((order) => !shown[order]);
+  expect(new Set(yours.map((order) => names().get(order)))).toEqual(new Set(['In the hole: unknown']));
+  pick(yours[0]);
+  expect(status()).toMatch(/on this card$/);
+});
+
+test('a tap keeps the nearest card, and another tap on it, on the lake or Escape lets go', () => {
+  const { mouse, canvas, pointer, pointed, connection, card, choice, panel } = open();
+  say(start(moves.slice(0, 20).flat()));
+  const tap = (order?: number) => {
+    pointer.at.mockReturnValueOnce(order);
+    mouse('click', canvas, 'touch');
+  };
+  tap(3);
+  const { hands, playStacks } = connection.view().game!.state;
+  const tops = playStacks.flatMap((stack) => stack.at(-1) ?? []);
+  expect(pointer.at).toHaveBeenLastCalledWith([...hands.flat(), ...tops], 1, 2, 24);
+  expect([pointed(), choice.value, card.classes.has('open')]).toEqual([[[3], 'picked'], '3', true]);
+  tap(3);
+  expect([pointed(), card.classes.has('open')]).toEqual([[[], 'clued'], false]);
+  tap(3);
+  mouse('click', panel, 'touch'); // Beside its buttons, or on another part's.
+  expect(pointed()).toEqual([[3], 'picked']);
+  tap();
+  expect(pointed()).toEqual([[], 'clued']);
+  tap(3);
+  page.get('keydown')!({ key: 'Escape' });
+  expect(pointed()).toEqual([[], 'clued']);
+  // A mouse is precise, and a finger doesn't hover.
+  mouse('click', canvas);
+  expect(pointer.at).toHaveBeenLastCalledWith(expect.anything(), 1, 2, 0);
+  pointer.at.mockReturnValue(3);
+  mouse('pointermove', canvas, 'touch');
+  expect(pointed()).toEqual([[], 'clued']);
+});
+
+test('a clue in the list of a card points to all its cards, without losing the card', () => {
+  const { mouse, pick, pointed, choice, card, row } = open();
+  const played = moves.slice(0, 43).flat();
+  say(start(played));
+  const clues = cluesIn(played);
+  const index = clues.findIndex(({ orders }) => orders.length === 3);
+  const { orders } = clues[index]!;
+  pick(orders[0]);
+  const inList = card.querySelectorAll('button').find(({ dataset }) => dataset.clue === `${index}`)!;
+  mouse('click', inList, 'touch');
+  expect([pointed(), choice.value, inList.attributes.get('aria-pressed')]).toEqual([[orders, 'clued'], `${orders[0]}`, 'true']);
+  mouse('click', inList, 'touch');
+  expect([pointed(), row(index).attributes.get('aria-pressed')]).toEqual([[[orders[0]], 'picked'], 'false']);
+});
+

@@ -15,6 +15,21 @@
         <p>Discards</p>
         <div></div>
       </div>
+      <section id="clues" aria-label="Clue history" hidden>
+        <details>
+          <summary>Clues</summary>
+          <ol></ol>
+        </details>
+        <div id="card" role="group" aria-label="Clues on one card">
+          <button type="button" aria-label="Previous card">‹</button>
+          <select aria-label="Card">
+            <option value="">Look up a card</option>
+          </select>
+          <button type="button" aria-label="Next card">›</button>
+          <p role="status"></p>
+          <ol></ol>
+        </div>
+      </section>
       <details id="turns" hidden>
         <summary>Turns</summary>
         <ol></ol>

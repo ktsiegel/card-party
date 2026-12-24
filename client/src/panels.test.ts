@@ -20,6 +20,7 @@ class FakeElement {
   readonly scrollHeight = 500;
   clientHeight = 100;
   readonly style = {};
+  readonly dataset = {};
   readonly classList = { toggle: vi.fn() };
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
