@@ -21,10 +21,10 @@ export interface Manner {
  * How far each part of a pose goes. Everything is 0 at rest. `shrug` brings the shoulders up and forward, with the head sunk between them,
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
- * `swing` goes from -1 at the top of a golf swing through 0 at the ground to 1, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
+ * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
-  'jump', 'squash', 'lean', 'twist', 'yaw', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
+  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
   'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'tap', 'back', 'pep',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -52,9 +52,9 @@ export interface Action {
   end: number;
 }
 
-/** A step back and turned away from the table, so that the club swings along it and never over it. */
-const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 2.5, back: 0.5, lean: 0.12, nod: 0.34 };
-const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 1.5, back: 0.5, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** A step back from the table, for the club to swing in between. Any further, and some would step off the dock. */
+const ADDRESS: Pose = { hands: 'grip', grip: 1, back: 0.55, lean: 0.12, nod: 0.34 };
+const FOLLOW: Pose = { hands: 'grip', grip: 1, back: 0.55, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
 /** Hands on hips, chest out. */
 const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
 /** Bowed over, with its face in its paws. */
@@ -90,7 +90,8 @@ export const MOVES: Record<AvatarAction, Action> = {
     poses: [
       [0, { ...ADDRESS, speed: 9 }],
       [0.5, { ...ADDRESS, shake: [['swing', 0.07, 2.4]] }],
-      [0.9, { ...ADDRESS, swing: -1, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
+      // Not all the way up, where the club would meet a lantern.
+      [0.9, { ...ADDRESS, swing: -0.55, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
       [IMPACT, { ...ADDRESS, squash: 0.05, speed: 22 }],
       [IMPACT + 0.2, { ...FOLLOW, speed: 12 }],
       [2.05, { ...FOLLOW, joy: 1, laugh: 1 }],

@@ -4,31 +4,35 @@ import { type Avatar, avatarSchema } from '../../messages';
 import { CARD } from '../cards';
 import { type Layout, layoutFor, type Spot } from '../layout';
 import { HANGING } from '../night-water/night-water';
+import { DECK } from '../night-water/lake';
 import { roomAt, setEdges } from '../river/raft';
 import { TABLE_TOP } from '../setting';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
+import { CLUB_LENGTH } from './rig';
 
 const UP = new Vector3(0, 1, 0);
 const LAYOUTS = [0.5, 1.6].flatMap((aspect) => [2, 3, 4, 5].map((players) => layoutFor(aspect, players)));
 
 /** Points along the shaft of the club and its head while it can be seen, from the animal's feet. `still` is for reduced motion. The swing is cut off by another at frame `again`. */
-function swing(avatar: Avatar, still: boolean, again = 0): { top: number; points: Vector3[] } {
+function swing(avatar: Avatar, still: boolean, again = 0): { top: number; points: Vector3[]; feet: Vector3[] } {
   const animal = makeAnimal(ANIMALS[avatar](), 0);
   animal.body.updateMatrixWorld(true);
   const top = new Box3().setFromObject(animal.body).max.y;
   const club = animal.body.skeleton.bones[14]!;
   const points: Vector3[] = [];
+  const feet: Vector3[] = [];
   animal.play('golf');
   for (let frame = 1; frame < 270 + again; frame++) {
     if (frame === again) animal.play('golf');
     animal.update({ seconds: still ? 0 : frame / 60, delta: 1 / 60, still });
-    if (club.scale.x < 0.02) continue;
     animal.body.updateMatrixWorld(true);
-    const along = Array.from({ length: 10 }, (_, i) => new Vector3(0, 0.1 - i * 0.15, 0));
-    points.push(...[...along, new Vector3(0, -1.35, 0.08), new Vector3(0, -1.41, 0.19)].map((at) => at.applyMatrix4(club.matrixWorld)));
+    feet.push(...[4, 5].map((bone) => animal.body.skeleton.bones[bone]!.getWorldPosition(new Vector3())));
+    if (club.scale.x < 0.02) continue;
+    const along = Array.from({ length: 8 }, (_, i) => new Vector3(0, 0.1 - (i / 7) * (CLUB_LENGTH + 0.03), 0));
+    points.push(...[...along, new Vector3(0, -CLUB_LENGTH - 0.03, 0.08), new Vector3(0, -CLUB_LENGTH - 0.09, 0.19)].map((at) => at.applyMatrix4(club.matrixWorld)));
   }
-  return { top, points };
+  return { top, points, feet };
 }
 
 /** How far a point is from the nearest thing that a club must not touch, by the kind of thing. */
@@ -51,21 +55,25 @@ function gaps(at: Vector3, { table, card, players, hands }: Layout, seat: number
   };
 }
 
-test.each(avatarSchema.options)('the golf club of the %s touches nothing, in any seat', (avatar) => {
-  const { top, points: moving } = swing(avatar, false);
+test.each(avatarSchema.options)('the golf club of the %s touches nothing, and its feet stay on the dock, in any seat', (avatar) => {
+  const { top, feet, points: moving } = swing(avatar, false);
   const cut = [60, 80, 95, 130].flatMap((again) => swing(avatar, false, again).points);
   const points = [...moving, ...swing(avatar, true).points, ...cut];
   expect(moving.length).toBeGreaterThan(1000);
   expect(points.length).toBeGreaterThan(moving.length * 5);
   const least: Record<string, number> = {};
+  let dock = Infinity;
   for (const layout of LAYOUTS) {
     setEdges(layout.table);
     layout.players.forEach(({ x, z, turn, size, below = Infinity, mirrored }, seat) => {
       // As seats.ts does it.
       const scale = Math.min(size, below / (top * 1.09));
+      const place = (point: Vector3) => point.clone().multiply(new Vector3(mirrored ? -scale : scale, scale, scale)).applyAxisAngle(UP, turn).add(new Vector3(x, 0, z));
+      for (const foot of feet.map(place)) {
+        dock = Math.min(dock, foot.z - DECK.back, DECK.right - Math.abs(foot.x));
+      }
       for (const point of points) {
-        const at = point.clone().multiply(new Vector3(mirrored ? -scale : scale, scale, scale)).applyAxisAngle(UP, turn);
-        for (const [kind, gap] of Object.entries(gaps(at.add(new Vector3(x, 0, z)), layout, seat))) {
+        for (const [kind, gap] of Object.entries(gaps(place(point), layout, seat))) {
           least[kind] = Math.min(least[kind] ?? Infinity, gap);
         }
       }
@@ -78,4 +86,6 @@ test.each(avatarSchema.options)('the golf club of the %s touches nothing, in any
   expect(least.animal).toBeGreaterThan(0.15);
   expect(least.lantern).toBeGreaterThan(0.05);
   expect(least.ground).toBeGreaterThan(0);
+  // The middle of a foot.
+  expect(dock).toBeGreaterThan(0);
 });
