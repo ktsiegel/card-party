@@ -12,6 +12,7 @@ import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
+import { makeRiver } from './river/river';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
 import { makeTablePieces } from './table-pieces';
@@ -47,16 +48,20 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
+/** What is asked for in the page's address, after ? or #. */
+const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
-const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: location.search.includes('webgl') });
+const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  const view = startScene(stage, makeNightWater);
+  // ?river shows the river instead of the lake.
+  const river = asked.includes('river');
+  const view = startScene(stage, river ? makeRiver : makeNightWater);
   // ?high, ?medium or ?low fixes the quality.
-  const level = /high|medium|low/.exec(location.search)?.[0] as Level | undefined;
+  const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
   canvas.setAttribute('aria-label', view.setting.description);
   // ?2, ?3 or ?5 is the number of players, such as in ?5&low.
-  const players = Number(/[2-5]/.exec(location.search)?.[0] ?? 4);
+  const players = Number(/[2-5]/.exec(asked)?.[0] ?? 4);
   const table = makeTableView(view);
   table.show(players);
   // Three ones, two each of the next, and a single five, in an order that is always the same.
@@ -67,7 +72,7 @@ if (stage) {
   const { variant } = game;
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
-  sounds.loop('lake', true);
+  sounds.loop(river ? 'river' : 'lake', true);
   const fireworks = makeFireworks(view);
   // Animals for the wreckage to go round come with C43.
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });

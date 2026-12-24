@@ -4,6 +4,7 @@
     {"type": "createRoom", "name": "🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖"},
     {"type": "joinRoom", "code": "H7KM2X", "name": "Zoë B. 2"},
     {"type": "reconnect", "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "leaveRoom"},
     {"type": "chooseAvatar", "avatar": "penguin"},
     {"type": "chooseAvatar", "avatar": "bear"},
     {"type": "chooseAvatar", "avatar": "bunny"},
@@ -43,7 +44,7 @@
     {
       "type": "room",
       "seat": 0,
-      "players": [{"name": "Ana", "avatar": "tRex", "connected": true}],
+      "players": [{"name": "Ana", "avatar": "tRex", "connected": true, "holdsSeat": true}],
       "host": 0,
       "variant": "r-y-g-b-p"
     },
@@ -51,9 +52,9 @@
       "type": "room",
       "seat": 0,
       "players": [
-        {"name": "Ana", "avatar": "tRex", "connected": true},
-        {"name": "Ben", "avatar": "hippo", "connected": false},
-        {"name": "Zoë B. 2", "connected": true}
+        {"name": "Ana", "avatar": "tRex", "connected": true, "holdsSeat": true},
+        {"name": "Ben", "avatar": "hippo", "connected": false, "holdsSeat": false},
+        {"name": "Zoë B. 2", "avatar": "sheep", "connected": true, "holdsSeat": true}
       ],
       "host": 0,
       "variant": "r-y-g-b-ra"
