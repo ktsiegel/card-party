@@ -1,0 +1,162 @@
+import { getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
+import {
+  CanvasTexture,
+  Euler,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  MeshBasicNodeMaterial,
+  MeshStandardNodeMaterial,
+  PlaneGeometry,
+  Quaternion,
+  RingGeometry,
+  Sprite,
+  SpriteNodeMaterial,
+  SRGBColorSpace,
+  Vector3,
+} from 'three/webgpu';
+import { smoothstep, uv } from 'three/tsl';
+import type { Game } from '../connection';
+import { CARD, type Cards } from './cards';
+import type { Layout } from './layout';
+import { TABLE_TOP } from './setting';
+import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
+
+/** The stacks and the draw pile of one game. */
+export interface TablePieces {
+  group: Group;
+  /** Draws everything anew. Call it whenever the game or the layout has changed. */
+  show(game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] }, layout: Layout): void;
+  /** Frees its graphics memory, but not that of `cards`. Take the group out of the scene first. */
+  dispose(): void;
+}
+
+/** Played cards are larger than those in hand, because they lie flat. */
+const PLAYED = 1.25;
+/** From the middle of one stack to the next. */
+const APART = 1.09;
+/** How far apart cards lie in the draw pile. Any thicker, and a full pile covers a teammate's card. */
+const PILED = 0.007;
+/** The height of the digits on the pile. */
+const DIGITS = 0.4;
+
+const FLAT = new Matrix4().makeRotationX(-Math.PI / 2);
+
+/** Something the size of a card, face up on the table. No two cards are quite in line. */
+function lie(x: number, height: number, z: number, size: number, thickness = 1, seed?: number): Matrix4 {
+  const random = seed === undefined ? () => 0.5 : seededRandom(seed);
+  const jitter = (most: number): number => (random() * 2 - 1) * most * size;
+  const position = new Vector3(x + jitter(0.012), TABLE_TOP + height, z + jitter(0.012));
+  const turn = new Quaternion().setFromEuler(new Euler(0, jitter(0.025), 0));
+  return new Matrix4().compose(position, turn, new Vector3(size, size, size)).multiply(FLAT).scale(new Vector3(1, 1, thickness));
+}
+
+/** Where a card of the draw pile lies in the scene. The lowest is number 1, and the next to be drawn is the number left. */
+export const onPile = ({ card, pile }: Layout, number: number): Matrix4 =>
+  lie(pile.x, (number - 0.5) * PILED * card, pile.z, card, PILED / CARD.thickness, number);
+
+/** Where a played card lies in the scene. The first on its stack is number 1. */
+export function onStack({ card, stacks }: Layout, { suits }: Variant, suitIndex: number, number: number): Matrix4 {
+  // Six stacks are as wide as five, as the layouts leave no more room.
+  const size = card * Math.min(1, (4 * APART + CARD.width * PLAYED) / ((suits.length - 1) * APART + CARD.width * PLAYED));
+  const height = (number - 0.5) * CARD.thickness * PLAYED * size;
+  return lie((suitIndex - (suits.length - 1) / 2) * APART * size, height, stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
+}
+
+/** Light digits with a dark edge, that face the camera. Nothing hides them. */
+function makeNumber(): { sprite: Sprite; write(text: string): void } {
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [192, 160];
+  const context = canvas.getContext('2d')!;
+  const map = new CanvasTexture(canvas);
+  map.colorSpace = SRGBColorSpace;
+  const sprite = new Sprite(new SpriteNodeMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
+  sprite.renderOrder = 1;
+  sprite.layers.set(UNREFLECTED);
+  let written = '';
+  return {
+    sprite,
+    write(text) {
+      if (text === written) return;
+      written = text;
+      context.clearRect(0, 0, canvas.width, canvas.height);
+      context.font = '800 100px system-ui, sans-serif';
+      context.textAlign = 'center';
+      context.textBaseline = 'middle';
+      context.lineJoin = 'round';
+      context.lineWidth = 17;
+      context.strokeStyle = '#0a0d1c';
+      context.fillStyle = '#fff3dc';
+      context.strokeText(text, 96, 85);
+      context.fillText(text, 96, 85);
+      map.needsUpdate = true;
+    },
+  };
+}
+
+function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
+  places.forEach((place, i) => mesh.setMatrixAt(i, place));
+  mesh.count = places.length;
+  mesh.instanceMatrix.needsUpdate = true;
+}
+
+/** `cards` are the game's own, which the hands share. */
+export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
+  // "Throw It in a Hole" hides which stack a card went to, so there are none to show. C34 adds the hole.
+  const suits = variant.throwItInAHole ? [] : variant.suits;
+  const tops = suits.map(() => cards.make());
+
+  // All cards that only show their back or their edge: the pile, and those under the top of a stack.
+  const { geometry, material } = cards.make();
+  const covered = new InstancedMesh(geometry, material, getTotalCardsInDeck(variant));
+  covered.castShadow = covered.receiveShadow = true;
+  covered.layers.set(UNREFLECTED);
+  covered.layers.enable(ON_TABLE);
+
+  // Marks a stack without cards, or the pile once it has run out.
+  const outline = new RingGeometry(0.46, 0.5, 4, 1, Math.PI / 4).scale(CARD.width * Math.SQRT2, CARD.height * Math.SQRT2, 1);
+  const pale = new MeshStandardNodeMaterial({ color: '#e2dccd', roughness: 0.7, emissive: '#e2dccd', emissiveIntensity: 0.2 });
+  const empty = new InstancedMesh(outline, pale, suits.length + 1);
+
+  // Darkens the wood round the rest, with a soft edge.
+  const dark = new MeshBasicNodeMaterial({ color: '#000000', transparent: true, depthWrite: false });
+  const out = uv().sub(0.5).abs();
+  dark.opacityNode = smoothstep(0.48, 0.02, out.x).mul(smoothstep(0.42, 0.08, out.y));
+  const shadows = new InstancedMesh(new PlaneGeometry(CARD.width * 2.1, CARD.height * 1.9), dark, suits.length + 1);
+
+  for (const mesh of [empty, shadows]) mesh.layers.set(UNREFLECTED);
+  // Their cards move, and Three.js would only work out once whether they are in view.
+  for (const mesh of [covered, empty, shadows]) mesh.frustumCulled = false;
+
+  const number = makeNumber();
+  const group = new Group();
+  group.add(...tops, covered, empty, shadows, number.sprite);
+  return {
+    group,
+    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout) {
+      const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
+      const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
+      const mark = (used: boolean, x: number, z: number, size: number) => flat[used ? 'used' : 'empty'].push(lie(x, 0.004, z, size));
+      const { x, z } = layout.pile;
+      mark(left > 0, x, z, layout.card);
+      tops.forEach((top, suit) => {
+        const stack = playStacks[suit]!;
+        for (let i = 1; i < stack.length; i++) under.push(onStack(layout, variant, suit, i));
+        onStack(layout, variant, suit, Math.max(1, stack.length)).decompose(top.position, top.quaternion, top.scale);
+        mark(stack.length > 0, top.position.x, top.position.z, top.scale.x);
+        top.visible = stack.length > 0;
+        cards.show(top, shown[stack.at(-1)!]);
+      });
+      setPlaces(covered, under);
+      setPlaces(empty, flat.empty);
+      setPlaces(shadows, flat.used);
+      number.write(`${left}`);
+      number.sprite.position.set(x, TABLE_TOP + (left * PILED + 0.1) * layout.card, z);
+      // The digits are 72 of the picture's 160 pixels tall.
+      number.sprite.scale.set((DIGITS * layout.card * 192) / 72, (DIGITS * layout.card * 160) / 72, 1);
+    },
+    dispose() {
+      for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
+    },
+  };
+}
