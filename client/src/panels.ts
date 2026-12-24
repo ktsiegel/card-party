@@ -46,17 +46,27 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
   update();
 }
 
+/** By suit, and in each suit by rank. */
+export function sortedDiscards({ state, shown }: Game): number[][] {
+  return state.discardStacks.map((stack) => stack.toSorted((a, b) => shown[a]!.rank - shown[b]!.rank));
+}
+
 /** All that were discarded, and the wrong cards that were played. The rules keep those in "Throw It in a Hole" apart. */
-export function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void {
+export function showDiscards(panel: HTMLElement, game: Game): void {
+  const { shown, variant } = game;
   const pixels = Math.round(CARD_WIDTH * Math.max(1, devicePixelRatio));
   const names: string[] = [];
-  const groups = state.discardStacks.flatMap((stack) => {
-    const cards = stack.map((order) => shown[order]!).sort((a, b) => a.rank - b.rank);
-    if (cards.length === 0) {
+  const groups = sortedDiscards(game).flatMap((orders) => {
+    if (orders.length === 0) {
       return [];
     }
-    names.push(...cards.map(({ suitIndex, rank }) => getCardName(suitIndex, rank, variant)));
-    const faces = cards.map((card) => drawCard(variant, card, pixels));
+    const faces = orders.map((order) => {
+      const card = shown[order]!;
+      names.push(getCardName(card.suitIndex, card.rank, variant));
+      const face = drawCard(variant, card, pixels);
+      face.dataset.order = `${order}`; // For the clue history.
+      return face;
+    });
     return [element('span', ...faces)];
   });
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
