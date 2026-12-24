@@ -85,9 +85,9 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-function setUp() {
+function setUp(after?: Promise<unknown>) {
   const button = new FakeButton();
-  return { button, sounds: makeSounds(button as unknown as HTMLButtonElement) };
+  return { button, sounds: makeSounds(button as unknown as HTMLButtonElement, after) };
 }
 async function tap(on?: EventTarget) {
   on?.dispatchEvent(new Event('click'));
@@ -98,6 +98,20 @@ async function tap(on?: EventTarget) {
 test('every sound has a file, and there are no others', () => {
   const names = [...EFFECTS, ...Object.keys(LOOPS)].map((name) => `./sounds/${name}.mp3`);
   expect(Object.keys(import.meta.glob('./sounds/*.mp3')).sort()).toEqual(names.sort());
+});
+
+test.each(['loads', 'fails'])('nothing is downloaded until the table %s, and then what was asked for plays', async (how) => {
+  const asked = vi.spyOn(globalThis, 'fetch');
+  let finish = () => {};
+  const table = new Promise<void>((resolve, reject) => (finish = how === 'loads' ? resolve : () => reject(new Error('offline'))));
+  const { sounds } = setUp(table);
+  sounds.loop('lake', true);
+  await tap();
+  expect(asked).not.toHaveBeenCalled();
+  finish();
+  await settle();
+  expect(asked).toHaveBeenCalledTimes(EFFECTS.length + 1);
+  expect(started).toEqual([{ file: 'lake', at: 0, loop: true }]);
 });
 
 test('nothing plays before the first tap, and loops asked for earlier start with it', async () => {

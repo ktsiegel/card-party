@@ -11,7 +11,7 @@
     "test": "vitest run",
     "agreement": "node rules-agreement.js",
     "playthrough": "node playthrough.js",
-    "build": "npm run typecheck && vite build"
+    "build": "npm run typecheck && vite build && node compress.js"
   },
   "dependencies": {
     "complete-common": "2.32.0",
