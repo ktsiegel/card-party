@@ -163,6 +163,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     },
     find: (order) => held.get(order),
     at(x, y) {
+      // Cards can have moved since the last frame.
+      for (const card of held.values()) card.updateWorldMatrix(true, false);
       raycaster.setFromCamera(new Vector2((x / picture.width) * 2 - 1, 1 - (y / picture.height) * 2), camera);
       const hit = raycaster.intersectObjects([...held.values()], false)[0]?.object;
       return [...held].find(([, card]) => card === hit)?.[0];
