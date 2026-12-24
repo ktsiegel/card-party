@@ -3,8 +3,8 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Clue mark options</title>
-    <meta name="claude:search" content="Three designs for glowing clue marks on Hanabi cards, shown on a 3D table by a lake at night. Switch between big signs, lit fireworks and paper lanterns, change the number of players, see it at laptop or phone size, and play a new clue arriving." />
+    <title>Clue marks</title>
+    <meta name="claude:search" content="Clue marks on Hanabi cards, shown on a 3D table by a lake at night. The backs of your cards show the colors and numbers they can still be, in the layout of hanab.live. Get a clue to see them change, and switch the number of players, the variant, and laptop or phone size." />
     <style>
       :root { color-scheme: dark; }
       * { box-sizing: border-box; }
@@ -20,27 +20,18 @@
       fieldset input { position: absolute; opacity: 0; }
       label:has(:checked) { background: #ffd27a; color: #1a1330; font-weight: 600; }
       :is(label:has(:focus-visible), button:focus-visible) { outline: 3px solid #fff; outline-offset: 2px; }
-      label:has(#teammates) { gap: 8px; background: none; color: inherit; font-weight: 400; padding: 0 4px; }
-      #teammates { width: 20px; height: 20px; accent-color: #ffd27a; }
       p { margin: 0; }
-      form p { flex-basis: 100%; text-align: center; }
       @media (max-width: 760px) {
         .size { display: none; }
         form { gap: 6px 8px; padding: 8px 10px 10px; font-size: 15px; }
         label, button { padding: 0 11px; }
-        form p { font-size: 14px; }
       }
     </style>
   </head>
   <body>
     <main><canvas id="scene" role="img" aria-label="Hanabi hands on a table by a lake at night, with marks on the cards that had clues"></canvas><p id="message" role="alert" hidden></p></main>
     <form hidden autocomplete="off">
-      <fieldset><legend>Design</legend>
-        <label><input type="radio" name="style" value="signs" id="s-signs" checked />A. Big signs</label>
-        <label><input type="radio" name="style" value="fireworks" id="s-fireworks" />B. Fireworks</label>
-        <label><input type="radio" name="style" value="lanterns" id="s-lanterns" />C. Lanterns</label>
-      </fieldset>
-      <button type="button" id="clue">Get a red clue</button>
+      <button type="button" id="clue">Get a blue clue</button>
       <fieldset><legend>Players</legend>
         <label title="2 players"><input type="radio" name="players" value="2" id="p2" />2</label>
         <label title="3 players"><input type="radio" name="players" value="3" id="p3" />3</label>
@@ -52,10 +43,10 @@
         <label><input type="radio" name="size" value="laptop" id="laptop" checked />Laptop</label>
         <label><input type="radio" name="size" value="phone" id="phone" />Phone</label>
       </fieldset>
-      <label><input type="checkbox" id="teammates" checked />Mark teammates’ cards too</label>
-      <p data-style="signs">The clue covers the back of the card, as large as it fits.</p>
-      <p data-style="fireworks" hidden>The silver fireworks light up in the clue’s color, as many as its number, with marks in the corners.</p>
-      <p data-style="lanterns" hidden>Each clue hangs a small paper lantern on the card.</p>
+      <fieldset><legend>Game</legend>
+        <label><input type="radio" name="variant" value="standard" id="standard" checked />Standard</label>
+        <label><input type="radio" name="variant" value="rainbow" id="rainbow" />Rainbow</label>
+      </fieldset>
     </form>
     <script type="module" src="/src/scene/clue-marks-study.ts"></script>
   </body>
