@@ -24,7 +24,7 @@ import { RIVER } from './course';
 /** The deck is built this far from its middle to its sides, then stretched to fit. */
 const RADIUS = 3;
 const THICKNESS = 0.17;
-/** Where the deck ends, as shares of its depth, and how much narrower it gets towards the back, which leaves room for the animals there. */
+/** Where the deck ends, as shares of its depth, and how much narrower it gets towards the back, which leaves room for the tubes there. */
 const [FRONT, BACK, CUT] = [0.9, 0.94, 0.5];
 /** Half its width and depth. */
 const size = uniform(new Vector2(6, 2.5));
@@ -38,7 +38,7 @@ export const whole = uniform(1);
 /** The raft's sides, front, back and cut corners: which way each faces, with x to the right or left alike, and how far out it is. */
 const edges = Array.from({ length: 4 }, () => uniform(new Vector3()));
 
-function setEdges({ x, z }: Arrangement['table']): void {
+export function setEdges({ x, z }: Arrangement['table']): void {
   const long = Math.hypot(z, CUT * x);
   [[1, 0, x], [0, 1, z * FRONT], [0, -1, z * BACK], [z / long, (-CUT * x) / long, (x * z) / long]].forEach((edge, i) => edges[i]!.value.fromArray(edge));
 }
@@ -46,6 +46,9 @@ function setEdges({ x, z }: Arrangement['table']): void {
 /** How far a point of the water is from the raft's edge. Negative under it. */
 export const fromRaft = (at: Vec2): Float =>
   edges.reduce<Float>((most, edge) => most.max(vec2(at.x.abs(), at.y).dot(edge.xy).sub(edge.z)), float(-9));
+
+/** The same, outside shaders. */
+export const roomAt = (x: number, z: number): number => Math.max(...edges.map(({ value }) => Math.abs(x) * value.x + z * value.y - value.z));
 
 /** Where the logs lie, as shares of the raft's width, and how thick they are. */
 const LOGS = [-0.8, -0.41, 0, 0.41, 0.8];
