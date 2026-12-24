@@ -2,16 +2,15 @@
 
 import { useStorage } from './connection';
 
-/** Heard once. The firework bursts when the one in the picture does. The last seven are the animals' actions, and last as long. */
+/** Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter. The last seven are the animals' actions, and last as long. */
 export const EFFECTS = [
-  'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse-shorter', 'explosion',
+  'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 /** Heard over and over until turned off: how many seconds one round takes, and how loud it is from 0 to 1. */
 export const LOOPS = {
-  fuse: { seconds: 7.5, volume: 0.25 },
   lake: { seconds: 170, volume: 0.35 },
   river: { seconds: 170, volume: 0.35 },
 } as const;
@@ -72,7 +71,7 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   }
 
   async function startLoop(name: Loop, audio: AudioContext): Promise<void> {
-    const buffer = await load(name, name === 'fuse' ? audio : new OfflineAudioContext(1, 1, LOOP_RATE));
+    const buffer = await load(name, new OfflineAudioContext(1, 1, LOOP_RATE));
     // It may have been turned off, or started by another call, in the meantime.
     if (!buffer || !wanted.has(name) || playing.has(name)) return;
     const { seconds, volume } = LOOPS[name];

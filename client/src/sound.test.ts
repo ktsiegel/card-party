@@ -103,11 +103,11 @@ test('nothing plays before the first tap, and loops asked for earlier start with
 test('a loop runs once however often it is asked for, and stops', async () => {
   const { sounds } = setUp();
   await tap();
-  for (let i = 0; i < 3; i++) sounds.loop('fuse', true);
+  for (let i = 0; i < 3; i++) sounds.loop('lake', true);
   await settle();
   await tap();
-  sounds.loop('fuse', false);
-  expect(started).toEqual([{ file: 'fuse', at: 0, loop: true, stopped: 11.5 }]);
+  sounds.loop('lake', false);
+  expect(started).toEqual([{ file: 'lake', at: 0, loop: true, stopped: 11.5 }]);
   // Off again before it has loaded.
   sounds.loop('river', true);
   sounds.loop('river', false);

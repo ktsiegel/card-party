@@ -193,13 +193,12 @@ if (stage) {
     if (!bomb.burning && !hands.moving) {
       if (bomb.strikes < seen(game).state.strikes.length) {
         bomb.strike();
-        sounds.play('fuse-shorter');
+        sounds.play('fuse');
       } else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
     const whole = !bomb.exploded;
     bomb.update(frame);
     if (whole && bomb.exploded) sounds.play('explosion');
-    sounds.loop('fuse', !bomb.exploded);
     view.camera.position.add(bomb.shake);
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
