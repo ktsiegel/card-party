@@ -249,12 +249,13 @@ impl Live {
             token,
         };
         deliver(&mut self.queues, id, Audience::Connection, &joined);
-        self.send_room(&code, now);
+        // The game comes before the room, or the page would show the lobby for a moment.
         if let Ok((room, seat)) = self.rooms.room(&connection)
             && room.game().is_some()
         {
             tell(&mut self.queues, id, seat, view(room, seat));
         }
+        self.send_room(&code, now);
         player.seat = Some(connection);
     }
 

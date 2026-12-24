@@ -147,7 +147,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('requestAnimationFrame', () => 0); // Cards wait for this to draw their pictures.
   vi.stubGlobal('document', {
-    hidden: false,
+    hidden: false, addEventListener() {},
     documentElement: new EventTarget(),
     get activeElement() {
       return focused;

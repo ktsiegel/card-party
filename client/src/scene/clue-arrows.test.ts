@@ -78,6 +78,18 @@ test('arrows are above the cards of the latest clue, until the next one or the e
   expect(marked()).toEqual([]);
 });
 
+test('an old arrow is freed', () => {
+  vi.useFakeTimers();
+  const { cards, say, show } = setUp();
+  say([clue(red, 1)]);
+  const freed = vi.fn();
+  (cards.get(1)!.children[0] as Sprite).addEventListener('dispose' as never, freed);
+  show();
+  vi.runAllTimers();
+  vi.useRealTimers();
+  expect(freed).toHaveBeenCalledOnce();
+});
+
 test('an arrow makes room for the one of the pointer', () => {
   const { covered, say, marked } = setUp();
   say([clue(red, 1, 2)]);

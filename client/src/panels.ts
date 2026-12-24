@@ -2,7 +2,7 @@
 
 import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
-import type { Connection, Game } from './connection.ts';
+import type { Connection, Game, View } from './connection.ts';
 import { element } from './element.ts';
 import { discardWidth } from './scene/table-view.ts';
 import { suitLook, suitOfColor } from './suits.ts';
@@ -158,6 +158,9 @@ function turnRow(entry: LogEntry, game: Game): HTMLElement | undefined {
 export function player(seat: number, { players, seat: yours }: Game, you: string): HTMLElement {
   return element('bdi', seat === yours ? you : players[seat]!);
 }
+
+/** Whether a player has no connection now. By name, as the room can have the seats of the next game already. */
+export const isAway = (name: string, room: View['room']): boolean => room?.players.find((each) => each.name === name)?.connected === false;
 
 /** The symbol of the clue's color, or its name if there is none. */
 export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {

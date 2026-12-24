@@ -67,7 +67,7 @@ beforeEach(() => {
     }
   }
   vi.stubGlobal('WebSocket', Socket);
-  vi.stubGlobal('document', { hidden: false });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {} });
   // Cards wait for this to draw their pictures, which needs a real page.
   vi.stubGlobal('requestAnimationFrame', () => 0);
 

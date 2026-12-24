@@ -151,7 +151,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
-    hidden: false,
+    hidden: false, addEventListener() {},
     removeEventListener() {},
     documentElement: new FakeElement('html'),
     createElement: (tag: string) => new FakeElement(tag),

@@ -54,7 +54,7 @@ let socket: { onmessage(event: { data: string }): void };
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
   vi.stubGlobal('document', {
-    hidden: false,
+    hidden: false, addEventListener() {},
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
   });
@@ -99,6 +99,16 @@ function open(game?: Game) {
     pointed: () => point.mock.lastCall![0] as number[],
   };
 }
+
+test('it says when the player whose turn it is has lost their connection', () => {
+  const { change, note } = open(gameAfter(0)); // Ana starts.
+  const room = (...away: string[]) => ({ players: ['Ben', 'Ana'].map((name) => ({ name, connected: !away.includes(name) })) }) as unknown as View['room'];
+  expect(note()).toBe('Ana’s turn');
+  change({ room: room('Ana') });
+  expect(note()).toBe('Ana’s turn (away)');
+  change({ room: room('Ben') });
+  expect(note()).toBe('Ana’s turn');
+});
 
 test('it waits while a firework is in the air', () => {
   const { hold, change, details, note } = open(gameAfter(3));

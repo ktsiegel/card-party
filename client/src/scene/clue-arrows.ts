@@ -8,7 +8,7 @@ import { CARD } from './cards';
 import type { Hands } from './hands';
 import { bobbing, type Pointer } from './pointer';
 import type { GameScene } from './scene';
-import { UNREFLECTED } from './shared';
+import { retire, UNREFLECTED } from './shared';
 import { hasSign } from './stack-signs';
 
 export interface ClueArrows {
@@ -90,7 +90,7 @@ export function makeClueArrows({ onFrame }: GameScene, hands: Pick<Hands, 'find'
 
   return {
     show(game) {
-      for (const { sprite } of arrows) sprite.removeFromParent();
+      for (const { sprite } of arrows) retire(sprite);
       arrows = [];
       const clue = game?.state.clues.at(-1);
       if (!clue || game!.state.turn.currentPlayerIndex === undefined) return;

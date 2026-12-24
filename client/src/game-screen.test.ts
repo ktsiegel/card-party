@@ -15,7 +15,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -24,11 +24,12 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, play, parts } = v
   arrange: vi.fn(),
   seat: vi.fn(),
   setTurn: vi.fn(),
+  setAway: vi.fn(),
   play: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, play, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -43,7 +44,7 @@ vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unkn
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
-vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));
+vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed) }));
 vi.mock('./ending.ts', async (original) => ({
   ...(await original<object>()),
   showEnding(feed: Connection, _: unknown, __: unknown, leave: () => void) {
@@ -117,7 +118,7 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
   const steps: ((frame: Frame) => void)[] = [];
   const setting = { darkWood: new MeshStandardNodeMaterial(), arrange: settle };
@@ -429,6 +430,11 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   say(goOn(moves[1]));
   expect(setTurn).toHaveBeenLastCalledWith(0);
   expect(seat).toHaveBeenCalledOnce();
+  expect(setAway).toHaveBeenLastCalledWith([]);
+  const [cleo, ...others] = players;
+  say({ type: 'room', seat: 2, players: [{ ...cleo!, connected: false }, ...others], host: 1, variant: 'r', setting: 'river' });
+  expect(setAway).toHaveBeenLastCalledWith([1]);
+  expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
   expect(play).toHaveBeenLastCalledWith(1, 'wave');
   expect(hear).toHaveBeenLastCalledWith('wave');
@@ -453,6 +459,25 @@ test('says when a move was refused, and when the connection is lost', () => {
   const forget = vi.spyOn(connection, 'forgetSeat');
   parts.leave(); // Another tab may be in the seat.
   expect(forget).not.toHaveBeenCalled();
+});
+
+test('says when a move got lost with the connection, but not when it arrived', () => {
+  const reconnect = (move: number) => {
+    socket.onclose();
+    vi.advanceTimersByTime(60_000);
+    enter();
+    say(startAt(move));
+  };
+  const move = { type: 'move', game: 7, action: { type: 'play', order: 5 } } as unknown as Parameters<Connection['send']>[0];
+  say(startAt(1));
+  reconnect(1);
+  expect(trouble.textContent).toBe('');
+  parts.actions.send(move);
+  reconnect(1);
+  expect(trouble.textContent).toMatch('didn’t go through');
+  parts.actions.send(move);
+  reconnect(2);
+  expect(trouble.textContent).toBe('');
 });
 
 test('fireworks keep clear of the panels as they are, and the moon of the most room they take', () => {
