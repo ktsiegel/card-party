@@ -38,7 +38,7 @@ export function makeReeds(): Mesh {
   const width = mix(up.pow(2.5).oneMinus().mul(0.055), cattail, head);
   material.positionNode = vec3(at.x.add(turn.cos().mul(bend)).add(positionGeometry.x.mul(width)), at.y.sub(0.12).add(up.mul(size)).sub(bend.mul(lean).mul(0.4)), at.z.add(turn.sin().mul(bend)));
   const high = varying(up);
-  const leaf = mix(tint('#101c08'), mix(tint('#5d6a1c'), tint('#9a7a24'), varying(seed)), high.pow(1.3));
+  const leaf = mix(tint('#101c08'), mix(tint('#5d6a1c'), tint('#9a7a24'), varying(seed)), high.max(0).pow(1.3));
   const brown = smoothstep(0.71, 0.73, high).mul(smoothstep(0.95, 0.94, high)).mul(varying(head));
   material.colorNode = inAir(mix(leaf, tint('#3a1c0a'), brown));
   return mesh;

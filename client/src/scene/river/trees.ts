@@ -66,19 +66,17 @@ function treeShape(masses: [at: Point, size: Point, hanging?: true][], cards: nu
   const parts: BufferGeometry[] = [];
   /** `shade` is how open to the sky each point is. A texture place at the middle of a clump is solid. */
   const add = (part: BufferGeometry, normalAt: (point: Vector3) => Vector3, shade: (point: Vector3) => number, leafy: number, corners: Vector2[] = []): void => {
-    const order = part.index!.array;
-    const flat = part.toNonIndexed();
-    flat.setAttribute('aCorner', new Float32BufferAttribute([...order].flatMap((i) => [corners[i]?.x ?? 0, corners[i]?.y ?? 0]), 2));
-    const position = flat.getAttribute('position');
+    const position = part.getAttribute('position');
+    part.setAttribute('aCorner', new Float32BufferAttribute(Array.from({ length: position.count }, (_, i) => [corners[i]?.x ?? 0, corners[i]?.y ?? 0]).flat(), 2));
     const [normals, shades]: [number[], number[]] = [[], []];
     for (let i = 0; i < position.count; i++) {
       const point = new Vector3().fromBufferAttribute(position, i);
       normals.push(...normalAt(point).toArray());
       shades.push(shade(point), leafy);
     }
-    flat.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-    flat.setAttribute('aShade', new Float32BufferAttribute(shades, 2));
-    parts.push(flat);
+    part.setAttribute('normal', new Float32BufferAttribute(normals, 3));
+    part.setAttribute('aShade', new Float32BufferAttribute(shades, 2));
+    parts.push(part);
   };
   const total = masses.reduce((sum, [, size]) => sum + size[0] * size[1], 0);
   for (const [at, size, hanging] of masses) {
@@ -86,10 +84,12 @@ function treeShape(masses: [at: Point, size: Point, hanging?: true][], cards: nu
     const reach = new Vector3(...size);
     const round = (point: Vector3): Vector3 => point.clone().sub(center).divide(reach).normalize().lerp(point.clone().sub(middle).normalize(), 0.35).normalize();
     const open = (point: Vector3): number => Math.max(0.05, Math.min(1, 0.5 + ((point.y - at[1]) / size[1]) * 0.45));
-    const core = mergeVertices(new IcosahedronGeometry(0.85, 0)).scale(...size).translate(...at);
-    const { count } = core.getAttribute('position');
-    core.setAttribute('uv', new Float32BufferAttribute(new Float32Array(count * 2).map((_, i) => (i % 2 ? 0.5 : 0.25)), 2));
-    if (!hanging) add(core, round, (point) => open(point) * 0.5, 1);
+    if (!hanging) {
+      const core = mergeVertices(new IcosahedronGeometry(0.85, 0)).scale(...size).translate(...at);
+      const { count } = core.getAttribute('position');
+      core.setAttribute('uv', new Float32BufferAttribute(new Float32Array(count * 2).map((_, i) => (i % 2 ? 0.5 : 0.25)), 2));
+      add(core, round, (point) => open(point) * 0.5, 1);
+    }
     for (let i = 0; i < Math.round((cards * size[0] * size[1]) / total); i++) {
       const y = 1 - ((i + 0.5) / ((cards * size[0] * size[1]) / total)) * (hanging ? 1 : 1.75);
       const angle = i * 2.4 + random() * 0.5;
@@ -159,7 +159,7 @@ export function makeTrees(): Mesh[] {
     const { mesh, material, at, size, look } = alongBanks(kind === 'oak' ? oak : willow, places, looks);
     material.side = DoubleSide;
     const shade = attribute('aShade', 'vec2');
-    const breeze = time.mul(0.7).add(look.x.mul(3)).add(positionGeometry.x.mul(4)).sin().mul(positionGeometry.y.pow(2)).mul(kind === 'oak' ? 0.006 : 0.012);
+    const breeze = time.mul(0.7).add(look.x.mul(3)).add(positionGeometry.x.mul(4)).sin().mul(positionGeometry.y.pow2()).mul(kind === 'oak' ? 0.006 : 0.012);
     const rooted = at.add(spun(positionGeometry.add(vec3(breeze, 0, 0)), look.x).mul(size));
     const toViewer = normalize(cameraPosition.sub(rooted));
     const right = normalize(vec3(0, 1, 0).cross(toViewer));
