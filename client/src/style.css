@@ -492,10 +492,6 @@ body {
     min-height: 7.5rem;
     max-height: none;
   }
-  /* With both, they would reach the cards. */
-  #clues[open] ~ #turns[open] {
-    display: none;
-  }
 }
 /* Beside that heading, as there is no room below the discards. */
 @media (max-height: 500px) {
