@@ -70,7 +70,8 @@ const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
 export function showGame(connection: Connection, scene: GameScene, canvas: HTMLCanvasElement): void {
   const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
   const [discards, giving, trouble] = [find('discards'), find('giving'), find('trouble')];
-  const lists = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')] as const;
+  const [turns, clues] = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')];
+  const panels = [discards, clues, turns, giving];
   /** Where the panel for giving a clue was on your last turn. */
   let asked: DOMRect | undefined;
 
@@ -170,15 +171,17 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
-    fireworks.arrange(game ? [...lists, giving].filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
+    fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
     if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky });
-    // The panels change with every turn, but the moon stays: it keeps clear of the longest lists, and of giving a clue.
+    // The panels change with every turn, but the moon stays: it keeps clear of the most room
+    // that the sides take, and of giving a clue.
     if (!giving.hidden && !giving.querySelector('details')!.hidden) asked = giving.getBoundingClientRect();
-    const longest = lists.map((list) => {
-      const { left, top, right } = list.getBoundingClientRect();
-      return { left, top, right, bottom: top + parseFloat(getComputedStyle(list).maxHeight) };
+    const height = parseFloat(getComputedStyle(discards).maxHeight);
+    const sides = [discards, clues].map((panel) => {
+      const { left, top, right } = panel.getBoundingClientRect();
+      return { left, top, right, bottom: top + height };
     });
-    table.show(game.players.length, { panels: asked ? [...longest, asked] : longest });
+    table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
   function update(): void {
@@ -241,8 +244,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showPanels(landed, discards, lists[0], find('clues-left'));
-  showClues(landed, lists[1], discards, canvas, pointer);
+  showPanels(landed, discards, turns, find('clues-left'));
+  showClues(landed, clues, discards, canvas, pointer);
   showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), seats.play);
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
@@ -252,7 +255,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   });
 
   const sizes = new ResizeObserver(layTable);
-  for (const panel of [...lists, giving]) sizes.observe(panel);
+  for (const panel of panels) sizes.observe(panel);
   window.addEventListener('hashchange', update);
   window.addEventListener('resize', () => {
     asked = undefined;

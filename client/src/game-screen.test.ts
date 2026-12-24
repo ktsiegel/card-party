@@ -65,11 +65,12 @@ const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: '
 const trouble = { textContent: '' };
 let connection: Connection;
 /** The panels at the top. Giving a clue is one line on someone else’s turn. */
-const [turns, clues, details] = [{ hidden: true }, { hidden: true }, { hidden: true }];
+const [discards, clues, turns, details] = [{ hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }];
 const at = (left: number, bottom: number) => ({ left, top: 16, right: left + 200, bottom });
 const panels: Record<string, Pick<HTMLElement, 'hidden'> & { querySelector?: () => { hidden: boolean }; getBoundingClientRect: () => ReturnType<typeof at> }> = {
-  '#turns': Object.assign(turns, { getBoundingClientRect: () => at(0, 60) }),
+  '#discards': Object.assign(discards, { getBoundingClientRect: () => at(0, 60) }),
   '#clues': Object.assign(clues, { getBoundingClientRect: () => at(800, 60) }),
+  '#turns': Object.assign(turns, { getBoundingClientRect: () => at(800, 90) }),
   '#giving': { hidden: true, querySelector: () => details, getBoundingClientRect: () => at(400, details.hidden ? 50 : 150) },
 };
 const settle = vi.fn();
@@ -274,9 +275,9 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
     return [arrange, settle].map((mock) => mock.mock.lastCall![0]);
   };
   const longest = [at(0, 256), at(800, 256)];
-  expect(seen(true)).toEqual([[at(0, 60), at(800, 60), at(400, 50)], expect.objectContaining({ panels: longest })]);
+  expect(seen(true)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 50)], expect.objectContaining({ panels: longest })]);
   const moon = expect.objectContaining({ panels: [...longest, at(400, 150)] });
-  expect(seen(false)).toEqual([[at(0, 60), at(800, 60), at(400, 150)], moon]);
+  expect(seen(false)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 150)], moon]);
   expect(seen(true)[1]).toEqual(moon); // It doesn't move with the turns.
   window.dispatchEvent(new Event('resize'));
   step(0);

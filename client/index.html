@@ -24,6 +24,10 @@
     <p id="restart-note" role="status"></p>
     <p id="trouble" role="status"></p>
     <div id="panels">
+      <div id="discards" role="img" hidden>
+        <p>Discards</p>
+        <div></div>
+      </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
         <details open>
@@ -35,33 +39,29 @@
           </form>
         </details>
       </section>
-      <details id="clues" open hidden>
-        <summary>Clues</summary>
-        <div role="group" aria-label="Clues for one card">
-          <button type="button" aria-label="Previous card">‹</button>
-          <select aria-label="Card">
-            <option value="">All cards</option>
-          </select>
-          <button type="button" aria-label="Next card">›</button>
-        </div>
-        <p role="status"></p>
-        <ol></ol>
-      </details>
-      <details id="turns" open hidden>
-        <summary>Turns</summary>
-        <ol></ol>
-      </details>
-    </div>
-    <div id="dock">
-      <details id="moves" open hidden>
-        <summary>Moves</summary>
-        <div role="group" aria-label="Moves for your animal"></div>
-      </details>
-      <div id="discards" role="img" hidden>
-        <p>Discards</p>
-        <div></div>
+      <div id="history">
+        <details id="clues" open hidden>
+          <summary>Clues</summary>
+          <div role="group" aria-label="Clues for one card">
+            <button type="button" aria-label="Previous card">‹</button>
+            <select aria-label="Card">
+              <option value="">All cards</option>
+            </select>
+            <button type="button" aria-label="Next card">›</button>
+          </div>
+          <p role="status"></p>
+          <ol></ol>
+        </details>
+        <details id="turns" hidden>
+          <summary>Turns</summary>
+          <ol></ol>
+        </details>
       </div>
     </div>
+    <details id="moves" open hidden>
+      <summary>Moves</summary>
+      <div role="group" aria-label="Moves for your animal"></div>
+    </details>
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
