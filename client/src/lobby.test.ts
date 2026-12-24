@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import examples from '../../messages/examples.json';
 import { connect } from './connection.ts';
 import { showLobby } from './lobby.ts';
-import type { ServerMessage } from './messages.ts';
+import { clientMessageSchema, type ServerMessage } from './messages.ts';
+import { VARIANT_GROUPS } from './variants.ts';
 
 /** The little of the DOM that the lobby uses. It has no way to read HTML, so using one fails. */
 class FakeElement {
@@ -16,6 +17,8 @@ class FakeElement {
   click = () => {};
   readonly focus = vi.fn();
   readonly select = vi.fn();
+  scrollTop = 0;
+  readonly scrollIntoView = vi.fn();
   set innerHTML(_: string) {
     throw new Error('Names must never be HTML.');
   }
@@ -191,6 +194,63 @@ test('makes way for the game', () => {
   open(room(0, [ana, ben]));
   say(examples.server.find(({ type }) => type === 'gameStarted') as ServerMessage);
   expect(lobby.hidden).toBe(true);
+});
+
+test('the host picks a variant, and the others see it', () => {
+  const variants = VARIANT_GROUPS.flatMap((group) => group.variants);
+  expect(variants).toHaveLength(62);
+  for (const { recipe, line } of variants) {
+    expect(line, recipe).not.toBe('');
+    expect(clientMessageSchema.safeParse({ type: 'chooseVariant', variant: recipe }).success).toBe(true);
+  }
+
+  open(room(0, [ana, ben]));
+  const list = part('#variants');
+  const options = () =>
+    (part('#variant-list').children as FakeElement[])
+      .filter(({ hidden }) => !hidden)
+      .flatMap(({ children }) => (children as FakeElement[]).slice(1).filter(({ hidden }) => !hidden));
+  const names = () => options().map(({ children }) => (children[0] as FakeElement).textContent);
+  expect([part('#rules-title').textContent, part('#variant b').textContent]).toEqual(['Variant', 'No Variant']);
+  part('#variant').click();
+  expect([list.open, options().length]).toEqual([true, 62]);
+  expect(options()[0]!.focus).toHaveBeenCalledOnce();
+  part('#variant-list').scrollTop = 300;
+  part('#find').value = ' Rainbow  sixth';
+  part('#find').click(); // Stands for typing.
+  expect(names()).toEqual(['Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
+  expect(part('#variant-list').scrollTop).toBe(0);
+  part('#find').value = 'rainbow?';
+  part('#find').click();
+  expect([names(), part('#none').textContent]).toEqual([[], 'No variant matches. Try a shorter word.']);
+  part('#variant').click();
+  expect([options().length, part('#none').textContent]).toEqual([62, '']);
+  options().find(({ textContent }) => textContent.startsWith('Duck'))!.click();
+  expect([list.open, sent]).toEqual([false, [{ type: 'chooseVariant', variant: 'r-y-g-b-p_duck' }]]);
+
+  // Someone else becomes the host while the list is open.
+  part('#variant').click();
+  say({ ...room(0, [ana, ben], 1), variant: 'r-y-g-b-p_duck' });
+  expect(list.open).toBe(false);
+  part('#variant').click();
+  expect([list.open, part('#variant').attributes.get('aria-disabled')]).toEqual([false, 'true']);
+  expect([part('#rules-title').textContent, part('#variant b').textContent]).toEqual(['<b>Ben</b>’s variant', 'Duck']);
+
+  // An open list would block the page.
+  const link = () => {
+    address.hash = '#ABCDEF';
+    window.dispatchEvent(new Event('hashchange'));
+  };
+  for (const change of [link, () => socket.onclose()]) {
+    address.hash = '';
+    open(room(0, [ana, ben]));
+    part('#variant').click();
+    expect(part('#variants').open).toBe(true);
+    change();
+    expect(part('#variants').open).toBe(false);
+  }
+  part('#variant').click(); // Still not connected.
+  expect(part('#variants').open).toBe(false);
 });
 
 test('only someone who comes back is asked whether it is them', () => {
