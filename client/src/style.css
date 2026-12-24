@@ -1775,6 +1775,15 @@ body {
   font-size: 0.8125rem;
   pointer-events: auto;
 }
+/* As much space above the letters as below. */
+#restart,
+#leave {
+  text-box: trim-both cap alphabetic;
+}
+/* For browsers without `text-box`: 1.5 lines of this size end on half a pixel, which moves the text up. */
+#restart {
+  line-height: 1.25rem;
+}
 #how {
   max-width: min(9rem, 100vw - 16.25rem);
   overflow: hidden;
