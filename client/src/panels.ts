@@ -4,12 +4,11 @@ import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type Lo
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
 import { element } from './element.ts';
+import { yourCardWidth } from './scene/table-view.ts';
 import { suitLook, suitOfColor } from './suits.ts';
 
-/** Their width in CSS pixels, in the biggest windows. */
-const CARD_WIDTH = 36;
-/** With more discards than this, the cards of a suit overlap. */
-const MANY = 10;
+/** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
+const ROWS = [0.55, 0.75, 0.95];
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
@@ -43,16 +42,26 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     shown = game;
   };
   turns.addEventListener('toggle', scrollToNewest);
+  const fit = () => {
+    if (shown) fitDiscards(discards, shown);
+  };
+  addEventListener('resize', fit);
+  // On phones, their room depends on the panel for giving a clue.
+  const sizes = new ResizeObserver(fit);
+  for (const element of [discards, discards.parentElement!]) sizes.observe(element);
   connection.subscribe(update);
   update();
 }
 
-/** Answers whether a list is at its end, or was before the window changed its height. */
+/** Keeps a list that is at its end there while its height changes. Answers whether it is, or was before that. */
 export function watchEnd(list: HTMLElement): () => boolean {
   const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 10;
   let last = true;
-  // A lower window moves the end, but scrolls nothing.
+  // A lower list moves the end, but scrolls nothing.
   list.addEventListener('scroll', () => (last = atEnd()));
+  new ResizeObserver(() => {
+    if (last) list.scrollTop = list.scrollHeight;
+  }).observe(list);
   return () => last || atEnd();
 }
 
@@ -61,27 +70,48 @@ export function sortedDiscards({ state, shown }: Game): number[][] {
   return state.discardStacks.map((stack) => stack.toSorted((a, b) => shown[a]!.rank - shown[b]!.rank));
 }
 
-/** All that were discarded, and the wrong cards that were played. The rules keep those in "Throw It in a Hole" apart. */
+/**
+ * All that were discarded, and the wrong cards that were played, with the newest highlighted. The rules keep failed plays
+ * in "Throw It in a Hole" apart.
+ */
 export function showDiscards(panel: HTMLElement, game: Game): void {
-  const { shown, variant } = game;
-  const pixels = Math.round(CARD_WIDTH * Math.max(1, devicePixelRatio));
+  const { shown, state, variant } = game;
+  const pixels = Math.round(yourCardWidth(innerWidth, innerHeight, game.players.length) * Math.max(1, devicePixelRatio));
   const names: string[] = [];
-  const groups = sortedDiscards(game).flatMap((orders) => {
+  const sorted = sortedDiscards(game);
+  const all = sorted.flat();
+  const newest = state.log
+    .flatMap((entry) => ((entry.type === 'play' || entry.type === 'discard') && all.includes(entry.action.order) ? entry.action.order : []))
+    .at(-1);
+  const groups = sorted.flatMap((orders) => {
     if (orders.length === 0) {
       return [];
     }
     const faces = orders.map((order) => {
       const card = shown[order]!;
-      names.push(getCardName(card.suitIndex, card.rank, variant));
+      names.push(`${getCardName(card.suitIndex, card.rank, variant)}${order === newest ? ' (newest)' : ''}`);
       const face = drawCard(variant, card, pixels);
       face.dataset.order = `${order}`; // For the clue history.
+      face.classList.toggle('newest', order === newest);
       return face;
     });
     return [element('span', ...faces)];
   });
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
-  panel.classList.toggle('many', names.length > MANY);
   panel.querySelector('div')!.replaceChildren(...groups);
+  fitDiscards(panel, game);
+}
+
+/** As big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */
+function fitDiscards(panel: HTMLElement, { players }: Game): void {
+  panel.style.setProperty('--card', `${yourCardWidth(innerWidth, innerHeight, players.length)}px`);
+  panel.classList.remove('many');
+  for (const rows of ROWS) {
+    if (panel.scrollHeight <= panel.clientHeight) break;
+    panel.classList.add('many');
+    panel.style.setProperty('--rows', `${rows}`);
+  }
+  panel.querySelector('.newest')?.scrollIntoView({ block: 'nearest' });
 }
 
 /** A number, over one small lantern for each clue the team can have. */

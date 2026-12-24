@@ -998,8 +998,10 @@ body {
   outline-offset: 1px;
 }
 #discards {
-  --card: 2.25rem;
-  width: min(18.5rem, 100%);
+  /* panels.ts sets `--card`, the width of a card. */
+  width: fit-content;
+  min-width: min(8.5rem, 100%);
+  max-width: 100%;
   max-height: var(--side);
   overflow-y: auto;
   pointer-events: auto;
@@ -1025,6 +1027,10 @@ body {
   height: auto;
   border-radius: 0.2rem;
 }
+#discards .newest {
+  outline: 2px solid #ffb45c;
+  box-shadow: 0 0 0.6rem 0.15rem #ff8a2c;
+}
 #discards .picked {
   position: relative;
   outline: 3px solid #fff;
@@ -1036,12 +1042,22 @@ body {
 #discards:has(.clued) canvas:not(.clued) {
   opacity: 0.4;
 }
-/* Each card still shows its number and symbol. */
-#discards.many {
-  --card: 1.75rem;
+/* Each card still shows its number, and its color. */
+#discards.many div {
+  --under: calc(var(--card) * 0.55);
+  --above: calc(var(--card) * var(--rows));
+  gap: 0;
+  padding: var(--above) 0 0 var(--under);
 }
-#discards.many canvas + canvas {
-  margin-left: calc(var(--card) * -0.55);
+#discards.many span {
+  display: contents;
+}
+#discards.many canvas {
+  margin: calc(var(--above) * -1) 0 0 calc(var(--under) * -1);
+}
+/* All of the newest one's upper part shows. */
+#discards.many .newest {
+  margin-right: var(--under);
 }
 /* At the top center, between the discards and the clue history (C46). */
 #giving {
@@ -1398,13 +1414,8 @@ body {
   #moves:not([open]) {
     width: 3.25rem;
   }
-  #discards,
-  #discards.many {
-    --card: 1.4rem;
+  #discards {
     padding: 0.3rem 0.5rem;
-  }
-  #discards.many {
-    --card: 1.2rem;
   }
   /* Clear of the end of the game, on a phone held sideways. */
   #clues-left div {
@@ -1421,16 +1432,32 @@ body {
   #clues[open]:has(.one) + #turns {
     display: none;
   }
-  /* A finger may land up to 44 pixels from the top. */
+  /* Closed, the turns are beside the heading of the clues, which leaves the list more room. */
+  #history:has(#turns:not([open])) {
+    position: relative;
+    --heading: 0rem;
+  }
+  #history > #clues:not([open]) {
+    width: min(18.5rem, 100%);
+  }
   #turns:not([open]) {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    right: 0;
+    width: auto;
+    border-color: transparent;
+    background: none;
     overflow: visible;
   }
   #turns:not([open]) summary {
     border-radius: 0.55rem;
+    background: none;
   }
+  /* A finger may land above it. Below it are the clues. */
   #turns:not([open]) summary::before {
     position: absolute;
-    inset: 0 0 -1.05rem;
+    inset: -0.9rem 0 0;
     content: '';
   }
 }
@@ -1480,6 +1507,14 @@ body {
   #panels {
     --side: max(6.5rem, 43dvh - 13rem);
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* While giving a clue is only one line, the others take its room. */
+  #panels:not(:has(#giving details[open]:not([hidden]))) {
+    --side: calc(max(6.5rem, 43dvh - 13rem) + 9.5rem);
+  }
+  #panels:not(:has(#giving details[open]:not([hidden]))) #clues[open]:not(:has(.one)):has(+ #turns[open]),
+  #panels:not(:has(#giving details[open]:not([hidden]))) #clues[open] + #turns[open] {
+    max-height: calc(var(--side) / 2);
   }
   #history {
     grid-area: 1 / 2;
@@ -1859,10 +1894,6 @@ body {
   /* Beside the names in the middle. */
   :is(#clues, #turns) {
     width: min(12.5rem, 100%);
-  }
-  #discards,
-  #discards.many {
-    --card: 1.2rem;
   }
   #moves {
     bottom: max(0.4rem, var(--safe-bottom));
