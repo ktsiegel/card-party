@@ -3,7 +3,7 @@
 import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueName, isCardTouchedByClue, type MsgClue, newColorClue, newRankClue, type PlayerIndex } from '@hanabi-live/game';
 import type { Connection, Game, View } from './connection.ts';
 import { element } from './element.ts';
-import { clueIcon, player } from './panels.ts';
+import { clueIcon, isAway, player } from './panels.ts';
 
 /** A clue that the variant has, for one player. */
 export interface Choice {
@@ -46,6 +46,8 @@ export function showGiving(
   let game: Game | undefined;
   let handled = connection.view().latest;
   let status: View['status'] | undefined;
+  /** Whose turn it is has lost their connection. */
+  let away = false;
   let receiver: PlayerIndex | undefined;
   let picked: number | undefined;
   /** Waiting for the server, so that a second press can't send another move. */
@@ -108,7 +110,7 @@ export function showGiving(
     }
     const name = (seat: number) => player(seat, game!, 'You');
     const say = (...text: (Node | string)[]) => note.replaceChildren(...text);
-    if (current !== game.seat) say(name(current), '’s turn');
+    if (current !== game.seat) say(name(current), away ? '’s turn (away)' : '’s turn');
     else if (held) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more.');
     else if (receiver === undefined) say(); // The open panel says enough.
@@ -130,13 +132,16 @@ export function showGiving(
   details.addEventListener('toggle', refresh);
 
   const update = () => {
-    const { game: next, latest, status: now } = connection.view();
+    const { game: next, latest, status: now, room } = connection.view();
     const refused = latest !== handled && latest?.type === 'error';
     handled = latest;
-    if (next === game && now === status && !refused) {
+    const current = next?.state.turn.currentPlayerIndex;
+    const gone = !!next && typeof current === 'number' && isAway(next.players[current]!, room);
+    if (next === game && now === status && gone === away && !refused) {
       return; // Someone waved, say. Screen readers would read the note again.
     }
     status = now;
+    away = gone;
     if (refused) {
       sent = false; // It's still your turn.
     }

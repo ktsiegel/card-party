@@ -10,11 +10,11 @@
 //!
 //! The same file has the players' feedback, in a table of its own that nothing here ever deletes from.
 //!
-//! For later parts:
-//! - The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake,
-//!   and the errors here never quote a row.
-//! - C15: a damaged page can make saves fail, even of other games. If `open` fails, or a save fails
-//!   because the file is corrupt, log that clearly. The owner then moves the file aside and restarts.
+//! The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake, and
+//! the errors here never quote a row.
+//!
+//! A damaged page can make saves fail, even of other games. If the log says that the file is corrupt,
+//! the owner moves it aside and restarts the server.
 
 use crate::feedback::{Entry, Feedback};
 use crate::messages::{Avatar, Name, SeatToken, Setting};

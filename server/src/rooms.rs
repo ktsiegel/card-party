@@ -24,28 +24,23 @@
 //! restarts, `restore` rebuilds the rooms of all saved games, and players reconnect with their tokens.
 //! Lobbies aren't saved.
 //!
-//! For C15 (live server):
-//! - `G` is `GameSession`. Give `Rooms::new` a function that says whether its `status()` is
-//!   `Finished`.
-//! - Keep one `Rooms` and its `SavedGames` behind one lock, and use them in `spawn_blocking`, as saving
-//!   blocks. Save a new game inside `deal`, and each move while still holding the lock.
-//! - Make the messages, and put them in each connection's queue, before releasing the lock.
-//!   Otherwise the events of a move could overtake `gameStarted`.
-//! - A panic while holding the lock leaves every room usable. So carry on with a poisoned lock
-//!   (`PoisonError::into_inner`). Otherwise one bad game would stop all the others.
-//! - When the server starts, call `restore`, and log what it returns.
-//! - Every minute, call `Rooms::delete_expired`, and then `SavedGames::delete_expired` with whether
-//!   `room_by_code` finds the code. That second one is for saves without a room, such as damaged ones.
-//!   Call it even if the first one fails, and log both errors.
-//! - Always call `disconnect` when a connection ends, also when its task fails. Otherwise its player
-//!   looks connected, and the room stays, until the server restarts.
-//! - Send `room` again when `HOLD` has passed since a `disconnect`, as the host may have changed.
+//! What the callers, `live` and `socket`, take care of:
+//! - One lock holds the `Rooms` and its `SavedGames`. They are used in `spawn_blocking`, as saving
+//!   blocks. A new game is saved inside `deal`, and each move while still holding the lock.
+//! - Messages are put in each connection's queue before the lock is released. Otherwise the events
+//!   of a move could overtake `gameStarted`.
+//! - A panic while holding the lock leaves every room usable, so a poisoned lock is still used.
+//!   Otherwise one bad game would stop all the others.
+//! - Every minute, `Rooms::delete_expired` runs, and then `SavedGames::delete_expired`, also if the
+//!   first one fails. That second one is for saves without a room, such as damaged ones.
+//! - `disconnect` is always called when a connection ends, also when its task fails. Otherwise its
+//!   player would look connected, and the room would stay, until the server restarts.
+//! - `room` is sent again when `HOLD` has passed since a `disconnect`, as the host may have changed.
 //!   The room can be gone by then.
-//! - A browser plays one game at a time. It may create or join another room, but if that succeeds,
-//!   always call `leave` on its old `Connection`. After `disconnect`, the old room could still deal
-//!   them in.
-//! - After a start or restart, send everyone `room` and then `gameStarted`, as the seats have changed.
-//!   For `restarted`, look up the player's seat before calling `restart`.
+//! - A browser plays one game at a time. If it creates or joins another room, `leave` is called on
+//!   its old `Connection`. After `disconnect`, the old room could still deal them in.
+//! - After a start or restart, everyone is sent `room` and then `gameStarted`, as the seats have
+//!   changed. For `restarted`, the player's seat is looked up before calling `restart`.
 //! - `join` limits guesses at codes. Don't answer in any other way whether a code exists.
 
 use crate::join_limiter::{Blocked, JoinLimiter};

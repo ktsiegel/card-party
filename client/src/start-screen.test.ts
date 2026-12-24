@@ -80,7 +80,7 @@ beforeEach(() => {
   vi.stubGlobal('location', address);
   vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('history', { replaceState: () => (address.hash = '') });
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {} });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {} });
   vi.stubGlobal('WebSocket', class {
     static readonly OPEN = 1;
     readyState = 1;
