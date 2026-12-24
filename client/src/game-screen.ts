@@ -15,6 +15,7 @@ import { showRules } from './rules-panel.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
+import { makeClueArrows } from './scene/clue-arrows.ts';
 import { makeFireworks } from './scene/fireworks.ts';
 import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
@@ -96,6 +97,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const fireworks = makeFireworks(scene);
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
+  const clueArrows = makeClueArrows(scene, hands, pointer);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
 
@@ -258,6 +260,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       // The blast shakes the camera more from close by.
       if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });
+      clueArrows.show(game);
       showPieces();
     }
     const animals = game ? animalsOf(game, view.room) : [];

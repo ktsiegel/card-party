@@ -27,6 +27,7 @@ class FakeElement {
   readonly classes = new Set<string>();
   readonly classList = {
     toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)),
+    add: (name: string) => this.classes.add(name),
     remove: (name: string) => this.classes.delete(name),
   };
   readonly attributes = new Map<string, string>();
@@ -110,7 +111,7 @@ function open(change = (view: View) => view) {
   panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
   const canvas = new FakeElement('canvas');
-  const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn() };
+  const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);

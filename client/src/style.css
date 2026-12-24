@@ -956,14 +956,15 @@ body {
 /* Each card still shows its number, and its color. */
 #discards.many div {
   --under: calc(var(--card) * 0.55);
+  --above: calc(var(--card) * var(--rows));
   gap: 0;
-  padding: var(--under) 0 0 var(--under);
+  padding: var(--above) 0 0 var(--under);
 }
 #discards.many span {
   display: contents;
 }
 #discards.many canvas {
-  margin: calc(var(--under) * -1) 0 0 calc(var(--under) * -1);
+  margin: calc(var(--above) * -1) 0 0 calc(var(--under) * -1);
 }
 /* All of the newest one's upper part shows. */
 #discards.many .newest {
@@ -1358,16 +1359,16 @@ body {
     width: auto;
     border-color: transparent;
     background: none;
-    /* A finger may land up to 44 pixels from the top. */
     overflow: visible;
   }
   #turns:not([open]) summary {
     border-radius: 0.55rem;
     background: none;
   }
+  /* A finger may land above it. Below it are the clues. */
   #turns:not([open]) summary::before {
     position: absolute;
-    inset: 0 0 -1.05rem;
+    inset: -0.9rem 0 0;
     content: '';
   }
 }
@@ -1422,7 +1423,7 @@ body {
   #panels:not(:has(#giving details[open]:not([hidden]))) {
     --side: calc(max(6.5rem, 43dvh - 13rem) + 9.5rem);
   }
-  #panels:not(:has(#giving details[open]:not([hidden]))) #clues[open]:has(+ #turns[open]),
+  #panels:not(:has(#giving details[open]:not([hidden]))) #clues[open]:not(:has(.one)):has(+ #turns[open]),
   #panels:not(:has(#giving details[open]:not([hidden]))) #clues[open] + #turns[open] {
     max-height: calc(var(--side) / 2);
   }

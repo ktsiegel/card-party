@@ -24,7 +24,8 @@ class FakeElement {
   readonly styles = new Map<string, string>();
   readonly dataset = {};
   readonly classes = new Set<string>();
-  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), remove: (name: string) => this.classes.delete(name) };
+  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
+  readonly scrollIntoView = vi.fn();
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
   readonly listeners = new Map<string, () => void>();
@@ -41,8 +42,9 @@ class FakeElement {
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
   }
-  querySelector(tag: string) {
-    return this.children.find((child) => typeof child !== 'string' && child.tag === tag);
+  querySelector(selector: string): FakeElement | undefined {
+    const inside = this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.querySelector(selector)]));
+    return inside.find((child) => child?.tag === selector || child?.classes.has(selector.slice(1)));
   }
   addEventListener(name: string, listener: () => void) {
     this.listeners.set(name, listener);
@@ -240,6 +242,12 @@ test('the discards are as big as your own cards, also after the window changes',
   say(start(moves));
   expect(discards.styles.get('--card')).toBe(`${yourCardWidth(1280, 800, 3)}px`);
   expect(discards.classes).toContain('many'); // They don't fit side by side.
+  // The newest stays in sight when there is less room, as when it is your turn on a phone.
+  const newest = discards.querySelector('.newest')!;
+  expect(newest.dataset).toEqual({ order: '38' });
+  newest.scrollIntoView.mockClear();
+  discards.resize(90);
+  expect(newest.scrollIntoView).toHaveBeenCalled();
   discards.resize(500);
   expect(discards.classes).not.toContain('many');
   vi.stubGlobal('innerWidth', 390);

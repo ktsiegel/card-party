@@ -4,8 +4,10 @@ import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type Lo
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
 import { yourCardWidth } from './scene/table-view.ts';
-import { suitLook } from './suits.ts';
+import { suitLook, suitOfColor } from './suits.ts';
 
+/** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
+const ROWS = [0.55, 0.75, 0.95];
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
@@ -39,7 +41,9 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     shown = game;
   };
   turns.addEventListener('toggle', scrollToNewest);
-  const fit = () => shown && fitDiscards(discards, shown);
+  const fit = () => {
+    if (shown) fitDiscards(discards, shown);
+  };
   addEventListener('resize', fit);
   // On phones, their room depends on the panel for giving a clue.
   const sizes = new ResizeObserver(fit);
@@ -95,14 +99,18 @@ export function showDiscards(panel: HTMLElement, game: Game): void {
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
   panel.querySelector('div')!.replaceChildren(...groups);
   fitDiscards(panel, game);
-  panel.querySelector('.newest')?.scrollIntoView({ block: 'nearest' });
 }
 
-/** As big as your own cards on the table. They overlap where they wouldn't all fit. */
+/** As big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */
 function fitDiscards(panel: HTMLElement, { players }: Game): void {
   panel.style.setProperty('--card', `${yourCardWidth(innerWidth, innerHeight, players.length)}px`);
   panel.classList.remove('many');
-  panel.classList.toggle('many', panel.scrollHeight > panel.clientHeight);
+  for (const rows of ROWS) {
+    if (panel.scrollHeight <= panel.clientHeight) break;
+    panel.classList.add('many');
+    panel.style.setProperty('--rows', `${rows}`);
+  }
+  panel.querySelector('.newest')?.scrollIntoView({ block: 'nearest' });
 }
 
 /** A number, over one small lantern for each clue the team can have. */
@@ -152,13 +160,9 @@ export function player(seat: number, { players, seat: yours }: Game, you: string
 
 /** The symbol of the clue's color, or its name if there is none. */
 export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {
-  const { clueColors, suits } = game.variant;
-  const color = clue.type === 'color' ? clueColors[clue.color] : undefined;
-  // The symbol of the only suit with just this color. Some variants have none, or several.
-  const matches = suits.flatMap(({ clueColors: [first, second] }, i) =>
-    color && first?.name === color.name && !second ? i : [],
-  );
-  return matches.length === 1 ? suitIcon(matches[0]!, game) : element('b', getClueName(clue, game.variant));
+  const color = clue.type === 'color' ? game.variant.clueColors[clue.color] : undefined;
+  const suit = color && suitOfColor(game.variant, color);
+  return suit !== undefined ? suitIcon(suit, game) : element('b', getClueName(clue, game.variant));
 }
 
 /** A suit's symbols on its color. */
