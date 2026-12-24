@@ -1686,7 +1686,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     const end = line.multiplyScalar(length * longer).add(from);
     // For a hand on a hip it is far enough out to leave a gap beside the body, or as far as a short arm goes.
     const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
-    const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(from).clampLength(0, a * stretch * 1.1).add(from);
+    const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(from).clampLength(0, a * stretch).add(from);
     middle.lerp(wide, akimbo);
     // An arm swinging past the belly bends round it.
     const buried = 0.13 - bodyClay.distance(middle);
@@ -1697,7 +1697,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     end.y += 0.1 * short * Math.sin((clock ?? 0) * 24 + arm.side);
     // The elbow lags a little, which hides the moment an arm passes straight and bends the other way.
     arm.bend.lerp(middle, 1 - Math.exp(-delta * 18));
-    if (press > 0.001) arm.bend.sub(from).clampLength(0, (a * stretch) / Math.min(1, press * 4)).add(from);
+    arm.bend.sub(from).clampLength(0, a * stretch).add(from);
     end.sub(arm.bend).clampLength(0, b * stretch).add(arm.bend);
     arm.lay(arm.bend, end, from, larger());
     arm.end.copy(end).setX(end.x * arm.side);

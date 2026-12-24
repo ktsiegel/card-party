@@ -83,6 +83,25 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
   expect(change(rest, points())).toBeLessThan(0.3);
 });
 
+test.each(AVATARS)('%s never stretches an arm by more than a third, whatever action cuts off another', (name) => {
+  const { group, update, play } = make(name);
+  const { bones } = (group.children[0] as SkinnedMesh).skeleton;
+  let frame = 0;
+  update(0);
+  for (const from of ACTIONS) {
+    for (const to of ACTIONS) {
+      for (const [{ id }, frames] of [[from, 50], [to, from === to ? 200 : 40]] as const) {
+        play(id);
+        for (let i = 0; i < frames; i++) {
+          update(++frame / 60);
+          // The upper and lower halves of both arms.
+          expect(Math.max(...[6, 8, 10, 12].map((bone) => bones[bone]!.scale.y))).toBeLessThan(1.351);
+        }
+      }
+    }
+  }
+});
+
 test.each(AVATARS)('%s thinks with its paw on its chin, then on its head, without a longer arm', (name) => {
   const { update, play, paw } = make(name);
   update(0);
