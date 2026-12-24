@@ -85,8 +85,7 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
     for (let i = 0; i < 40; i++) {
       update(++frame / 60);
       const after = points();
-      // The most is an animal turning away from the table to golf while it still flosses.
-      expect(change(before, after)).toBeLessThan(0.55);
+      expect(change(before, after)).toBeLessThan(0.45);
       expect(Math.min(...after.map(({ y }) => y))).toBeGreaterThan(-0.03);
       before = after;
     }
