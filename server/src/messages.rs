@@ -115,6 +115,15 @@ pub enum Avatar {
     Fox,
 }
 
+/// Where the game takes place. It changes only what everyone sees around the table.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Setting {
+    #[default]
+    NightLake,
+    River,
+}
+
 /// Something that an avatar acts out for everyone. It never changes the game and is never saved.
 #[derive(Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -152,6 +161,10 @@ pub enum ClientMessage {
     /// Host only.
     ChooseVariant {
         variant: Recipe,
+    },
+    /// Host only.
+    ChooseSetting {
+        setting: Setting,
     },
     /// Host only.
     StartGame {},
@@ -203,6 +216,8 @@ pub enum ServerMessage {
         players: Vec<RoomPlayer>,
         host: PlayerIndex,
         variant: Recipe,
+        /// It stays the same once a game has started.
+        setting: Setting,
     },
     GameStarted(Box<GameStart>),
     /// The events of one move, as the recipient sees them. Seat 0 starts, and then `turn` events say
@@ -483,6 +498,7 @@ mod tests {
             values.map(str::to_owned).collect()
         };
         assert_eq!(used(&client, "avatar"), names::<Avatar>());
+        assert_eq!(used(&client, "setting"), names::<Setting>());
         assert_eq!(used(&client, "action"), names::<AvatarAction>());
         let errors: Vec<_> = server
             .into_iter()

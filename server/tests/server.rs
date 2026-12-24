@@ -5,7 +5,7 @@ use hanabi_engine::{
     PlayerAction, apply_action, create_game, create_shuffled_deck, validate_action, variant_rules,
     wire_event,
 };
-use hanabi_server::messages::{Avatar, MAX_CLIENT_BYTES, Name, SeatToken, VERSION};
+use hanabi_server::messages::{Avatar, MAX_CLIENT_BYTES, Name, SeatToken, Setting, VERSION};
 use hanabi_server::rooms::RESTART_COOLDOWN;
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedSeat, TokenHash};
 use hanabi_server::variants::CuratedVariant;
@@ -291,7 +291,7 @@ impl Table {
         let lobby = |seat, count| {
             let player = |name| json!({ "name": name, "connected": true, "holdsSeat": true });
             let players: Vec<_> = names[..count].iter().map(player).collect();
-            json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": "r-y-g-b-p" })
+            json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake" })
         };
         let mut code = String::new();
         let mut players: Vec<(Browser, String)> = vec![];
@@ -384,7 +384,7 @@ impl Table {
     fn room(&self, seat: usize) -> Value {
         let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here, "holdsSeat": true });
         let players: Vec<_> = self.save.seats.iter().zip(&self.here).map(player).collect();
-        json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": self.save.variant })
+        json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": self.save.variant, "setting": self.save.setting })
     }
 
     /// `gameStarted`, as this player must get it now.
@@ -805,6 +805,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
     let variant = CuratedVariant::find(recipe).unwrap().engine_variant();
     let save = SavedGame {
         variant: recipe.into(),
+        setting: Setting::River,
         time_control: None,
         seats: tokens.iter().enumerate().map(seat).collect(),
         deck: create_shuffled_deck(variant, &format!("{number} {seed}")),
@@ -881,6 +882,11 @@ fn the_lobby_is_the_same_for_everyone() {
             json!({ "type": "chooseVariant", "variant": "r-y-g-b-ra" }),
             "/variant",
             "r-y-g-b-ra",
+        ),
+        (
+            json!({ "type": "chooseSetting", "setting": "river" }),
+            "/setting",
+            "river",
         ),
     ] {
         ana.send(message);

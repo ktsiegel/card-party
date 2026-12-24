@@ -171,6 +171,10 @@ impl Live {
                 self.rooms.choose_variant(seat, &variant, now)?;
                 self.send_room(code, now);
             }
+            ClientMessage::ChooseSetting { setting } => {
+                self.rooms.choose_setting(seat, setting, now)?;
+                self.send_room(code, now);
+            }
             ClientMessage::StartGame {} => {
                 self.rooms.start(seat, now, deal(&self.store, code))?;
                 self.send_new_game(code, now);
@@ -320,7 +324,7 @@ fn deal(
     code: &RoomCode,
 ) -> impl FnOnce(NewGame) -> Result<GameSession, ErrorCode> {
     move |new| {
-        let game = GameSession::start(new.variant, new.seats)?;
+        let game = GameSession::start(new)?;
         save(store, code, game.saved()).map_err(|_| ErrorCode::ServerError)?;
         Ok(game)
     }
@@ -335,6 +339,7 @@ fn save(store: &SavedGames, code: &RoomCode, game: &SavedGame) -> saved_games::R
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::messages::Setting;
     use std::path::Path;
 
     #[test]
@@ -383,6 +388,7 @@ mod tests {
             players: vec![],
             host: PlayerIndex::new(0).unwrap(),
             variant: "r".to_owned().try_into().ok().unwrap(),
+            setting: Setting::River,
         };
         for (to, message, allowed) in [
             (seat(1), room(), true),
