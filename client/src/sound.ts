@@ -26,7 +26,7 @@ const LOOP_START = 0.2;
 const FADE = 1.5;
 /** The same sound again within this many seconds only makes it louder, as when a hidden tab catches up. */
 const TOO_SOON = 0.08;
-/** Loops are unpacked at the rate of their files. An iPhone's own rate would take twice the memory, some 65 MB each. */
+/** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
 const LOOP_RATE = 24_000;
 /** How long after its start, in seconds, the firework's sound bursts. */
 export const FIREWORK_BURST = 0.95;
@@ -55,7 +55,7 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   const wanted = new Set<Loop>();
   const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
 
-  /** Undefined if it can't be loaded or played. The game goes on without it, and the next use tries again. */
+  /** Undefined if it can't be loaded or played. The game goes on without it. Another tap tries again. */
   function load(name: Effect | Loop, decoder: BaseAudioContext): Promise<AudioBuffer | undefined> {
     const known = loaded.get(name);
     if (known) return known;
@@ -74,14 +74,14 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   }
 
   async function startLoop(name: Loop, audio: AudioContext): Promise<void> {
-    const buffer = await load(name, new OfflineAudioContext(1, 1, LOOP_RATE));
+    const buffer = await load(name, name === 'fuse' ? audio : new OfflineAudioContext(1, 1, LOOP_RATE));
     // It may have been turned off, or started by another call, in the meantime.
     if (!buffer || !wanted.has(name) || playing.has(name)) return;
     const { seconds, volume } = LOOPS[name];
     const [source, gain] = [audio.createBufferSource(), audio.createGain()];
     Object.assign(source, { buffer, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + seconds });
     gain.gain.setValueAtTime(0, audio.currentTime);
-    gain.gain.linearRampToValueAtTime(volume, audio.currentTime + FADE);
+    gain.gain.setTargetAtTime(volume, audio.currentTime, FADE / 5);
     source.connect(gain).connect(audio.destination);
     source.start(0, LOOP_START);
     playing.set(name, { source, gain });
@@ -120,8 +120,10 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   });
   // Browsers allow sound only from a tap or key on. An iPhone also stops it for a call, and then needs another.
   for (const type of ['touchend', 'click', 'keydown']) {
-    addEventListener(type, () => {
-      if (muted || context?.state === 'running') return;
+    addEventListener(type, ({ target }) => {
+      // The button's own listener comes later than `touchend`, and may be about to turn the sound off.
+      if (type === 'touchend' && target === button) return;
+      if (muted || (context?.state === 'running' && ready.size === EFFECTS.length && [...wanted].every((name) => playing.has(name)))) return;
       context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext();
       update();
     });

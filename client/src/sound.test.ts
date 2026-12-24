@@ -25,7 +25,7 @@ class FakeContext {
     return { file };
   }
   createGain() {
-    const gain = { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} };
+    const gain = { setValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} };
     return { gain, connect: (to: unknown) => to };
   }
   createBufferSource() {
@@ -141,6 +141,15 @@ test('the button turns everything off and on, and is remembered', async () => {
   expect([again.button.pressed, started.at(-1)!.file, stored.size]).toEqual(['true', 'clue', 0]);
 });
 
+test('turning the sound off with the first touch loads nothing', async () => {
+  const { button } = setUp();
+  const touch = new Event('touchend');
+  Object.defineProperty(touch, 'target', { value: button });
+  dispatchEvent(touch);
+  await tap(button);
+  expect(contexts).toEqual([]);
+});
+
 test('a hidden tab is silent', async () => {
   setUp();
   await tap();
@@ -160,4 +169,8 @@ test('a sound that fails to load is only missing', async () => {
   sounds.play('clue');
   sounds.play('card-play');
   expect(started.map(({ file }) => file)).toEqual(['card-play']);
+  missing.clear();
+  await tap();
+  sounds.play('clue');
+  expect(started.map(({ file }) => file)).toEqual(['card-play', 'lake', 'clue']);
 });

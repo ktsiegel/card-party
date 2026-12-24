@@ -146,6 +146,10 @@ body {
 }
 /* A phone on its side: its keyboard covers all but the top. */
 @media (max-height: 480px) {
+  /* Its last button scrolls clear of the sound button. */
+  #start {
+    padding-bottom: 4.75rem;
+  }
   #start section {
     display: flex;
     flex-direction: column;
@@ -552,7 +556,7 @@ body {
 @media (max-width: 760px) and (min-height: 481px) {
   #lobby {
     gap: 0.6rem;
-    padding: 0.9rem 0.75rem 1rem;
+    padding: 0.9rem 0.75rem 4.75rem;
   }
   #lobby > header {
     grid-template-columns: auto auto;
@@ -1327,6 +1331,8 @@ body {
 }
 #sound svg {
   display: block;
+  /* So that a touch is always the button's own. */
+  pointer-events: none;
   fill: none;
   stroke: currentColor;
   stroke-width: 1.8;
