@@ -43,8 +43,8 @@ export interface TablePieces {
 const PLAYED = 1.25;
 /** From the middle of one stack to the next. */
 const APART = 1.09;
-/** Cards in the draw pile are pressed together to this thickness. */
-const PILED = 0.014;
+/** How far apart cards lie in the draw pile. Any thicker, and a full pile covers a teammate's card. */
+const PILED = 0.007;
 /** The height of the digits on the pile. */
 const DIGITS = 0.4;
 

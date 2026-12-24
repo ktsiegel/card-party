@@ -1,0 +1,198 @@
+import { gameEventSchema, getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
+import { type BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, type Sprite, Vector3 } from 'three/webgpu';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import * as z from 'zod';
+import curated from '../../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
+import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
+import recorded from '../connection.game.json';
+import { connect, type Game } from '../connection';
+import type { ServerMessage } from '../messages';
+import { CARD, makeCards } from './cards';
+import { TABLE_TOP } from './setting';
+import { makeTablePieces, onPile, onStack, type Spots, type TablePieces } from './table-pieces';
+
+vi.mock('../card-face', () => ({ WIDTH: 286, HEIGHT: 406 }));
+
+const SPOTS: Spots = { card: 0.9, stacks: -1.2, pile: { x: -4.3, z: 1 } };
+const rules = variantRulesSchema.parse(recorded.rules);
+const moves = recorded.moves.map(({ events }) => z.array(gameEventSchema).parse(events));
+const start = (events: typeof moves, more: object = {}): ServerMessage => ({
+  type: 'gameStarted', game: 7, variant: rules, players: ['Ana', 'Ben', 'Cleo'], seat: 1, events: events.flat(), ...more,
+});
+
+let socket: { onmessage(event: { data: string }): void; onclose(): void };
+const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
+const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
+/** What is written on the pile. */
+let written: string | undefined;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.stubGlobal('requestAnimationFrame', () => {}); // The pictures are never drawn.
+  vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
+  const context = { clearRect: () => (written = undefined), strokeText() {}, fillText: (text: string) => (written = text) };
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: () => ({ getContext: () => context }) });
+  vi.stubGlobal('WebSocket', class {
+    static readonly OPEN = 1;
+    onmessage() {}
+    onclose() {}
+    constructor() {
+      socket = this;
+    }
+    send() {}
+    close() {}
+  });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+type Shown = Parameters<TablePieces['show']>[0];
+const setUp = (variant: Game['variant']) => {
+  const cards = makeCards(variant);
+  return { variant, cards, pieces: makeTablePieces(variant, cards) };
+};
+/** What can be seen on the table: how many cards lie in each place, and what is on top. */
+function seen({ variant, cards, pieces }: ReturnType<typeof setUp>) {
+  const parts = pieces.group.children;
+  const [covered, empty] = parts.filter((part) => part instanceof InstancedMesh);
+  const places = ({ count, instanceMatrix }: InstancedMesh) =>
+    Array.from({ length: count }, (_, i) => new Vector3().setFromMatrixPosition(new Matrix4().fromArray(instanceMatrix.array, i * 16)));
+  const near = (points: Vector3[], place: Matrix4) => {
+    const { x, z } = new Vector3().setFromMatrixPosition(place);
+    return points.filter((point) => Math.hypot(point.x - x, point.z - z) < 0.1).length;
+  };
+  const [under, outlines] = [places(covered!), places(empty!)];
+  const tops = parts.filter((part): part is Mesh => part instanceof Mesh && !(part instanceof InstancedMesh) && part.visible);
+  const stacks = variant.suits.map((_, suit) => {
+    const place = onStack(SPOTS, variant, suit, 1);
+    const top = tops.filter(({ position }) => near([position], place));
+    const face = variant.ranks.find((rank) => top[0] && String(materials(cards.make({ suitIndex: suit, rank } as never))) === String(materials(top[0])));
+    return { cards: near(under, place) + top.length, face, outline: near(outlines, place) };
+  });
+  const pile = onPile(SPOTS, 1);
+  expect(under.length + tops.length).toBe(near(under, pile) + stacks.reduce((sum, stack) => sum + stack.cards, 0));
+  return { pile: near(under, pile), written, outline: near(outlines, pile), stacks };
+}
+const materials = ({ material }: Mesh) => [material].flat().map(({ uuid }) => uuid);
+/** What there should be, from the number of cards on each stack and the ranks on top. */
+const expected = (left: number, heights: number[], faces: (number | undefined)[] = heights.map((height) => height || undefined)) => ({
+  pile: left,
+  written: `${left}`,
+  outline: left ? 0 : 1,
+  stacks: heights.map((height, i) => ({ cards: height, face: faces[i], outline: height ? 0 : 1 })),
+});
+/** The engine's own state after a move. */
+function engineAfter(move: number) {
+  const identities = new Map(moves.slice(0, move + 1).flat().flatMap((event) => ('identity' in event && event.identity ? [[event.order as number, event.identity]] : [])));
+  const { cardsLeft, played } = recorded.moves[move]!.state;
+  return expected(cardsLeft, rules.suits.map((_, suit) => played.filter((order) => identities.get(order)!.suitIndex === suit).length));
+}
+const made = (playStacks: number[][], left: number, shown: Shown['shown'] = {}): Shown =>
+  ({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }) as unknown as Shown;
+
+test('the stacks and the pile match the game after every event, a reconnect and a restart', () => {
+  const connection = connect('wss://hanabi.test/socket');
+  enter();
+  say(start([]));
+  const table = setUp(connection.view().game!.variant);
+  const show = () => table.pieces.show(connection.view().game!, SPOTS);
+  show();
+  expect(seen(table)).toEqual(expected(50, [0, 0, 0, 0, 0]));
+  moves.forEach((events, move) => {
+    for (const event of events) {
+      say({ type: 'gameEvents', events: [event] });
+      show();
+      const { state } = connection.view().game!;
+      expect(seen(table)).toEqual(expected(state.cardsRemainingInTheDeck, state.playStacks.map(({ length }) => length)));
+    }
+    expect(seen(table)).toEqual(engineAfter(move));
+  });
+  // Otherwise the changes never reach the graphics card.
+  for (const part of table.pieces.group.children) {
+    if (part instanceof InstancedMesh) expect(part.instanceMatrix.version).toBeGreaterThan(moves.length);
+  }
+  // So full stacks were seen, but no empty pile.
+  expect(engineAfter(moves.length - 1)).toEqual(expected(4, [5, 5, 5, 5, 5]));
+  table.pieces.show(made([[], [], [], [], []], 0), SPOTS);
+  expect(seen(table)).toEqual(expected(0, [0, 0, 0, 0, 0]));
+
+  // Back in the middle of the game, on the same table.
+  socket.onclose();
+  vi.advanceTimersToNextTimer();
+  enter();
+  say(start(moves.slice(0, 21)));
+  show();
+  expect(seen(table)).toEqual(engineAfter(20));
+
+  say(start(moves.slice(0, 1), { game: 8 }));
+  show();
+  expect(seen(table)).toEqual(engineAfter(0));
+});
+
+test('the card on top is the last one played, whatever its number', () => {
+  const table = setUp(getVariantByRecipe('r-y-g-b-p.rev'));
+  const shown = { 3: { suitIndex: 4, rank: 5 }, 9: { suitIndex: 4, rank: 4 }, 1: { suitIndex: 0, rank: 1 } } as const;
+  table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), SPOTS);
+  expect(seen(table)).toEqual(expected(30, [1, 0, 0, 0, 2], [1, undefined, undefined, undefined, 4]));
+});
+
+test('says only what the server said', () => {
+  // A card that wasn't named shows its back.
+  const table = setUp(getVariantByRecipe('r-y-g-b-p'));
+  table.pieces.show(made([[4], [], [], [], []], 20), SPOTS);
+  expect(seen(table).stacks[0]).toEqual({ cards: 1, face: undefined, outline: 0 });
+
+  // Here even an empty stack would be wrong, as cards were played.
+  const { group, show } = setUp(getVariantByRecipe('r-y-g-b-p-t_hole')).pieces;
+  show(made([[], [], [], [], []], 20), SPOTS);
+  expect(group.children.filter((part) => part instanceof Mesh && !(part instanceof InstancedMesh))).toEqual([]);
+  expect(group.children.filter((part) => part instanceof InstancedMesh).map(({ count }) => count)).toEqual([20, 0, 1]);
+});
+
+test('every variant fits where five stacks do, and cards lie on each other', () => {
+  const size = new Vector3();
+  const [at, above] = [new Vector3(), new Vector3()];
+  for (const variant of curated.flatMap(({ recipes }) => recipes).map(getVariantByRecipe)) {
+    let edge = -Infinity;
+    for (const suit of variant.suits.keys()) {
+      const place = onStack({ ...SPOTS, card: 1 }, variant, suit, 1);
+      const [half, middle] = [(CARD.width * size.setFromMatrixScale(place).x) / 2, at.setFromMatrixPosition(place).x];
+      expect(middle - half, 'clear of the last stack').toBeGreaterThan(edge);
+      edge = middle + half;
+      expect(Math.abs(middle) + half).toBeLessThan((4 * 1.09 + CARD.width * 1.25) / 2 + 0.013);
+    }
+  }
+  const variant = getVariantByRecipe('r-y-g-b-p');
+  for (const place of [(i: number) => onStack(SPOTS, variant, 2, i), (i: number) => onPile(SPOTS, i)]) {
+    at.setFromMatrixPosition(place(1));
+    size.setFromMatrixScale(place(1));
+    expect(at.y - (size.z * CARD.thickness) / 2).toBeCloseTo(TABLE_TOP, 4);
+    above.setFromMatrixPosition(place(2));
+    expect(above.y - at.y).toBeCloseTo(size.z * CARD.thickness, 4);
+    // The front looks up.
+    expect(new Vector3(0, 0, 1).transformDirection(place(1)).y).toBeCloseTo(1);
+  }
+});
+
+test('dispose frees all but the cards, which the hands share', () => {
+  const { cards, pieces } = setUp(getVariantByRecipe('r-y-g-b-p'));
+  const card = cards.make();
+  const parts = new Set<object>();
+  pieces.group.traverse((object) => {
+    const { geometry, material } = object as Mesh | Sprite;
+    if (object instanceof InstancedMesh) parts.add(object);
+    if (object instanceof Mesh) parts.add(geometry);
+    for (const each of [material].flat() as (Material & { map?: object })[]) {
+      if (!each) continue;
+      parts.add(each);
+      if (each.map) parts.add(each.map);
+    }
+  });
+  const freed = new Set<object>();
+  for (const part of parts) (part as BufferGeometry).addEventListener('dispose', () => freed.add(part));
+  pieces.dispose();
+  expect(parts.size).toBe(11); // Three meshes, three shapes, four materials and a picture.
+  expect([...parts].filter((part) => !freed.has(part))).toEqual([card.geometry, card.material]);
+});

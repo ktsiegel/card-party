@@ -375,6 +375,13 @@ body {
 }
 /* Small windows, where the heading of the clue history (C46) goes in the top right corner. */
 @media (max-width: 780px), (max-height: 500px) {
+  /* Clear of the end of the game, on a phone held sideways. */
+  #clues-left div {
+    gap: 0.15rem;
+  }
+  #clues-left i {
+    width: 0.45rem;
+  }
   #turns {
     align-self: end;
   }
