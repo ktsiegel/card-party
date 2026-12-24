@@ -199,7 +199,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
         matrix.decompose(position, turn, scale);
         const shape = fitShape(geometry, scale, false);
         const { x, y, z } = new Box3().setFromPoints(shape.flat()).getSize(new Vector3());
-        const thinnest = Math.min(x, y, z);
+        // Three.js gives something shrunk to nothing a scale of 1.
+        const thinnest = matrix.determinant() ? Math.min(x, y, z) : 0;
         if (!(thinnest > 0.001 && Number.isFinite(x + y + z)) || pieces.length === most) {
           object.visible = false;
           copies?.setMatrixAt(copy!, new Matrix4().makeScale(0, 0, 0));
