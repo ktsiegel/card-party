@@ -120,8 +120,10 @@ async function openPage(browser, player, address, report) {
       if (message.type === 'gameEvents') received.moves.push(message.events);
     }),
   );
-  // Without a graphics chip, drawing takes far longer than all the rest. So it only draws for the pictures.
+  // Without a graphics chip, drawing takes far longer than all the rest. So it only draws while loading, as
+  // the wood is drawn just once, and for the pictures.
   await page.addInitScript(() => {
+    window.drawing = true;
     window.framesDrawn = 0;
     const count = () => requestAnimationFrame(count, window.framesDrawn++);
     count();
@@ -134,6 +136,8 @@ async function openPage(browser, player, address, report) {
     }
   });
   await page.goto(`http://${address}`);
+  await page.waitForSelector('#loading', { state: 'hidden' });
+  await page.evaluate(() => (window.drawing = false));
   return { page, player, received, seat: 0 };
 }
 
