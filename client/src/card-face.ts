@@ -44,7 +44,7 @@ const BRANCHES = [
 const BLOSSOMS = [[4, -38], [-4, -74], [22, -64], [50, -16], [66, -36], [58, -104], [82, -120], [70, -88], [44, -52]] as const;
 
 /** Fills a circle with colors that fade outwards. */
-export function glow(context: Context, [x, y, reach]: Burst, ...colors: string[]): void {
+function glow(context: Context, [x, y, reach]: Burst, ...colors: string[]): void {
   const light = context.createRadialGradient(x, y, 0, x, y, reach);
   colors.forEach((color, i) => light.addColorStop(i / (colors.length - 1), color));
   context.fillStyle = light;
@@ -194,7 +194,7 @@ export function drawPicture(width: number, sky: readonly string[], random: () =>
 
 /** Lines around a shape, from the widest to the shape itself. */
 const EDGES = [13, 6, 0] as const;
-const DARK = '#04082a';
+export const DARK = '#04082a';
 
 /** A suit's symbol as one large firework. */
 function drawEmblem(context: Context, symbol: string, color: string, heart: string): void {

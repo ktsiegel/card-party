@@ -16,6 +16,8 @@ vi.mock('../card-face', () => ({
   },
 }));
 
+vi.mock('../clue-marks', () => ({ drawKnown: (_: unknown, known: object) => drawn.push(known) && { picture: known } }));
+
 let frames: (() => void)[] = [];
 /** Runs a frame, and all that waits for it. */
 async function nextFrame(): Promise<void> {
@@ -105,6 +107,33 @@ test('a card that nobody can draw shows its back, and the next is still drawn', 
   for (let i = 0; i < 3; i++) await nextFrame();
   expect(error).toHaveBeenCalledOnce();
   expect(texturesIn(materialOf(next).colorNode).map(({ image }) => image)).toContainEqual({ picture: red1 });
+});
+
+test('your own cards show what is known about them, and pictures that no card has are freed', async () => {
+  const cards = makeCards(variant);
+  const [first, second, gone] = [cards.make(), cards.make(), cards.make()] as const;
+  const plain = first.material;
+  const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1, 2], gone: [3] } });
+  for (const card of [first, second, gone]) cards.mark(card, 0, known(0, 1));
+  await nextFrame();
+  await nextFrame();
+  const before = materialOf(first);
+  expect(before).not.toBe(plain);
+  expect([second.material, gone.material]).toEqual([before, before]);
+  let freed = 0;
+  for (const part of [before, ...texturesIn(before.colorNode)]) part.addEventListener('dispose', () => freed++);
+
+  cards.mark(first, 1, known(1));
+  const pictureOf = (card: Mesh) => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  expect(pictureOf(first)).toEqual([{ picture: known(0, 1) }]); // Until its own is drawn.
+  await nextFrame();
+  expect(pictureOf(first)).toEqual([{ picture: known(1) }]);
+  cards.show(second, red1);
+  expect(freed).toBe(0);
+  gone.dispatchEvent({ type: 'dispose' } as never); // As `retire` does.
+  expect(freed).toBe(2);
+  cards.show(first);
+  expect(first.material).toBe(plain);
 });
 
 test('disposing frees everything, and stops the drawing', async () => {
