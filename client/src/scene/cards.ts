@@ -154,9 +154,10 @@ export function makeCards(variant: Variant): Cards {
     }
   }
 
+  const exists = (face?: KnownCardIdentity): face is KnownCardIdentity =>
+    !!face && !!variant.suits[face.suitIndex] && variant.ranks.includes(face.rank);
   const show: Cards['show'] = (card, face) => {
-    const known = face && variant.suits[face.suitIndex] && variant.ranks.includes(face.rank);
-    card.material = known ? front(face) : back.material;
+    card.material = exists(face) ? front(face) : back.material;
     clued.delete(card);
     leaveBack(card);
   };
@@ -177,7 +178,7 @@ export function makeCards(variant: Variant): Cards {
       next.cards.add(card);
     },
     warn(card, face, danger) {
-      card.material = front(face, danger);
+      if (exists(face)) card.material = front(face, danger);
     },
     dispose() {
       disposed = true;
