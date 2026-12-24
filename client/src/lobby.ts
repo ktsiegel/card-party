@@ -120,7 +120,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
       : problem ? problem
       : !isHost ? `Waiting for ${room.players[room.host]!.name} to start`
       : alone ? ALONE
-      : missing ? `${missing} away.`
       : '',
     );
     away.textContent = `Start while ${missing} away?`;

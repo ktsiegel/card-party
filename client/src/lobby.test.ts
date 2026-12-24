@@ -345,7 +345,7 @@ test('makes way for a link to another room, and for another tab', () => {
   say({ type: 'error', code: 'wrongCode' }); // The start screen shows this.
   address.hash = '';
   window.dispatchEvent(new Event('hashchange'));
-  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, 'Cleo is away.']);
+  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, '']);
   say({ type: 'error', code: 'openedElsewhere' });
   expect(lobby.hidden).toBe(true);
 });
