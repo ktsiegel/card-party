@@ -11,12 +11,12 @@ function open() {
     let click = () => {};
     return { hidden: true, textContent: '', addEventListener: (_: string, listener: () => void) => (click = listener), press: () => click() };
   };
-  const [button, again, no, yes, lobby, note] = [part(), part(), part(), part(), part(), part()];
+  const [button, again, no, yes, lobby, note, watchers] = [part(), part(), part(), part(), part(), part(), part()];
   const dialog = {
     open: false,
     showModal: () => (dialog.open = true),
     close: () => (dialog.open = false),
-    querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes, '#restart-lobby': lobby })[id],
+    querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes, '#restart-lobby': lobby, '#restart-watchers': watchers })[id],
   };
   const game = (number: number, seat = 1) => ({ number, seat, players: ['<b>Ana</b>', 'Ben'] }) as unknown as NonNullable<View['game']>;
   let view: View = { status: 'connected' };
@@ -32,7 +32,7 @@ function open() {
   expect(button.hidden).toBe(true); // There is no game yet.
   change({ game: game(7) });
   expect(button.hidden).toBe(false);
-  return { button, again, no, yes, lobby, note, dialog, game, send, change, latest };
+  return { button, again, no, yes, lobby, note, watchers, dialog, game, send, change, latest };
 }
 
 test('restarts only after a Yes', () => {
@@ -68,6 +68,19 @@ test('says who restarted, by their seat in the old game, and for a few seconds',
   expect(note.textContent).not.toBe('');
   vi.advanceTimersByTime(1000);
   expect(note.textContent).toBe('');
+});
+
+test('says that whoever watches can then play, and gives them no button', () => {
+  const { again, button, note, watchers, game, change, latest } = open();
+  change({ room: { watchers: [] } as never });
+  expect(watchers.hidden).toBe(true);
+  change({ room: { watchers: ['Dan'] } as never });
+  expect(watchers.hidden).toBe(false);
+  expect(again.hidden).toBe(false);
+  change({ game: { ...game(7, 0), watching: true } });
+  expect([button.hidden, again.hidden]).toEqual([true, true]);
+  latest({ type: 'restarted', seat: 0 });
+  expect(note.textContent).toBe('<b>Ana</b> restarted the game');
 });
 
 test('takes everyone back to the lobby, and says who did', () => {

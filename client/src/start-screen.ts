@@ -17,7 +17,6 @@ const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>
   nameTaken: ['name', 'Someone in that room already has this name. Choose another.'],
   wrongCode: ['code', 'No room has that code. Check it, or ask your friend for it again.'],
   roomFull: ['code', 'That room is full. Join another, or create your own.'],
-  gameAlreadyStarted: ['code', 'That game has already started. Join another room, or create your own.'],
   serverFull: [undefined, 'There are too many rooms right now. Try again in a few minutes.'],
   removed: [undefined, 'The host removed you from the room. To come back, press Join.'],
   seatNotFound: [undefined, 'You no longer have a seat in your last room. Create a room, or join one.'],

@@ -72,12 +72,13 @@ const offset = (seat: number, index: number, count: number): number => (index - 
 /**
  * Where a card in a hand belongs in the scene. `seat` counts clockwise from yours, and `index` from the oldest card.
  * New cards join on their holder's own right: your right, and the left of a teammate's hand as you see it.
+ * `hidden` is for cards that you can't see: none if you are only watching.
  */
-export function cardPlace(layout: Layout, seat: number, index: number, count: number, order: number): Matrix4 {
+export function cardPlace(layout: Layout, seat: number, index: number, count: number, order: number, hidden = seat === 0): Matrix4 {
   const random = seededRandom(order);
   const jitter = (size: number): number => (random() * 2 - 1) * size;
   // Upright, but never quite in line, as cards stood by hand. Yours face away from you.
-  const place = new Matrix4().makeRotationY((seat ? 0 : Math.PI) + jitter(0.05)).multiply(new Matrix4().makeRotationZ(jitter(0.007)));
+  const place = new Matrix4().makeRotationY((hidden ? Math.PI : 0) + jitter(0.05)).multiply(new Matrix4().makeRotationZ(jitter(0.007)));
   place.setPosition(offset(seat, index, count) + jitter(0.008), RAISED + CARD.height / 2, jitter(0.02));
   return handSpace(layout, seat).multiply(place);
 }
@@ -150,7 +151,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   }
 
   /** Puts the rails in place, and sends the cards in hands to theirs. */
-  function settle({ state, seat: you, shown, variant, metadata }: Game, drawn?: ReadonlySet<number>): void {
+  function settle({ state, seat: you, watching, shown, variant, metadata }: Game, drawn?: ReadonlySet<number>): void {
     if (table.layout.hands.length !== state.hands.length) return;
     layout = table.layout;
     shadows.count = rails.length * 2;
@@ -166,7 +167,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       shadows.setMatrixAt(seat * 2, patch(0, 0.004, 0.03, length * 1.5, 0.55));
       shadows.setMatrixAt(seat * 2 + 1, patch(0, 0.128, 0.01, length * 1.3, 0.13));
       hand.forEach((order, index) => {
-        const place = cardPlace(table.layout, seat, index, hand.length, order);
+        const place = cardPlace(table.layout, seat, index, hand.length, order, !seat && !watching);
         flights.send(held.get(order)!, place, drawn?.has(order) ? { ...DRAWN, wait: WAIT } : DRAWN);
       });
     });
@@ -183,14 +184,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   /** Moves the cards on, or puts them all in place. */
   function move(finish: boolean): void {
     if (!flights.update(finish) || !game || !layout) return;
-    const { state, seat: you, shown, variant } = game;
+    const { state, seat: you, watching, shown, variant } = game;
     lights.count = 0;
     state.hands.forEach((hand, player) => {
       const seat = seatFrom(you, player, state.hands.length);
       const space = handSpace(layout!, seat);
       const inwards = space.clone().invert();
       for (const order of hand) {
-        const face = seat ? shown[order] : undefined;
+        const face = seat || watching ? shown[order] : undefined;
         if (!face) continue;
         // A card's own light spills onto the table, once it is close to its rail.
         const { x, y, z } = held.get(order)!.position.clone().applyMatrix4(inwards);
@@ -247,9 +248,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       }
       game = next;
       if (!now || !next) return;
-      const { state, seat: you, shown, variant } = next;
+      const { state, seat: you, watching, shown, variant } = next;
       const inHand = new Set<number>(state.hands.flat());
-      const yours = new Set<number>(state.hands[you]);
+      const yours = new Set<number>(watching ? [] : state.hands[you]);
       // In the order they were played, also when this shows several moves at once.
       const segment = (order: number): number => state.deck[order]?.segmentPlayed ?? state.deck[order]?.segmentDiscarded ?? 0;
       const gone = [...held].filter(([order]) => !inHand.has(order)).sort(([a], [b]) => segment(a) - segment(b));

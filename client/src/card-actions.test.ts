@@ -203,6 +203,15 @@ const open = (moves: number, more?: object) => {
 };
 const sentMove = (type: string, order: number) => ({ type: 'move', game: 7, action: { type, order } });
 
+test('someone who watches can choose no card', () => {
+  const { seat: _, ...watched } = start(3) as Extract<ServerMessage, { type: 'gameStarted' }>;
+  say(watched); // It is Ana's turn, whose cards are in front.
+  frame();
+  expect(connection.view().game!.state.turn.currentPlayerIndex).toBe(connection.view().game!.seat);
+  tap(middle(0));
+  expect([shown(), keys.children.length]).toEqual([undefined, 0]);
+});
+
 test('hovering shows the choice at once, sends nothing, and a press sends one move for that card', () => {
   open(7);
   for (const card of [0, 3, 1]) {

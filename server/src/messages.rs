@@ -8,6 +8,8 @@
 //!   page and asks the player to reload.
 //! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then
 //!   `gameStarted` if there is a game, then `room`.
+//! - Someone who joins a room with a game watches it, until the next start. They get the same messages, but
+//!   without a `seat`.
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
 //!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
 //!   `gameStarted`. A restart sends `restarted` before both.
@@ -19,7 +21,9 @@
 //! `socket` also gives `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more. `live`
 //! refuses to send a message to anyone but its `audience()`.
 
-use hanabi_engine::{EngineState, Recipient, events_for_recipient, variant_rules, wire_event};
+use hanabi_engine::{
+    EngineEvent, EngineState, Recipient, events_for_recipient, variant_rules, wire_event,
+};
 use hanabi_protocol::{
     GameEvent, MAX_PLAYERS, MIN_PLAYERS, PlayerAction, PlayerIndex, VariantRules,
 };
@@ -32,6 +36,8 @@ use std::time::Duration;
 pub const VERSION: u32 = 1;
 /// The longest message from a browser. The longest valid one has about 250 bytes.
 pub const MAX_CLIENT_BYTES: usize = 1024;
+/// How many can watch a game.
+pub const MAX_WATCHERS: usize = 5;
 /// 6 of these make a room code. They leave out the lookalikes 0, O, 1, I and L.
 pub const CODE_ALPHABET: &str = "23456789ABCDEFGHJKMNPQRSTUVWXYZ";
 
@@ -196,8 +202,33 @@ pub enum ClientMessage {
     },
 }
 
+/// Whether someone in a room plays or watches.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Place {
+    /// Their place in `Room::players`.
+    Seat(PlayerIndex),
+    /// They came during a game, or there was no seat for them in the last one.
+    Watching,
+}
+
+impl Place {
+    /// As it is in messages.
+    fn seat(self) -> Option<PlayerIndex> {
+        match self {
+            Self::Seat(seat) => Some(seat),
+            Self::Watching => None,
+        }
+    }
+}
+
+impl From<PlayerIndex> for Place {
+    fn from(seat: PlayerIndex) -> Self {
+        Self::Seat(seat)
+    }
+}
+
 /// A message from the server. A seat is a player's place in `Room::players`.
-/// Only tests can read one, because reading could make events that didn't come from `for_player`.
+/// Only tests can read one, because reading could make events that didn't come from `for_place`.
 #[derive(Clone, Serialize, JsonSchema)]
 #[cfg_attr(test, derive(Deserialize))]
 #[serde(
@@ -222,10 +253,15 @@ pub enum ServerMessage {
     },
     /// The whole room, whenever anything in it changes.
     Room {
-        /// The recipient's. It can change in the lobby, and whenever a game starts or restarts.
-        seat: PlayerIndex,
+        /// The recipient's. It can change in the lobby, and whenever a game starts or restarts. Someone who
+        /// watches has none.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        seat: Option<PlayerIndex>,
         #[schemars(length(min = 1, max = MAX_PLAYERS))]
         players: Vec<RoomPlayer>,
+        /// Those who watch, in the order in which they get a seat.
+        #[schemars(length(max = MAX_WATCHERS))]
+        watchers: Vec<Name>,
         host: PlayerIndex,
         variant: Recipe,
         /// It stays the same once a game has started.
@@ -281,6 +317,7 @@ pub enum ErrorCode {
     RoomFull,
     /// There are too many rooms to create another.
     ServerFull,
+    /// The lobby is over, so this can't be done any more.
     GameAlreadyStarted,
     TooManyAttempts,
     /// No seat has this token, for example because the room expired.
@@ -300,7 +337,7 @@ pub enum ErrorCode {
     ServerError,
 }
 
-/// A game as one player sees it. `for_player` is the only way to make one, so that the seat and the
+/// A game as one player, or someone who watches, sees it. `for_place` is the only way to make one, so that the seat and the
 /// events can't be of different players.
 #[derive(Clone, Serialize, JsonSchema)]
 #[cfg_attr(test, derive(Deserialize))]
@@ -312,17 +349,18 @@ pub struct GameStart {
     /// By seat.
     #[schemars(length(min = MIN_PLAYERS, max = MAX_PLAYERS))]
     players: Vec<Name>,
-    /// The recipient's.
-    seat: PlayerIndex,
+    /// The recipient's. Someone who watches has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    seat: Option<PlayerIndex>,
     /// All events so far: the deal if the game is new, and the full history after a reconnect.
     events: PlayerEvents,
 }
 
 impl GameStart {
     /// Fails if the game has no such seat, or a player whose name isn't a valid `Name`.
-    pub fn for_player(
+    pub fn for_place(
         state: &EngineState,
-        seat: PlayerIndex,
+        place: Place,
         game: u32,
     ) -> hanabi_engine::Result<Box<Self>> {
         let names = state.players.iter().map(|player| player.name.clone());
@@ -330,40 +368,52 @@ impl GameStart {
             game,
             variant: variant_rules(state.options.variant()?)?,
             players: names.map(Name::try_from).collect::<Result<_, _>>()?,
-            seat,
-            events: PlayerEvents::for_player(state, seat, 0)?,
+            seat: place.seat(),
+            events: PlayerEvents::for_place(state, place, 0)?,
         }))
     }
 }
 
-/// Game events that one player may see. `for_player` is the only way to make them, so that no
+/// Game events that one player, or someone who watches, may see. `for_place` is the only way to make them, so that no
 /// message can carry unfiltered events, which name every card.
 #[derive(Clone, Serialize, JsonSchema)]
 #[cfg_attr(test, derive(Deserialize))]
 #[serde(transparent)]
 pub struct PlayerEvents {
     events: Vec<GameEvent>,
-    /// The player who may see them. It isn't sent.
-    #[serde(skip, default = "tests::any_seat")]
-    seat: PlayerIndex,
+    /// Who may see them. It isn't sent.
+    #[serde(skip, default = "tests::any_place")]
+    place: Place,
 }
 
 impl PlayerEvents {
-    /// What the player in this seat may see of the game's events, without the first `skip`. Fails
-    /// if the game has no such seat.
-    pub fn for_player(
+    /// What someone in this place may see of the game's events, without the first `skip`. Fails if the
+    /// game has no such seat.
+    ///
+    /// Someone who watches sees every hand, but nothing else that is hidden from the players, such as
+    /// the clues in "Duck". The engine's own `Recipient::Spectator` would see that too. So they get
+    /// what seat 0 sees, and that player's cards.
+    pub fn for_place(
         state: &EngineState,
-        seat: PlayerIndex,
+        place: Place,
         skip: usize,
     ) -> hanabi_engine::Result<Self> {
         let recipient = Recipient::Player {
-            player_index: seat.index(),
+            player_index: place.seat().map_or(0, PlayerIndex::index),
         };
         // Not `None` if `skip` is too large, as that would mean every event.
         let new = state.events.get(skip..).unwrap_or_default();
-        let events = events_for_recipient(state, recipient, Some(new))?;
+        let mut events = events_for_recipient(state, recipient, Some(new))?;
+        if place == Place::Watching {
+            // There is one event for each.
+            for (event, original) in events.iter_mut().zip(new) {
+                if let EngineEvent::Draw { .. } = original {
+                    *event = original.clone();
+                }
+            }
+        }
         let events = events.iter().map(wire_event).collect();
-        Ok(Self { events, seat })
+        Ok(Self { events, place })
     }
 }
 
@@ -383,8 +433,8 @@ pub fn read_client_message(text: &str) -> Result<ClientMessage, ErrorCode> {
 /// Who may be sent a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Audience {
-    /// Only the player in this seat.
-    Seat(PlayerIndex),
+    /// Only the player in this seat, or only those who watch.
+    Place(Place),
     /// Only the connection that it answers or is about.
     Connection,
     /// Everyone in the room.
@@ -404,9 +454,9 @@ impl ServerMessage {
     pub fn audience(&self) -> Audience {
         // Every message is listed, so that a new one can't be left public by mistake.
         match self {
-            Self::Room { seat, .. } => Audience::Seat(*seat),
-            Self::GameStarted(start) => Audience::Seat(start.events.seat),
-            Self::GameEvents { events } => Audience::Seat(events.seat),
+            Self::Room { seat, .. } => Audience::Place(seat.map_or(Place::Watching, Place::Seat)),
+            Self::GameStarted(start) => Audience::Place(start.events.place),
+            Self::GameEvents { events } => Audience::Place(events.place),
             Self::Hello { .. } | Self::Alive {} | Self::Joined { .. } | Self::Error { .. } => {
                 Audience::Connection
             }
@@ -429,9 +479,9 @@ mod tests {
     use serde_json::{from_value, json};
     use std::collections::BTreeSet;
 
-    /// The seat of `PlayerEvents` that a test reads.
-    pub(super) fn any_seat() -> PlayerIndex {
-        PlayerIndex::new(0).unwrap()
+    /// The place of `PlayerEvents` that a test reads.
+    pub(super) fn any_place() -> Place {
+        Place::Watching
     }
 
     fn examples(list: &str) -> Vec<Value> {
@@ -569,7 +619,7 @@ mod tests {
         })
         .unwrap();
         let seat = PlayerIndex::new(1).unwrap();
-        let start = GameStart::for_player(&state, seat, 1).unwrap();
+        let start = GameStart::for_place(&state, seat.into(), 1).unwrap();
         let mut sent = vec![ServerMessage::GameStarted(start)];
         for (player, action) in [
             json!({ "type": "clue", "receiverIndex": 1, "clue": { "type": "rank", "rank": 1 } }),
@@ -580,13 +630,13 @@ mod tests {
         {
             let before = state.events.len();
             apply_action(&mut state, player, &from_value(action).unwrap(), None).unwrap();
-            let events = PlayerEvents::for_player(&state, seat, before).unwrap();
+            let events = PlayerEvents::for_place(&state, seat.into(), before).unwrap();
             sent.push(ServerMessage::GameEvents { events });
         }
 
         let examples = examples("server");
         for message in sent {
-            assert_eq!(message.audience(), Audience::Seat(seat));
+            assert_eq!(message.audience(), Audience::Place(seat.into()));
             let json = message.to_json();
             assert!(
                 examples.contains(&serde_json::from_str(&json).unwrap()),
@@ -597,15 +647,15 @@ mod tests {
         let joined: ServerMessage = from_value(joined).unwrap();
         assert_eq!(joined.audience(), Audience::Connection);
         // Ben is never shown a card that they draw, even after playing it.
-        let history = PlayerEvents::for_player(&state, seat, 0).unwrap();
+        let history = PlayerEvents::for_place(&state, seat.into(), 0).unwrap();
         let own_draws = history.events.iter().filter_map(|event| match event {
             GameEvent::Draw(card) if card.player_index == seat => Some(card.identity),
             _ => None,
         });
         assert_eq!(own_draws.collect::<Vec<_>>(), [None; 6]);
-        assert!(PlayerEvents::for_player(&state, PlayerIndex::new(2).unwrap(), 0).is_err());
+        assert!(PlayerEvents::for_place(&state, PlayerIndex::new(2).unwrap().into(), 0).is_err());
         // Too large a `skip` gives no events, not all of them.
-        let none = PlayerEvents::for_player(&state, seat, usize::MAX).unwrap();
+        let none = PlayerEvents::for_place(&state, seat.into(), usize::MAX).unwrap();
         assert!(none.events.is_empty());
     }
 

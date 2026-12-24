@@ -271,6 +271,17 @@ fn error(code: &str) -> Value {
     json!({ "type": "error", "code": code })
 }
 
+/// In place of a seat, for someone who watches.
+const WATCHER: usize = 99;
+
+/// A message as it is for someone who watches, if that is who gets it.
+fn without_seat(seat: usize, mut message: Value) -> Value {
+    if seat == WATCHER {
+        message.as_object_mut().unwrap().remove("seat");
+    }
+    message
+}
+
 /// A game that the test also plays by itself, on the deck in the save. So it knows every card, and
 /// exactly what each player must be sent: anything more or less fails.
 struct Table {
@@ -288,6 +299,8 @@ struct Table {
     browsers: Vec<Browser>,
     tokens: Vec<String>,
     here: Vec<bool>,
+    /// Someone who came later. They stand for `WATCHER`, which is nobody's seat.
+    watcher: Option<Browser>,
     /// What happened, of what `HIDING` must test.
     reached: BTreeSet<&'static str>,
 }
@@ -298,7 +311,7 @@ impl Table {
         let lobby = |seat, count| {
             let player = |name| json!({ "name": name, "connected": true, "holdsSeat": true });
             let players: Vec<_> = names[..count].iter().map(player).collect();
-            json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake" })
+            json!({ "type": "room", "seat": seat, "players": players, "watchers": [], "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake" })
         };
         let mut code = String::new();
         let mut players: Vec<(Browser, String)> = vec![];
@@ -381,6 +394,7 @@ impl Table {
             random: Random(1),
             careless: 0,
             here: vec![false; browsers.len()],
+            watcher: None,
             reached: BTreeSet::new(),
             browsers,
             tokens,
@@ -391,20 +405,29 @@ impl Table {
     fn room(&self, seat: usize) -> Value {
         let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here, "holdsSeat": true });
         let players: Vec<_> = self.save.seats.iter().zip(&self.here).map(player).collect();
-        json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": self.save.variant, "setting": self.save.setting })
+        let watchers = if self.watcher.is_some() {
+            vec!["Eve"]
+        } else {
+            vec![]
+        };
+        without_seat(
+            seat,
+            json!({ "type": "room", "seat": seat, "players": players, "watchers": watchers, "host": 0, "variant": self.save.variant, "setting": self.save.setting }),
+        )
     }
 
     /// `gameStarted`, as this player must get it now.
     fn view(&self, seat: usize) -> Value {
         let names: Vec<_> = self.save.seats.iter().map(|seat| &seat.name).collect();
-        json!({
+        let view = json!({
             "type": "gameStarted",
             "game": self.number,
             "variant": variant_rules(self.state.options.variant().unwrap()).unwrap(),
             "players": names,
             "seat": seat,
             "events": self.events(seat, 0),
-        })
+        });
+        without_seat(seat, view)
     }
 
     /// What this player may know of the game's events, without the first `skip`. It doesn't use the
@@ -412,7 +435,7 @@ impl Table {
     ///
     /// A card has the number of its place in the deck, which says nothing about it. Everyone sees
     /// a card when it is drawn, but for the player who draws it. They see it when it leaves their
-    /// hand. Three variants hide more:
+    /// hand. Someone who watches sees every card. Three variants hide more, also from them:
     /// - "Throw It in a Hole": which card was played, and whether that worked.
     /// - "Duck": the clue, but not the cards that it touches.
     /// - "Cow & Pig": which color or number the clue names, but not which of the two it is.
@@ -476,6 +499,41 @@ impl Table {
                 let expected = message(self, seat);
                 assert_eq!(self.browsers[seat].next(), Some(expected), "seat {seat}");
             }
+        }
+        if let Some(mut watcher) = self.watcher.take() {
+            let next = watcher.next();
+            self.watcher = Some(watcher);
+            assert_eq!(next, Some(message(self, WATCHER)), "watching");
+        }
+    }
+
+    /// Someone comes to watch, and tries to take part.
+    fn watch(&mut self) {
+        let mut eve = self.server.browser();
+        eve.send(join(&self.code, "P0"));
+        assert_eq!(eve.next(), Some(error("nameTaken")));
+        eve.send(join(&self.code, "Eve"));
+        eve.expect("joined");
+        assert_eq!(eve.next(), Some(self.view(WATCHER)));
+        self.watcher = Some(eve);
+        self.expect_all(Self::room);
+        let eve = self.watcher.as_mut().unwrap();
+        for message in [
+            play(self.number.into(), 0),
+            json!({ "type": "restart", "game": self.number }),
+            json!({ "type": "returnToLobby", "game": self.number }),
+            json!({ "type": "avatarAction", "action": "yay" }),
+        ] {
+            eve.send(message);
+            assert_eq!(eve.next(), Some(error("invalidMessage")));
+        }
+    }
+
+    fn stop_watching(&mut self) {
+        if let Some(mut watcher) = self.watcher.take() {
+            watcher.send(json!({ "type": "leaveRoom" }));
+            self.expect_all(Self::room);
+            watcher.expect_nothing();
         }
     }
 
@@ -637,7 +695,7 @@ impl Table {
             self.leave(seat);
             self.come_back(seat);
         }
-        for browser in &mut self.browsers {
+        for browser in self.browsers.iter_mut().chain(&mut self.watcher) {
             browser.expect_nothing();
         }
         assert_eq!(*self.server.log.lock().unwrap(), "");
@@ -659,6 +717,7 @@ impl Table {
     /// Restarts, and plays some moves. The server deals the new game at random.
     fn restart(mut self) -> Self {
         self.all_come_back();
+        self.stop_watching();
         std::thread::sleep(RESTART_COOLDOWN);
         let restart = json!({ "type": "restart", "game": self.number });
         self.browsers[1].send(restart.clone());
@@ -943,7 +1002,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
     let restart = json!({ "type": "restart", "game": 1 });
     for (message, code) in [
         (reconnect(&"f".repeat(32)), "seatNotFound"),
-        (join(code, "P0"), "gameAlreadyStarted"),
+        (join(code, "P0"), "nameTaken"),
         (play(1, 0), "invalidMessage"),
         (restart.clone(), "invalidMessage"),
     ] {
@@ -964,6 +1023,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
         ..Table::new(server, code.into(), 1, players)
     };
     table.all_come_back();
+    table.watch();
     table.finish();
     eve.expect_nothing();
     table
@@ -1084,6 +1144,50 @@ fn a_group_goes_back_to_the_lobby_and_the_host_removes_someone() {
     let mut ana = server.browser();
     ana.send(reconnect(&ana_token));
     ana.expect_error("seatNotFound");
+}
+
+#[test]
+fn those_who_come_late_watch_and_play_in_the_next_game() {
+    let server = Server::start("late");
+    let (mut ana, mut ben, mut eve) = (server.browser(), server.browser(), server.browser());
+    let (code, _) = ana.sit(create("Ana"));
+    ben.sit(join(&code, "Ben"));
+    ana.expect("room");
+    ana.send(json!({ "type": "startGame" }));
+    for browser in [&mut ana, &mut ben] {
+        browser.expect("room");
+        browser.expect("gameStarted");
+    }
+    eve.send(join(&code, "Eve"));
+    let token = eve.expect("joined")["token"].as_str().unwrap().to_owned();
+    assert_eq!(eve.expect("gameStarted").get("seat"), None);
+    for browser in [&mut ana, &mut ben, &mut eve] {
+        let room = browser.expect("room");
+        assert_eq!(room["watchers"], json!(["Eve"]));
+        assert_eq!(room["players"].as_array().unwrap().len(), 2);
+    }
+    // Their phone reconnects.
+    let mut eve = server.browser();
+    eve.send(reconnect(&token));
+    eve.expect("joined");
+    eve.expect("gameStarted");
+    assert_eq!(eve.expect("room").get("seat"), None);
+    for browser in [&mut ana, &mut ben] {
+        // The old connection ended before or after that.
+        while browser.next().unwrap()["watchers"] != json!(["Eve"]) {}
+    }
+
+    std::thread::sleep(RESTART_COOLDOWN);
+    ben.send(json!({ "type": "restart", "game": 1 }));
+    let game = loop {
+        let message = eve.next().unwrap();
+        if message["type"] == "gameStarted" {
+            break message;
+        }
+    };
+    let seat = usize::try_from(game["seat"].as_u64().unwrap()).unwrap();
+    assert_eq!(game["players"][seat], "Eve");
+    assert_eq!(game["players"].as_array().unwrap().len(), 3);
 }
 
 #[test]

@@ -29,7 +29,7 @@
     </dialog>
     <dialog id="confirm-restart" aria-labelledby="confirm-title" aria-describedby="confirm-note">
       <h2 id="confirm-title">Are you sure?</h2>
-      <p id="confirm-note">This ends the game for everyone. You can deal a new one now, or go back to the lobby to change who plays.</p>
+      <p id="confirm-note">This ends the game for everyone. You can deal a new one now, or go back to the lobby to change who plays.<span id="restart-watchers" hidden> Whoever is watching can then play too.</span></p>
       <div>
         <button id="restart-no" type="button" autofocus>No, keep playing</button>
         <button id="restart-yes" type="button">Yes, restart</button>
@@ -77,6 +77,10 @@
       <summary>Moves</summary>
       <div role="group" aria-label="Moves for your animal"></div>
     </details>
+    <div id="watching" hidden>
+      <p role="status"></p>
+      <button type="button">Exit game</button>
+    </div>
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
@@ -177,6 +181,7 @@
         <input id="link" aria-label="Invite link, to copy" readonly hidden />
       </header>
       <ul id="seats" role="list" aria-label="Players" aria-live="polite"></ul>
+      <p id="no-place" role="status" hidden></p>
       <div id="setup">
         <div id="go">
           <p id="waiting" role="status"></p>
