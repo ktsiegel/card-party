@@ -97,7 +97,7 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('location', address);
   vi.stubGlobal('navigator', {}); // Has no clipboard, as on a page without https.
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: () => new FakeElement() });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: () => new FakeElement() });
   vi.stubGlobal('WebSocket', class {
     static readonly OPEN = 1;
     readyState = 1;

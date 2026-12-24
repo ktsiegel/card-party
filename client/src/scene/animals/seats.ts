@@ -51,6 +51,8 @@ export interface Seats {
   prepare(avatar: Avatar, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
+  /** Dims the names of the players who have no connection now, clockwise from you. */
+  setAway(seats: readonly number[]): void;
   /** Makes a player's animal act, clockwise from you. */
   play(seat: number, action: AvatarAction): void;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
@@ -205,6 +207,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setTurn(seat) {
       current = seat;
       write();
+    },
+    setAway(seats) {
+      labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
     play: (seat, action) => seated[seat]?.play(action),
     solids: () =>

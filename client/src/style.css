@@ -1142,6 +1142,13 @@ body {
   margin: 0;
   color: #ffcf87;
 }
+/* Alone in the panel, it has as much room above its capitals as below, in any font. */
+@supports (text-box: trim-both cap alphabetic) {
+  #giving:has(details[hidden]) p {
+    padding-block: 0.2rem;
+    text-box: trim-both cap alphabetic;
+  }
+}
 /* Beside the heading. Its text must not widen the panel. */
 #giving:has(details:not([hidden])) p {
   float: right;

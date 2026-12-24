@@ -78,6 +78,11 @@ const LONGEST_WAIT = 15_000;
 const STABLE_AFTER = 30_000;
 /** The server sends something at least every 10 seconds. After this long without, it can't be reached. */
 const SILENCE = 25_000;
+/** The same after sending something that it always answers, so that a move doesn't seem to vanish. */
+const ANSWER = 5000;
+const ANSWERED: readonly ClientMessage['type'][] = ['startGame', 'move', 'restart'];
+/** After this long without a word, a page that is seen again doubts its connection. What came meanwhile arrives within `CATCH_UP`. */
+const [DOUBT, CATCH_UP] = [12_000, 2000];
 const NO_SEAT = { code: undefined, room: undefined, game: undefined };
 
 /**
@@ -96,6 +101,8 @@ export function connect(
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
+  /** By the clock, as a sleeping phone can stop the other timers. */
+  let lastHeard = 0;
   /** When this connection was ready to use. */
   let readySince: number | undefined;
 
@@ -129,8 +136,13 @@ export function connect(
 
   /** Waits for the next message. A dead connection can stay open for minutes without a word. */
   function listen(): void {
+    lastHeard = Date.now();
+    expectWithin(SILENCE);
+  }
+
+  function expectWithin(milliseconds: number): void {
     clearTimeout(silenceTimer);
-    silenceTimer = setTimeout(lose, SILENCE);
+    silenceTimer = setTimeout(lose, milliseconds);
   }
 
   function lose(): void {
@@ -254,9 +266,13 @@ export function connect(
       return false;
     }
     socket.send(JSON.stringify(message));
+    if (ANSWERED.includes(message.type)) expectWithin(ANSWER);
     return true;
   }
 
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && socket && Date.now() - lastHeard > DOUBT) expectWithin(CATCH_UP);
+  });
   openWhenVisible();
   return {
     view: () => view,

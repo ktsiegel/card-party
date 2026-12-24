@@ -47,7 +47,7 @@ beforeEach(() => {
     const context = new Proxy(own, { get: (known, name: string) => known[name] ?? (() => {}) });
     return canvas;
   };
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: makeCanvas });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: makeCanvas });
   vi.stubGlobal('WebSocket', class {
     static readonly OPEN = 1;
     onmessage() {}

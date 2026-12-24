@@ -76,7 +76,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   reading = undefined;
   focused = undefined;
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: () => reading, get activeElement() { return focused; } });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: () => reading, get activeElement() { return focused; } });
   vi.stubGlobal('WebSocket', class {
     onmessage() {}
     onclose() {}
