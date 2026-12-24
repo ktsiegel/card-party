@@ -1,4 +1,4 @@
-import { getVariantByRecipe, START_CARD_RANK } from '@hanabi-live/game';
+import { getVariantByRecipe } from '@hanabi-live/game';
 import { Color, DirectionalLight, Group, type InstancedBufferGeometry, Mesh, type Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { beforeEach, expect, test } from 'vitest';
 import curated from '../../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
@@ -53,63 +53,22 @@ beforeEach(() => {
 });
 
 const bursting = (): Mesh[] => effects.children.filter((child): child is Mesh => child instanceof Mesh && child.visible);
-/** All that sets the look of the firework launched last. */
+/** The shape and the target of the firework launched last. */
 function latest() {
   const mesh = bursting().sort((a, b) => a.userData.shot.time - b.userData.shot.time)[0]!;
-  const { size, spark, heart, colors, to } = mesh.userData.shot;
-  return { geometry: mesh.geometry.uuid, size: +size.toFixed(3), spark: spark.getHex(), heart: heart.getHex(), colors, to: to as Vector3 };
+  return { geometry: mesh.geometry.uuid, to: mesh.userData.shot.to as Vector3 };
 }
-const launched = (rank: number) => {
+const launched = () => {
   run(1);
-  fireworks.launch(PLAIN, 0, rank);
-  return latest().size;
+  fireworks.launch(PLAIN, 0);
 };
-
-test('a higher card makes a bigger firework, and a START card makes one like a 1', () => {
-  // Every fourth one bursts in the same place.
-  const upOrDown = getVariantByRecipe('r-y-g-b-p-t_updown')!;
-  const sizes = [1, 2, 3, 4, 5, START_CARD_RANK].map((rank) => {
-    run(1);
-    fireworks.launch(upOrDown, 0, rank);
-    const { size } = latest();
-    for (let i = 0; i < 3; i++) launched(1);
-    return size;
-  });
-  expect(sizes.slice(0, 5)).toEqual([...new Set(sizes.slice(0, 5))].sort((a, b) => a - b));
-  expect(sizes[5]).toBe(sizes[0]);
-});
-
-test('a neutral firework is the same whatever was launched before it', () => {
-  const after = (suit: number, rank: number) => {
-    // The fourth bursts in the same place each time.
-    for (let i = 0; i < 3; i++) {
-      run(1);
-      fireworks.launch(PLAIN, suit, rank);
-    }
-    run(1);
-    fireworks.launchNeutral();
-    return latest();
-  };
-  expect(after(0, 1)).toEqual(after(4, 5));
-});
-
-test('a card that is not one of the variant launches the neutral firework', () => {
-  fireworks.launchNeutral();
-  const { to, ...neutral } = latest();
-  for (const [suit, rank] of [[0, NaN], [0, 1.5], [0, 6], [0, START_CARD_RANK], [NaN, 1], [5, 1], [-1, 1]] as const) {
-    run(1);
-    fireworks.launch(PLAIN, suit, rank);
-    expect(latest(), `${suit}, ${rank}`).toMatchObject(neutral);
-  }
-});
 
 test('fast launches never flash more than three times a second or cut off a fresh burst', () => {
   const starts: number[] = [];
   let now = 0;
   const times = new Map<Mesh, number>();
   for (let i = 0; i < 400; i++) {
-    fireworks.launch(PLAIN, i % 5, 5);
-    fireworks.launchNeutral();
+    fireworks.launch(PLAIN, i % 5);
     for (const mesh of bursting()) {
       const { time } = mesh.userData.shot;
       if (time === 0) {
@@ -144,7 +103,7 @@ test('fireworks in the air together keep their own colors, and six suits have si
   const variant = getVariantByRecipe('r-y-g-b-p-t_2crit')!;
   const shapes = new Set<string>();
   for (let suit = 0; suit < 6; suit++) {
-    fireworks.launch(variant, suit, 5);
+    fireworks.launch(variant, suit);
     shapes.add(latest().geometry);
     run(0.7);
   }
@@ -153,14 +112,12 @@ test('fireworks in the air together keep their own colors, and six suits have si
   const inAir = bursting().sort((a, b) => b.userData.shot.time - a.userData.shot.time);
   const colors = inAir.map((mesh) => palette[mesh.userData.shot.first]!.getHexString());
   expect(colors.slice(0, 4)).toEqual(['ffa310', '1cf07a', '1f6dff', '8a24ff']);
-  fireworks.launchNeutral();
-  expect(shapes).not.toContain(latest().geometry);
 });
 
 test('lower qualities draw fewer sparks', () => {
   const counts = Object.values(LEVELS).map((quality) => {
     frame = { ...frame, quality };
-    launched(5);
+    launched();
     step(frame);
     return (bursting()[0]!.geometry as InstancedBufferGeometry).instanceCount;
   });
@@ -177,7 +134,7 @@ test('bursts stay in the picture and clear of the panels', () => {
     fireworks.arrange([...panels, { left: 0, top: viewport.height - 60, right: viewport.width, bottom: viewport.height }]);
     for (let i = 0; i < 4; i++) {
       run(1);
-      fireworks.launch(PLAIN, 0, 5);
+      fireworks.launch(PLAIN, 0);
       const { to } = latest();
       const seen = to.clone().project(camera);
       const [x, y] = [((seen.x + 1) / 2) * viewport.width, ((1 - seen.y) / 2) * viewport.height];
@@ -189,7 +146,7 @@ test('bursts stay in the picture and clear of the panels', () => {
   // The list of moves can reach further down than the sky does on a phone.
   fireworks.arrange([{ left: 20, top: 16, right: 316, bottom: 337 }]);
   run(1);
-  fireworks.launch(PLAIN, 0, 5);
+  fireworks.launch(PLAIN, 0);
   const { to } = latest();
   expect(to.y).toBeCloseTo(camera.position.y);
   expect(to.clone().project(camera).x).toBeGreaterThan(0.6);
@@ -197,7 +154,7 @@ test('bursts stay in the picture and clear of the panels', () => {
 
 test('with reduced motion, nothing moves, and the light comes and goes slowly', () => {
   frame = { ...frame, still: true };
-  launched(5);
+  launched();
   const glow = effects.children.find((child: Object3D) => 'isSprite' in child && child.visible)!;
   let [before, brightest] = [0, 0];
   const places = new Set<number>();
@@ -243,7 +200,7 @@ test('every suit gives off light, in its own hue', () => {
 });
 
 test('its light on the table follows the flash', () => {
-  launched(5);
+  launched();
   run(1.5);
   const light = effects.children.find((child) => child instanceof DirectionalLight)!;
   expect(light.color.getHex()).toBe(flash.color.value.getHex());

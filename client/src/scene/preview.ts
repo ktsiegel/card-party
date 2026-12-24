@@ -43,8 +43,8 @@ if (stage) {
   const hands = makeHands(view, table);
   const cards = makeCards(variant);
   hands.show({ game, cards });
-  // A click plays the next card of the variant, with its firework, or starts again with a neutral one.
-  const deck = Array.from({ length: 25 }, (_, i) => ({ suitIndex: i % 5, rank: Math.floor(i / 5) + 1 }) as KnownCardIdentity);
+  // A click plays the next card of the variant, or starts again. Each fifth one completes a stack, with its firework.
+  const deck = Array.from({ length: 25 }, (_, i) => ({ suitIndex: Math.floor(i / 5), rank: (i % 5) + 1 }) as KnownCardIdentity);
   const fireworks = makeFireworks(view);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
@@ -55,9 +55,7 @@ if (stage) {
   };
   canvas.addEventListener('click', () => {
     played = (played + 1) % 26;
-    const card = deck[played - 1];
-    if (card) fireworks.launch(variant, card.suitIndex, card.rank);
-    else fireworks.launchNeutral();
+    if (played && played % 5 === 0) fireworks.launch(variant, played / 5 - 1);
     showPieces();
   });
   // B plays a wrong card, or starts again after the third. The bomb's step comes after the fireworks'.
