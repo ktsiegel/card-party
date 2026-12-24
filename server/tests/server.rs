@@ -723,6 +723,48 @@ fn serves_the_site_and_nothing_else() {
 }
 
 #[test]
+fn code_is_sent_compressed_to_browsers_that_can_read_it() {
+    let server = Server::try_start("brotli", &[], |site| {
+        std::fs::write(site.join("assets/index-1a2b.js.br"), "squeezed").unwrap();
+    })
+    .unwrap();
+    let path = "/assets/index-1a2b.js";
+    for accepted in ["br", "gzip, deflate, br, zstd", "gzip;q=0.5, BR; q=0.8"] {
+        let answer = server.request("GET", path, &format!("Accept-Encoding: {accepted}\r\n"), "");
+        for part in [
+            "content-type: text/javascript",
+            "immutable",
+            "vary: accept-encoding\r\n",
+            "content-encoding: br\r\n",
+            "content-security-policy: ",
+        ] {
+            assert!(answer.contains(part), "{accepted}: {answer}");
+        }
+        assert!(answer.ends_with("\r\n\r\nsqueezed"), "{accepted}: {answer}");
+    }
+    for refused in [
+        "",
+        "Accept-Encoding: gzip, zstd\r\n",
+        "Accept-Encoding: br;q=0, gzip\r\n",
+    ] {
+        let answer = server.request("GET", path, refused, "");
+        assert!(answer.contains("vary: accept-encoding\r\n"), "{answer}");
+        assert!(!answer.contains("content-encoding"), "{answer}");
+        assert!(answer.ends_with("\r\n\r\nstart()"), "{answer}");
+    }
+    // The style sheet has no compressed copy here, and the copies have no address of their own.
+    let answer = server.request(
+        "GET",
+        "/assets/index-3c4d.css",
+        "Accept-Encoding: br\r\n",
+        "",
+    );
+    assert!(answer.ends_with("\r\n\r\np {}"), "{answer}");
+    let copy = server.get("/assets/index-1a2b.js.br");
+    assert!(copy.starts_with("HTTP/1.1 404"), "{copy}");
+}
+
+#[test]
 fn only_the_key_opens_the_feedback() {
     let key = "a made-up key that is long enough";
     let settings = [("HANABI_FEEDBACK_KEY", key), ("HANABI_VERSION", "1a2b3c4")];
@@ -822,6 +864,13 @@ fn a_site_that_is_not_as_built_is_refused() {
         std::fs::remove_file(site.join("index.html")).unwrap();
     });
     assert!(line.contains("no index.html"), "{line}");
+    let line = error("leftover", |site| {
+        std::fs::write(site.join("assets/old-5e6f.js.br"), "").unwrap();
+    });
+    assert!(
+        line.contains("/assets/old-5e6f.js.br has no original"),
+        "{line}"
+    );
     #[cfg(unix)]
     {
         let line = error("link", |site| {
