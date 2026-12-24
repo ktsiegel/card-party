@@ -389,7 +389,7 @@ test('the fire burns with the blast, with dust and splashes from what lands, and
 });
 
 test('in another setting, it blows up the table there', () => {
-  const { setting, bomb, run, table, pieces } = setUp();
+  const { setting, bomb, run, table, pieces, wreck } = setUp();
   run(1);
   const old = table[0]!;
   const other = new Mesh(old.geometry, old.material);
@@ -399,12 +399,16 @@ test('in another setting, it blows up the table there', () => {
   for (let i = 0; i < STRIKES; i++) bomb.strike();
   run(3);
   expect([bomb.exploded, old.visible, other.visible]).toEqual([true, true, false]);
+  const wrecks = () => bomb.group.children.filter((child) => child.getObjectByProperty('isSkinnedMesh', true));
+  const [there, ...rest] = wrecks();
+  expect([there!.visible, there === wreck, rest.length]).toEqual([true, false, 0]);
 
   // Back to the first, for a new game.
   setting.table = table;
   bomb.show(0);
   run(0.2);
   expect([old.visible, other.visible, pieces().length]).toEqual([true, true, 0]);
+  expect(wrecks()).toEqual([wreck]);
   for (let i = 0; i < STRIKES; i++) bomb.strike();
   run(3);
   expect([old.visible, other.visible]).toEqual([false, true]);

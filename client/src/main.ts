@@ -18,7 +18,7 @@ showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver)
 
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!);
 if (stage) {
-  // Someone who comes back waits a moment for their room, or its setting would be the second one to be made.
+  // Waits a moment for the server. Someone who comes back would otherwise see the lake before their own room's setting.
   await new Promise<void>((resolve) => {
     const check = () => {
       const { status, code, room } = connection.view();
@@ -33,7 +33,7 @@ if (stage) {
   // The page's only scene. The start screen, the lobby and the game are all shown over it.
   const view = startScene(stage, chosen());
   const showSetting = () => {
-    view.useSetting(chosen());
+    if (connection.view().room) view.useSetting(chosen()); // Whoever leaves keeps the one they see.
     canvas.setAttribute('aria-label', view.setting.description);
   };
   connection.subscribe(showSetting);

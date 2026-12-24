@@ -10,7 +10,10 @@ import { time, UNREFLECTED } from './shared';
 export interface GameScene {
   /** Always the one in use, so read its parts when they are needed instead of keeping them. */
   setting: Setting;
-  /** Swaps the surroundings and the table. The table's view and the bomb follow by themselves in the next frame. */
+  /**
+   * Swaps the surroundings and the table. The table's view and the bomb follow by themselves in the next frame. The rails
+   * of the hands keep their old wood until the next game, so do it only between games.
+   */
   useSetting(makeSetting: MakeSetting): void;
   /** Its owner places it and sets its `fov` in a step. The scene does the rest. */
   camera: PerspectiveCamera;
@@ -78,7 +81,7 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
     return next.setting;
   }
   let current = change(makeSetting);
-  const setting = new Proxy({} as Setting, { get: (_, part) => current[part as keyof Setting] });
+  const setting = { ...current };
 
   let quality: Quality;
   function setQuality(next: Quality): void {
@@ -120,7 +123,8 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
       current = change(make);
       if (current === old) return;
       scene.remove(old.group);
-      current.setQuality(quality);
+      Object.assign(setting, current);
+      setting.setQuality(quality);
     },
     camera,
     cards,
