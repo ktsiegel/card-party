@@ -75,8 +75,8 @@ if (stage) {
   let strikes = 0;
   const hands = makeHands(view, table, (order) => {
     showPieces();
-    const { suitIndex, rank } = deck[order]!;
-    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex, rank);
+    const { suitIndex } = deck[order]!;
+    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
     if (failed.delete(order)) strikes++;
   });
   const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
