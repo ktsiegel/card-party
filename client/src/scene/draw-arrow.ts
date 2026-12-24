@@ -6,7 +6,7 @@ import { type Float, tint, UNREFLECTED, type Vec2 } from './shared';
 
 /** Across a rail from its front to its back, just off the wood: up the front, over the worn corner and along the top. */
 const PATH = [[0.004, 0.106], [0.108, 0.106], [0.126, 0.088], [0.126, 0.014]] as const;
-const LENGTH = 0.92;
+const LENGTH = 0.58;
 const HEIGHT = PATH.slice(1).reduce((sum, [y, z], i) => sum + Math.hypot(y - PATH[i]![0], z - PATH[i]![1]), 0);
 
 /** How far outside a box something is, or inside if it is below 0. */
@@ -22,9 +22,9 @@ export function drawArrowMaterial(): MeshBasicNodeMaterial {
   const at = uv();
   const middle = HEIGHT / 2;
   const card = box(at, 0.09, middle, 0.062, middle - 0.006, 0.016);
-  const shaft = box(at, 0.43, middle, 0.22, 0.028);
+  const shaft = box(at, 0.29, middle, 0.09, 0.026);
   // The head's slanted sides, and its flat back.
-  const [back, tip, half] = [0.64, 0.86, middle - 0.012];
+  const [back, tip, half] = [0.36, 0.53, middle - 0.018];
   const slant = Math.hypot(tip - back, half);
   const side = at.y.sub(middle).abs().mul(tip - back).add(at.x.sub(tip).mul(half)).div(slant);
   const arrow = min(shaft, max(side, float(back).sub(at.x)));
@@ -33,7 +33,7 @@ export function drawArrowMaterial(): MeshBasicNodeMaterial {
   const rim = 0.012;
   // A white border around a night sky, like the real cards.
   const face = mix(tint('#f4f1e6'), tint('#16245c'), inside(card.add(0.024)));
-  const paint = mix(face, tint('#35e06a'), inside(arrow));
+  const paint = mix(face, tint('#4fae6c'), inside(arrow));
   const painted = inside(min(card, arrow));
   material.colorNode = mix(tint('#06140b'), paint, painted);
   material.opacityNode = inside(min(card, arrow).sub(rim)).mul(mix(float(0.7), 1, painted));
