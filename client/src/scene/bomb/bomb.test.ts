@@ -414,3 +414,13 @@ test('in another setting, it blows up the table there', () => {
   expect([old.visible, other.visible]).toEqual([false, true]);
   expect(pieces().length).toBeGreaterThan(5);
 });
+
+test('the pieces get their shaders ready without a gap in the picture', () => {
+  const { run, table, card, cards, pieces, wreck } = setUp();
+  run(1 / 30);
+  expect(pieces().length).toBeGreaterThan(0);
+  expect(wreck.scale.x).toBeLessThan(0.001);
+  expect([...table, card, cards].every(({ visible }) => visible)).toBe(true);
+  run(0.2);
+  expect(pieces()).toEqual([]);
+});

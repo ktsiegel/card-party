@@ -104,12 +104,13 @@ async function playUntil(end) {
 
 /** Opens connections that ask for the largest file and never read it. */
 async function flood(count) {
-  const page = await (await fetch(`http://${host}:8080/`)).text();
-  const [script] = page.match(/\/assets\/[^"]+\.js/);
+  const [file] = docker('exec', NAME, 'ls', '-S', '/site/assets').split('\n');
+  const { headers } = await fetch(`http://${host}:8080/assets/${file}`, { method: 'HEAD' });
+  assert(headers.get('content-length') > 2 ** 20, `${file} is too small to fill a connection`);
   const open = async () => {
     const socket = net.connect({ host, port: 8080 }).pause().on('error', () => {});
     await once(socket, 'connect');
-    socket.write(`GET ${script} HTTP/1.1\r\nHost: x\r\n\r\n`);
+    socket.write(`GET /assets/${file} HTTP/1.1\r\nHost: x\r\n\r\n`);
     return socket;
   };
   return Promise.all(Array.from({ length: count }, open));
