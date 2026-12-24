@@ -1,7 +1,7 @@
 // The variant in the lobby, and the list that the host picks it from. index.html has their elements, and style.css their style.
 
 import type { Connection, View } from './connection.ts';
-import { element } from './panels.ts';
+import { element } from './element.ts';
 import { describe, VARIANT_GROUPS } from './variants.ts';
 
 export interface VariantPicker {

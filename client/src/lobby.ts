@@ -4,7 +4,7 @@
 import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
-import { element } from './panels.ts';
+import { element } from './element.ts';
 import { makeSettingPicker } from './setting-picker.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';

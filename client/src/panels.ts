@@ -3,6 +3,7 @@
 import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
+import { element } from './element.ts';
 import { suitLook } from './suits.ts';
 
 /** Their width in CSS pixels, in the biggest windows. */
@@ -154,11 +155,4 @@ function suitIcon(suitIndex: number, { variant }: Game): Element {
     icon.append(path);
   });
   return icon;
-}
-
-/** Strings become text, never HTML: some are names that other people typed. */
-export function element(tag: string, ...content: (Node | string)[]): HTMLElement {
-  const made = document.createElement(tag);
-  made.append(...content);
-  return made;
 }

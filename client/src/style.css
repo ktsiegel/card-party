@@ -15,6 +15,10 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
+  transition: opacity 0.6s;
+}
+#scene:has(~ #loading:not([hidden])) {
+  opacity: 0;
 }
 /* Someone who zoomed the page itself in needs the table too, to zoom it out again. */
 #scene.page-zoomed {
@@ -24,6 +28,47 @@ body {
   max-width: 32rem;
   margin: 20vh auto 0;
   padding: 0 1.5rem;
+}
+/* In the middle of the start screen and of a game that is still loading. */
+#loading {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  display: grid;
+  gap: 0.5rem;
+  width: min(16rem, 70vw);
+  text-align: center;
+  translate: -50%;
+}
+#loading div {
+  height: 0.4rem;
+  overflow: hidden;
+  border-radius: 0.2rem;
+  background: rgb(255 255 255 / 0.15);
+}
+#loading i {
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: inherit;
+  background: #ffcf87;
+  transition: width 0.3s;
+  /* Until loading.ts takes over: nothing tells how much of the page's code is still to come. */
+  animation: creep 8s ease-out;
+}
+@keyframes creep {
+  from {
+    width: 0;
+  }
+}
+/* The lobby fills the screen, so there it is a line along the top. */
+#loading:has(~ #lobby:not([hidden])) {
+  z-index: 1;
+  top: 0;
+  width: 100%;
+}
+#loading:has(~ #lobby:not([hidden])) span {
+  display: none;
 }
 #start {
   position: fixed;
@@ -37,7 +82,7 @@ body {
   overflow-y: auto;
 }
 /* Without graphics there is no game to join. */
-#message:not([hidden]) ~ :is(#start, #lobby) {
+#message:not([hidden]) ~ :is(#loading, #start, #lobby) {
   display: none;
 }
 #start h1 {
