@@ -1,13 +1,15 @@
-import { getCardsPerHand, type Variant } from '@hanabi-live/game';
+import { getCardsPerHand, getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
 import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards } from './cards';
+import { makeFlights } from './flights';
 import type { Layout } from './layout';
 import { makePatches } from './patches';
 import type { GameScene } from './scene';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, retire, seededRandom, UNREFLECTED } from './shared';
+import { onPile, onStack } from './table-pieces';
 import type { TableView } from './table-view';
 import { hewnBeam } from './wood';
 
@@ -15,14 +17,23 @@ import { hewnBeam } from './wood';
 const SPACING = 0.9;
 /** How high cards stand in the rail, so that their bottom numbers show. */
 const RAISED = 0.1;
+/** How high cards rise on their way into a hand and out of one: clear of the hands, and of each other. */
+const [DRAWN, PLAYED] = [2.2, 1.2];
 
 export interface Hands {
   /**
    * Shows the hands of a game as they are now, or none. Nothing gets a place until the table is laid for as many
    * players. `cards` are the ones that `makeTablePieces` has too, and are never disposed of here.
+   *
+   * What has changed since the last time in the same game moves there. Everything is in place at once in a new game or
+   * after coming back to one, when the layout changes, and with reduced motion.
    */
   show(now?: { game: Game; cards: Cards }): void;
-  /** A card that is in a hand, by its order in the deck. */
+  /** The cards that have left a hand and are still in the air, for `show` of the table's pieces. */
+  readonly leaving: ReadonlyMap<number, Mesh>;
+  /** Puts every card in its place now. */
+  skip(): void;
+  /** A card that is in a hand or on its way there, by its order in the deck. */
   find(order: number): Mesh | undefined;
   /** The order of the card at a point of the page, in CSS pixels, if one is in a hand there. */
   at(x: number, y: number): number | undefined;
@@ -59,21 +70,31 @@ function lightOf(variant: Variant, suitIndex: number): Color {
   return colors.reduce((sum, color) => sum.add(new Color(color).multiplyScalar(1 / colors.length)), new Color(0));
 }
 
-/** Everyone's cards, standing in rails on the table. */
-export function makeHands({ cards: group, camera, setting, onFrame }: GameScene, table: TableView): Hands {
+/**
+ * Everyone's cards, standing in rails on the table, and the ways to and from there.
+ *
+ * `landed` runs when a card that was played or discarded has come to rest, on its stack or out of the picture, and is
+ * no longer in `leaving`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
+ * in the air when another game started.
+ */
+export function makeHands({ cards: group, camera, setting, onFrame }: GameScene, table: TableView, landed?: (order: number) => void): Hands {
   let game: Game | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();
+  const leaving = new Map<number, Mesh>();
+  const flights = makeFlights();
   let rails: Mesh[] = [];
   const [lights, shadows] = [makePatches(25, 'light'), makePatches(10, 'shadow')];
   lights.count = shadows.count = 0;
   group.add(lights, shadows);
 
   function clear(): void {
-    for (const mesh of [...rails, ...held.values()]) retire(mesh);
+    flights.clear();
+    for (const mesh of [...rails, ...held.values(), ...leaving.values()]) retire(mesh);
     for (const { geometry } of rails) geometry.dispose();
     rails = [];
     held.clear();
+    leaving.clear();
     lights.count = shadows.count = 0;
   }
 
@@ -90,10 +111,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     group.add(...rails);
   }
 
-  /** Puts everything where it belongs, at once. */
-  function settle({ state, seat: you, shown, variant, metadata }: Game): void {
+  /** The layout that everything has its place in. */
+  let layout: Layout | undefined;
+
+  /** Puts the rails in place, and sends the cards in hands to theirs. */
+  function settle({ state, seat: you, metadata }: Game): void {
     if (table.layout.hands.length !== state.hands.length) return;
-    lights.count = 0;
+    layout = table.layout;
     shadows.count = rails.length * 2;
     const length = getCardsPerHand(metadata.options) * SPACING;
     state.hands.forEach((hand, player) => {
@@ -107,24 +131,53 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       shadows.setMatrixAt(seat * 2, patch(0, 0.004, 0.03, length * 1.5, 0.55));
       shadows.setMatrixAt(seat * 2 + 1, patch(0, 0.128, 0.01, length * 1.3, 0.13));
       hand.forEach((order, index) => {
-        const card = held.get(order)!;
-        cardPlace(table.layout, seat, index, hand.length, order).decompose(card.position, card.quaternion, card.scale);
-        const face = seat ? shown[order] : undefined;
-        if (!face) return;
-        // A card's own light spills onto the table.
-        lights.setColorAt(lights.count, lightOf(variant, face.suitIndex));
-        lights.setMatrixAt(lights.count++, patch(offset(seat, index, hand.length), 0.003, 0.5, CARD.width * 1.9, 1.5));
+        flights.send(held.get(order)!, cardPlace(table.layout, seat, index, hand.length, order), DRAWN);
       });
     });
-    lights.instanceMatrix.needsUpdate = lights.instanceColor!.needsUpdate = shadows.instanceMatrix.needsUpdate = true;
+    shadows.instanceMatrix.needsUpdate = true;
   }
 
-  let layout: Layout | undefined;
+  /** Moves the cards on, or puts them all in place. */
+  function move(finish: boolean): void {
+    if (!flights.update(finish) || !game || !layout) return;
+    const { state, seat: you, shown, variant } = game;
+    lights.count = 0;
+    state.hands.forEach((hand, player) => {
+      const seat = seatFrom(you, player, state.hands.length);
+      const space = handSpace(layout!, seat);
+      const inwards = space.clone().invert();
+      for (const order of hand) {
+        const face = seat ? shown[order] : undefined;
+        if (!face) continue;
+        // A card's own light spills onto the table, once it is close to its rail.
+        const { x, y, z } = held.get(order)!.position.clone().applyMatrix4(inwards);
+        const near = Math.max(0, 1 - Math.hypot(y - RAISED - CARD.height / 2, z));
+        lights.setColorAt(lights.count, lightOf(variant, face.suitIndex).multiplyScalar(near));
+        lights.setMatrixAt(lights.count++, space.clone().multiply(new Matrix4().makeScale(CARD.width * 1.9, 1, 1.5).setPosition(x, 0.003, 0.5)));
+      }
+    });
+    lights.instanceMatrix.needsUpdate = lights.instanceColor!.needsUpdate = true;
+  }
+
+  /** Where a card goes that was played or discarded. */
+  function wayOut({ state, variant }: Game, order: number): Matrix4 {
+    const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
+    const suit = playStacks.findIndex((stack) => stack.includes(order));
+    if (suit >= 0) return onStack(table.layout, variant, suit, playStacks[suit]!.indexOf(order) + 1);
+    // Nobody is told whether these plays worked, so all go the same way: to the middle, until C34 adds the hole.
+    if (hole.includes(order)) return onStack(table.layout, variant, (variant.suits.length - 1) / 2, 1);
+    // Out of the picture in the upper left, where the page has the discards. It turns its front to you.
+    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
+    const size = table.layout.card * 0.6;
+    return new Matrix4().compose(towards.add(camera.position), camera.quaternion, new Vector3(size, size, size));
+  }
+
   let picture = { width: 1, height: 1 };
-  onFrame(({ viewport }) => {
+  onFrame(({ viewport, still }) => {
     picture = viewport;
-    if (table.layout !== layout && game) settle(game);
-    layout = table.layout;
+    const moved = game && table.layout !== layout;
+    if (moved) settle(game!);
+    move(still || !!moved);
   });
   const raycaster = new Raycaster();
   raycaster.layers.enable(UNREFLECTED);
@@ -132,31 +185,47 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   return {
     show(now) {
       const next = now?.game;
+      // What was due while there were no frames lands first, so that it can't pile up.
+      move(false);
+      const another = next?.metadata !== game?.metadata;
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
-      if (next?.metadata !== game?.metadata) {
+      if (another) {
         clear();
         if (next) setUp(next);
       }
       game = next;
       if (!now || !next) return;
-      const { state, seat: you, shown } = next;
+      const { state, seat: you, shown, variant } = next;
       const inHand = new Set<number>(state.hands.flat());
       const yours = new Set<number>(state.hands[you]);
       for (const [order, card] of held) {
         if (inHand.has(order)) continue;
-        retire(card);
         held.delete(order);
+        leaving.set(order, card);
+        // The first that anyone sees of one of yours.
+        now.cards.show(card, shown[order]);
+        flights.send(card, wayOut(next, order), PLAYED, () => {
+          leaving.delete(order);
+          retire(card);
+          landed?.(order);
+        });
       }
       // In the order of the deck, so that the scene is the same whether you watched or came back.
       for (const order of [...inHand].sort((a, b) => a - b)) {
         if (held.has(order)) continue;
         // `shown` never has your own, but nothing here should depend on that.
         const card = now.cards.make(yours.has(order) ? undefined : shown[order]);
+        // It starts face down on the pile, in line with its holder's hand.
+        const turned = yours.has(order) ? new Matrix4().makeRotationY(Math.PI) : new Matrix4().makeRotationX(Math.PI);
+        onPile(table.layout, getTotalCardsInDeck(variant) - order).multiply(turned).decompose(card.position, card.quaternion, card.scale);
         held.set(order, card);
         group.add(card);
       }
       settle(next);
+      if (another) move(true);
     },
+    leaving,
+    skip: () => move(true),
     find: (order) => held.get(order),
     at(x, y) {
       raycaster.setFromCamera(new Vector2((x / picture.width) * 2 - 1, 1 - (y / picture.height) * 2), camera);
