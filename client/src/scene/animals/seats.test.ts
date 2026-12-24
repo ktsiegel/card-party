@@ -35,7 +35,7 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
       expect(body.rotation.y).toBe(turn);
       expect(body.scale.x < 0).toBe(mirrored);
       expect(body.scale.y).toBeLessThanOrEqual(size);
-      body.boundingBox = null; // Kept from when it was first measured, right or wrong.
+      body.computeBoundingBox(); // The one kept is from when it was first measured, right or wrong.
       const { max } = new Box3().setFromObject(body);
       expect(max.y).toBeLessThan(below);
       expect(seats.solids()[i]).toMatchObject({ x, z, top: expect.closeTo(max.y, 1) });
