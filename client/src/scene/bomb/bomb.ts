@@ -59,7 +59,10 @@ function makeVeil() {
 
 export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Around): Bomb {
   const { body, collar, heat, cut, fuseEnd } = makeBody();
-  const explosion = makeExplosion(setting, around);
+  let { table } = setting;
+  let explosion = makeExplosion(setting, around);
+  /** One for the table of each setting used so far. */
+  const explosions = new Map([[table, explosion]]);
   const { veil, dark } = makeVeil();
 
   // At the tip: a fountain of small sparks for as long as the fuse burns, and its glow.
@@ -145,6 +148,16 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       sinceStrike.value = LONG_AGO;
     },
     update({ seconds, delta, still, quality }) {
+      if (setting.table !== table) {
+        explosion.clear();
+        explosion.group.removeFromParent();
+        table = setting.table;
+        explosion = explosions.get(table) ?? makeExplosion(setting, around);
+        explosions.set(table, explosion);
+        group.add(explosion.group);
+        prepared = false;
+        warmUp = 2;
+      }
       if (strikes < STRIKES && warmUp > 0) {
         if (warmUp === 2) {
           explosion.prepare(collar, body.position, quality);

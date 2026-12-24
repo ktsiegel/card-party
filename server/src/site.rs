@@ -75,6 +75,7 @@ fn answer(files: &HashMap<String, Bytes>, path: &str) -> Response {
         Some("/" | "html") => "text/html; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
+        Some("webp") => "image/webp",
         _ => "application/octet-stream",
     };
     // Vite puts a hash of the content in the names of these files, so they never change.
