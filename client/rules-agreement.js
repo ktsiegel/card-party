@@ -8,8 +8,8 @@ import { createInterface } from 'node:readline';
 import { isDeepStrictEqual } from 'node:util';
 import { createServer } from 'vite';
 
-// 500 each of No Variant and Rainbow, and 20 of each of the 62 curated variants.
-const EXPECTED_GAMES = 2 * 500 + 62 * 20;
+// 500 each of No Variant and Rainbow, and 20 of each of the 63 that players can choose.
+const EXPECTED_GAMES = 2 * 500 + 63 * 20;
 
 const engine = spawn('cargo', ['run', '--locked', '--release', '--example', 'agreement_games'], {
   cwd: new URL('../server/', import.meta.url),

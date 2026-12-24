@@ -1,9 +1,20 @@
-import { doesCardMatchClueColor, doesCardMatchClueRank, getDeceptiveClueRank, getNumCopiesOfCard, getVariantByRecipe, type SuitIndex } from '@hanabi-live/game';
+import {
+  doesCardMatchClueColor,
+  doesCardMatchClueRank,
+  getDeceptiveClueRank,
+  getNumCopiesOfCard,
+  getVariantByRecipe,
+  type SuitIndex,
+  type VariantId,
+} from '@hanabi-live/game';
 import { expect, test } from 'vitest';
+import { addCatalogVariants } from '../../vendor/hanabi-live/packages/game/src/gameData.ts';
 import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
 import { rulesOf } from './variant-rules.ts';
 import { VARIANT_GROUPS } from './variants.ts';
 
+// The one that isn't in hanabi-live's list.
+addCatalogVariants([{ id: 1000 as VariantId, name: 'Rainbow (6 Suits)', recipe: 'r-y-g-b-p-ra', suits: ['Red', 'Yellow', 'Green', 'Blue', 'Purple', 'Rainbow'] }]);
 const variants = VARIANT_GROUPS.flatMap((group) => group.variants).map(({ recipe }) => getVariantByRecipe(recipe));
 const changes = (recipe: string) => rulesOf(getVariantByRecipe(recipe)).changes;
 
