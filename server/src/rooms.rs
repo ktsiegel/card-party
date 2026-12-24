@@ -1,7 +1,9 @@
 //! Rooms and the seats in them, in memory.
 //!
 //! A `Connection` is the proof that a browser has a seat. Only `create`, `join` and `reconnect` make
-//! one, so a code or a name alone never gives access to a seat.
+//! one. During a game, the code and the name of a player who is disconnected give their seat to whoever
+//! joins with them, so that friends can come back from another browser. That is a choice: someone who
+//! knows both could take the seat instead. Nobody can take the seat of a player who is connected.
 //!
 //! In the lobby, a player who disconnects still holds their seat for `HOLD`, for example while their
 //! phone reconnects. After that, their place looks open to the others. They can come back with their
@@ -412,17 +414,36 @@ impl<G> Rooms<G> {
         codes.find(|code| !self.rooms.contains_key(code) && !is_saved(code))
     }
 
-    /// Joins the lobby, or watches the game.
+    /// Joins the lobby, or watches the game. With the name of a disconnected player of the game, it
+    /// gives their seat back instead. Then `change_token` puts the new token in the game and its save.
+    /// If it fails, the seat stays as it was.
     pub fn join(
         &mut self,
         code: RoomCode,
         name: Name,
         address: IpAddr,
         now: Instant,
+        change_token: impl FnOnce(&mut G, PlayerIndex, TokenHash) -> std::result::Result<(), ErrorCode>,
     ) -> Result<(Connection, SeatToken)> {
         let attempt = self.joins.start_attempt(address, now)?;
-        if self.rooms.contains_key(&code) {
+        if let Some(room) = self.rooms.get_mut(&code) {
             self.joins.code_was_right(attempt);
+            let mut players = room.players.iter();
+            let seat = players.position(|player| look(&player.name) == look(&name));
+            if let (Some(game), Some(seat)) = (&mut room.game, seat) {
+                let player = &mut room.players[seat];
+                if player.connection.is_some() {
+                    return Err(ErrorCode::NameTaken.into());
+                }
+                let token = random_token();
+                let hash = TokenHash::new(&token);
+                change_token(&mut game.state, index(seat), hash.clone())?;
+                player.token = hash;
+                self.last_connection += 1;
+                let id = self.last_connection;
+                player.connection = Some(id);
+                return Ok((Connection { code, id }, token));
+            }
         }
         self.add_player(code, name, now)
     }
@@ -846,7 +867,13 @@ mod tests {
     }
 
     fn join(rooms: &mut Test, code: &RoomCode, player: &str, now: Instant) -> Result<Connection> {
-        let joined = rooms.join(code.clone(), name(player), address(1), now);
+        let joined = rooms.join(
+            code.clone(),
+            name(player),
+            address(1),
+            now,
+            |_, _, _| Ok(()),
+        );
         joined.map(|(connection, _)| connection)
     }
 
@@ -923,7 +950,13 @@ mod tests {
         let (mut rooms, now) = setup();
         let (host, host_token) = create(&mut rooms, now);
         let (ana, ana_token) = rooms
-            .join(host.code.clone(), name("Ana"), address(1), now)
+            .join(
+                host.code.clone(),
+                name("Ana"),
+                address(1),
+                now,
+                |_, _, _| Ok(()),
+            )
             .ok()
             .unwrap();
         for player in ["B", "C", "D"] {
@@ -995,19 +1028,14 @@ mod tests {
     }
 
     #[test]
-    fn only_the_token_gives_a_seat_back() {
+    fn a_token_gives_a_seat_back() {
         let (mut rooms, now) = setup();
         let (host, token) = create(&mut rooms, now);
         let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
         rooms.start(&host, now, deal).unwrap();
         let host_seat = seat(&rooms, &host).unwrap();
 
-        // The code and the name of a player who dropped out are not enough.
         rooms.disconnect(&host, now);
-        assert_eq!(
-            error(join(&mut rooms, host.code(), "Host", now + HOLD)),
-            Some(NameTaken.into())
-        );
         assert_eq!(
             error(rooms.reconnect(&random_token())),
             Some(SeatNotFound.into())
@@ -1164,7 +1192,13 @@ mod tests {
         let (host, host_token) = create(&mut rooms, now);
         let mut tokens = vec![("Host", host_token)];
         for player in ["Ana", "Away"] {
-            let joined = rooms.join(host.code.clone(), name(player), address(1), now);
+            let joined = rooms.join(
+                host.code.clone(),
+                name(player),
+                address(1),
+                now,
+                |_, _, _| Ok(()),
+            );
             let (connection, token) = joined.ok().unwrap();
             tokens.push((player, token));
             if player == "Away" {
@@ -1226,7 +1260,13 @@ mod tests {
         let (host, host_token) = create(&mut rooms, now);
         let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
         let (gone, gone_token) = rooms
-            .join(host.code.clone(), name("Gone"), address(1), now)
+            .join(
+                host.code.clone(),
+                name("Gone"),
+                address(1),
+                now,
+                |_, _, _| Ok(()),
+            )
             .ok()
             .unwrap();
         // There is no game to end yet.
@@ -1284,7 +1324,7 @@ mod tests {
         rooms.start(&host, now, deal).unwrap();
 
         let (eve, eve_token) = rooms
-            .join(code.clone(), name("Eve"), address(1), now)
+            .join(code.clone(), name("Eve"), address(1), now, |_, _, _| Ok(()))
             .ok()
             .unwrap();
         assert!(rooms.room(&eve).ok().unwrap().1 == Place::Watching);
@@ -1396,7 +1436,13 @@ mod tests {
         let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
         rooms.start(&host, now, deal).unwrap();
         let (eve, token) = rooms
-            .join(host.code.clone(), name("Eve"), address(1), now)
+            .join(
+                host.code.clone(),
+                name("Eve"),
+                address(1),
+                now,
+                |_, _, _| Ok(()),
+            )
             .ok()
             .unwrap();
         rooms.disconnect(&host, now);
@@ -1415,7 +1461,13 @@ mod tests {
         let (mut rooms, now) = setup();
         let (host, _) = create(&mut rooms, now);
         let (ana, token) = rooms
-            .join(host.code.clone(), name("Ana"), address(1), now)
+            .join(
+                host.code.clone(),
+                name("Ana"),
+                address(1),
+                now,
+                |_, _, _| Ok(()),
+            )
             .ok()
             .unwrap();
         let ben = join(&mut rooms, host.code(), "Ben", now).ok().unwrap();
@@ -1497,6 +1549,75 @@ mod tests {
         assert!(rooms.rooms.is_empty());
     }
 
+    #[test]
+    fn during_a_game_the_name_of_someone_disconnected_gives_their_seat_back() {
+        let (mut rooms, now) = setup();
+        let (host, old_token) = create(&mut rooms, now);
+        let code = host.code().clone();
+        let ana = join(&mut rooms, &code, "Ana", now).ok().unwrap();
+        rooms.start(&host, now, deal).unwrap();
+        let host_seat = seat(&rooms, &host).unwrap();
+
+        // Not while they are connected.
+        for player in ["host", "Ana"] {
+            assert_eq!(
+                error(join(&mut rooms, &code, player, now)),
+                Some(NameTaken.into())
+            );
+        }
+        rooms.disconnect(&host, now);
+        assert_eq!(
+            error(join(&mut rooms, &code, "Ana", now)),
+            Some(NameTaken.into())
+        );
+        // Another name only watches.
+        let ben = join(&mut rooms, &code, "Ben", now).ok().unwrap();
+        assert_eq!(rooms.rooms[&code].watchers.len(), 1);
+        rooms.leave(&ben, now);
+
+        // If the new token can't be saved, nothing changes.
+        let failed = rooms.join(code.clone(), name("Host"), address(1), now, |_, _, _| {
+            Err(ServerError)
+        });
+        assert_eq!(error(failed), Some(ServerError.into()));
+        let (host, _) = rooms.reconnect(&old_token).ok().unwrap();
+        rooms.disconnect(&host, now);
+
+        let mut changed = None;
+        let joined = rooms.join(code.clone(), name("hOST"), address(1), now, |_, seat, _| {
+            changed = Some(seat);
+            Ok(())
+        });
+        let (host, token) = joined.ok().unwrap();
+        assert_eq!(
+            (seat(&rooms, &host), changed),
+            (Ok(host_seat), Some(host_seat))
+        );
+        assert_eq!(
+            lobby(&rooms, &ana, now)
+                .0
+                .iter()
+                .filter(|p| p.ends_with('*'))
+                .count(),
+            2
+        );
+        assert_eq!(
+            error(join(&mut rooms, &code, "Host", now)),
+            Some(NameTaken.into())
+        );
+
+        // Only the new token works now.
+        assert_eq!(
+            error(rooms.reconnect(&old_token)),
+            Some(SeatNotFound.into())
+        );
+        let (again, replaced) = rooms.reconnect(&token).ok().unwrap();
+        assert_eq!(
+            (seat(&rooms, &again), replaced),
+            (Ok(host_seat), Some(host.id()))
+        );
+    }
+
     fn is_finished(game: &GameSession) -> bool {
         game.status() == Status::Finished
     }
@@ -1510,8 +1631,9 @@ mod tests {
         let created = rooms.create(name("Host"), address(0), now, &store);
         let (host, token) = created.ok().unwrap();
         let mut tokens = vec![token];
+        let no_change = |_: &mut GameSession, _, _| Ok(());
         for player in ["Ana", "Ben"] {
-            let joined = rooms.join(host.code.clone(), name(player), address(1), now);
+            let joined = rooms.join(host.code.clone(), name(player), address(1), now, no_change);
             tokens.push(joined.ok().unwrap().1);
         }
         let rainbow = Recipe::try_from("r-y-g-b-ra".to_owned()).unwrap();
@@ -1564,9 +1686,7 @@ mod tests {
         let after: Vec<_> = tokens.iter().map(|token| see(&mut rooms, token)).collect();
         assert_eq!(after, before);
 
-        // Nobody else gets a seat, and the save has no token.
-        let joined = rooms.join(host.code.clone(), name("Ana"), address(1), now);
-        assert_eq!(error(joined), Some(NameTaken.into()));
+        // The save has no token.
         assert_eq!(
             error(rooms.reconnect(&random_token())),
             Some(SeatNotFound.into())
@@ -1594,7 +1714,13 @@ mod tests {
         let mut rooms = Rooms::new(now, is_finished);
         let created = rooms.create(name("Host"), address(0), now, &store);
         let (host, token) = created.ok().unwrap();
-        let joined = rooms.join(host.code.clone(), name("Ana"), address(1), now);
+        let joined = rooms.join(
+            host.code.clone(),
+            name("Ana"),
+            address(1),
+            now,
+            |_, _, _| Ok(()),
+        );
         let (ana, _) = joined.ok().unwrap();
         let deal = |new: NewGame| GameSession::start(new);
         rooms.start(&host, now, deal).unwrap();

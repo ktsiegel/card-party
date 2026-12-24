@@ -1002,7 +1002,6 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
     let restart = json!({ "type": "restart", "game": 1 });
     for (message, code) in [
         (reconnect(&"f".repeat(32)), "seatNotFound"),
-        (join(code, "P0"), "nameTaken"),
         (play(1, 0), "invalidMessage"),
         (restart.clone(), "invalidMessage"),
     ] {
@@ -1023,6 +1022,8 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
         ..Table::new(server, code.into(), 1, players)
     };
     table.all_come_back();
+    eve.send(join(code, "P0"));
+    eve.expect_error("nameTaken");
     table.watch();
     table.finish();
     eve.expect_nothing();
@@ -1210,6 +1211,41 @@ fn a_seat_belongs_to_the_page_that_opened_it_last() {
 
     drop(new);
     assert_eq!(other.expect("room")["players"][0]["connected"], false);
+}
+
+#[test]
+fn a_player_comes_back_to_a_game_from_another_browser_with_the_code_and_their_name() {
+    let mut table = Table::start(Server::start("by-name"), &["Ana", "Ben", "Cleo"]);
+    table.make_move();
+    let mut stranger = table.server.browser();
+    let name = table.save.seats[1].name.as_str().to_owned();
+    stranger.send(join(&table.code, &name));
+    stranger.expect_error("nameTaken");
+
+    table.leave(1);
+    table.browsers[1].send(join(&table.code, &name));
+    let joined = table.browsers[1].expect("joined");
+    let old = std::mem::replace(
+        &mut table.tokens[1],
+        joined["token"].as_str().unwrap().into(),
+    );
+    assert_ne!(old, table.tokens[1]);
+    table.here[1] = true;
+    // Their own view, so still without their own cards.
+    assert_eq!(table.browsers[1].next(), Some(table.view(1)));
+    table.expect_all(Table::room);
+    stranger.send(reconnect(&old));
+    stranger.expect_error("seatNotFound");
+    table.make_move();
+
+    // The new token is saved, too.
+    table.server.kill_and_restart();
+    table.here.fill(false);
+    for seat in 0..3 {
+        table.browsers[seat] = table.server.browser();
+    }
+    table.all_come_back();
+    table.make_move();
 }
 
 #[test]

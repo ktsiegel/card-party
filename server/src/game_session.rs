@@ -20,7 +20,7 @@
 
 use crate::messages::{ErrorCode, GameStart, Place, PlayerEvents, ServerMessage};
 use crate::rooms::NewGame;
-use crate::saved_games::{Error, SavedGame, SavedMove, Status};
+use crate::saved_games::{Error, SavedGame, SavedMove, Status, TokenHash};
 use crate::variants::CuratedVariant;
 use hanabi_engine::{
     DeckCard, EngineState, GameSetup, Interpretation, Options, apply_action, create_deck,
@@ -122,6 +122,22 @@ impl GameSession {
         next.saved.moves.push(SavedMove::Action(action, None));
         save(&next.saved).map_err(|_| ErrorCode::ServerError)?;
         *self = next;
+        Ok(())
+    }
+
+    /// Gives a seat a new token, once `save` has saved the game with it. If `save` fails, the old one
+    /// still counts.
+    pub fn change_token(
+        &mut self,
+        seat: PlayerIndex,
+        token: TokenHash,
+        save: impl FnOnce(&SavedGame) -> Result<(), Error>,
+    ) -> Result<(), ErrorCode> {
+        let mut saved = self.saved.clone();
+        let changed = saved.seats.get_mut(seat.index());
+        changed.ok_or(ErrorCode::ServerError)?.token = token;
+        save(&saved).map_err(|_| ErrorCode::ServerError)?;
+        self.saved = saved;
         Ok(())
     }
 
