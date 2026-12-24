@@ -915,43 +915,39 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const skin: Paint = { color: '#ba9084' };
     const hoof = '#4a3038';
     const pink = '#ffa3a6';
-    /** Which ways the curls of wool lie: in wavy rings from the top down, the same on both sides. */
-    const curls = [1, 6, 10, 10, 6, 1].flatMap((count, ring) =>
-      Array.from({ length: count }, (_, i) => {
-        const turn = ((i + (ring % 2) / 2) / count) * Math.PI * 2;
-        return new Vector3().setFromSphericalCoords(1, ((ring - 0.2 * Math.cos(turn * 3)) / 5) * Math.PI, turn);
-      }),
-    );
+    /** Which ways the curls of wool lie: in a loose spiral, jostled so that they make no rows. */
+    const curls = Array.from({ length: 64 }, (_, i) => {
+      const [down, round] = [Math.sin(i * 7.1) * 0.08, Math.sin(i * 4.7) * 0.16];
+      return new Vector3().setFromSphericalCoords(1, Math.acos(1 - (i + 0.5) / 32) + down, i * 2.4 + round);
+    });
     /** Covers a shape in curls, with shade between them. */
     const woolly = (clay: Clay) => {
       const center = new Vector3(...clay.lumps[0]![0]);
-      const geometry = clay.mesh(47);
+      const geometry = clay.mesh(53);
       const position = geometry.getAttribute('position');
       const normals = geometry.getAttribute('normal');
       let i = 0;
       return repaint(geometry, (point, normal) => {
         const out = point.clone().sub(center).normalize();
         const curl = curls.reduce((a, b) => (a.distanceTo(out) < b.distanceTo(out) ? a : b));
-        const across = out.sub(curl).divideScalar(0.33);
+        const across = out.sub(curl).divideScalar(0.255);
         const rim = Math.min(across.length(), 1);
-        point.addScaledVector(normal, 0.09 * (1 - rim * rim) - 0.03);
-        normal.addScaledVector(across, 1.1 * (1 - smoothstep(rim, 0.65, 1.05))).normalize();
+        point.addScaledVector(normal, 0.06 * (1 - rim * rim) - 0.015);
+        normal.addScaledVector(across, 0.9 * (1 - smoothstep(rim, 0.65, 1.05))).normalize();
         position.setXYZ(i, point.x, point.y, point.z);
         normals.setXYZ(i++, normal.x, normal.y, normal.z);
         return [shade, (rim - 0.6) / 0.6];
       });
     };
-    const body = new Clay(wool, [[[0, 0.45, 0], [0.52, 0.5, 0.46]], [[0, 0.84, 0], [0.36, 0.26, 0.33]]]);
+    const body = new Clay(wool, [[[0, 0.42, 0], [0.57, 0.52, 0.53]], [[0, 0.85, 0], [0.31, 0.25, 0.3]]]);
     const face = new Clay(skin, [[[0, 1.4, 0.08], [0.42, 0.42, 0.42]], [[0, 1.24, 0.34], [0.25, 0.2, 0.22]]]);
     const cap = new Clay(wool, [[[0, 1.5, -0.13], [0.56, 0.5, 0.47]]]);
     /** What hands have to stay out of: the shape with its curls. */
-    const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.08, h + 0.05, d + 0.08]]);
+    const thick = ({ lumps }: Clay) => lumps.map(([at, [w, h, d]]): Lump => [at, [w + 0.045, h + 0.035, d + 0.045]]);
     // They point back a little, out of the way of a waving arm, and are darker, to tell them from it.
     const ear = lined(limb({ color: '#8a625a' }, [[0.42, 1.54, -0.1], [0.68, 1.55, -0.18], [0.9, 1.4, -0.25]], [0.08, 0.14, 0.06], 0.5), pink);
-    const arm = bent(body, skin, [0.42, 0.8, 0.05], [0.63, 0.58, 0.1], [0.57, 0.34, 0.26], [0.12, 0.12, 0.1]);
-    // Woolly at the shoulder, where it goes in and out of the fleece.
-    repaint(arm.parts[0]!, ({ x, y }) => [wool.color, (Math.hypot(x - 0.42, y - 0.8) - 0.24) / -0.06]);
-    arm.parts.push(ball({ color: hoof, roughness: 0.5 }, [0.56, 0.32, 0.28], [0.12, 0.12, 0.12]));
+    const arm = bent(body, skin, [0.3, 0.78, 0.08], [0.575, 0.57, 0.21], [0.575, 0.35, 0.31], [0.09, 0.09, 0.08]);
+    arm.parts.push(ball({ color: hoof, roughness: 0.5 }, [0.575, 0.33, 0.32], [0.105, 0.105, 0.105]));
     const tail = mergeGeometries([[0, 0.22, -0.52], [-0.08, 0.13, -0.52], [0.08, 0.13, -0.52], [0, 0.12, -0.59]].map((at) => ball(wool, at as Point, [0.09, 0.09, 0.09])));
     return {
       bodyClay: new Clay(wool, thick(body)),
