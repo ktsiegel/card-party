@@ -62,7 +62,7 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
     arrange: ({ table }) => raft.arrange(table),
     sit: tubes.sit,
     update({ seconds }) {
-      tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius, 0));
+      tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius));
       whole.value = raft.parts[0]!.visible ? 1 : 0;
       water.follow(camera);
       // In every frame, or whatever moves would fall into the shadow it cast in the last one.

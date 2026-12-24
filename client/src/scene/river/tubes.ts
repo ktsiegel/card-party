@@ -122,7 +122,7 @@ function shape(tube: Mesh, { hole, tail }: Fit, middle: number, wide: number): v
     const half = (outside - inside) / 2;
     const out = inside + half + Math.cos(over) * half;
     position.setXYZ(i, Math.cos(angle) * out, middle + Math.sin(over) * THICK - Math.cos(over) * RISE, Math.sin(angle) * out);
-    const [flat, steep] = [Math.cos(over) / half, Math.sin(over) / THICK];
+    const [flat, steep] = [(Math.cos(over) + (Math.sin(over) * RISE) / THICK) / half, Math.sin(over) / THICK];
     const size = Math.hypot(flat, steep);
     normal.setXYZ(i, (Math.cos(angle) * flat) / size, steep / size, (Math.sin(angle) * flat) / size);
   }
@@ -133,7 +133,7 @@ function shape(tube: Mesh, { hole, tail }: Fit, middle: number, wide: number): v
 export interface Tubes {
   /** See `Setting`. */
   sit(player: number, body: Object3D, parts: Parts): number;
-  /** Rocks the animals on the water. Says where each tube is and how big, or 0 for none. */
+  /** Rocks the animals on the water. Says where each tube is and how big, or far off and 0 for none. */
   update(seconds: number, show: (player: number, x: number, z: number, radius: number) => void): void;
 }
 
@@ -168,7 +168,7 @@ export function makeTubes(players: number): Tubes {
     update(seconds, show) {
       tubes.forEach(({ tube, radius }, i) => {
         const body = tube.parent;
-        if (!body?.parent?.visible) return show(i, 0, 0, 0);
+        if (!body?.parent?.visible) return show(i, 0, 99, 0);
         const t = seconds + i * 2.3;
         body.position.y = Math.sin(t * 1.15) * 0.035 + Math.sin(t * 0.71) * 0.02;
         body.rotation.x = Math.sin(t * 0.83) * 0.018;

@@ -1,5 +1,5 @@
-import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector4 } from 'three/webgpu';
-import { cameraPosition, exp, float, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3 } from 'three/webgpu';
+import { cameraPosition, exp, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { makeMirror, makeOutlook } from '../mirror';
 import type { Quality } from '../quality';
 import { flash, type Float, noise, time, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
@@ -18,8 +18,8 @@ const TAPS = [
 
 export interface Water {
   mesh: Mesh;
-  /** What floats in it: x, z and radius, or 0 for none. */
-  floats: { value: Vector4 }[];
+  /** What floats in it: x, z and radius. What isn't there is far off. */
+  floats: { value: Vector3 }[];
   setQuality(quality: Quality): void;
   /** Call before rendering, after the camera moves. */
   follow(camera: PerspectiveCamera): void;
@@ -33,7 +33,7 @@ export function makeWater(camera: PerspectiveCamera, most: number): Water {
 
   const { horizon, perRadian, aspect, follow } = makeOutlook(mirror);
 
-  const floats = Array.from({ length: most }, () => uniform(new Vector4()));
+  const floats = Array.from({ length: most }, () => uniform(new Vector3()));
 
   const at = positionWorld.xz;
   const toCamera = cameraPosition.sub(positionWorld);
@@ -58,10 +58,9 @@ export function makeWater(camera: PerspectiveCamera, most: number): Water {
   let lap = smoothstep(0.09, 0.01, fromLogs(at).add(chop.x.mul(0.04))).mul(whole);
   for (const each of floats) {
     const away = at.sub(each.xy).length().sub(each.z);
-    const there = each.z.greaterThan(0).select(float(1), float(0));
-    rings = rings.add(ringsOf(away.max(0)).mul(there.mul(1.1)));
-    contact = contact.mul(mix(1, smoothstep(-0.05, 0.5, away).mul(0.5).add(0.5), there));
-    lap = lap.max(smoothstep(0.12, 0, away.abs().add(ripples.x.mul(0.05))).mul(there));
+    rings = rings.add(ringsOf(away.max(0)).mul(1.1));
+    contact = contact.mul(smoothstep(-0.05, 0.5, away).mul(0.5).add(0.5));
+    lap = lap.max(smoothstep(0.12, 0, away.abs().add(ripples.x.mul(0.05))));
   }
 
   const slope = swell.mul(0.26).add(ripples.mul(0.55)).add(chop.mul(0.3)).mul(0.08).mul(lively).add(vec2(rings.mul(0.015), rings.mul(0.05)));
