@@ -81,6 +81,7 @@ function cardBody(): ExtrudeGeometry {
  */
 export function makeCards(variant: Variant): Cards {
   let drawing = Promise.resolve();
+  let waiting: (() => void)[] = [];
   let disposed = false;
 
   /** How many clues have touched each card, and when it was last touched by another. */
@@ -95,6 +96,7 @@ export function makeCards(variant: Variant): Cards {
   const edge = smoothstep(0, 1.5, max(across.x.sub(129), across.y.sub(189))).mul(lit.min(1));
 
   interface Print {
+    paint: () => void;
     material: MeshStandardNodeMaterial;
     map: Texture<HTMLCanvasElement>;
     color: Vec3;
@@ -103,7 +105,8 @@ export function makeCards(variant: Variant): Cards {
   /**
    * `glow` is how brightly the picture shows whatever the light, and `shade` how strongly the light adds to
    * it. Both keep cards readable however dark the scene gets. `behind` is what shows on the back and the edge, if
-   * not the same: with one material for the whole card, it is one draw call. `until` shows until the picture is drawn.
+   * not the same: with one material for the whole card, it is one draw call. `until` shows until the picture is
+   * drawn, which then comes before all others.
    */
   function print(draw: () => HTMLCanvasElement, glow: number, shade: number, behind?: Print, until?: Print): Print {
     const map = new Texture<HTMLCanvasElement>();
@@ -113,10 +116,13 @@ export function makeCards(variant: Variant): Cards {
       map.image = until.map.image;
       map.needsUpdate = true;
     }
-    drawing = drawing.then(() => new Promise(requestAnimationFrame)).then(() => {
-      if (disposed) return;
+    const paint = () => {
       map.image = draw();
       map.needsUpdate = true;
+    };
+    waiting = until ? [paint, ...waiting] : [...waiting, paint];
+    drawing = drawing.then(() => new Promise(requestAnimationFrame)).then(() => {
+      if (!disposed) waiting.shift()?.();
     }).catch(console.error); // The next one is still drawn.
     const material = new MeshStandardNodeMaterial({ roughness: 0.6 });
     // Sharper than usual, so that symbols don't blur together on a phone.
@@ -129,7 +135,7 @@ export function makeCards(variant: Variant): Cards {
     material.emissiveNode = mix(light.mul(lit.max(1)), GOLD.mul(lit), edge);
     // Three.js doesn't free a material's textures with it.
     material.addEventListener('dispose', () => map.dispose());
-    return { material, map, color, light };
+    return { paint, material, map, color, light };
   }
 
   const body = cardBody();
@@ -144,12 +150,13 @@ export function makeCards(variant: Variant): Cards {
     return known.material;
   }
 
-  /** What is on the backs of your cards. There can be hundreds in a game, so each is freed after its last card. */
+  /** What is on the backs of your cards. There can be hundreds in a game, so each is freed after its last card, a little later as in `retire`. */
   const backs = new Map<string, { print: Print; cards: Set<Mesh> }>();
   function leaveBack(card: Mesh): void {
-    for (const [key, { print: { material }, cards }] of backs) {
+    for (const [key, { print: { material, paint }, cards }] of backs) {
       if (!cards.delete(card) || cards.size) continue;
-      material.dispose();
+      setTimeout(() => material.dispose(), 1000);
+      waiting = waiting.filter((each) => each !== paint);
       backs.delete(key);
     }
   }
