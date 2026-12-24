@@ -2,6 +2,7 @@ import './zod-setup';
 import { connect, type View } from './connection';
 import { showGame } from './game-screen';
 import { showLobby } from './lobby';
+import { stopPullToRefresh } from './pull-to-refresh';
 import { makeNightWater } from './scene/night-water/night-water';
 import { makeRiver } from './scene/river/river';
 import { startScene } from './scene/scene';
@@ -11,6 +12,7 @@ import { showStartScreen } from './start-screen';
 
 const SETTINGS: Record<NonNullable<View['room']>['setting'], MakeSetting> = { nightLake: makeNightWater, river: makeRiver };
 
+stopPullToRefresh();
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
 const connection = connect();
 const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
