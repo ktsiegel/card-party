@@ -29,12 +29,13 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', (frame: () => void) => frames.push(frame));
 });
 
-function textureIn(node: Node | null): Texture {
-  let found: Texture | undefined;
-  node!.traverse((part) => void ((part as TextureNode).isTextureNode && (found = (part as TextureNode).value)));
-  return found!;
+/** The pictures that a material shows: the back, and then the front if there is one. */
+function texturesIn(node: Node | null): Texture[] {
+  const found = new Set<Texture>();
+  node!.traverse((part) => void ((part as TextureNode).isTextureNode && found.add((part as TextureNode).value)));
+  return [...found];
 }
-const front = (card: Mesh) => (card.material as MeshStandardNodeMaterial[])[0]!;
+const materialOf = (card: Mesh) => card.material as MeshStandardNodeMaterial;
 
 const variant = getVariantByRecipe('r-y-g-b-ra');
 const [red1, rainbow1, rainbow5] = [{ suitIndex: 0, rank: 1 }, { suitIndex: 4, rank: 1 }, { suitIndex: 4, rank: 5 }] as const;
@@ -52,7 +53,7 @@ test('a face-down card is the same as any other, whatever it was before', () => 
 test('equal cards share one picture, and only one is drawn per frame', async () => {
   const cards = makeCards(variant);
   const [first, second, other, last] = [red1, { ...red1 }, rainbow1, rainbow5].map((face) => cards.make(face)) as [Mesh, Mesh, Mesh, Mesh];
-  expect(front(second)).toBe(front(first));
+  expect(second.material).toBe(first.material);
   expect(other.geometry).toBe(first.geometry);
   const counts: number[] = [];
   for (let i = 0; i < 6; i++) {
@@ -61,28 +62,34 @@ test('equal cards share one picture, and only one is drawn per frame', async () 
   }
   expect(counts).toEqual([0, 1, 2, 3, 4, 4]);
   for (const [card, picture] of [[first, red1], [other, rainbow1], [last, rainbow5]] as const) {
-    const { colorNode, emissiveNode } = front(card);
-    expect(textureIn(emissiveNode)).toBe(textureIn(colorNode));
-    expect(textureIn(colorNode).image).toEqual({ picture });
+    const { colorNode, emissiveNode } = materialOf(card);
+    const pictures = texturesIn(colorNode);
+    expect(texturesIn(emissiveNode)).toEqual(pictures);
+    expect(pictures.map(({ image }) => image)).toEqual([{ picture: 'back' }, { picture }]);
     // Otherwise it never reaches the graphics card, and the card stays black.
-    expect(textureIn(colorNode).version).toBeGreaterThan(0);
+    for (const { version } of pictures) expect(version).toBeGreaterThan(0);
   }
 });
 
 test('the front looks towards +z, and the picture is the right way round on both sides', () => {
   const { geometry } = makeCards(variant).make(red1);
-  const { position, normal, uv } = geometry.attributes;
-  expect(geometry.groups.map(({ materialIndex }) => materialIndex)).toEqual([0, 1]);
-  const [front, rest] = geometry.groups as [(typeof geometry.groups)[0], (typeof geometry.groups)[0]];
-  expect(rest.start + rest.count).toBe(position!.count);
-  for (let i = 0; i < front.count * 2; i++) {
-    const way = i < front.count ? 1 : -1;
+  const { position, normal, uv, aFront } = geometry.attributes;
+  expect(geometry.groups).toEqual([]); // One draw call.
+  const sides = { front: 0, back: 0 };
+  for (let i = 0; i < position!.count; i++) {
+    const isFront = aFront!.getX(i) === 1;
+    // The rest is the edge, which is all one color.
+    if (!isFront && uv!.getX(i) === uv!.getX(position!.count - 1)) continue;
+    sides[isFront ? 'front' : 'back']++;
+    const way = isFront ? 1 : -1;
     expect(position!.getZ(i)).toBeCloseTo((way * CARD.thickness) / 2);
     expect(Math.sign(normal!.getZ(i))).toBe(way);
     // Seen from its own side, the picture runs from left to right.
     expect(uv!.getX(i)).toBeCloseTo(0.5 + (way * position!.getX(i)) / CARD.width);
     expect(uv!.getY(i)).toBeCloseTo(0.5 + position!.getY(i) / CARD.height);
   }
+  expect(sides.front).toBeGreaterThan(0);
+  expect(sides.back).toBe(sides.front);
 });
 
 test('a card that nobody can draw shows its back, and the next is still drawn', async () => {
@@ -91,20 +98,19 @@ test('a card that nobody can draw shows its back, and the next is still drawn', 
   for (const face of [{ suitIndex: 9, rank: 1 }, { suitIndex: 0, rank: 9 }]) {
     expect(cards.make(face as never).material).toBe(cards.make().material);
   }
-  const start = makeCards(getVariantByRecipe('r-y-g-b-p-t_updown')).make({ suitIndex: 0, rank: START_CARD_RANK });
-  expect(start.material).toHaveLength(2);
+  const upOrDown = makeCards(getVariantByRecipe('r-y-g-b-p-t_updown'));
+  expect(upOrDown.make({ suitIndex: 0, rank: START_CARD_RANK }).material).not.toBe(upOrDown.make().material);
   cards.make({ suitIndex: 0, rank: 3 }); // Fails to draw.
   const next = cards.make(red1);
   for (let i = 0; i < 3; i++) await nextFrame();
   expect(error).toHaveBeenCalledOnce();
-  expect(textureIn(front(next).colorNode).image).toEqual({ picture: red1 });
+  expect(texturesIn(materialOf(next).colorNode).map(({ image }) => image)).toContainEqual({ picture: red1 });
 });
 
 test('disposing frees everything, and stops the drawing', async () => {
   const cards = makeCards(variant);
-  const card = cards.make(red1);
-  const [face, back] = card.material as MeshStandardNodeMaterial[];
-  const parts = [card.geometry, ...[face!, back!].flatMap((material) => [material, textureIn(material.colorNode)])];
+  const [card, unknown] = [cards.make(red1), cards.make()];
+  const parts = [card.geometry, materialOf(card), materialOf(unknown), ...texturesIn(materialOf(card).colorNode)];
   const freed: unknown[] = [];
   for (const part of parts) part.addEventListener('dispose', () => freed.push(part));
   await nextFrame();
