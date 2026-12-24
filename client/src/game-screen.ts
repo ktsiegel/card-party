@@ -3,7 +3,7 @@
 import { showCardActions } from './card-actions.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
-import { showEnding } from './ending.ts';
+import { showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar } from './messages.ts';
 import { showPanels } from './panels.ts';
@@ -50,12 +50,6 @@ function makeFeed() {
       }
     },
   };
-}
-
-/** The wrong cards so far. "Throw It in a Hole" only tells once the third has ended the game. */
-function strikesIn({ state }: Game): number {
-  const blown = state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout');
-  return blown ? STRIKES : state.strikes.length;
 }
 
 /** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
@@ -199,13 +193,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       game = next;
       if (another) {
         wait = 0;
-        bomb.show(game ? strikesIn(game) : 0); // First, as this also puts a broken table back.
+        bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
         pinch.showWhole();
         if (game) pinch.showHint();
       }
       // The blast shakes the camera more from close by.
-      if (game && bomb.strikes < STRIKES && strikesIn(game) === STRIKES) pinch.showWhole();
+      if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });
       showPieces();
     }
@@ -226,7 +220,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     }
     // First the bomb, and then the wrong card goes to the discards, unless it blows up with the table.
     const calm = !bomb.burning && !hands.moving;
-    const due = !!game && bomb.strikes < strikesIn(game);
+    const due = !!game && bomb.strikes < strikesOf(game);
     if (calm && due) {
       bomb.strike();
       if (bomb.strikes === STRIKES) wait = BLAST;

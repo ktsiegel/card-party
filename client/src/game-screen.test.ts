@@ -35,7 +35,8 @@ vi.mock('./giving.ts', () => ({ showGiving() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
 vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));
-vi.mock('./ending.ts', () => ({
+vi.mock('./ending.ts', async (original) => ({
+  ...(await original<object>()),
   showEnding(feed: Connection, _: unknown, leave: () => void) {
     [parts.ending, parts.leave] = [feed, leave];
   },

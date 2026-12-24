@@ -181,9 +181,6 @@ export function showClues(
     } else if (target) {
       hold(target.card === held.card && held.clue === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
-      if ((event.target as Element).closest('summary')) {
-        whole.other = undefined; // The click itself opens or closes that panel.
-      }
       hold({}); // Also in the panel for giving a clue, whose cards the pointer shows only while nothing is looked up.
     } else if (listed !== undefined && (event.target as Element).closest('summary')) {
       event.preventDefault(); // Back to the whole list, as it was.
