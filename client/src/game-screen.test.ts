@@ -15,7 +15,7 @@ import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
 const { bomb, launch, seat, parts } = vi.hoisted(() => ({
-  bomb: { strikes: 0, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
+  bomb: { strikes: 0, burning: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   seat: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
@@ -64,7 +64,7 @@ let step: (seconds: number) => void;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  Object.assign(bomb, { strikes: 0, group: new Group(), shake: new Vector3() });
+  Object.assign(bomb, { strikes: 0, burning: false, group: new Group(), shake: new Vector3() });
   bomb.strike.mockImplementation(() => bomb.strikes++);
   bomb.show.mockImplementation((strikes: number) => (bomb.strikes = strikes));
   trouble.textContent = '';
@@ -120,7 +120,7 @@ test('a firework goes off only once a completed stack’s last card has landed',
   });
 });
 
-test('a wrong card burns the fuse and joins the discards once it is out of the way', () => {
+test('a wrong card burns the fuse first, and then goes to the discards', () => {
   say(startAt(33));
   step(0);
   const before = discarded();
@@ -128,7 +128,14 @@ test('a wrong card burns the fuse and joins the discards once it is out of the w
   step(0.1);
   expect([bomb.strikes, discarded()]).toEqual([0, before]);
   step(ARRIVED);
-  expect([bomb.strikes, discarded()]).toEqual([1, before + 1]);
+  expect([bomb.strikes, discarded()]).toEqual([1, before]);
+  bomb.burning = true;
+  step(ARRIVED);
+  expect(discarded()).toBe(before);
+  bomb.burning = false;
+  step(0);
+  step(ARRIVED);
+  expect(discarded()).toBe(before + 1);
 });
 
 test('the end waits for the bomb, but not when coming back to a finished game', () => {
@@ -139,14 +146,54 @@ test('the end waits for the bomb, but not when coming back to a finished game', 
   say(goOn(last));
   step(ARRIVED);
   expect(bomb.strikes).toBe(3);
+  const unseen = connection.view().game!.state.discardStacks.flat().length - 1;
   expect(parts.ending.view().game).toBeUndefined();
   step(10);
   expect(parts.ending.view().game).toBeDefined();
+  expect(discarded()).toBe(unseen); // The last wrong card blew up with the table.
 
   say(start(rules, [...before, ...last], 2));
   step(0);
   expect(bomb.strike).toHaveBeenCalledOnce();
   expect(parts.ending.view().game).toBe(connection.view().game);
+});
+
+test('the end never shows before the bomb when several strikes come at once', () => {
+  const { rules, before, last } = games.strikes;
+  const first = before.findIndex(({ type }) => type === 'misplay');
+  say(start(rules, before.slice(0, first), 2));
+  step(0);
+  say(goOn([...before.slice(first), ...last]));
+  for (let i = 0; i < 4; i++) {
+    step(ARRIVED);
+    expect(parts.ending.view().game).toBeUndefined();
+  }
+  expect(bomb.strikes).toBe(3);
+});
+
+test('the end waits for the last firework', () => {
+  say(startAt(44));
+  step(0);
+  say(goOn(moves[45]));
+  step(ARRIVED);
+  expect(launch).toHaveBeenCalledOnce();
+  step(1);
+  expect(parts.ending.view().game).toBeUndefined();
+  step(5);
+  expect(parts.ending.view().game).toBeDefined();
+});
+
+test('the start screen replaces the game after a link to another room', () => {
+  say(startAt(5));
+  step(0);
+  location.hash = '#ABCDEF';
+  window.dispatchEvent(new Event('hashchange'));
+  step(0);
+  expect(parts.panels.view().game).toBeUndefined();
+  location.hash = '';
+  window.dispatchEvent(new Event('hashchange'));
+  step(0);
+  expect(parts.panels.view().game).toBe(connection.view().game);
 });
 
 test('a tab whose seat is in use elsewhere shows no game and can’t give up the seat', () => {
@@ -180,6 +227,12 @@ test('says when a move was refused, and when the connection is lost', () => {
   expect(trouble.textContent).toMatch('didn’t go through');
   parts.actions.send(move);
   expect(trouble.textContent).toBe('');
+  say(error);
+  vi.advanceTimersByTime(7000);
+  expect(trouble.textContent).toBe('');
   socket.onclose();
   expect(trouble.textContent).toBe('Reconnecting…');
+  const forget = vi.spyOn(connection, 'forgetSeat');
+  parts.leave(); // Another tab may be in the seat.
+  expect(forget).not.toHaveBeenCalled();
 });
