@@ -400,7 +400,7 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
   }
 });
 
-test('a played card lands on its stack, and any other out of the picture in the upper left, but a wrong one waits first', () => {
+test('a played card lands on its stack, and any other out of the picture in the lower right, but a wrong one waits first', () => {
   const landings: number[] = [];
   const scene = makeScene((order) => {
     expect(scene.hands.leaving.has(order)).toBe(false);
@@ -448,8 +448,8 @@ test('a played card lands on its stack, and any other out of the picture in the 
         expect(position.distanceTo(new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, suitIndex, rank)))).toBeLessThan(1e-6);
       } else {
         const { x, y } = position.clone().project(scene.camera);
-        expect(x).toBeLessThan(-1);
-        expect(y).toBeGreaterThan(0.5);
+        expect(x).toBeGreaterThan(1);
+        expect(y).toBeLessThan(-0.5);
       }
     });
   }

@@ -783,12 +783,14 @@ body {
   background: rgb(6 11 26 / 0.6);
 }
 #discards {
+  /* Low enough to stay below your cards, so in one row where the window is wide enough. */
   --card: 2.25rem;
   position: fixed;
   right: 1.25rem;
   bottom: 1.25rem;
+  box-sizing: border-box;
   /* Clear of the clues left and the buttons beside them. */
-  max-width: min(27rem, 100vw - 13rem);
+  max-width: min(36rem, 100vw - 15rem);
   padding: 0.4rem 0.6rem 0.6rem;
 }
 #discards p {
@@ -822,10 +824,13 @@ body {
   opacity: 0.4;
 }
 /* Each card still shows its number and symbol. */
+#discards.many {
+  --card: 1.75rem;
+}
 #discards.many canvas + canvas {
   margin-left: calc(var(--card) * -0.55);
 }
-@media (max-width: 600px) {
+@media (max-width: 780px), (max-height: 500px) {
   #discards canvas + canvas {
     margin-left: calc(var(--card) * -0.55);
   }
@@ -963,8 +968,8 @@ body {
 #clues,
 #turns {
   width: min(18.5rem, 100%);
-  /* Ends above the names of the teammates. */
-  max-height: max(28dvh, 10rem);
+  /* Ends above the names of the teammates at the sides, which count on this (layout.ts). */
+  max-height: max(28dvh, 7.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #0b1226;
@@ -1144,14 +1149,12 @@ body {
     left: 0.75rem;
     gap: 0.6rem;
   }
-  /* Below your cards. */
   #discards {
-    --card: 1.5rem;
     right: 0.75rem;
-    padding: 0.2rem 0.5rem 0.4rem;
+    max-width: calc(100vw - 13rem);
   }
-  #discards.many {
-    --card: 1.3rem;
+  #whole-table {
+    left: 0.75rem;
   }
   #discards div,
   #discards span {
@@ -1161,13 +1164,15 @@ body {
     column-gap: 0.35rem;
   }
 }
-@media (max-height: 640px) {
-  #discards {
-    --card: 1.6rem;
-  }
-}
 /* Small windows. */
 @media (max-width: 780px), (max-height: 500px) {
+  #discards {
+    --card: 1.5rem;
+    padding: 0.2rem 0.5rem 0.4rem;
+  }
+  #discards.many {
+    --card: 1.2rem;
+  }
   /* Clear of the end of the game, on a phone held sideways. */
   #clues-left div {
     gap: 0.15rem;
@@ -1200,6 +1205,29 @@ body {
   }
   #giving:has([open]:not([hidden])) p {
     padding-top: 0.45rem;
+  }
+}
+/* Six colors in a row on narrow phones. */
+@media (max-width: 370px) {
+  #giving label {
+    min-width: 0;
+  }
+}
+/* On the smallest, the discards have a row of their own, above the clues left. */
+@media (max-width: 340px) {
+  #discards,
+  #discards.many {
+    --card: 1rem;
+    bottom: 4.5rem;
+    max-width: calc(100vw - 1.5rem);
+  }
+  #discards p {
+    display: none;
+  }
+}
+@media (max-height: 380px) {
+  #giving {
+    --option: 2.25rem;
   }
 }
 /* The turns and the clue history side by side, above giving a clue. */
@@ -1462,9 +1490,25 @@ body {
   #panels {
     top: 0.5rem;
   }
-  /* Beside the cards of the teammate on the right. */
+  /* One low row, with its heading in front. */
   #discards {
-    max-width: 11.5rem;
+    --card: 1.3rem;
+    display: flex;
+    gap: 0.5rem;
+    bottom: 0.4rem;
+    padding: 0.2rem 0.5rem;
+  }
+  #discards[hidden] {
+    display: none;
+  }
+  #discards.many {
+    --card: 1.1rem;
+  }
+  #whole-table {
+    bottom: 4.25rem;
+  }
+  #panels {
+    grid-template-columns: minmax(7.5rem, 1fr) minmax(0, auto) minmax(7.5rem, 1fr);
   }
   #pinch-hint {
     bottom: 1.25rem;

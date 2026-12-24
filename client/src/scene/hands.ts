@@ -203,8 +203,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     if (suit >= 0) return onStack(table.layout, variant, suit, playStacks[suit]!.indexOf(order) + 1);
     // Nobody is told whether these plays worked, so all go the same way.
     if (hole.includes(order)) return inHole(table.layout);
-    // Out of the picture in the upper left, where the page has the discards. It turns its front to you.
-    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
+    // Out of the picture in the lower right, where the page has the discards. It turns its front to you.
+    const towards = new Vector3(1.2, -0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
     const size = table.layout.card * 0.6;
     return new Matrix4().compose(towards.add(camera.position), camera.quaternion, new Vector3(size, size, size));
   }

@@ -43,7 +43,9 @@ export function showClues(
   /** The card whose clues are listed, and how the whole list was before. */
   let listed: number | undefined;
   let whole: { open: boolean; top: number; atNewest: boolean } = { open: false, top: 0, atNewest: false };
-  const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
+  /** Where the list was after it last went to its end. A window that became lower doesn't count as reading older clues. */
+  let newest = 0;
+  const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10 || (listed === undefined && panel.scrollTop >= newest);
 
   function show(): void {
     const clues = game?.state.clues ?? [];
@@ -62,7 +64,7 @@ export function showClues(
     }
 
     if (card !== undefined && card !== listed) {
-      if (listed === undefined || !panel.open) {
+      if (listed === undefined) {
         whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
       }
       panel.open = true;
@@ -129,6 +131,7 @@ export function showClues(
   const scrollToNewest = () => {
     if (listed === undefined) {
       panel.scrollTop = panel.scrollHeight;
+      newest = panel.scrollTop;
     }
   };
 

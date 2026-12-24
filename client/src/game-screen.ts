@@ -169,12 +169,15 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
-    // Only its height on your own turns, or the moon would move every turn.
+    fireworks.arrange(game ? [...lists, giving].filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
+    if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky });
+    // The panels change with every turn, but the moon stays: it keeps clear of the longest lists, and of giving a clue.
     if (!giving.hidden && !giving.querySelector('details')!.hidden) asked = giving.getBoundingClientRect();
-    const panels = game ? [...lists.filter(({ hidden }) => !hidden).map((list) => list.getBoundingClientRect()), ...(asked ? [asked] : [])] : [];
-    fireworks.arrange(panels);
-    if (game) table.show(game.players.length, { panels });
-    else table.show(LOBBY.players, { sky: LOBBY.sky });
+    const longest = lists.map((list) => {
+      const { left, top, right } = list.getBoundingClientRect();
+      return { left, top, right, bottom: top + parseFloat(getComputedStyle(list).maxHeight) };
+    });
+    table.show(game.players.length, { panels: asked ? [...longest, asked] : longest });
   }
 
   function update(): void {
@@ -249,6 +252,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const sizes = new ResizeObserver(layTable);
   for (const panel of [...lists, giving]) sizes.observe(panel);
   window.addEventListener('hashchange', update);
+  window.addEventListener('resize', () => {
+    asked = undefined;
+    layTable();
+  });
   connection.subscribe(update);
   layTable();
   update();

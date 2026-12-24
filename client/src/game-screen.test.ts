@@ -14,16 +14,17 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { bomb, launch, seat, setTurn, parts } = vi.hoisted(() => ({
+const { bomb, launch, arrange, seat, setTurn, parts } = vi.hoisted(() => ({
   bomb: { strikes: 0, burning: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
+  arrange: vi.fn(),
   seat: vi.fn(),
   setTurn: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, solids: () => [] }) }));
-vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange() {} }) }));
+vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
   ...(await original<object>()),
@@ -61,6 +62,17 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 const trouble = { textContent: '' };
 let connection: Connection;
+/** The panels at the top. Giving a clue is one line on someone else’s turn. */
+const [turns, clues, details] = [{ hidden: true }, { hidden: true }, { hidden: true }];
+const at = (left: number, bottom: number) => ({ left, top: 16, right: left + 200, bottom });
+const panels: Record<string, Pick<HTMLElement, 'hidden'> & { querySelector?: () => { hidden: boolean }; getBoundingClientRect: () => ReturnType<typeof at> }> = {
+  '#turns': Object.assign(turns, { getBoundingClientRect: () => at(0, 60) }),
+  '#clues': Object.assign(clues, { getBoundingClientRect: () => at(800, 60) }),
+  '#giving': { hidden: true, querySelector: () => details, getBoundingClientRect: () => at(400, details.hidden ? 50 : 150) },
+};
+const settle = vi.fn();
+/** Says that a panel has another size. */
+let resize: () => void;
 let step: (seconds: number) => void;
 
 beforeEach(() => {
@@ -84,13 +96,20 @@ beforeEach(() => {
   vi.stubGlobal('WebSocket', Socket);
   vi.stubGlobal('location', { hash: '' });
   vi.stubGlobal('window', new EventTarget());
-  vi.stubGlobal('ResizeObserver', class { observe() {} });
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(resized: () => void) {
+      resize = resized;
+    }
+    observe() {}
+  });
+  for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
   const element = { hidden: true, querySelector: () => element, getBoundingClientRect: () => ({}) };
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : element) });
+  vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
   const steps: ((frame: Frame) => void)[] = [];
-  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
+  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange: settle };
   const [camera, cards, effects] = [new PerspectiveCamera(), new Group(), new Group()];
   const scene = { camera, cards, effects, setting, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
   step = (seconds) => {
@@ -239,4 +258,23 @@ test('says when a move was refused, and when the connection is lost', () => {
   const forget = vi.spyOn(connection, 'forgetSeat');
   parts.leave(); // Another tab may be in the seat.
   expect(forget).not.toHaveBeenCalled();
+});
+
+test('fireworks keep clear of the panels as they are, and the moon of the most room they take', () => {
+  say(startAt(0));
+  for (const panel of Object.values(panels)) panel.hidden = false;
+  const seen = (hidden: boolean) => {
+    details.hidden = hidden;
+    resize();
+    step(0);
+    return [arrange, settle].map((mock) => mock.mock.lastCall![0]);
+  };
+  const longest = [at(0, 256), at(800, 256)];
+  expect(seen(true)).toEqual([[at(0, 60), at(800, 60), at(400, 50)], expect.objectContaining({ panels: longest })]);
+  const moon = expect.objectContaining({ panels: [...longest, at(400, 150)] });
+  expect(seen(false)).toEqual([[at(0, 60), at(800, 60), at(400, 150)], moon]);
+  expect(seen(true)[1]).toEqual(moon); // It doesn't move with the turns.
+  window.dispatchEvent(new Event('resize'));
+  step(0);
+  expect(settle.mock.lastCall![0]).toMatchObject({ panels: longest });
 });

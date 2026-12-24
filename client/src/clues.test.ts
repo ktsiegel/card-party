@@ -36,9 +36,6 @@ class FakeElement {
   get firstElementChild() {
     return this.children[0];
   }
-  get parentElement() {
-    return this.parent;
-  }
   get options() {
     return this.children;
   }

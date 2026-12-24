@@ -64,7 +64,7 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   opposite: { back: number; size: number };
   /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
-  /** The limits for the first and the last teammate, who stand below the discards and the clue history. */
+  /** The limits for the first and the last teammate, who stand below the turns and the clue history. */
   first?: Pick<Stand, 'below' | 'name'>;
   last?: Pick<Stand, 'below' | 'name'>;
 }

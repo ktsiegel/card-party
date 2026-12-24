@@ -6,26 +6,28 @@ import type { Connection, Game } from './connection.ts';
 import { suitLook } from './suits.ts';
 
 /** Their width in CSS pixels, in the biggest windows. */
-const CARD_WIDTH = 44;
+const CARD_WIDTH = 36;
 /** With more discards than this, the cards of a suit overlap. */
-const MANY = 16;
+const MANY = 10;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
 export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
+  /** Where the list was after it last went to its end. */
+  let newest = 0;
   const scrollToNewest = () => {
     turns.scrollTop = turns.scrollHeight;
+    newest = turns.scrollTop;
   };
   const update = () => {
     const { game } = connection.view();
     if (game === shown) {
       return;
     }
-    // Someone reading older turns stays where they are. New discards can make the list shorter, so
-    // this comes before them.
-    const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
+    // Someone reading older turns stays where they are. A window that became lower doesn't count as that.
+    const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10 || turns.scrollTop >= newest;
     discards.hidden = turns.hidden = clues.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
