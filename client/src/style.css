@@ -446,17 +446,16 @@ body {
   opacity: 0.85;
 }
 #variant::after {
-  content: 'Change' / '';
+  content: 'Change';
   grid-area: 1 / 2 / 3;
   color: #ffcf87;
   font-size: 0.875rem;
 }
 /* For guests. */
-#lobby #variant:disabled {
+#lobby #variant[aria-disabled='true'] {
   border-color: rgb(255 255 255 / 0.12);
-  cursor: default;
 }
-#variant:disabled::after {
+#variant[aria-disabled='true']::after {
   content: none;
 }
 #variants {
