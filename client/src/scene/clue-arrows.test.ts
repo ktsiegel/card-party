@@ -41,16 +41,16 @@ test('hidden clues show only what everyone hears', () => {
 });
 
 /** Four cards in hands, of which some are `covered` by the pointer. */
-function setUp() {
+function setUp(recipe = 'r-y-g-b-p') {
   const cards = new Map([1, 2, 3, 4].map((order) => [order, new Mesh()]));
   const covered = new Set<number>();
   let step = () => {};
   const scene = { onFrame: (next: () => void) => (step = next) } as unknown as GameScene;
   const { show } = makeClueArrows(scene, { find: (order) => cards.get(order) }, { covers: (order) => covered.has(order) });
-  const variant = getVariantByRecipe('r-y-g-b-p');
+  const variant = getVariantByRecipe(recipe);
   return {
     cards, covered, show,
-    say: (clues: StateClue[], currentPlayerIndex: number | null = 0) => show({ variant, seat: 1, state: { hands: [[3, 4], [1, 2]], clues, turn: { currentPlayerIndex } } } as unknown as Game),
+    say: (clues: StateClue[], over = false) => show({ variant, seat: 1, state: { hands: [[3, 4], [1, 2]], clues, turn: { currentPlayerIndex: over ? undefined : 0 } } } as unknown as Game),
     marked: () => (step(), [...cards].filter(([, { children }]) => children.some((child) => child instanceof Sprite && child.visible)).map(([order]) => order)),
   };
 }
@@ -70,7 +70,7 @@ test('arrows are above the cards of the latest clue, until the next one or the e
   cards.delete(4);
   say([first, second]);
   expect(marked()).toEqual([2]);
-  say([first, second], null);
+  say([first, second], true);
   expect(marked()).toEqual([]);
   say([first]);
   show();
@@ -84,4 +84,13 @@ test('an arrow makes room for the one of the pointer', () => {
   expect(marked()).toEqual([2]);
   covered.clear();
   expect(marked()).toEqual([1, 2]);
+});
+
+test('signs on the stacks don’t cover the arrows at your own cards, which come from below', () => {
+  for (const recipe of ['r-y-g-b-p-t_updown', 'r-y-g-b-p_sudoku', 'r-y-g-b-p.rev']) {
+    const { cards, say } = setUp(recipe);
+    say([clue(three, 1, 3)]);
+    expect(cards.get(1)!.children[0]!.position.y).toBeLessThan(0);
+    expect(cards.get(3)!.children[0]!.position.y).toBeGreaterThan(0); // A teammate's.
+  }
 });
