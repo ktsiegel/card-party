@@ -172,8 +172,9 @@ export interface SuitLook {
   ink?: readonly string[];
   /** Its fireworks are dark, on a pale sky. */
   dark?: true;
-  /** Its symbol is large in the middle, as suits that share a color of clue have. */
+  /** Its symbol is large in the middle, as suits that share a color of clue have. The corners say which color. */
   emblem?: true;
+  twin?: 'sun' | 'moon';
 }
 
 type Light = readonly [color: string, heart: string];
@@ -263,7 +264,7 @@ function dualLook(suits: Variant['suits'], { id, clueColors }: Suit): SuitLook {
   if (!second) return found;
   // Of two suits with the same colors, the first is by day and the second by night.
   const twin = first!.id === id ? 'sun' : 'moon';
-  return { ...found, symbols: [...found.symbols, SYMBOLS[twin]], sky: twin === 'moon' ? DEEP : id === 'magenta' ? PINK_DAY : DAY };
+  return { ...found, twin, symbols: [...found.symbols, SYMBOLS[twin]], sky: twin === 'moon' ? DEEP : id === 'magenta' ? PINK_DAY : DAY };
 }
 
 export function suitLook({ suits }: Variant, suitIndex: number): SuitLook {
