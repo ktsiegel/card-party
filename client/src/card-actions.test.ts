@@ -352,7 +352,7 @@ test('with orange cards it says what is swapped, and you can always discard', ()
   open(4, { suits: rules.suits.map((suit, i) => (i === 4 ? { ...suit, inverted: true } : suit)) });
   expect([note.textContent, discard.attributes.get('aria-disabled')]).toEqual(['Swapped for orange cards', 'false']);
   open(4, { variant: { ...rules.variant, specialRanks: [{ rank: 5, inverted: true }] } });
-  expect([note.textContent, discard.attributes.get('aria-disabled')]).toEqual(['Swapped for 5s', 'false']);
+  expect([note.textContent, discard.attributes.get('aria-disabled')]).toEqual(['Swapped for orange cards', 'false']);
   open(4);
   expect([note.textContent, discard.attributes.get('aria-disabled')]).toEqual(['', 'true']);
 });

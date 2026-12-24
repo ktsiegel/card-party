@@ -212,9 +212,8 @@ export function showCardActions(
     const allowed = isDiscardAllowed(state.clueTokens, variant);
     discard.setAttribute('aria-disabled', `${!allowed}`);
     reason.textContent = allowed ? '' : 'Clues are full';
-    // In games such as "Orange-Ones", it is a number that is orange.
-    const rank = variant.specialRanks.find(({ inverted }) => inverted)?.rank;
-    note.textContent = variant.hasInverted ? `Swapped for ${rank ? `${rank}s` : 'orange cards'}` : '';
+    // Also in games such as "Orange-Ones", where it is a number that is orange.
+    note.textContent = variant.hasInverted ? 'Swapped for orange cards' : '';
   }
   connection.subscribe(update);
   update();
