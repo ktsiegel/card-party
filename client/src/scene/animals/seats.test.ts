@@ -97,7 +97,7 @@ test("the name of the player whose turn it is glows, and only what changed is wr
   expect(written).toMatchObject([{ text: 'Ana', color: ben!.color }, { text: 'Ben', color: ana!.color }]);
 });
 
-test.each([[393, 852], [393, 659], [852, 393], [734, 343], [1280, 800]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
+test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343], [1280, 800]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
   const camera = new PerspectiveCamera(50, width / height);
   const animals = new Group();
   new Scene().add(animals);
@@ -115,24 +115,28 @@ test.each([[393, 852], [393, 659], [852, 393], [734, 343], [1280, 800]])('names 
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       const { layout } = table;
-      const names = animals.children.filter((child) => child instanceof Sprite && child.visible).map(({ position }, i) => {
-        // Capitals are 72 pixels of the picture tall. Yours says "You".
+      const labels = animals.children.filter((child) => child instanceof Sprite).filter(({ visible }) => visible);
+      const names = labels.map(({ position, scale, material }, i) => {
+        expect(material.sizeAttenuation).toBe(false);
+        // Its picture is 640 by 160 pixels, with capitals of 72. Below them are the tails of letters. Yours says "You".
+        const pixel = (scale.y / 160) * (height / 2) * camera.projectionMatrix.elements[5]!;
+        expect(pixel * 72).toBeGreaterThan(10);
         const { x, y } = pixels(position.clone());
-        const [across, up] = [((i ? written[0]!.room : 200) / 72 / 2) * layout.letters, layout.letters * 0.62];
-        return { left: x - across, right: x + across, top: y - up, bottom: y + up };
+        const across = ((i ? written[0]!.room : 200) / 2) * pixel;
+        return { left: x - across, right: x + across, top: y - 45 * pixel, bottom: y + 64 * pixel };
       });
       expect(names).toHaveLength(players);
       names.forEach((name, i) => {
-        expect(name.left > 0 && name.right < width && name.top > 0).toBe(true);
+        expect(name.left > 0 && name.right < width && name.top > 0, `${players} players, place ${i}: on screen`).toBe(true);
         for (const other of names.slice(i + 1)) {
-          expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top).toBe(true);
+          expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top, `${players} players, place ${i}: off the other names`).toBe(true);
         }
         const cards = players < 4 ? 5 : 4;
         for (let card = 0; card < players * cards; card++) {
           const place = cardPlace(layout, Math.floor(card / cards), card % cards, cards, card);
           for (let edge = 0; edge <= 10; edge++) {
             const [top, bottom] = [0.5, -0.5].map((up) => pixels(new Vector3((edge / 10 - 0.5) * CARD.width, up * CARD.height, 0).applyMatrix4(place)));
-            expect(top!.x > name.left && top!.x < name.right && top!.y < name.bottom && bottom!.y > name.top).toBe(false);
+            expect(top!.x > name.left && top!.x < name.right && top!.y < name.bottom && bottom!.y > name.top, `${players} players, place ${i}: off the cards`).toBe(false);
           }
         }
       });

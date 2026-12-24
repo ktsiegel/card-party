@@ -28,7 +28,7 @@ interface Player {
 export interface Seats {
   /**
    * Seats an animal for each player, clockwise from you, or none. No two may be the same. They get their places
-   * once the table is laid for as many players.
+   * once the table is laid for as many players. Your own name should be "You", as there is only room for a short one.
    */
   show(players: readonly Player[]): void;
   /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
@@ -37,7 +37,10 @@ export interface Seats {
   solids(): Solid[];
 }
 
-/** Stands the animals round the table, with their names above them. Make it after the table's view, whose camera it reads. Every light must be in the scene by the first frame, or it won't reach them. */
+/**
+ * Stands the animals round the table, with their names above them. Make it after the table's view, which sets the camera
+ * that the names are sized for. Every light must be in the scene by the first frame, or it won't reach the animals.
+ */
 export function makeSeats({ animals: group, camera, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
@@ -92,9 +95,11 @@ export function makeSeats({ animals: group, camera, onFrame }: GameScene, table:
       lit = true;
     }
     if (table.layout !== layout) arrange();
+    const { width, height } = frame.viewport;
     /** A CSS pixel, as a share of the distance. */
-    const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / frame.viewport.height;
-    for (const { resize } of labels) resize(table.layout.letters * pixel);
+    const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+    // Smaller on the narrowest phones, where there is less room between them.
+    for (const { resize } of labels) resize(table.layout.letters * Math.min(1, width / 375) * pixel);
     for (const { update } of seated) update(frame);
   });
 

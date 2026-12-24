@@ -120,8 +120,8 @@ const WIDE: Record<number, Plan> = {
     pile: { x: -4.48, z: 0.42 },
     bomb: { x: 3.72, z: 1.7, size: 0.36 },
     you: { x: -1.78, z: 4.06, size: 0.95, below: 2.59 },
-    first: { name: { x: 2, y: 2.25 } },
-    last: { below: 3.3, name: { x: -2, y: 2.25 } },
+    first: { name: { x: 2, y: 2.35 } },
+    last: { below: 3.3, name: { x: -2, y: 2.35 } },
     camera: { y: 5.81, z: 9.67, aim: 1.34, up: 0.444, across: 0.71 },
   },
 };
