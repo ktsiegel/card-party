@@ -41,11 +41,12 @@ if (stage) {
   const game = sampleGame(players);
   const { variant } = game;
   const hands = makeHands(view, table);
-  hands.show(game);
+  const cards = makeCards(variant);
+  hands.show({ game, cards });
   // A click plays the next card of the variant, with its firework, or starts again with a neutral one.
   const deck = Array.from({ length: 25 }, (_, i) => ({ suitIndex: i % 5, rank: Math.floor(i / 5) + 1 }) as KnownCardIdentity);
   const fireworks = makeFireworks(view);
-  const pieces = makeTablePieces(variant, makeCards(variant));
+  const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
   let played = 0;
   const showPieces = (): void => {
