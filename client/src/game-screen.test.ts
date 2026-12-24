@@ -14,16 +14,17 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { bomb, launch, arrange, seat, setTurn, parts } = vi.hoisted(() => ({
+const { bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
   bomb: { strikes: 0, burning: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
   seat: vi.fn(),
   setTurn: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
+  play: vi.fn(),
+  parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, play, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
@@ -33,7 +34,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./giving.ts', () => ({ showGiving() {} }));
-vi.mock('./avatar-actions.ts', () => ({ showAvatarActions() {} }));
+vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
 vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));
@@ -238,6 +239,8 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   say(goOn(moves[1]));
   expect(setTurn).toHaveBeenLastCalledWith(0);
   expect(seat).toHaveBeenCalledOnce();
+  parts.act(1, 'wave');
+  expect(play).toHaveBeenLastCalledWith(1, 'wave');
 });
 
 test('says when a move was refused, and when the connection is lost', () => {

@@ -15,19 +15,17 @@ const SVG = 'http://www.w3.org/2000/svg';
 export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
-  /** Where the list was after it last went to its end. */
-  let newest = 0;
+  const isAtNewest = watchEnd(turns);
   const scrollToNewest = () => {
     turns.scrollTop = turns.scrollHeight;
-    newest = turns.scrollTop;
   };
   const update = () => {
     const { game } = connection.view();
     if (game === shown) {
       return;
     }
-    // Someone reading older turns stays where they are. A window that became lower doesn't count as that.
-    const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10 || turns.scrollTop >= newest;
+    // Someone reading older turns stays where they are.
+    const atNewest = isAtNewest();
     discards.hidden = turns.hidden = clues.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
@@ -46,6 +44,15 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
   turns.addEventListener('toggle', scrollToNewest);
   connection.subscribe(update);
   update();
+}
+
+/** Answers whether a list is at its end, or was before the window changed its height. */
+export function watchEnd(list: HTMLElement): () => boolean {
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 10;
+  let last = true;
+  // A lower window moves the end, but scrolls nothing.
+  list.addEventListener('scroll', () => (last = atEnd()));
+  return () => last || atEnd();
 }
 
 /** By suit, and in each suit by rank. */

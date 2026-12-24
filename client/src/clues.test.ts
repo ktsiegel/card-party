@@ -321,6 +321,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
   const all = inSight();
   for (const wasOpen of [true, false]) {
     [panel.open, panel.scrollTop] = [wasOpen, 120];
+    panel.listeners.get('scroll')!({});
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
