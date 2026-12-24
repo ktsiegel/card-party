@@ -274,9 +274,10 @@ body {
   text-align: center;
 }
 #seats {
+  --tall: min(12.5rem, 24vh);
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  align-items: end;
+  align-items: start;
   gap: 0.2rem;
   width: min(100%, 50rem);
   margin: 0 0 auto;
@@ -290,13 +291,34 @@ body {
   line-height: 1.25;
   text-align: center;
 }
-/* Where the animals will stand (C43). Until then, their names are there. */
+/* Each animal's picture is two thirds as wide as it is tall, which is `--tall`. */
+:is(#seats, #animals) span {
+  display: block;
+  background: url(./animals.webp) calc(var(--tall) * var(--nth) * -2 / 3 - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
+}
 #seats div {
-  display: grid;
-  align-items: end;
-  height: min(12.5rem, 24vh);
-  padding-bottom: 0.5rem;
-  text-shadow: 0 0 0.4rem #060b1a;
+  position: relative;
+  width: calc(var(--tall) * 2 / 3);
+  height: var(--tall);
+}
+/* The shadow on the ground. */
+#seats div::before {
+  position: absolute;
+  inset: auto 8% -2%;
+  height: 12%;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.55);
+  filter: blur(4px);
+  content: '';
+}
+#seats span {
+  position: relative;
+  height: 100%;
+}
+#seats .open div::before {
+  border: 2px dashed rgb(244 234 216 / 0.55);
+  background: none;
+  filter: none;
 }
 #seats p {
   display: grid;
@@ -318,7 +340,7 @@ body {
 #seats .you p {
   color: #ffcf87;
 }
-#seats .away div {
+#seats .away span {
   opacity: 0.35;
 }
 #seats .away p {
@@ -386,8 +408,24 @@ body {
   grid-template-columns: repeat(9, 1fr);
   gap: 0.4rem;
 }
+/* Only their faces. */
+#animals span {
+  --face: 4.2rem;
+  --tall: calc(var(--face) * 2);
+  --left: calc((var(--tall) * 2 / 3 - var(--face)) / 2);
+  --top: calc(var(--tall) * 0.16);
+  width: var(--face);
+  height: var(--face);
+}
+#animals [aria-disabled='true'] span {
+  opacity: 0.3;
+}
 #lobby #animals button {
-  padding: 0;
+  display: grid;
+  justify-items: center;
+  height: auto;
+  padding: 0.25rem 0.1rem 0.3rem;
+  line-height: 1.25;
   border-color: rgb(255 255 255 / 0.12);
   background: rgb(255 255 255 / 0.05);
   font-size: 0.8125rem;
@@ -605,8 +643,8 @@ body {
   #lobby #link {
     grid-column: 1 / -1;
   }
-  #seats div {
-    height: min(7.5rem, 18vh);
+  #seats {
+    --tall: min(7.5rem, 18vh);
   }
   #seats p {
     padding: 0.15rem 0.35rem 0.2rem;
@@ -620,6 +658,9 @@ body {
   #animals div {
     grid-template-columns: repeat(5, 1fr);
     gap: 0.35rem;
+  }
+  #animals span {
+    --face: 3.6rem;
   }
   #lobby #settings button {
     flex: 1;
@@ -648,14 +689,11 @@ body {
     font-size: 2rem;
   }
   #seats {
+    --tall: 6rem;
     grid-area: 3 / 1;
     align-self: end;
     gap: 0;
     margin: 0;
-  }
-  #seats div {
-    height: 6rem;
-    font-size: 0.8125rem;
   }
   #seats p {
     padding: 0.1rem 0.3rem 0.15rem;
@@ -682,7 +720,10 @@ body {
     gap: 0.25rem;
   }
   #lobby #animals button {
-    height: 2.5rem;
+    padding-block: 0.1rem;
+  }
+  #animals span {
+    --face: 2.5rem;
   }
   #lobby #settings button {
     width: 5.25rem;

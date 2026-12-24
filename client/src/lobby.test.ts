@@ -12,6 +12,7 @@ class FakeElement {
   value = '';
   open = false;
   readonly dataset = {};
+  readonly style = { setProperty() {} };
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
   click = () => {};
@@ -68,7 +69,12 @@ const address = { hash: '', origin: 'https://hanabi.test', pathname: '/' };
 const startOver = vi.fn();
 const part = (selector: string) => parts.get(selector)!;
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
-const seats = () => (part('#seats').children as FakeElement[]).map((seat) => seat.textContent.replace(/\s+/g, ' '));
+/** What a screen reader says for each place: the name of the animal's picture, and then the text. */
+const seats = () =>
+  (part('#seats').children as FakeElement[]).map((seat) => {
+    const [picture] = (seat.children[0] as FakeElement).children as FakeElement[];
+    return `${picture?.getAttribute('aria-label') ?? ''} ${seat.textContent}`.trim().replace(/\s+/g, ' ');
+  });
 const animal = (label: string) =>
   (part('#animals div').children as FakeElement[]).find((button) => button.attributes.get('aria-label') === label)!;
 
