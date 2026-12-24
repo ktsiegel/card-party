@@ -50,7 +50,10 @@ export interface Sounds {
   loop(name: Loop, on: boolean): void;
 }
 
-/** `button` turns all sound off and on, and this browser remembers which. */
+/**
+ * `button` turns all sound off and on, and this browser remembers which. It shows whether there is sound now, so before
+ * the first tap it shows none, and is one way to start it.
+ */
 export function makeSounds(button: HTMLButtonElement): Sounds {
   let muted = useStorage((storage) => storage.getItem(MUTED_KEY)) === 'yes';
   /** Made by the first tap or key. */
@@ -139,12 +142,14 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
     for (const name of wanted) void startLoop(name, audio);
   }
 
+  const audible = (): boolean => !muted && context?.state === 'running';
   function show(): void {
-    button.setAttribute('aria-pressed', `${!muted}`);
-    button.title = muted ? 'Turn sound on' : 'Turn sound off';
+    button.setAttribute('aria-pressed', `${audible()}`);
+    button.title = audible() ? 'Turn sound off' : 'Turn sound on';
   }
   show();
   button.addEventListener('click', () => {
+    if (!muted && !audible()) return; // The listener below starts it.
     muted = !muted;
     useStorage((storage) => (muted ? storage.setItem(MUTED_KEY, 'yes') : storage.removeItem(MUTED_KEY)));
     show();
@@ -153,10 +158,13 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   // Browsers allow sound only from a tap or key on. An iPhone also stops it for a call, and then needs another.
   for (const type of ['touchend', 'click', 'keydown']) {
     addEventListener(type, ({ target }) => {
-      // The button's own listener comes later than `touchend`, and may be about to turn the sound off.
-      if (type === 'touchend' && target === button) return;
+      // The button's own click comes later, and would turn off what this starts.
+      if (type !== 'click' && target === button) return;
       if (muted || (context?.state === 'running' && ready.size === EFFECTS.length && [...wanted].every((name) => playing.has(name)))) return;
-      context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext();
+      if (!context && typeof AudioContext !== 'undefined') {
+        context = new AudioContext();
+        context.onstatechange = show;
+      }
       update();
     });
   }
