@@ -6,6 +6,7 @@ import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element } from './panels.ts';
 import { linkedRoom } from './start-screen.ts';
+import { makeVariantPicker } from './variant-picker.ts';
 
 type Room = NonNullable<View['room']>;
 type Player = Room['players'][number];
@@ -39,6 +40,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const [title, code, back, welcome] = [find('h1'), find('h1 b'), find('#back'), find('#back span')];
   const [copy, link] = [find('#copy'), find<HTMLInputElement>('#link')];
   const [note, begin, sure, away] = [find('#waiting'), find('#begin'), find<HTMLDialogElement>('#sure'), find('#sure h2')];
+
+  const picker = makeVariantPicker(connection, lobby);
 
   let before: View = connection.view();
   /** This page came back to a seat, and didn't ask for a name. */
@@ -79,6 +82,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     lobby.hidden = !room || !!view.game || stopped || !!linkedRoom(view);
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
+      picker.close();
       return;
     }
     const connected = status === 'connected';
@@ -95,6 +99,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
       button.setAttribute('aria-label', taken ? `${ANIMALS[animal]}, taken by ${owner.name}` : ANIMALS[animal]);
     }
 
+    picker.show(room, connected);
     const isHost = room.seat === room.host;
     const alone = room.players.filter(({ holdsSeat }) => holdsSeat).length < MIN_PLAYERS;
     const missing = awayFrom(room);
