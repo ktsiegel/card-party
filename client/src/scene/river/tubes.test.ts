@@ -1,20 +1,24 @@
-import { Group, type Mesh, Object3D, Vector3 } from 'three/webgpu';
-import { expect, test } from 'vitest';
+import { Group, type Mesh, type SkinnedMesh, Vector3 } from 'three/webgpu';
+import { afterEach, expect, test } from 'vitest';
 import { avatarSchema } from '../../messages';
+import { makeAnimal } from '../animals/act';
 import { ANIMALS } from '../animals/animals';
 import { layoutFor } from '../layout';
 import { roomAt, setEdges } from './raft';
 import { makeTubes } from './tubes';
 
 const PARTS = avatarSchema.options.map((avatar) => ANIMALS[avatar]());
+const BODIES = PARTS.map((parts) => makeAnimal(parts, 0).body);
+const tubesOf = (body: SkinnedMesh) => body.skeleton.bones[0]!.children.filter((child) => 'isMesh' in child);
+afterEach(() => BODIES.forEach((body) => body.skeleton.bones[0]!.remove(...tubesOf(body))));
 
 test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, count] as const)))('no tube touches the raft, whoever sits in it (window shape %s, %s players)', (aspect, count) => {
   const { table, players } = layoutFor(aspect, count);
   setEdges(table);
   const tubes = makeTubes(count);
-  for (const parts of PARTS) {
+  for (const [which, parts] of PARTS.entries()) {
+    const body = BODIES[which]!;
     players.forEach(({ x, z, turn, size, mirrored }, i) => {
-      const body = new Object3D();
       new Group().add(body);
       body.position.set(x, 0, z);
       body.rotation.y = turn;
@@ -23,7 +27,7 @@ test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, c
       expect(tubes.sit(i, body, parts)).toBeGreaterThan(0.8);
       tubes.update(20, () => {});
       body.updateMatrixWorld(true);
-      const tube = body.children[0] as Mesh;
+      const tube = tubesOf(body)[0] as Mesh;
       const points = tube.geometry.getAttribute('position');
       for (let j = 0; j < points.count; j += 5) {
         const point = new Vector3().fromBufferAttribute(points, j).applyMatrix4(tube.matrixWorld);
@@ -36,7 +40,7 @@ test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, c
 test('each animal has just the tube of its place, and an empty place leaves no ripples', () => {
   const tubes = makeTubes(3);
   const all = new Group();
-  const bodies = PARTS.slice(0, 3).map(() => new Object3D().translateX(20));
+  const bodies = BODIES.slice(0, 3);
   const seat = (order: number[]): number[] => {
     all.clear();
     order.forEach((which, i) => {
@@ -48,9 +52,9 @@ test('each animal has just the tube of its place, and an empty place leaves no r
     return sizes;
   };
   expect(seat([0, 1, 2]).every((radius) => radius > 0.7)).toBe(true);
-  const own = bodies[0]!.children[0];
+  const own = tubesOf(bodies[0]!)[0];
   const sizes = seat([2, 0]);
-  expect(bodies[2]!.children).toEqual([own]);
-  expect(bodies[0]!.children).toHaveLength(1);
+  expect(tubesOf(bodies[2]!)).toEqual([own]);
+  expect(tubesOf(bodies[0]!)).toHaveLength(1);
   expect(sizes.map((radius) => radius > 0)).toEqual([true, true, false]);
 });

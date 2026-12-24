@@ -17,6 +17,7 @@ export function bear(): Parts {
   );
   const ear = head.join(lined(ball(fur, [0.44, 1.83, -0.02], [0.2, 0.2, 0.12], [0, 0.2, 0]), honey));
   return {
+    clay: { body, head },
     body: [
       body.mesh(33),
       ...both(leg(body, fur, 0.29, 0.19)),
@@ -34,11 +35,14 @@ export function bear(): Parts {
       // A cowlick.
       ...[-0.09, 0.03, 0.13].map((x) => head.join(limb(fur, [[x * 0.5, 1.88, 0.05], [x, 2.02, 0.08], [x * 1.9 + 0.04, 2.05, 0.17]], [0.07, 0.055, 0.015]))),
     ],
-    face: [...head.eyes(0.25, 1.48, 0.088), ...head.smile(1.27, 0.12, 0.06)],
-    arm: [bent(body, fur, [0.42, 0.82, 0.03], [0.64, 0.58, 0.08], [0.6, 0.32, 0.24], [0.14, 0.15, 0.155], { paw: honey })],
+    eye: [0.25, 1.48, 0.088],
+    face: [...head.smile(1.27, 0.12, 0.06)],
+    arm: bent(body, fur, [0.42, 0.82, 0.03], [0.64, 0.58, 0.08], [0.6, 0.32, 0.24], [0.14, 0.15, 0.155], { paw: honey }),
     loose: [
       ...ears(ear, [0.38, 1.7, -0.02], [0.5, 1.98, -0.02], -0.16),
       { part: ball(fur, [0, 0.24, -0.5], [0.15, 0.15, 0.13]), on: 'hips', pivot: [0, 0.24, -0.38], tip: [0, 0.24, -0.62], twitch: 0.3 },
     ],
+    // Big, soft and in no hurry.
+    manner: { pace: 0.88, bounce: 0.95, hop: 0.85, weight: 1.3, waddle: 0.07, jiggle: 0.6 },
   };
 }

@@ -1,4 +1,4 @@
-import { type BufferGeometry, Mesh, MeshStandardNodeMaterial, type Object3D, TorusGeometry } from 'three/webgpu';
+import { type BufferGeometry, Mesh, MeshStandardNodeMaterial, type SkinnedMesh, TorusGeometry, Vector3 } from 'three/webgpu';
 import { mix, normalWorld, positionViewDirection, normalView, positionWorld, smoothstep, uv, vec2, vec3 } from 'three/tsl';
 import { LEGS, type Parts } from '../animals/rig';
 import { type Float, noise, tint, type Vec3 } from '../shared';
@@ -89,7 +89,7 @@ function fitTo({ body, arm, loose }: Parts): Fit {
     }
   };
   const isTail = (x: number, z: number): boolean => z < -0.25 && Math.hypot(x, z) > 0.4;
-  each(arm, (_, y) => (hands = Math.min(hands, y)));
+  each(arm.parts, (_, y) => (hands = Math.min(hands, y)));
   each(body, (x, y, z) => {
     if (!isTail(x, z) && y > 0.16 && y < 0.45) hole = Math.max(hole, Math.hypot(x, z));
   });
@@ -132,7 +132,7 @@ function shape(tube: Mesh, { hole, tail }: Fit, middle: number, wide: number): v
 
 export interface Tubes {
   /** See `Setting`. */
-  sit(player: number, body: Object3D, parts: Parts): number;
+  sit(player: number, body: SkinnedMesh, parts: Parts): number;
   /** Rocks the animals on the water. Says where each tube is and how big, or far off and 0 for none. */
   update(seconds: number, show: (player: number, x: number, z: number, radius: number) => void): void;
 }
@@ -145,6 +145,7 @@ export function makeTubes(players: number): Tubes {
     return { tube, radius: 0 };
   });
   const fits = new WeakMap<Parts, Fit>();
+  const center = new Vector3();
   return {
     sit(player, body, parts) {
       const fit = fits.get(parts) ?? fitTo(parts);
@@ -157,9 +158,11 @@ export function makeTubes(players: number): Tubes {
       // Never touching the raft, however near the seat is.
       const wide = Math.min(WIDEST, ((roomAt(x, z) - 0.08) / size - fit.hole) / 2);
       // The animal may still have the tube of another place, where it sat before.
-      for (const { tube } of tubes) body.remove(tube);
+      const root = body.skeleton.bones[0]!;
+      for (const { tube } of tubes) root.remove(tube);
       const own = tubes[player]!;
-      body.add(own.tube);
+      // On its first bone, so that it hops, turns and steps back along with it.
+      root.add(own.tube);
       shape(own.tube, fit, height, wide);
       own.radius = fit.hole + wide * 2;
       // Room for wreckage to float past.
@@ -167,13 +170,18 @@ export function makeTubes(players: number): Tubes {
     },
     update(seconds, show) {
       tubes.forEach(({ tube, radius }, i) => {
-        const body = tube.parent;
-        if (!body?.parent?.visible) return show(i, 0, 99, 0);
+        const root = tube.parent;
+        const body = root?.parent as SkinnedMesh | null | undefined;
+        if (!root || !body?.parent?.visible) return show(i, 0, 99, 0);
+        // Pushed to and fro by dancing hips.
+        tube.position.x = body.skeleton.bones[1]!.position.x;
         const t = seconds + i * 2.3;
         body.position.y = Math.sin(t * 1.15) * 0.035 + Math.sin(t * 0.71) * 0.02;
         body.rotation.x = Math.sin(t * 0.83) * 0.018;
         body.rotation.z = Math.sin(t * 0.97 + 1) * 0.02;
-        show(i, body.position.x, body.position.z, (radius - 0.03) * body.scale.y);
+        body.updateMatrix();
+        center.copy(root.position).applyMatrix4(body.matrix);
+        show(i, center.x, center.z, (radius - 0.03) * body.scale.y);
       });
     },
   };

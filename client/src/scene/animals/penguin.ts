@@ -26,6 +26,7 @@ export function penguin(): Parts {
   const jaw = beak(1.3, 0.95, 0.5, 0.22);
   const dropped = (turn: number) => jaw.clone().translate(0, -1.3, -0.45).rotateX(turn).translate(0, 1.27, 0.45);
   return {
+    clay: { body, head },
     body: [
       body.mesh(32),
       body.patch(white, 0, 0.44, 0.4, 0.52),
@@ -44,17 +45,19 @@ export function penguin(): Parts {
       head.join(limb(blue, [[0, 1.88, 0], [0.01, 2.04, 0], [0.13, 2.13, 0.02]], [0.08, 0.06, 0.02])),
       head.join(limb(blue, [[0, 1.88, 0], [-0.05, 1.99, 0], [-0.15, 2.03, 0.02]], [0.08, 0.05, 0.02])),
     ],
+    eye: [0.21, 1.48, 0.108],
     face: [
-      ...head.eyes(0.21, 1.48, 0.108),
       express(jaw, { wail: dropped(0.55), laugh: dropped(0.7) }),
       head.open(1.25, 0.1, 0.075),
     ],
-    arm: [bent(body, blue, [0.37, 0.92, 0], [0.62, 0.72, 0.03], [0.76, 0.42, 0.09], [0.12, 0.15, 0.07], { flat: 0.5, paw: pale })],
+    arm: bent(body, blue, [0.37, 0.92, 0], [0.62, 0.72, 0.03], [0.76, 0.42, 0.09], [0.12, 0.15, 0.07], { flat: 0.5, paw: pale }),
     loose: [
       {
         part: body.join(limb({ color: navy }, [[0, 0.12, -0.34], [0, 0.05, -0.56], [0, 0.2, -0.78]], [0.16, 0.15, 0.05])),
         on: 'hips', pivot: [0, 0.12, -0.36], tip: [0, 0.2, -0.78], twitch: 0.3,
       },
     ],
+    // Stiff, rocking from foot to foot.
+    manner: { pace: 1.1, bounce: 0.6, hop: 0.75, weight: 0.8, waddle: 0.13, step: 0.05 },
   };
 }

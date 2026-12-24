@@ -41,6 +41,7 @@ export function fox(): Parts {
     ({ x, y }) => [white, (y + x * 0.35 - 0.68) / 0.04],
   );
   return {
+    clay: { body, head },
     body: [
       body.mesh(34),
       ...both(leg(body, { color: dark }, 0.21, 0.135)),
@@ -52,11 +53,14 @@ export function fox(): Parts {
       ...head.blush(0, 1.27, 0.75),
     ],
     // Its mouth opens higher than most, to stay on the slim muzzle.
-    face: [...head.eyes(0.22, 1.5, 0.1), ...head.smile(1.245, 0.1, 0.04).slice(0, 2), head.open(1.2, 0.065, 0.08, 1.19)],
-    arm: [bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark })],
+    eye: [0.22, 1.5, 0.1],
+    face: [...head.smile(1.245, 0.1, 0.04).slice(0, 2), head.open(1.2, 0.065, 0.08, 1.19)],
+    arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark }),
     loose: [
       ...ears(ear, [0.31, 1.72, -0.04], [0.47, 2.32, -0.02], -0.14),
       { part: tail, on: 'hips', pivot: [0.02, 0.1, -0.35], tip: [0.46, 1.02, -0.85], wag: 0.14 },
     ],
+    // Quick and light, with a tail that takes its time.
+    manner: { pace: 1.2, bounce: 0.9, hop: 1.05, weight: 0.75, step: 0.04 },
   };
 }

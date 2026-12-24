@@ -1,19 +1,20 @@
-import { Bone, type BufferGeometry, Float32BufferAttribute, MathUtils, Mesh, type Object3D, Skeleton, SkinnedMesh, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
+import { Bone, type BufferGeometry, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { Frame } from '../setting';
+import type { AvatarAction } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
-import { ball, type Clay, limb, mirror, type Paint, type Point, repaint } from './clay';
+import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
 import { felt } from './material';
+import type { Action, Manner } from './moves';
 
 const { smoothstep } = MathUtils;
-const FRONT = new Vector3(0, 0, 1);
 const UP = new Vector3(0, 1, 0);
 
 /** How far the legs hold the body off the ground. Everything is measured from the top of them. */
 export const LEGS = 0.3;
-/** Where the chest swells from as it breathes, and where the head turns. */
-const HEART: Point = [0, 0.3, 0];
-const NECK: Point = [0, 0.95, 0];
+export const GROUND: Point = [0, -LEGS, 0];
+export const WAIST: Point = [0, 0.2, 0];
+export const HEART: Point = [0, 0.3, 0];
+export const NECK: Point = [0, 0.95, 0];
 
 /** An ear or a tail, which swings about `pivot`. */
 export interface Loose {
@@ -27,31 +28,49 @@ export interface Loose {
   wag?: number;
 }
 
-/** What an animal is made of. It faces +z, and is about 2.3 units tall without its ears. */
-export interface Parts {
-  body: BufferGeometry[];
-  head: BufferGeometry[];
-  /** The eyes, and what else moves in its face. All of these have expressions. */
-  face: BufferGeometry[];
-  /** The arm at +x. The other is its mirror image. */
-  arm: BufferGeometry[];
-  /** At most `MOST_LOOSE`. */
-  loose: Loose[];
+/** An arm that rests along these joints. */
+interface Arm {
+  shoulder: Point;
+  elbow: Point;
+  hand: Point;
+  parts: BufferGeometry[];
 }
 
-export interface Animal {
-  /** Stands on its origin. */
-  body: SkinnedMesh;
-  update(frame: Frame): void;
+/** What an animal is made of. It faces +z, and is about 2.3 units tall without its ears. */
+export interface Parts {
+  /** What hands stay out of, and rest on. */
+  clay: { body: Clay; head: Clay };
+  /** The trunk first. */
+  body: BufferGeometry[];
+  head: BufferGeometry[];
+  /** Where the eye at +x is, and its size. */
+  eye: Point;
+  /** What else moves in its face. All of these have expressions. */
+  face: BufferGeometry[];
+  /** The arm at +x. The other is its mirror image. */
+  arm: Arm;
+  /** How much longer an arm can grow to reach something, if not by a third. */
+  stretch?: number;
+  /** At most `MOST_LOOSE`. */
+  loose: Loose[];
+  manner: Manner;
+  /** How far round its head it scratches, if its ears are in the way of the usual place. */
+  itch?: number;
+  /** Its own way to do some of the actions. */
+  moves?: Partial<Record<AvatarAction, Action>>;
 }
 
 /** The height of a foot's center, so that it stands on the ground. */
 export const foot = (height: number): number => height - LEGS;
 
-/** An arm that bends at the elbow, with a `paw` of another color. */
-export function bent(body: Clay, coat: Paint, shoulder: Point, elbow: Point, hand: Point, radii: number[], { paw = coat.color, flat = 1 } = {}): BufferGeometry {
+/** An arm that bends at the elbow, with a `paw` of another color, and what `more` there is at its end. */
+export function bent(
+  body: Clay, coat: Paint, shoulder: Point, elbow: Point, hand: Point, radii: number[],
+  { paw = coat.color, flat = 1, more = [] }: { paw?: string; flat?: number; more?: BufferGeometry[] } = {},
+): Arm {
   const end = new Vector3(...hand);
-  return repaint(body.join(limb(coat, [shoulder, elbow, hand], radii, flat)), (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
+  const arm = repaint(body.join(limb(coat, [shoulder, elbow, hand], radii, flat)), (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
+  return { shoulder, elbow, hand, parts: [arm, ...more] };
 }
 
 /** A short leg at `x`, which ends inside its foot. */
@@ -75,57 +94,171 @@ export const ears = (part: BufferGeometry, [px, py, pz]: Point, [tx, ty, tz]: Po
   { part: mirror(part), on: 'head', pivot: [-px, py, pz], tip: [-tx, ty, tz] },
 ];
 
-/** The first bones. Each loose part has one more. */
-const [HIPS, CHEST, HEAD, LOOSE] = [0, 1, 2, 3] as const;
+/** The bones, in the order they are made. An arm has four: upper, elbow, lower and hand. */
+const [ROOT, HIPS, CHEST, HEAD, FOOT, OTHER_FOOT, ARM, OTHER_ARM, CLUB, TEAR] = [0, 1, 2, 3, 4, 5, 6, 10, 14, 15] as const;
+const TEARS = 6;
+/** Each loose part has one more. There are as many for every animal, because each number of bones takes a shader of its own. */
+const LOOSE = TEAR + TEARS;
 const MOST_LOOSE = 3;
 
-/** Ties each vertex to two bones. `share` is how much it follows the second. */
-function tie(part: BufferGeometry, first: number, second = first, share = (_: Vector3) => 0): BufferGeometry {
+/** The shortest turn from one direction to another, or a `share` of it. */
+function fold(from: Vector3, to: Vector3, share: number): Quaternion {
+  return new Quaternion().slerp(new Quaternion().setFromUnitVectors(from, to), share);
+}
+
+/** Ties each vertex to up to four bones, by weight. */
+function tie(part: BufferGeometry, weigh: (point: Vector3) => [bone: number, weight: number][]): BufferGeometry {
   const position = part.getAttribute('position');
   const joints = new Uint16BufferAttribute(position.count * 4, 4);
   const weights = new Float32BufferAttribute(position.count * 4, 4);
   for (let i = 0; i < position.count; i++) {
-    const weight = share(new Vector3().fromBufferAttribute(position, i));
-    joints.setXYZW(i, first, second, 0, 0);
-    weights.setXYZW(i, 1 - weight, weight, 0, 0);
+    weigh(new Vector3().fromBufferAttribute(position, i)).forEach(([bone, weight], j) => {
+      joints.setComponent(i, j, bone);
+      weights.setComponent(i, j, weight);
+    });
   }
-  return part.setAttribute('skinIndex', joints).setAttribute('skinWeight', weights);
+  part.setAttribute('skinIndex', joints);
+  part.setAttribute('skinWeight', weights);
+  return part;
 }
 
-/** 0 at rest, rising to 1 and back during the last `length` seconds of every `period`. */
-function pulse(seconds: number, period: number, length: number): number {
-  const into = (seconds % period) - (period - length);
-  return into < 0 ? 0 : Math.sin((into / length) * Math.PI) ** 2;
+/** From the hands to the middle of the club's head. */
+export const CLUB_LENGTH = 1.32;
+
+/** A golf club, held at the origin and hanging down, with its toe turned up towards +z. */
+function makeClub(): BufferGeometry[] {
+  return [
+    limb({ color: '#f2eee2', roughness: 0.3 }, [[0, 0.1, 0], [0, -CLUB_LENGTH, 0]], [0.019, 0.017]),
+    limb({ color: '#b8423a' }, [[0, 0.15, 0], [0, -0.2, 0]], [0.03, 0.026]),
+    limb({ color: '#ffb52e', roughness: 0.3 }, [[0, 0.03 - CLUB_LENGTH, -0.03], [0, -0.09 - CLUB_LENGTH, 0.19]], [0.045, 0.065]),
+  ];
 }
 
-/** Puts an animal together in two meshes, its face and the rest. `offset`, in seconds, keeps animals from blinking together. */
-export function makeAnimal({ body: trunk, head: skull, face: features, arm, loose }: Parts, offset: number): Animal {
+/** A tear with its tip up. */
+function makeTear(): BufferGeometry {
+  const tear = new SphereGeometry(0.07, 6, 5);
+  const position = tear.getAttribute('position');
+  for (let i = 0; i < position.count; i++) {
+    const up = Math.max(0, position.getY(i)) / 0.07;
+    position.setXYZ(i, position.getX(i) * (1 - up * 0.6), position.getY(i) * (1 + up), position.getZ(i) * (1 - up * 0.6));
+  }
+  return paint(tear, { color: '#6cc8ff', roughness: 0.1, glow: 0.45 });
+}
+
+/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club and the tears are out of sight. */
+export function makeRig({ body: trunk, head: skull, clay, eye, face: features, arm, loose }: Parts) {
+  const shoulder = new Vector3(...arm.shoulder);
+  const hand = new Vector3(...arm.hand);
+  const elbow = new Vector3(...arm.elbow);
+  const upper = elbow.clone().sub(shoulder);
+  const lower = hand.clone().sub(elbow);
+  const upperWay = upper.clone().normalize();
+  const lowerWay = lower.clone().normalize();
+  const crease = upperWay.clone().add(lowerWay).normalize();
+  /** The shoulder gives way a little into the chest, and the elbow bends smoothly. */
+  const tieArm = (part: BufferGeometry, side: number, first: number) =>
+    tie(part, (point) => {
+      point.x *= side;
+      const free = smoothstep(point.clone().sub(shoulder).dot(upperWay), -0.1, 0.1);
+      const held = 1 - smoothstep(point.distanceTo(hand), 0.12, 0.2);
+      const past = point.sub(elbow).dot(crease);
+      const bending = (1 - smoothstep(Math.abs(past), 0, 0.17)) * (1 - held);
+      return [[CHEST, 1 - free], [first + 1, free * bending], [first + 3, free * held], [first + (past > 0 ? 2 : 0), free * (1 - bending - held)]];
+    });
+
+  // One mesh and one skeleton for everything but the face.
   const skin = mergeGeometries([
-    ...trunk.map((part) => tie(part, HIPS, CHEST, ({ y }) => smoothstep(y, 0.2, 0.7))),
-    ...[...arm, ...arm.map(mirror)].map((part) => tie(part, CHEST)),
-    ...skull.map((part) => tie(part, HEAD)),
+    ...trunk.map((part, i) =>
+      tie(part, ({ x, y }) => {
+        const legs = 1 - smoothstep(y, 0.05 - LEGS, 0.05);
+        const top = smoothstep(y, 0.2, 0.7);
+        // The first part is the trunk, and stays down when the feet lift.
+        return [[i ? (x > 0 ? FOOT : OTHER_FOOT) : ROOT, legs], [HIPS, 1 - legs - top], [CHEST, top]];
+      }),
+    ),
+    ...arm.parts.map((part) => tieArm(mirror(part), -1, OTHER_ARM)),
+    ...arm.parts.map((part) => tieArm(part, 1, ARM)),
+    ...skull.map((part) => tie(part, () => [[HEAD, 1]])),
     ...loose.map(({ part, on, pivot, tip }, i) => {
+      const parent = on === 'head' ? HEAD : HIPS;
       const from = new Vector3(...pivot);
       const line = new Vector3(...tip).sub(from);
-      return tie(part, on === 'head' ? HEAD : HIPS, LOOSE + i, (point) => smoothstep(point.sub(from).dot(line) / line.lengthSq(), -0.1, 0.35));
+      return tie(part, (point) => {
+        const along = smoothstep(point.sub(from).dot(line) / line.lengthSq(), -0.1, 0.35);
+        return [[LOOSE + i, along], [parent, 1 - along]];
+      });
     }),
+    ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
+    ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
   ]);
 
-  const body = new SkinnedMesh(skin, felt);
-  const bone = (at: Point, parent: Object3D): Bone => {
+  const bones: Bone[] = [];
+  const inverses: Matrix4[] = [];
+  /** A bone at `pivot`. Its parts are made in place, or for props around the origin. */
+  const bone = (pivot: Point, parent?: Bone, parentPivot = pivot, made = pivot): Bone => {
     const next = new Bone();
-    next.position.set(...at);
-    parent.attach(next);
+    next.position.set(...pivot).sub(new Vector3(...parentPivot));
+    parent?.add(next);
+    bones.push(next);
+    inverses.push(new Matrix4().makeTranslation(-made[0], -made[1], -made[2]));
     return next;
   };
-  const hips = bone([0, 0, 0], body);
-  const chest = bone(HEART, hips);
-  const head = bone(NECK, chest);
-  // As many bones for every animal, because each number of them takes a shader of its own.
-  const ends = Array.from({ length: MOST_LOOSE }, (_, i) => bone(loose[i]?.pivot ?? NECK, loose[i]?.on === 'head' ? head : hips));
-  body.bind(new Skeleton([hips, chest, head, ...ends]));
-  hips.position.y = LEGS;
-  const face = new Mesh(mergeGeometries(features), felt);
+  const root = bone(GROUND);
+  const hips = bone(WAIST, root, GROUND);
+  const chest = bone(HEART, root, GROUND);
+  const head = bone(NECK, chest, HEART);
+  const feet = [1, -1].map((side) => bone([side * 0.25, 0.1 - LEGS, 0], root, GROUND));
+  const arms = [1, -1].map((side) => {
+    const flip = (line: Vector3): Vector3 => line.clone().setX(line.x * side);
+    const middle = upperWay.clone().add(lowerWay);
+    const ways = { upper: flip(upperWay), lower: flip(lowerWay) };
+    const parts = [upper, middle, lower, lower].map((line, i) => ({
+      bone: bone(HEART, chest, HEART),
+      length: line.length(),
+      bend: Math.min(i / 2, 1),
+      // Which way it lies at rest, before the elbow bends.
+      turn: fold(ways.upper, ways.lower, Math.min(i / 2, 1)).invert().multiply(new Quaternion().setFromUnitVectors(UP, flip(line).normalize())),
+    }));
+    /** Lays the arm along points measured on the resting chest at +x, stretching it to fit. */
+    const lay = (bend: Vector3, end: Vector3, from = shoulder, larger = 1): void => {
+      const lines = [bend.clone().sub(from), middle, end.clone().sub(bend), lower];
+      const [down, on] = [flip(lines[0]!).normalize(), flip(lines[2]!).normalize()];
+      const swung = fold(ways.upper, down, 1);
+      parts.forEach(({ bone, length, bend: share, turn }, i) => {
+        const longer = lines[i]!.length() / length;
+        const wider = 1 + (longer - 1) * 0.12;
+        bone.position.copy(flip([from, bend, bend, end][i]!)).sub(new Vector3(...HEART));
+        bone.quaternion.copy(fold(down, on, share)).multiply(swung).multiply(turn);
+        bone.scale.set(wider, longer, wider).multiplyScalar(i === 3 ? larger : 1);
+      });
+    };
+    lay(elbow, hand);
+    parts.forEach(({ bone }, i) => {
+      bone.updateMatrix();
+      inverses[inverses.length - parts.length + i] = new Matrix4().makeTranslation(...HEART).multiply(bone.matrix).invert();
+    });
+    const still = parts[3]!.bone.quaternion.clone().invert();
+    /** How the hand is turned from the way it rests. */
+    const lying = (): Quaternion => parts[3]!.bone.quaternion.clone().multiply(still);
+    return { side, lay, lying };
+  });
+  const club = bone(HEART, chest, HEART, [0, 0, 0]);
+  const tears = Array.from({ length: TEARS }, () => bone(NECK, head, NECK, [0, 0, 0]));
+  for (const prop of [club, ...tears]) prop.scale.setScalar(0);
+  const ends = Array.from({ length: MOST_LOOSE }, (_, i) => {
+    const { on = 'head', pivot = NECK, tip = [0, 2, 0], twitch = 0, wag = 0 }: Partial<Loose> = loose[i] ?? {};
+    const [parent, from] = on === 'head' ? [head, NECK] : [hips, WAIST];
+    const pivotAt = new Vector3(...pivot).sub(new Vector3(...from));
+    const line = new Vector3(...tip).sub(new Vector3(...pivot));
+    return { on, bone: bone(pivot, parent, from), pivotAt, line, twitch, wag };
+  });
+
+  const body = new SkinnedMesh(skin, felt);
+  body.add(root);
+  body.bind(new Skeleton(bones, inverses), new Matrix4());
+  root.position.y = 0; // Stands on the origin from the start.
+  body.frustumCulled = false; // Raised arms go beyond the sphere that is checked.
+  const face = new Mesh(mergeGeometries([...clay.head.eyes(...eye), ...features]), felt);
   face.position.set(...NECK).negate();
   head.add(face);
   body.castShadow = true;
@@ -134,22 +267,5 @@ export function makeAnimal({ body: trunk, head: skull, face: features, arm, loos
     mesh.layers.set(UNREFLECTED);
     mesh.layers.enable(ON_TABLE);
   }
-
-  return {
-    body,
-    update({ seconds, still }) {
-      const t = seconds + offset;
-      // With reduced motion the clock stops, and could leave it with its eyes shut.
-      const moving = still ? 0 : 1;
-      const breath = Math.sin(t * 1.7) * moving;
-      chest.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.014);
-      const tilt = pulse(t, 13, 3.2) - pulse(t + 6, 17, 3.6);
-      head.rotation.set(Math.sin(t * 0.6) * 0.015 * moving, Math.sin(t * 0.43) * 0.05 * moving, tilt * 0.13 * moving);
-      const flick = pulse(t, 6.1, 0.4) + pulse(t + 0.45, 6.1, 0.4);
-      loose.forEach(({ on, twitch = 0, wag = 0 }, i) => {
-        ends[i]!.quaternion.setFromAxisAngle(on === 'hips' ? UP : FRONT, (twitch * flick + wag * 0.35 * Math.sin(t * 6)) * moving);
-      });
-      face.morphTargetInfluences![0] = pulse(t, 4.7, 0.4) * moving;
-    },
-  };
+  return { body, face, root, hips, chest, head, feet, arms, club, tears, ends, shoulder, elbow, hand };
 }

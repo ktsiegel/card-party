@@ -1,5 +1,6 @@
 import type { BufferGeometry } from 'three/webgpu';
 import { ball, both, Clay, express, LINE, limb, type Paint, sides, type Spot, TOOTH } from './clay';
+import { SHORT_ARMED } from './moves';
 import { bent, foot, leg, type Parts } from './rig';
 
 export function tRex(): Parts {
@@ -43,6 +44,7 @@ export function tRex(): Parts {
       limb(plate, [[back, y, 0], [tipBack, tipY, 0]], [width, width * 0.4], 0.45).rotateY(Math.PI / 2),
     );
   return {
+    clay: { body, head },
     body: [
       body.mesh(36),
       ...both(leg(body, skin, 0.3, 0.19)),
@@ -57,8 +59,8 @@ export function tRex(): Parts {
       ...head.blush(0, 1.43, 0.95),
       ...ridge([0.12, 1.86, 0.18, 2.04, 0.12], [0.34, 1.7, 0.5, 1.84, 0.13], [0.42, 1.44, 0.6, 1.5, 0.12]),
     ],
+    eye: [0.245, 1.72, 0.105],
     face: [
-      ...head.eyes(0.245, 1.72, 0.105),
       onLips((lip) => {
         const turns = [-1.15, -0.8, -0.4, 0, 0.4, 0.8, 1.15];
         return head.line(LINE, [0.008, 0.016, 0.016, 0.016, 0.008], ...turns.map((turn): Spot => [0, lip(turn), turn]));
@@ -69,15 +71,18 @@ export function tRex(): Parts {
       head.open(1.17, 0.19, 0.1, 1.17),
     ],
     // Tiny, with two claws each. They reach for things, and get nowhere near.
-    arm: [
-      bent(body, skin, [0.31, 0.82, 0.16], [0.42, 0.72, 0.34], [0.36, 0.75, 0.5], [0.085, 0.07, 0.06]),
-      ...[0.33, 0.39].map((x) => ball(TOOTH, [x, 0.755, 0.505], [0.022, 0.022, 0.04])),
-    ],
+    arm: bent(body, skin, [0.31, 0.82, 0.16], [0.42, 0.72, 0.34], [0.36, 0.75, 0.5], [0.085, 0.07, 0.06], {
+      more: [0.33, 0.39].map((x) => ball(TOOTH, [x, 0.755, 0.505], [0.022, 0.022, 0.04])),
+    }),
+    stretch: 1.1,
     loose: [
       {
         part: body.join(limb(skin, [[0.04, 0.2, -0.35], [0.3, 0.02, -0.62], [0.68, -0.05, -0.62], [0.95, 0.12, -0.42]], [0.2, 0.17, 0.12, 0.04])),
         on: 'hips', pivot: [0.04, 0.2, -0.3], tip: [0.95, 0.12, -0.42], wag: 0.16,
       },
     ],
+    // It stamps.
+    manner: { pace: 1, bounce: 1.1, hop: 0.9, weight: 1.35, waddle: 0.03, step: 0.08 },
+    moves: SHORT_ARMED,
   };
 }

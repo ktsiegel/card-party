@@ -31,6 +31,7 @@ export function bunny(): Parts {
     0.5,
   );
   return {
+    clay: { body, head },
     body: [
       body.mesh(32),
       ...both(leg(body, fur, 0.22, 0.15)),
@@ -43,13 +44,16 @@ export function bunny(): Parts {
       ...both(head.line(TOOTH, [0.026, 0.026], [0.027, 1.22], [0.027, 1.145])),
       ...head.blush(0, 1.27, 0.68, 0.15),
     ],
-    face: [...head.eyes(0.24, 1.46, 0.118), ...head.smile(1.265, 0.09, 0.04)],
+    eye: [0.24, 1.46, 0.118],
+    face: [...head.smile(1.265, 0.09, 0.04)],
     // Paws held together at the chest.
-    arm: [bent(body, fur, [0.28, 0.8, 0.06], [0.42, 0.62, 0.22], [0.15, 0.6, 0.45], [0.105, 0.115, 0.1], { paw: white })],
+    arm: bent(body, fur, [0.28, 0.8, 0.06], [0.42, 0.62, 0.22], [0.15, 0.6, 0.45], [0.105, 0.115, 0.1], { paw: white }),
     loose: [
       { part: lined(upright, pink), on: 'head', pivot: [-0.2, 1.75, -0.05], tip: [-0.32, 2.62, -0.04], twitch: 0.14 },
       { part: lined(folded, pink), on: 'head', pivot: [0.2, 1.75, -0.05], tip: [0.5, 2.33, 0] },
       { part: ball({ color: white }, [0, 0.2, -0.44], [0.17, 0.17, 0.15]), on: 'hips', pivot: [0, 0.2, -0.33], tip: [0, 0.2, -0.58], twitch: 0.5 },
     ],
+    // All springs.
+    manner: { pace: 1.25, bounce: 1.5, hop: 1.05, weight: 0.9 },
   };
 }

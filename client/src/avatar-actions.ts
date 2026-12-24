@@ -14,6 +14,10 @@ const LABELS: Record<AvatarAction, string> = {
 };
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
+/** Players with these names swing a golf club now and then, whether they want to or not. */
+const GOLFERS = /\b(varun|vkg)\b/i;
+/** In milliseconds. */
+const TEE_TIME = 2 * 60 * 1000;
 
 /**
  * Lets the player act while there is a game. `act` runs for everyone's actions, also the player's own once the server has
@@ -51,4 +55,11 @@ export function showAvatarActions(
   };
   connection.subscribe(update);
   update();
+
+  setInterval(() => {
+    const { game } = connection.view();
+    game?.players.forEach((name, seat, { length }) => {
+      if (GOLFERS.test(name)) act((seat - game.seat + length) % length, 'golf');
+    });
+  }, TEE_TIME);
 }
