@@ -1,3 +1,4 @@
+import './zod-setup';
 import animals from './animals.webp';
 import { connect } from './connection';
 import { showLobby } from './lobby';
