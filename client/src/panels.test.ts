@@ -281,13 +281,13 @@ test('says only what the server said', () => {
   expect(lines()).toEqual(['1 Ana told you Quack ×2']);
 });
 
-test('every suit of every variant has its own symbol', () => {
+test('every suit of every variant has its own symbols, so that it can be told apart without color', () => {
   const recipes = curated.flatMap((group) => group.recipes);
   expect(recipes).toHaveLength(62);
   for (const recipe of recipes) {
     const variant = getVariantByRecipe(recipe);
     const looks = variant.suits.map((_, i) => suitLook(variant, i));
-    expect(new Set(looks.map(({ symbol }) => symbol)).size, recipe).toBe(looks.length);
+    expect(new Set(looks.map(({ symbols }) => symbols.join())).size, recipe).toBe(looks.length);
     for (const color of looks.flatMap(({ colors }) => colors)) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/i); // The drawing adds two digits for how clear it is.
     }
