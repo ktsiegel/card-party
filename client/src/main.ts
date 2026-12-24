@@ -1,6 +1,7 @@
 import './zod-setup';
 import animals from './animals.webp';
 import { connect } from './connection';
+import { showFeedback } from './feedback';
 import { showLobby } from './lobby';
 import { stopPullToRefresh } from './pull-to-refresh';
 import { makeSounds } from './sound';
@@ -15,6 +16,8 @@ stopPullToRefresh();
 const connection = connect();
 const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
+const find = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
+showFeedback(connection, { start: find('feedback-start'), game: find('feedback-game') }, document.querySelector<HTMLDialogElement>('#feedback')!);
 const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
 
 const message = document.querySelector<HTMLElement>('#message')!;

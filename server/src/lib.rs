@@ -1,3 +1,4 @@
+pub mod feedback;
 pub mod game_session;
 pub mod http;
 pub mod join_limiter;
