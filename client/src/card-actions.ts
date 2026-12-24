@@ -43,6 +43,8 @@ export function showCardActions(
   let openedAt = 0;
   /** Clicked, tapped or focused, so it stays open when the mouse moves on. */
   let pinned = false;
+  /** What stays free below the popover, in CSS pixels, for the home bar of a phone. */
+  let spare = 0;
   /** Nothing has moved since your turn began. The mouse or the focus may already be on a card. */
   let untouched = false;
   let mouse: { x: number; y: number } | undefined;
@@ -69,7 +71,7 @@ export function showCardActions(
     // Your animal stands to the left of the first card.
     const least = onPage(yours()[0]!, CARD.width / 2, 0)?.x ?? 0;
     const left = Math.min(canvas.clientWidth - menu.offsetWidth - 2, Math.max(least, below.x - menu.offsetWidth / 2));
-    const top = Math.min(canvas.clientHeight - menu.offsetHeight - 2, below.y + 8);
+    const top = Math.min(canvas.clientHeight - menu.offsetHeight - spare, below.y + 8);
     menu.style.translate = `${left}px ${top}px`;
     menu.style.setProperty('--tip', `${below.x - left}px`);
   }
@@ -78,7 +80,8 @@ export function showCardActions(
   function fit(): void {
     menu.classList.remove('row');
     const bottom = onPage(chosen!, 0, -CARD.height / 2)?.y ?? 0;
-    menu.classList.toggle('row', bottom + menu.offsetHeight + 4 > canvas.clientHeight);
+    spare = parseFloat(getComputedStyle(menu).marginBottom) || 0;
+    menu.classList.toggle('row', bottom + menu.offsetHeight + spare + 2 > canvas.clientHeight);
     follow();
   }
 
