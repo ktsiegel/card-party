@@ -146,6 +146,10 @@ body {
 }
 /* A phone on its side: its keyboard covers all but the top. */
 @media (max-height: 480px) {
+  /* Its last button scrolls clear of the sound button. */
+  #start {
+    padding-bottom: 4.75rem;
+  }
   #start section {
     display: flex;
     flex-direction: column;
@@ -187,7 +191,8 @@ body {
   flex-direction: column;
   align-items: center;
   gap: 0.75rem;
-  padding: 1.25rem 1rem 1.5rem;
+  /* The last of it scrolls clear of the sound button. */
+  padding: 1.25rem 1rem 4.75rem;
   overflow-y: auto;
 }
 #lobby * {
@@ -622,7 +627,7 @@ body {
 @media (max-width: 760px) and (min-height: 481px) {
   #lobby {
     gap: 0.6rem;
-    padding: 0.9rem 0.75rem 1rem;
+    padding: 0.9rem 0.75rem 4.75rem;
   }
   #lobby > header {
     grid-template-columns: auto auto;
@@ -825,10 +830,11 @@ body {
   border-radius: 0.6rem;
   background: rgb(6 11 26 / 0.6);
 }
+/* Beside the sound button. */
 #moves {
   --button: 3rem;
   position: fixed;
-  right: 1.25rem;
+  right: 4.5rem;
   bottom: 1.25rem;
   box-sizing: border-box;
   min-height: 2.75rem;
@@ -1363,7 +1369,7 @@ body {
 }
 /* The discards and the clue history side by side, above giving a clue. */
 @media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
-  /* Above the clues left. */
+  /* Above the clues left and the sound button. */
   #moves {
     right: 0.75rem;
     bottom: 4.3rem;
@@ -1623,6 +1629,43 @@ body {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
+#sound {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.6);
+  color: inherit;
+  cursor: pointer;
+}
+#sound svg {
+  display: block;
+  /* So that a touch is always the button's own. */
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#sound[aria-pressed='true'] .off,
+#sound[aria-pressed='false'] .on {
+  display: none;
+}
+#sound:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+/* A phone on its side: the lobby's choices fill the right half, and only the top left corner is free. */
+@media (max-height: 480px) {
+  #lobby:not([hidden]) ~ #sound {
+    inset: 0.6rem auto auto 0.75rem;
+  }
+}
 #pinch-hint {
   /* Above the clues left. */
   bottom: 6.5rem;
@@ -1645,6 +1688,9 @@ body {
 @media (max-width: 600px) {
   #whole-table {
     left: 0.75rem;
+  }
+  #sound {
+    right: 0.75rem;
   }
 }
 /* A phone held sideways. */
@@ -1673,6 +1719,13 @@ body {
   }
   #pinch-hint {
     bottom: 4rem;
+  }
+}
+/* Too narrow for the moves between the buttons at the bottom. */
+@media (min-width: 461px) and (max-width: 567px) and (max-height: 500px) {
+  #moves {
+    right: 0.75rem;
+    bottom: 4.3rem;
   }
 }
 /* Starts below the panels, which stay in use. */

@@ -8,12 +8,13 @@ import recorded from '../connection.game.json';
 import { showDiscards } from '../panels';
 import { avatarSchema } from '../messages';
 import { makePinchZoom } from '../pinch-zoom';
+import { type Effect, EFFECTS, makeSounds } from '../sound';
 import { startStage } from '../stage';
 import { makeSeats } from './animals/seats';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
 import { makeFireworks } from './fireworks';
-import { makeHands } from './hands';
+import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
@@ -99,7 +100,8 @@ const asked = location.search + location.hash;
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
   // ?river shows the river instead of the lake.
-  const view = startScene(stage, asked.includes('river') ? makeRiver : makeNightWater);
+  const river = asked.includes('river');
+  const view = startScene(stage, river ? makeRiver : makeNightWater);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
@@ -116,6 +118,8 @@ if (stage) {
   )).sort((a, b) => a.at - b.at).map(({ card }) => card);
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
+  const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
+  sounds.loop(river ? 'river' : 'lake', true);
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
@@ -126,7 +130,11 @@ if (stage) {
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
-    if (seen(game).state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
+    sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
+    if (seen(game).state.playStacks[suitIndex]![4] === order) {
+      fireworks.launch(variant, suitIndex);
+      sounds.play('firework');
+    }
   });
   const discards = document.querySelector<HTMLElement>('#discards')!;
   function showPieces(): void {
@@ -150,6 +158,7 @@ if (stage) {
     for (let i = 0; i < players; i++) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
+      if (taken.state.cardsRemainingInTheDeck < game.state.cardsRemainingInTheDeck) sounds.play('card-draw', WAIT / 1000);
       game = taken;
       hands.show({ game: seen(game), cards });
       seats.setTurn(turn % players);
@@ -165,6 +174,9 @@ if (stage) {
   addEventListener('keydown', ({ key }) => {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
+    // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
+    const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
+    if (quiet) sounds.play(quiet);
     if (key !== 'r') return;
     game = { ...game, metadata: { ...game.metadata } };
     hands.show({ game: seen(game), cards });
@@ -179,10 +191,14 @@ if (stage) {
     shown = table.layout;
     // First the bomb, and then the wrong card goes to the discards, unless it blows up with the table.
     if (!bomb.burning && !hands.moving) {
-      if (bomb.strikes < seen(game).state.strikes.length) bomb.strike();
-      else if (bomb.strikes < STRIKES) hands.discardWrong();
+      if (bomb.strikes < seen(game).state.strikes.length) {
+        bomb.strike();
+        sounds.play('fuse');
+      } else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
+    const whole = !bomb.exploded;
     bomb.update(frame);
+    if (whole && bomb.exploded) sounds.play('explosion');
     view.camera.position.add(bomb.shake);
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
