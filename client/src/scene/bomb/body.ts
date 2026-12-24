@@ -29,13 +29,14 @@ const FUSE_SIDES = 8;
 
 /** The bomb with its fuse, standing at the origin. The ball's radius is 1. */
 export function makeBody() {
+  const heat = uniform(0);
   const iron = new MeshStandardNodeMaterial({ color: '#0d0f14' });
   const facing = normalView.dot(positionViewDirection).clamp(0, 1);
   // Night sky caught at the edge and one soft window of light, as on polished cast iron.
   const sheen = vec3(0.06, 0.1, 0.17).mul(facing.oneMinus().pow(3));
   const spot = smoothstep(0.9, 1, normalView.dot(vec3(-0.45, 0.58, 0.68))).pow(2).mul(0.3);
   iron.roughnessNode = noise(positionGeometry.xy.mul(0.7)).r.sub(0.5).mul(0.35).add(0.42);
-  iron.emissiveNode = sheen.add(vec3(1, 0.8, 0.58).mul(spot));
+  iron.emissiveNode = sheen.add(vec3(1, 0.8, 0.58).mul(spot)).add(vec3(0.95, 0.1, 0.012).mul(heat).mul(facing.pow(2.5)));
   const ball = new Mesh(new SphereGeometry(1, 36, 24), iron);
 
   const brass = new MeshStandardNodeMaterial({ color: '#8a5a22', roughness: 0.45, metalness: 0.35, emissive: '#3a1f08', emissiveIntensity: 0.5 });
@@ -74,6 +75,9 @@ export function makeBody() {
   body.add(tilted, shade);
   return {
     body,
+    collar,
+    /** How much it glows from within, from 0 to 1. */
+    heat,
     /** Cuts the fuse to a share of its length. */
     cut(length: number): void {
       left.value = length;
