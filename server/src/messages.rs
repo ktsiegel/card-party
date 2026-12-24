@@ -113,6 +113,7 @@ pub enum Avatar {
     Hippo,
     Sheep,
     Fox,
+    Cow,
 }
 
 /// Where the game takes place. It changes only what everyone sees around the table.

@@ -23,14 +23,14 @@ export function hippo(): Parts {
     ],
     [[pale, [0, 1.14, 0.62], [0.72, 0.36, 0.5]]],
   );
-  const ear = head.join(lined(ball(skin, [0.38, 1.83, -0.05], [0.105, 0.125, 0.07], [0, 0, -0.5]), '#ff8fa6'));
+  const ear = head.join(lined(ball(skin, [0.38, 1.83, -0.05], [0.105, 0.125, 0.07], [0, 0, -0.5]), '#ffb0c4'));
   /** The mouth, given its height at the corners, cheeks, sides and middle. */
   const lips = ([corner, cheek, side, middle]: [number, number, number, number]) => {
     const half: Spot[] = [[0, side, 0.2], [0, cheek, 0.42], [0, corner, 0.62]];
     const other = half.map(([x, y, turn]): Spot => [x, y, -turn!]).reverse();
     return head.line(LINE, [0.008, 0.017, 0.017, 0.008], ...other, [0, middle], ...half);
   };
-  const tooth = (y: number) => head.dot(TOOTH, 0.13, y, [0.042, 0.05, 0.03]);
+  const tooth = (y: number) => head.dot(TOOTH, 0.12, y, [0.036, 0.036, 0.024]);
   return {
     clay: { body, head },
     body: [
@@ -41,13 +41,13 @@ export function hippo(): Parts {
     ],
     head: [
       head.mesh(46),
-      ...both(head.dot({ color: '#6a4a86' }, 0.17, 1.42, [0.045, 0.06, 0.02], { spin: -0.3 })),
+      ...both(head.dot({ color: '#9a6aa8' }, 0.15, 1.42, [0.032, 0.04, 0.016], { spin: -0.3 })),
       ...head.blush(0, 1.33, 0.62),
     ],
-    eye: [0.225, 1.67, 0.1],
+    eye: [0.22, 1.63, 0.115],
     face: [
       express(lips([1.22, 1.16, 1.125, 1.115]), { flat: lips([1.15, 1.15, 1.15, 1.15]), wail: lips([1.06, 1.13, 1.17, 1.185]) }),
-      ...both(express(tooth(1.073), { flat: tooth(1.108), wail: tooth(1.143) })),
+      ...both(express(tooth(1.106), { flat: tooth(1.127), wail: tooth(1.16) })),
       head.open(1.07, 0.2, 0.1, 1.08),
     ],
     // Paws resting on its belly.
@@ -56,6 +56,7 @@ export function hippo(): Parts {
       ...ears(ear, [0.34, 1.75, -0.05], [0.43, 1.94, -0.05], -0.35),
       { part: body.join(limb(skin, [[0, 0.34, -0.48], [0.03, 0.26, -0.64], [0.1, 0.32, -0.74]], [0.05, 0.04, 0.05])), on: 'hips', pivot: [0, 0.34, -0.48], tip: [0.1, 0.32, -0.74], wag: 0.25 },
     ],
+    cover: -0.03,
     // Heavy: slow to start, and it shakes the dock when it lands.
     manner: { pace: 0.78, bounce: 1, hop: 0.6, weight: 1.65, waddle: 0.05, jiggle: 1 },
   };

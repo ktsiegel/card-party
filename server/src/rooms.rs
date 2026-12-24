@@ -72,7 +72,7 @@ pub const HOLD: Duration = Duration::from_secs(60);
 /// How long after a start, or an attempt to restart, the game can be restarted.
 pub const RESTART_COOLDOWN: Duration = Duration::from_secs(5);
 
-const AVATARS: [Avatar; 9] = [
+const AVATARS: [Avatar; 10] = [
     Avatar::Penguin,
     Avatar::Bear,
     Avatar::Bunny,
@@ -82,6 +82,7 @@ const AVATARS: [Avatar; 9] = [
     Avatar::Hippo,
     Avatar::Sheep,
     Avatar::Fox,
+    Avatar::Cow,
 ];
 
 /// Why something wasn't done.

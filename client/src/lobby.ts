@@ -23,6 +23,7 @@ const ANIMALS: Record<Animal, string> = {
   hippo: 'Hippo',
   sheep: 'Sheep',
   fox: 'Fox',
+  cow: 'Cow',
 };
 const ALONE = 'You need at least one friend here.';
 const PROBLEMS: Partial<Record<ErrorCode, string>> = {
