@@ -43,7 +43,7 @@ class Browser {
     browser.socket.onmessage = ({ data }) => browser.messages.push(JSON.parse(data));
     await once(browser.socket, 'open');
     browser.send(first);
-    browser.seat = await browser.next('joined');
+    browser.joined = await browser.next('joined');
     return browser;
   }
 
@@ -64,6 +64,7 @@ class Browser {
   }
 }
 
+/** By seat. The server chooses the seats. */
 let browsers;
 let game;
 /** Every event so far, as player 0 sees it. */
@@ -71,6 +72,10 @@ let events;
 
 async function readGame() {
   const started = await Promise.all(browsers.map((browser) => browser.next('gameStarted')));
+  if (started[0].seat === 1) {
+    browsers.reverse();
+    started.reverse();
+  }
   ({ game, events } = started[0]);
 }
 
@@ -111,7 +116,7 @@ try {
   await start();
   assert.match(docker('top', NAME, '-eo', 'pid,uid,comm'), /\s1000\s+hanabi-server/);
   const ana = await Browser.open({ type: 'createRoom', name: 'Ana' });
-  const ben = await Browser.open({ type: 'joinRoom', code: ana.seat.code, name: 'Ben' });
+  const ben = await Browser.open({ type: 'joinRoom', code: ana.joined.code, name: 'Ben' });
   browsers = [ana, ben];
   ana.send({ type: 'startGame' });
   await readGame();
@@ -121,7 +126,7 @@ try {
   docker('stop', NAME);
   docker('rm', NAME);
   await start();
-  const reconnect = ({ seat }) => Browser.open({ type: 'reconnect', token: seat.token });
+  const reconnect = ({ joined }) => Browser.open({ type: 'reconnect', token: joined.token });
   browsers = await Promise.all(browsers.map(reconnect));
   await readGame();
   assert.deepEqual(events, before);
