@@ -1,4 +1,4 @@
-import { Box3, Light, Vector4 } from 'three/webgpu';
+import { Box3, Light, type Object3D, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -35,6 +35,8 @@ export interface Seats {
    * once the table is laid for as many players. Your own name should be "You", as there is only room for a short one.
    */
   show(players: readonly Player[]): void;
+  /** Makes an animal before it is seated, and draws it in `stage` until then. */
+  prepare(avatar: Avatar, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
   /** Makes a player's animal act, clockwise from you. */
@@ -119,6 +121,13 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       seated = players.map(({ avatar }) => keep(avatar));
       for (const { body } of seated) group.add(body);
       layout = undefined; // The next frame puts them in their places.
+    },
+    prepare(avatar, stage) {
+      const { body } = keep(avatar);
+      if (seated.some((animal) => animal.body === body)) return;
+      // Some seats mirror their animal, which needs its own shaders.
+      if (!stage.children.some(({ scale }) => scale.x < 0)) body.scale.x = -1;
+      stage.add(body);
     },
     setTurn(seat) {
       current = seat;
