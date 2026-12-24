@@ -14,7 +14,7 @@ export const [WIDTH, HEIGHT] = [286, 406];
 const SMALL = 200;
 
 /** Slanted brush numbers, about 52 by 90. */
-const NUMBERS: Record<number, string> = {
+export const NUMBERS: Record<number, string> = {
   1: 'M 8,24 C 18,19 27,12 33,1 V 90',
   2: 'M 5,24 C 8,8 17,1 29,1 C 43,1 51,10 51,23 C 51,45 26,62 3,88 C 20,82 38,92 57,84',
   3: 'M 6,15 C 12,5 19,1 29,1 C 42,1 49,9 49,20 C 49,33 38,41 22,43 C 42,42 54,50 54,65 C 54,81 42,90 26,90 C 14,90 6,85 1,76',
@@ -25,7 +25,7 @@ const NUMBERS: Record<number, string> = {
 };
 
 /** Where each number's fireworks burst, and how far they reach. They keep clear of the numbers. */
-const BURSTS: Record<number, readonly Burst[]> = {
+export const BURSTS: Record<number, readonly Burst[]> = {
   1: [[24, -58, 88]],
   2: [[54, -104, 76], [-50, 66, 70]],
   3: [[56, -122, 60], [4, -24, 44], [-60, 74, 58]],
@@ -57,7 +57,7 @@ function dot(context: Context, x: number, y: number, radius: number): void {
   context.fill();
 }
 
-function drawBurst(context: Context, burst: Burst, firework: Firework, color: string, heart: string, random: () => number): void {
+export function drawBurst(context: Context, burst: Burst, firework: Firework, color: string, heart: string, random: () => number): void {
   const [x, y, reach] = burst;
   // The light it throws on the smoke around it.
   glow(context, [x, y, reach * 1.7], `${color}b8`, `${color}78`, `${color}2c`, `${color}00`);
@@ -96,7 +96,7 @@ function drawBurst(context: Context, burst: Burst, firework: Firework, color: st
 }
 
 /** A pagoda above a wall and trees, its roofs lit from the sky in `light`. */
-function drawSkyline(context: Context, light: string, dark: string): void {
+export function drawSkyline(context: Context, light: string, dark: string): void {
   const roof = (x: number, y: number, half: number, rise: number): void => {
     const shape = new Path2D(
       `M ${-half * 0.4},${-rise} C ${-half * 0.55},${-rise * 0.35} ${-half * 0.8},${-rise * 0.1} ${-half * 1.12},${-rise * 0.32} ` +
@@ -141,7 +141,7 @@ function drawSkyline(context: Context, light: string, dark: string): void {
  * A white card with the fine weave and shaded edge of a printed one. Its picture is a night sky of these
  * colors, from the middle out, and what `draw` adds to it.
  */
-function drawPicture(width: number, sky: readonly string[], random: () => number, draw: (context: Context) => void): Context {
+export function drawPicture(width: number, sky: readonly string[], random: () => number, draw: (context: Context) => void): Context {
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = Math.round((width * HEIGHT) / WIDTH);
@@ -194,7 +194,7 @@ function drawPicture(width: number, sky: readonly string[], random: () => number
 
 /** Lines around a shape, from the widest to the shape itself. */
 const EDGES = [13, 6, 0] as const;
-const DARK = '#04082a';
+export const DARK = '#04082a';
 
 /** A suit's symbol as one large firework. */
 function drawEmblem(context: Context, symbol: string, color: string, heart: string): void {
@@ -234,8 +234,11 @@ function drawStart(context: Context, color: string): void {
   context.restore();
 }
 
-/** A night sky with as many fireworks as the card's number, in the format of the published game. */
-export function drawCard(variant: Variant, card: KnownCardIdentity, width: number): HTMLCanvasElement {
+/**
+ * A night sky with as many fireworks as the card's number, in the format of the published game. With `danger`, an
+ * exclamation point warns that no other copy is left.
+ */
+export function drawCard(variant: Variant, card: KnownCardIdentity, width: number, danger = false): HTMLCanvasElement {
   const { suitIndex, rank } = card;
   const { symbols, colors, hearts, firework, sky, ink, dark, emblem, twin } = suitLook(variant, suitIndex);
   const marks = marksOf(variant, card);
@@ -316,7 +319,7 @@ export function drawCard(variant: Variant, card: KnownCardIdentity, width: numbe
     context.restore();
   }
   if (start) drawStart(context, pale(color, 10));
-  drawMarks(context, marks, twin, symbols[2]);
+  drawMarks(context, marks, twin, symbols[2], danger);
   return context.canvas;
 }
 

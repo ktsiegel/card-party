@@ -10,11 +10,13 @@ vi.mock('../card-face', () => ({
   WIDTH: 286,
   HEIGHT: 406,
   drawBack: () => drawn.push('back') && { picture: 'back' },
-  drawCard(_: unknown, face: { rank: number }) {
+  drawCard(_: unknown, face: { rank: number }, _width: number, danger: boolean) {
     if (face.rank === 3) throw new Error('No picture');
-    return drawn.push(face) && { picture: face };
+    return drawn.push(face) && { picture: danger ? 'warning' : face };
   },
 }));
+
+vi.mock('../clue-marks', () => ({ drawKnown: (_: unknown, known: object) => drawn.push(known) && { picture: known } }));
 
 let frames: (() => void)[] = [];
 /** Runs a frame, and all that waits for it. */
@@ -105,6 +107,63 @@ test('a card that nobody can draw shows its back, and the next is still drawn', 
   for (let i = 0; i < 3; i++) await nextFrame();
   expect(error).toHaveBeenCalledOnce();
   expect(texturesIn(materialOf(next).colorNode).map(({ image }) => image)).toContainEqual({ picture: red1 });
+});
+
+test('your own cards show what is known about them, and pictures that no card has are freed', async () => {
+  const cards = makeCards(variant);
+  const [first, second, gone] = [cards.make(), cards.make(), cards.make()] as const;
+  const plain = first.material;
+  const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1, 2], gone: [3] } });
+  for (const card of [first, second, gone]) cards.mark(card, 0, known(0, 1));
+  await nextFrame();
+  await nextFrame();
+  const before = materialOf(first);
+  expect(before).not.toBe(plain);
+  expect([second.material, gone.material]).toEqual([before, before]);
+  let freed = 0;
+  for (const part of [before, ...texturesIn(before.colorNode)]) part.addEventListener('dispose', () => freed++);
+
+  cards.mark(first, 1, known(1));
+  const pictureOf = (card: Mesh) => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  expect(pictureOf(first)).toEqual([{ picture: known(0, 1) }]); // Until its own is drawn.
+  await nextFrame();
+  expect(pictureOf(first)).toEqual([{ picture: known(1) }]);
+  cards.show(second, red1);
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  gone.dispatchEvent({ type: 'dispose' } as never); // As `retire` does.
+  expect(freed).toBe(0); // The next pictures still need its shaders.
+  vi.runAllTimers();
+  vi.useRealTimers();
+  expect(freed).toBe(2);
+
+  // Before the fronts of others, and not at all if it changes again first.
+  cards.make(rainbow1);
+  drawn.length = 0;
+  cards.mark(first, 2, known(2));
+  cards.mark(first, 3, known(3));
+  await nextFrame();
+  expect(drawn).toEqual([known(3)]);
+  cards.show(first);
+  expect(first.material).toBe(plain);
+});
+
+test('a warning goes on and off one card, and off once the card is played', async () => {
+  const cards = makeCards(variant);
+  const [card, equal] = [cards.make(red1), cards.make(red1)] as const;
+  const plain = card.material;
+  const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  await nextFrame();
+  await nextFrame();
+  cards.warn(card, red1, true);
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: red1 }]); // Until its own is drawn.
+  await nextFrame();
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: 'warning' }]);
+  expect(equal.material).toBe(plain);
+  cards.warn(card, red1, false);
+  expect(card.material).toBe(plain);
+  cards.warn(card, red1, true);
+  cards.show(card, red1);
+  expect(card.material).toBe(plain);
 });
 
 test('disposing frees everything, and stops the drawing', async () => {

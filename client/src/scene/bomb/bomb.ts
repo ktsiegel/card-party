@@ -23,6 +23,8 @@ const PUFFS = 9;
 export interface Bomb {
   group: Group;
   readonly strikes: number;
+  /** The fuse is burning down after a wrong card. */
+  readonly burning: boolean;
   /** True from the moment that the table breaks. */
   readonly exploded: boolean;
   /** How far the blast shakes the camera at the moment. */
@@ -112,6 +114,9 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
     group,
     get strikes() {
       return strikes;
+    },
+    get burning() {
+      return sinceStrike.value < BURN;
     },
     get exploded() {
       return exploded;

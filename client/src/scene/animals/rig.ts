@@ -2,7 +2,7 @@ import { Bone, type BufferGeometry, Float32BufferAttribute, MathUtils, Mesh, typ
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Frame } from '../setting';
 import { ON_TABLE, UNREFLECTED } from '../shared';
-import { type Clay, limb, mirror, type Paint, type Point, repaint } from './clay';
+import { ball, type Clay, limb, mirror, type Paint, type Point, repaint } from './clay';
 import { felt } from './material';
 
 const { smoothstep } = MathUtils;
@@ -53,6 +53,27 @@ export function bent(body: Clay, coat: Paint, shoulder: Point, elbow: Point, han
   const end = new Vector3(...hand);
   return repaint(body.join(limb(coat, [shoulder, elbow, hand], radii, flat)), (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
 }
+
+/** A short leg at `x`, which ends inside its foot. */
+export function leg(body: Clay, coat: Paint, x: number, radius: number): BufferGeometry {
+  return body.join(limb(coat, [[x * 0.9, 0.2, 0], [x, foot(0.1), 0.02]], [radius, radius * 0.85]));
+}
+
+/**
+ * A hoof at the end of an arm, with fur over the back of it. That is the side that shows when it covers an eye in a sob,
+ * where a dark one would look like an empty socket, or a second nose.
+ */
+export function hoofed(hoof: Paint, fur: Paint, at: Point): BufferGeometry {
+  const middle = new Vector3(...at);
+  const back = new Vector3(-0.2, -0.5, -0.84);
+  return repaint(ball(hoof, at, [0.105, 0.105, 0.105]), (point) => [fur.color, (point.clone().sub(middle).normalize().dot(back) + 0.4) / 0.15]);
+}
+
+/** A pair of ears. Only the one at +x twitches. */
+export const ears = (part: BufferGeometry, [px, py, pz]: Point, [tx, ty, tz]: Point, twitch: number): Loose[] => [
+  { part, on: 'head', pivot: [px, py, pz], tip: [tx, ty, tz], twitch },
+  { part: mirror(part), on: 'head', pivot: [-px, py, pz], tip: [-tx, ty, tz] },
+];
 
 /** The first bones. Each loose part has one more. */
 const [HIPS, CHEST, HEAD, LOOSE] = [0, 1, 2, 3] as const;
