@@ -20,9 +20,11 @@ import {
 } from 'three/webgpu';
 import { uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Quality } from '../quality';
 import type { Setting } from '../setting';
 import { seededRandom, type Solid, UNREFLECTED } from '../shared';
 import { breakBase, breakTop, brokenWood, openWood } from './break';
+import { makeFire } from './fire';
 import { Block, type BlockOptions, Debris, fitShape, GRAVITY, type Shape, STEP } from './debris';
 
 /** What the blast throws about, besides the table. */
@@ -40,7 +42,7 @@ export interface Around {
 export interface Explosion {
   group: Group;
   /** Breaks the table up where it stands, and works out how each piece will fly from the bomb. Nothing shows yet. */
-  prepare(bomb: Mesh, at: Vector3): void;
+  prepare(bomb: Mesh, at: Vector3, quality: Quality): void;
   /** How every piece will come to rest is worked out. */
   readonly ready: boolean;
   /** Works ahead for some milliseconds, so that there is less to do while the pieces fly. */
@@ -137,7 +139,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
   const chips = new InstancedMesh(chip, chipWood, CHIPS);
   /** Copies of the loose things. */
   const strewn = new Group();
-  const group = new Group().add(chips, strewn);
+  const fire = makeFire(landing);
+  const group = new Group().add(chips, strewn, fire.group);
   group.visible = false;
   setUp(chips);
 
@@ -175,7 +178,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
   const whole = [...table, ...loose];
   return {
     group,
-    prepare(collar, at) {
+    prepare(collar, at, { particles }) {
       this.clear();
       blast.value.copy(at);
       const random = seededRandom(29);
@@ -242,6 +245,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
           }
         }
       }
+      fire.start(at, { x: max.x, z: max.z }, standing, particles);
       debris = new Debris(pieces.map(({ block }) => block), landing, standing);
     },
     get ready() {
@@ -257,8 +261,9 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
     },
     show(seconds) {
       age.value = seconds;
-      if (settled) return;
       while (!debris!.done && debris!.steps * STEP < seconds) debris!.step();
+      fire.show(seconds, debris!.thuds, debris!.splashes);
+      if (settled) return;
       settled = debris!.steps * STEP < seconds;
       this.vanish();
       group.visible = true;
