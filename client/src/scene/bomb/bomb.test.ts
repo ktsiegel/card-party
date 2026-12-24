@@ -314,9 +314,11 @@ test('only so many loose things fly, and flat or hidden ones do no harm', () => 
   // Even if the pile comes first, single cards go before it.
   cards.add(pile);
   cards.children.reverse();
+  card.add(new Group()); // Such as a clue's marks, which nothing could take off a copy.
   for (let i = 0; i < STRIKES; i++) bomb.strike();
   run(2);
   expect(strewn().filter((copy) => !(copy instanceof InstancedMesh) && copy.visible).length).toBe(2);
+  expect(strewn().flatMap((copy) => copy.children)).toEqual([]);
   let flying = 0;
   bomb.group.traverseVisible((object) => {
     if (!(object instanceof InstancedMesh) || object.count !== 500) return;
