@@ -1,9 +1,12 @@
 import { DirectionalLight, Group, HemisphereLight, SpotLight } from 'three/webgpu';
 import { LAMPS, standIn } from '../animal-light';
 import type { MakeSetting } from '../setting';
+import { makeBanks, makeHills } from './banks';
 import { RIVER } from './course';
+import { makeLeaves, makeReeds, makeRocks } from './plants';
 import { makeRaft, whole } from './raft';
 import { makeSky } from './sky';
+import { makeTrees } from './trees';
 import { makeWater } from './water';
 
 /** The last daylight, from the open sky behind us. The only light that casts real shadows. */
@@ -33,7 +36,8 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
   LAMPS[1]!.color.value.setRGB(0.9, 0.66, 0.48);
 
   const group = new Group();
-  group.add(makeSky(), water.mesh, ...raft.parts);
+  group.add(makeSky(), makeHills(), makeBanks(), ...makeTrees(), makeReeds(), makeRocks(), makeLeaves());
+  group.add(water.mesh, ...raft.parts);
   group.add(daylight, daylight.target, sunlight, standIn(new HemisphereLight('#8db4c8', '#2f5a5c', 1)));
 
   return {
