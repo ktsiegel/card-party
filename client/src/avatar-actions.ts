@@ -12,7 +12,7 @@ const LABELS: Record<AvatarAction, string> = {
   hmm: 'Hmm',
   floss: 'Floss',
 };
-/** In milliseconds. Any faster, and the server drops them. */
+/** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
 
 /**

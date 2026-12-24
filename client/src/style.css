@@ -1330,15 +1330,15 @@ body {
   position: absolute;
   right: 0;
   bottom: calc(100% + 0.4rem);
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0.35rem;
-  width: 17rem;
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 0.25rem;
+  width: min(26rem, 100vw - 1.5rem);
   /* Clicks between the buttons reach the picture. */
   pointer-events: none;
 }
 #moves button {
+  padding: 0;
   pointer-events: auto;
 }
 #moves button:active {
@@ -1354,25 +1354,14 @@ body {
     background: #3a3340;
   }
 }
-/* One row in small windows, between your cards and the corner. */
-@media (max-width: 1150px) {
-  #moves div {
-    display: grid;
-    grid-template-columns: repeat(7, 1fr);
-    gap: 0.25rem;
-    width: min(26rem, 100vw - 1.5rem);
-  }
-  #moves button {
-    padding: 0;
-  }
-}
 @media (max-width: 600px) {
   #moves {
     right: 0.75rem;
     font-size: 0.8125rem;
   }
 }
-/* A phone held sideways: two rows beside your cards, with the heading in their corner. */
+/* A phone held sideways: two rows beside your cards, with the heading in their corner. On the smallest,
+   they cover part of your last card while they are open. */
 @media (max-height: 500px) {
   #moves {
     font-size: 0.8125rem;
@@ -1384,13 +1373,13 @@ body {
   }
   #moves div {
     bottom: 0;
-    display: grid;
-    grid-template-columns: repeat(3, 2.9rem) 4.6rem;
+    grid-template-columns: repeat(3, 2.75rem) 4.6rem;
     gap: 0.2rem;
     width: auto;
   }
-  #moves button {
-    padding: 0;
+  /* The end of the game needs the space. */
+  body:has(#ending[open]) #moves {
+    visibility: hidden;
   }
 }
 /* Play and Discard take their place. */
