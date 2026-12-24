@@ -1,5 +1,8 @@
 // The scene by itself, for working on it: `npm run dev`, then /scene.html. The build leaves this page out.
-import { addVariant, getDefaultMetadata, type KnownCardIdentity, type NumPlayers, variantRulesSchema } from '@hanabi-live/game';
+import {
+  addCatalogVariants, addVariant, catalogVariantSchema, getDefaultMetadata, getInitialGameState, getNextPlayableRanksAfter, getNumCopiesOfCard,
+  getStackDirectionAfterPlay, getVariantByRecipe, type KnownCardIdentity, type NumPlayers, type Variant, variantRulesSchema,
+} from '@hanabi-live/game';
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
 import { makePinchZoom } from '../pinch-zoom';
@@ -18,29 +21,55 @@ import { seededRandom } from './shared';
 import { makeTablePieces } from './table-pieces';
 import { makeTableView } from './table-view';
 
-/** A rainbow game with no more to it than what is drawn here needs. */
-function sampleGame(players: number, deck: KnownCardIdentity[]): Game {
-  const variant = addVariant(variantRulesSchema.parse(recorded.rules));
+const FIVE = ['Red', 'Yellow', 'Green', 'Blue', 'Purple'];
+/** Played instead of Rainbow with ?reversed, ?updown or ?sudoku, for the signs by their stacks. A published page can only have #. */
+const UNUSUAL: Record<string, object> = {
+  reversed: { id: 42, recipe: 'r-y-g-b-p.rev', suits: [...FIVE.slice(0, 4), 'Purple Reversed'] },
+  updown: { id: 53, recipe: 'r-y-g-b-p-t_updown', suits: [...FIVE, 'Teal'], upOrDown: true },
+  sudoku: { id: 55, recipe: 'r-y-g-b-p_sudoku', suits: FIVE, sudoku: true },
+};
+function sampleVariant(): Variant {
+  const name = /reversed|updown|sudoku/.exec(location.search + location.hash)?.[0];
+  if (!name) return addVariant(variantRulesSchema.parse(recorded.rules));
+  const rules = catalogVariantSchema.parse({ name, ...UNUSUAL[name] });
+  addCatalogVariants([rules]);
+  return getVariantByRecipe(rules.recipe);
+}
+
+/** A game with no more to it than what is drawn here needs. */
+function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]): Game {
   const size = players < 4 ? 5 : 4;
   const hands = Array.from({ length: players }, (_, player) => Array.from({ length: size }, (_, i) => player * size + i));
   // Yours are missing, as from the server.
   const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, deck[order]]));
   const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
-  const state = { hands, playStacks: [[], [], [], [], []], hole: [], deck: [], cardsRemainingInTheDeck: 50 - players * size };
+  const state = { ...getInitialGameState(metadata), hands, cardsRemainingInTheDeck: deck.length - players * size };
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
 function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
-  const { hands, playStacks, cardsRemainingInTheDeck: left } = game.state;
-  const fits = (order: number): boolean => deck[order]!.rank === playStacks[deck[order]!.suitIndex]!.length + 1;
+  const { hands, playStacks, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
+  const { variant } = game;
+  const fits = (order: number): boolean => {
+    const { suitIndex, rank } = deck[order]!;
+    const top = playStacks[suitIndex]!.at(-1);
+    return getNextPlayableRanksAfter(suitIndex, top === undefined ? top : deck[top]!.rank, playStackDirections[suitIndex]!, playStackStarts, variant).includes(rank);
+  };
   const order = hands[player]!.find((each) => kind === 'discard' || fits(each) === (kind === 'play'));
   if (order === undefined) return undefined;
-  const drawn = left ? [50 - left] : [];
+  const drawn = left ? [deck.length - left] : [];
+  const { suitIndex, rank } = deck[order]!;
+  const start = playStackStarts[suitIndex] ?? rank;
+  const after = getStackDirectionAfterPlay(playStackDirections[suitIndex]!, rank, start, variant);
+  /** The same for each suit, but new for the one that was played. */
+  const change = <T>(old: readonly T[], value: (now: T) => T): T[] => old.map((now, i) => (kind === 'play' && i === suitIndex ? value(now) : now));
   const state = {
     ...game.state,
     hands: hands.map((hand, i) => (i === player ? [...hand.filter((each) => each !== order), ...drawn] : hand)),
-    playStacks: playStacks.map((stack, i) => (kind === 'play' && i === deck[order]!.suitIndex ? [...stack, order] : stack)),
+    playStacks: change<readonly number[]>(playStacks, (stack) => [...stack, order]),
+    playStackDirections: change(playStackDirections, () => after),
+    playStackStarts: change(playStackStarts, () => start),
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
   const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
@@ -64,12 +93,13 @@ if (stage) {
   const players = Number(/[2-5]/.exec(asked)?.[0] ?? 4);
   const table = makeTableView(view);
   table.show(players);
-  // Three ones, two each of the next, and a single five, in an order that is always the same.
+  // In an order that is always the same.
   const random = seededRandom(4);
-  const deck = Array.from({ length: 50 }, (_, i) => ({ suitIndex: i % 5, rank: [1, 1, 1, 2, 2, 3, 3, 4, 4, 5][Math.floor(i / 5)], at: random() }))
-    .sort((a, b) => a.at - b.at) as unknown as KnownCardIdentity[];
-  let game = sampleGame(players, deck);
-  const { variant } = game;
+  const variant = sampleVariant();
+  const deck = variant.suits.flatMap((suit, suitIndex) => variant.ranks.flatMap((rank) =>
+    Array.from({ length: getNumCopiesOfCard(suit, rank, variant) }, () => ({ card: { suitIndex, rank } as KnownCardIdentity, at: random() })),
+  )).sort((a, b) => a.at - b.at).map(({ card }) => card);
+  let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
   sounds.loop(river ? 'river' : 'lake', true);
@@ -98,7 +128,7 @@ if (stage) {
   function restart(): void {
     turn = strikes = 0;
     failed.clear();
-    game = sampleGame(players, deck);
+    game = sampleGame(variant, players, deck);
     bomb.show(0);
     hands.show({ game, cards });
     showPieces();

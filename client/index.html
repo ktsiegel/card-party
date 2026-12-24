@@ -9,12 +9,35 @@
   </head>
   <body>
     <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
-    <div id="clues-left" role="img" hidden></div>
+    <div id="corner">
+      <div id="clues-left" role="img" hidden></div>
+      <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
+    </div>
+    <dialog id="confirm-restart" aria-labelledby="confirm-title" aria-describedby="confirm-note">
+      <h2 id="confirm-title">Are you sure?</h2>
+      <p id="confirm-note">This ends the game for everyone and deals a new one.</p>
+      <div>
+        <button id="restart-no" type="button" autofocus>No, keep playing</button>
+        <button id="restart-yes" type="button">Yes, restart</button>
+      </div>
+    </dialog>
+    <p id="restart-note" role="status"></p>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
         <div></div>
       </div>
+      <section id="giving" aria-label="Give a clue" hidden>
+        <p role="status"></p>
+        <details>
+          <summary>Give a clue</summary>
+          <form>
+            <fieldset class="people" aria-label="Player"></fieldset>
+            <fieldset class="options" aria-label="Color or number"></fieldset>
+            <button>Give clue</button>
+          </form>
+        </details>
+      </section>
       <details id="turns" hidden>
         <summary>Turns</summary>
         <ol></ol>

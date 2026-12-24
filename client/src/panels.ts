@@ -103,12 +103,13 @@ function turnRow(entry: LogEntry, game: Game): HTMLElement | undefined {
   return row([did], ...icons);
 }
 
-/** `bdi` keeps a right-to-left name from reordering the rest of the line. */
-function player(seat: number, { players, seat: yours }: Game, you: string): HTMLElement {
+/** Their name, or `you` if it's your seat. `bdi` keeps a right-to-left name from reordering the rest of the line. */
+export function player(seat: number, { players, seat: yours }: Game, you: string): HTMLElement {
   return element('bdi', seat === yours ? you : players[seat]!);
 }
 
-function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {
+/** The symbol of the clue's color, or its name if there is none. */
+export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {
   const { clueColors, suits } = game.variant;
   const color = clue.type === 'color' ? clueColors[clue.color] : undefined;
   // The symbol of the only suit with just this color. Some variants have none, or several.

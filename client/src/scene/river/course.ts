@@ -15,7 +15,7 @@ const HALF = 10.6;
 export const SUN = new Vector3(-0.27, 0.075, -1).normalize();
 
 /** How far the river has curved away at a depth. It bends towards the sun. */
-export const curve = (z: Float): Float => z.add(16).min(0).pow(2).mul(-0.0034);
+export const curve = (z: Float): Float => z.add(16).min(0).pow2().mul(-0.0034);
 
 /** How far the shore is from the river's middle. `side` is -1 or 1, and `along` a place on the land, whatever has passed. */
 export function shore(side: Float, along: Float): Float {
