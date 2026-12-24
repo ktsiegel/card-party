@@ -197,6 +197,41 @@ test('marks what the clues say, and the same after coming back', () => {
   expect(touched).toBeGreaterThan(0);
 });
 
+test('warns of teammates’ last 1s to 4s that are still needed, and never of yours', () => {
+  const game = store();
+  const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
+  const warn = vi.spyOn(set, 'warn');
+  const deal = (player: number, from: number, faces: string[]) =>
+    faces.map((face, i) => ({ type: 'draw', playerIndex: player, order: from + i, ...(face && { identity: { suitIndex: +face[0]!, rank: +face[1]! } }) }));
+  const events: object[] = [...deal(0, 0, ['13', '24', '31', '12', '31']), ...deal(YOU, 5, ['', '', '', '', '']), ...deal(2, 10, ['03', '24', '31', '02', '05'])];
+  const warned = (...more: object[]) => {
+    events.push(...more);
+    // Also right after coming back.
+    say({ ...started(0), events });
+    const { state, shown } = game();
+    warn.mockClear();
+    // Not even if something says what yours are.
+    const told = Object.fromEntries(state.hands[YOU]!.map((order) => [order, { suitIndex: 0, rank: 3 }]));
+    hands.show({ game: { ...game(), shown: { ...shown, ...told } as Game['shown'] }, cards: set });
+    const orders = warn.mock.calls.map(([card]) => state.hands.flat().find((order) => hands.find(order) === card)!);
+    expect(new Set(orders)).toEqual(new Set([...state.hands[0]!, ...state.hands[2]!]));
+    return orders.filter((_, i) => warn.mock.calls[i]![2]).sort((a, b) => a - b);
+  };
+  const gone = (type: 'play' | 'discard' | 'misplay', playerIndex: number, order: number, suitIndex: number, rank: number) =>
+    ({ type, playerIndex, order, identity: { suitIndex, rank } });
+
+  expect(warned()).toEqual([]); // Not of the 5 either.
+  expect(warned(gone('discard', YOU, 5, 0, 3))).toEqual([10]);
+  expect(warned(gone('discard', 2, 11, 2, 4))).toEqual([1, 10]);
+  // A wrong play loses a card too.
+  expect(warned(gone('misplay', YOU, 6, 1, 2))).toEqual([1, 3, 10]);
+  // One blue 1 is on its stack and one is discarded, so the last isn't needed.
+  expect(warned(gone('play', 0, 2, 3, 1), gone('discard', 2, 12, 3, 1))).toEqual([1, 3, 10]);
+  // Without red 2s, the red 3 can't be played any more.
+  expect(warned(gone('discard', YOU, 7, 0, 2))).toEqual([1, 3, 10, 13]);
+  expect(warned(gone('discard', 2, 13, 0, 2))).toEqual([1, 3]);
+});
+
 test('a card that stays in a hand is the same object, and one that leaves is gone', () => {
   const game = store();
   say(started(0));

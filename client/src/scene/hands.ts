@@ -1,4 +1,4 @@
-import { getCardsPerHand, getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
+import { CardStatus, getCardsPerHand, getTotalCardsInDeck, type KnownCardIdentity, type Variant } from '@hanabi-live/game';
 import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu';
 import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
@@ -81,6 +81,13 @@ export function cardPlace(layout: Layout, seat: number, index: number, count: nu
   place.setPosition(offset(seat, index, count) + jitter(0.008), RAISED + CARD.height / 2, jitter(0.02));
   return handSpace(layout, seat).multiply(place);
 }
+
+/**
+ * Whether losing a card would lower the best score that is still possible: it is the last of its kind, and still
+ * needed. This goes only by what everyone has seen, so it says nothing about your own cards. The owner wants no 5s.
+ */
+const isDangerous = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean =>
+  rank <= 4 && state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
 
 /** The middle of a suit's colors. */
 function lightOf(variant: Variant, suitIndex: number): Color {
@@ -264,6 +271,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       for (const [order, card] of held) {
         const about = state.deck[order];
         now.cards.mark(card, about?.numPositiveClues ?? 0, about && yours.has(order) ? knownOf(about) : undefined);
+        const face = yours.has(order) ? undefined : shown[order];
+        if (face) now.cards.warn(card, face, isDangerous(next, face));
       }
       settle(next, drawn);
       if (another) move(true);
