@@ -6,7 +6,7 @@ use hanabi_engine::{
     create_game, create_shuffled_deck, every_variant, find_variant_by_recipe, int, recipe_name,
     terminate_game, variant_from_recipe,
 };
-use hanabi_server::messages::{Avatar, Name, SeatToken};
+use hanabi_server::messages::{Avatar, Name, SeatToken, Setting};
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, SavedSeat, TokenHash};
 use helpers::{Random, action};
 use std::io::{BufRead, BufReader, Write};
@@ -102,6 +102,7 @@ impl Game {
         let time_control = r#"{"baseSeconds": 120, "perTurnSeconds": 20}"#;
         let saved = SavedGame {
             variant: recipe.to_owned(),
+            setting: Setting::River,
             time_control: number
                 .is_multiple_of(2)
                 .then(|| serde_json::from_str(time_control).unwrap()),

@@ -111,7 +111,7 @@ if (stage) {
   sounds.loop(river ? 'river' : 'lake', true);
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
-  seats.show(avatarSchema.options.slice(0, players));
+  seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
@@ -140,6 +140,7 @@ if (stage) {
     bomb.show(0);
     hands.show({ game, cards });
     showPieces();
+    seats.setTurn(0);
   }
   /** The next player who can makes this move, or the game starts again. */
   function next(kind: 'play' | 'fail' | 'discard'): void {
@@ -150,6 +151,7 @@ if (stage) {
       if (taken.state.cardsRemainingInTheDeck < game.state.cardsRemainingInTheDeck) sounds.play('card-draw', WAIT / 1000);
       game = taken;
       hands.show({ game, cards });
+      seats.setTurn(turn % players);
       return showPieces();
     }
     if (kind === 'play') return next('discard');

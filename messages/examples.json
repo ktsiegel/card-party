@@ -15,6 +15,8 @@
     {"type": "chooseAvatar", "avatar": "sheep"},
     {"type": "chooseAvatar", "avatar": "fox"},
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
+    {"type": "chooseSetting", "setting": "nightLake"},
+    {"type": "chooseSetting", "setting": "river"},
     {"type": "startGame"},
     {"type": "move", "game": 1, "action": {"type": "play", "order": 0}},
     {"type": "move", "game": 1, "action": {"type": "discard", "order": 127}},
@@ -46,7 +48,8 @@
       "seat": 0,
       "players": [{"name": "Ana", "avatar": "tRex", "connected": true, "holdsSeat": true}],
       "host": 0,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {
       "type": "room",
@@ -57,7 +60,8 @@
         {"name": "Zoë B. 2", "avatar": "sheep", "connected": true, "holdsSeat": true}
       ],
       "host": 0,
-      "variant": "r-y-g-b-ra"
+      "variant": "r-y-g-b-ra",
+      "setting": "river"
     },
     {
       "type": "gameStarted",
@@ -199,6 +203,7 @@
       "variant": "rrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrrr"
     },
     {"type": "chooseVariant", "variant": 0},
+    {"type": "chooseSetting", "setting": "desert"},
     {"type": "move", "game": 1},
     {"type": "move", "game": 1, "action": {"type": "play"}},
     {"type": "move", "game": 1, "action": {"type": "play", "order": -1}},
@@ -236,7 +241,8 @@
       "seat": 0,
       "players": [{"name": "", "connected": true}],
       "host": 0,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {"type": "hello", "version": 2},
     {"type": "restart", "game": 1},
@@ -247,9 +253,10 @@
       "seat": 0,
       "players": [{"name": "Ana", "connected": true}],
       "host": 5,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
-    {"type": "room", "seat": 0, "players": [], "host": 0, "variant": "r-y-g-b-p"},
+    {"type": "room", "seat": 0, "players": [], "host": 0, "variant": "r-y-g-b-p", "setting": "nightLake"},
     {
       "type": "room",
       "seat": 0,
@@ -262,21 +269,24 @@
         {"name": "Ana", "connected": true}
       ],
       "host": 0,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "connected": true, "token": "0123456789abcdef0123456789abcdef"}],
       "host": 0,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {
       "type": "room",
       "seat": 0,
       "players": [{"name": "Ana", "connected": true, "avatar": null}],
       "host": 0,
-      "variant": "r-y-g-b-p"
+      "variant": "r-y-g-b-p",
+      "setting": "nightLake"
     },
     {
       "type": "gameEvents",

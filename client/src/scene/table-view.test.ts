@@ -22,7 +22,7 @@ function start(width: number, height: number) {
   /** What the camera saw when the setting was arranged, which decides where the moon goes. */
   const views: Matrix4[] = [];
   let step: (frame: Frame) => void;
-  const setting = { arrange(arrangement: Arrangement) {
+  const setting = { group: new Group(), arrange(arrangement: Arrangement) {
       arranged.push(arrangement);
       views.push(camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse));
     },
@@ -37,7 +37,7 @@ function start(width: number, height: number) {
     camera.updateMatrixWorld();
   };
   resize(width, height);
-  return { camera, table, arranged, views, resize, frame };
+  return { setting, camera, table, arranged, views, resize, frame };
 }
 
 /** Finds an upright or flat rectangle in the picture, in pixels, from the point at the middle of its lower or nearest edge. */
@@ -314,4 +314,14 @@ test('zooming changes neither the layout nor the setting, and leaves nothing beh
   resize(852, 393);
   frame();
   expect(table.zoom).toBe(1);
+});
+
+test('another setting is arranged for the same picture', () => {
+  const { setting, arranged, frame } = start(393, 852);
+  frame();
+  setting.group = new Group();
+  frame();
+  frame();
+  expect(arranged).toHaveLength(2);
+  expect(arranged[1]).toEqual(arranged[0]);
 });

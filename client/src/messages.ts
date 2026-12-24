@@ -48,6 +48,7 @@ export const avatarSchema = z.enum([
   'sheep',
   'fox',
 ]);
+export const settingSchema = z.enum(['nightLake', 'river']);
 export type Avatar = z.infer<typeof avatarSchema>;
 export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss']);
 
@@ -65,6 +66,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('leaveRoom') }),
   z.strictObject({ type: z.literal('chooseAvatar'), avatar: avatarSchema }),
   z.strictObject({ type: z.literal('chooseVariant'), variant: recipeSchema }),
+  z.strictObject({ type: z.literal('chooseSetting'), setting: settingSchema }),
   z.strictObject({ type: z.literal('startGame') }),
   z.strictObject({ type: z.literal('move'), game: z.uint32(), action: playerActionSchema }),
   z.strictObject({ type: z.literal('avatarAction'), action: avatarActionSchema }),
@@ -116,6 +118,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     players: z.array(roomPlayerSchema).min(1).max(MAX_PLAYERS),
     host: playerIndexSchema,
     variant: recipeSchema,
+    setting: settingSchema,
   }),
   z.strictObject({
     type: z.literal('gameStarted'),

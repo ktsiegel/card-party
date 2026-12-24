@@ -76,6 +76,7 @@ test('names that only the server allows are accepted from it', () => {
       players: [{ name, avatar: 'fox', connected: true, holdsSeat: true }],
       host: 0,
       variant: 'r-y-g-b-p',
+      setting: 'river',
     };
     expect(readServerMessage(JSON.stringify(room))).toStrictEqual(room);
     const start = examples.server.find(({ type }) => type === 'gameStarted');

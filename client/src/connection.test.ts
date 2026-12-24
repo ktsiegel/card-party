@@ -22,6 +22,7 @@ const room: ServerMessage = {
   players: ['Ana', 'Ben', 'Cleo'].map((name) => ({ name, avatar: 'fox' as const, connected: true, holdsSeat: true })),
   host: 0,
   variant: variant.variant.recipe,
+  setting: 'nightLake',
 };
 /** What the server sends to start a game, or to bring back one after this many moves. */
 const gameAfter = (count: number): ServerMessage => ({
