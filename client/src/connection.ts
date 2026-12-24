@@ -18,7 +18,7 @@ import { type ClientMessage, readServerMessage, seatTokenSchema, type ServerMess
 type Received<Type extends ServerMessage['type']> = Extract<ServerMessage, { type: Type }>;
 
 export interface Game {
-  /** Goes in `move` and `restart` messages. */
+  /** Goes in `move`, `restart` and `returnToLobby` messages. */
   readonly number: number;
   readonly seat: PlayerIndex;
   /** Names, by seat. Other people typed them: show them only with `textContent` or on a canvas. */
@@ -56,7 +56,7 @@ export interface View {
    * compare it with the last one you handled.
    */
   readonly latest?:
-    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'restarted' | 'error'>
+    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'restarted' | 'returnedToLobby' | 'error'>
     | undefined;
 }
 
@@ -80,7 +80,7 @@ const STABLE_AFTER = 30_000;
 const SILENCE = 25_000;
 /** The same after sending something that it always answers, so that a move doesn't seem to vanish. */
 const ANSWER = 5000;
-const ANSWERED: readonly ClientMessage['type'][] = ['startGame', 'move', 'restart'];
+const ANSWERED: readonly ClientMessage['type'][] = ['startGame', 'move', 'restart', 'returnToLobby', 'removePlayer'];
 /** After this long without a word, a page that is seen again doubts its connection. What came meanwhile arrives within `CATCH_UP`. */
 const [DOUBT, CATCH_UP] = [12_000, 2000];
 const NO_SEAT = { code: undefined, room: undefined, game: undefined };
@@ -103,6 +103,8 @@ export function connect(
   let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   /** By the clock, as a sleeping phone can stop the other timers. */
   let lastHeard = 0;
+  /** The seat is back, but not yet what is in the room. */
+  let returning = false;
   /** When this connection was ready to use. */
   let readySince: number | undefined;
 
@@ -214,12 +216,18 @@ export function connect(
         token = newToken;
         useStorage((storage) => storage.setItem(TOKEN_KEY, newToken));
         readySince ??= performance.now();
+        returning = true;
         const otherRoom = code !== view.code && NO_SEAT;
         return { status: 'connected', ...otherRoom, code };
       }
-      case 'room':
-        return { room: message };
+      case 'room': {
+        // A game would have come first. So if this page still shows one, the others went back to the lobby meanwhile.
+        const ended = returning && { game: undefined };
+        returning = false;
+        return { room: message, ...ended };
+      }
       case 'gameStarted':
+        returning = false;
         return { game: startGame(message), latest: message };
       case 'gameEvents':
         if (!view.game) {
@@ -229,6 +237,8 @@ export function connect(
       case 'avatarAction':
       case 'restarted':
         return { latest: message };
+      case 'returnedToLobby':
+        return { game: undefined, latest: message };
       case 'error':
         return handleError(message);
     }
@@ -240,7 +250,7 @@ export function connect(
       return { status: 'openedElsewhere', latest: error };
     }
     const reconnecting = view.status === 'connecting';
-    if (error.code === 'seatNotFound' || (reconnecting && error.code === 'invalidMessage')) {
+    if (error.code === 'seatNotFound' || error.code === 'removed' || (reconnecting && error.code === 'invalidMessage')) {
       forgetToken();
       readySince ??= performance.now();
       return { status: 'connected', ...NO_SEAT, latest: error };

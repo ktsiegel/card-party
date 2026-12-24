@@ -11,9 +11,13 @@
 //! Every start and restart shuffles the seats, because seat 0 always starts. So a seat number is only
 //! good until the next one: look it up from the `Connection` each time.
 //!
+//! Any player can end the game and take everyone back to the lobby. Then the rules of the lobby apply
+//! again, so someone who has been away for longer than `HOLD` doesn't hold their seat any more.
+//!
 //! The host is the player who joined first, of those who hold their seat. So if the host leaves the
-//! lobby, the next player takes over after `HOLD`, until the host comes back. After the start, the
-//! host means nothing.
+//! lobby, the next player takes over after `HOLD`, until the host comes back. During a game, the host
+//! means nothing. The order of joining isn't saved, so after the server restarts, it is the seat order.
+//! The host can remove anyone from the lobby. Their token is gone, but they can join again.
 //!
 //! A room is only deleted while nobody is connected: a lobby after `EMPTY_LOBBY`, a finished game
 //! after `EMPTY_FINISHED` and an unfinished one after `EXPIRY`. If there are `MAX_ROOMS`, an
@@ -22,7 +26,7 @@
 //!
 //! A room's saved game is deleted just before the room, so it can't come back. After the server
 //! restarts, `restore` rebuilds the rooms of all saved games, and players reconnect with their tokens.
-//! Lobbies aren't saved.
+//! Lobbies aren't saved, and going back to the lobby deletes the saved game.
 //!
 //! What the callers, `live` and `socket`, take care of:
 //! - One lock holds the `Rooms` and its `SavedGames`. They are used in `spawn_blocking`, as saving
@@ -64,7 +68,7 @@ pub const EMPTY_LOBBY: Duration = Duration::from_secs(60 * 60);
 pub const EMPTY_FINISHED: Duration = Duration::from_secs(10 * 60);
 /// How long a player who disconnects still holds their seat in the lobby.
 pub const HOLD: Duration = Duration::from_secs(60);
-/// How long after a start, or an attempt to restart, the game can be restarted.
+/// How long after a start, or an attempt to restart, the game can be restarted or left for the lobby.
 pub const RESTART_COOLDOWN: Duration = Duration::from_secs(5);
 
 const AVATARS: [Avatar; 10] = [
@@ -151,6 +155,8 @@ struct Player {
     connection: Option<ConnectionId>,
     /// When they last joined or disconnected.
     left: Instant,
+    /// Goes up with each player who joins.
+    joined: u64,
 }
 
 impl Player {
@@ -160,8 +166,6 @@ impl Player {
 }
 
 struct Game<G> {
-    /// Goes up by 1 with each game in the room. It starts at 1, also after the server restarts.
-    number: u32,
     /// When it started, or when the last attempt to restart it failed.
     last_deal: Instant,
     state: G,
@@ -174,6 +178,10 @@ pub struct Room<G> {
     variant: CuratedVariant,
     setting: Setting,
     game: Option<Game<G>>,
+    /// The number of the last game, also once the room is back in the lobby, so that a late message
+    /// for an old game is never taken for one about a new game. The first is 1, also after the server
+    /// restarts.
+    number: u32,
     /// When the last connected player left. Only matters while nobody is connected.
     emptied: Instant,
 }
@@ -205,7 +213,7 @@ impl<G> Room<G> {
 
     /// The current game and its number, which is the one to send in `gameStarted`.
     pub fn game(&self) -> Option<(u32, &G)> {
-        self.game.as_ref().map(|game| (game.number, &game.state))
+        self.game.as_ref().map(|game| (self.number, &game.state))
     }
 
     fn host(&self, now: Instant) -> usize {
@@ -238,6 +246,19 @@ impl<G> Room<G> {
         Ok(())
     }
 
+    /// Whether game `number` is the current one. Refuses too many attempts to end it, and counts this one.
+    fn may_end_game(&mut self, number: u32, now: Instant) -> Result<bool> {
+        let Some(game) = self.game.as_mut().filter(|_| self.number == number) else {
+            return Ok(false);
+        };
+        let elapsed = now.saturating_duration_since(game.last_deal);
+        if elapsed < RESTART_COOLDOWN {
+            return Err(Refused::For(RESTART_COOLDOWN - elapsed));
+        }
+        game.last_deal = now; // Also if it fails.
+        Ok(true)
+    }
+
     /// Shuffles the players and replaces the game, but only if `deal` succeeds.
     fn deal(
         &mut self,
@@ -258,8 +279,8 @@ impl<G> Room<G> {
             seats: players.iter().map(seat).collect(),
         })?;
         self.players = players;
+        self.number += 1;
         self.game = Some(Game {
-            number: self.game.as_ref().map_or(1, |game| game.number + 1),
             last_deal: now,
             state,
         });
@@ -319,6 +340,7 @@ impl<G> Rooms<G> {
             variant: CuratedVariant::find(DEFAULT_VARIANT_RECIPE).expect("it is on the list"),
             setting: Setting::default(),
             game: None,
+            number: 0,
             emptied: now,
         };
         self.rooms.insert(code.clone(), room);
@@ -377,6 +399,7 @@ impl<G> Rooms<G> {
             token: TokenHash::new(&token),
             connection: Some(self.last_connection),
             left: now,
+            joined: self.last_connection,
         });
         let id = self.last_connection;
         Ok((Connection { code, id }, token))
@@ -489,17 +512,54 @@ impl<G> Rooms<G> {
         deal: impl FnOnce(NewGame) -> std::result::Result<G, ErrorCode>,
     ) -> Result<bool> {
         let (room, _) = self.seat_mut(connection)?;
-        let game = room.game.as_mut().ok_or(ErrorCode::GameNotStarted)?;
-        if game.number != number {
+        if room.game.is_none() {
+            return Err(ErrorCode::GameNotStarted.into());
+        }
+        if !room.may_end_game(number, now)? {
             return Ok(false);
         }
-        let elapsed = now.saturating_duration_since(game.last_deal);
-        if elapsed < RESTART_COOLDOWN {
-            return Err(Refused::For(RESTART_COOLDOWN - elapsed));
-        }
-        game.last_deal = now; // Also if this fails.
         room.deal(room.players.clone(), now, deal)?;
         Ok(true)
+    }
+
+    /// Anyone in the room may end game `number` and take everyone back to the lobby. Returns false, and
+    /// does nothing, if that isn't the current game, or they are in the lobby already. If the save can't
+    /// be deleted, the game goes on: it would come back when the server restarts.
+    pub fn return_to_lobby(
+        &mut self,
+        connection: &Connection,
+        number: u32,
+        now: Instant,
+        store: &SavedGames,
+    ) -> Result<bool> {
+        let (room, _) = self.seat_mut(connection)?;
+        if !room.may_end_game(number, now)? {
+            return Ok(false);
+        }
+        let deleted = store.delete(connection.code.as_str());
+        deleted.map_err(|_| ErrorCode::ServerError)?;
+        room.game = None;
+        room.players.sort_by_key(|player| player.joined);
+        Ok(true)
+    }
+
+    /// The host may remove anyone else from the lobby. By name, as a seat number may be someone else's by
+    /// now. Returns their connection, if they have one: tell it `Removed`.
+    pub fn remove_player(
+        &mut self,
+        connection: &Connection,
+        name: &Name,
+        now: Instant,
+    ) -> Result<Option<ConnectionId>> {
+        let (room, seat) = self.seat_mut(connection)?;
+        room.check_host_in_lobby(seat, now)?;
+        let Some(removed) = room.players.iter().position(|p| p.name == *name) else {
+            return Ok(None); // They have just left.
+        };
+        if removed == seat {
+            return Err(ErrorCode::InvalidMessage.into());
+        }
+        Ok(room.players.remove(removed).connection)
     }
 
     /// Game `number`, to make a move in it from this seat. `None` if it isn't the current game:
@@ -511,7 +571,7 @@ impl<G> Rooms<G> {
     ) -> Result<Option<(PlayerIndex, &mut G)>> {
         let (room, seat) = self.seat_mut(connection)?;
         let game = room.game.as_mut().ok_or(ErrorCode::GameNotStarted)?;
-        if game.number != number {
+        if room.number != number {
             return Ok(None);
         }
         Ok(Some((index(seat), &mut game.state)))
@@ -563,19 +623,21 @@ impl<G> Rooms<G> {
             let room = saved.and_then(|saved| {
                 let damaged = saved_games::Error::Damaged;
                 let variant = CuratedVariant::find(&saved.variant).ok_or(damaged)?;
-                let players = saved.seats.iter().cloned().map(|seat| Player {
+                let players = (0..).zip(saved.seats.iter().cloned());
+                let players = players.map(|(joined, seat)| Player {
                     name: seat.name,
                     avatar: seat.avatar,
                     token: seat.token,
                     connection: None,
                     left: now,
+                    joined,
                 });
                 Ok(Room {
                     players: players.collect(),
                     variant,
                     setting: saved.setting,
+                    number: 1,
                     game: Some(Game {
-                        number: 1,
                         last_deal: now,
                         state: rebuild(saved)?,
                     }),
@@ -1055,6 +1117,82 @@ mod tests {
             let (room, seat) = rooms.room(&connection).ok().unwrap();
             assert_eq!(room.game().unwrap().1[seat.index()], player);
         }
+    }
+
+    #[test]
+    fn anyone_can_take_everyone_back_to_the_lobby() {
+        let (mut rooms, now) = setup();
+        let store = store();
+        let (host, host_token) = create(&mut rooms, now);
+        let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
+        let (gone, gone_token) = rooms
+            .join(host.code.clone(), name("Gone"), address(1), now)
+            .ok()
+            .unwrap();
+        // There is no game to end yet.
+        assert_eq!(rooms.return_to_lobby(&ana, 0, now, &store), Ok(false));
+        rooms.start(&host, now, deal).unwrap();
+        rooms.disconnect(&gone, now);
+
+        let early = rooms.return_to_lobby(&ana, 1, now, &store);
+        assert_eq!(early, Err(Refused::For(RESTART_COOLDOWN)));
+        let now = now + HOLD;
+        let failed = rooms.return_to_lobby(&ana, 1, now, &broken_store(DROP));
+        assert_eq!(failed, Err(ServerError.into()));
+        assert!(rooms.room(&ana).ok().unwrap().0.game().is_some());
+        let now = now + RESTART_COOLDOWN;
+        assert_eq!(rooms.return_to_lobby(&ana, 2, now, &store), Ok(false));
+        rooms.disconnect(&host, now);
+        assert_eq!(rooms.return_to_lobby(&ana, 1, now, &store), Ok(true));
+        // The order of joining is back, whatever the seats were, so the host is the same.
+        let players = |players: [&str; 3]| players.map(str::to_owned).to_vec();
+        let expected = (players(["Host", "Ana*", "open"]), 0);
+        assert_eq!(lobby(&rooms, &ana, now), expected);
+        assert_eq!(rooms.return_to_lobby(&ana, 1, now, &store), Ok(false));
+
+        // The host is gone for good, too, and someone new comes.
+        let now = now + HOLD;
+        let expected = (players(["open", "Ana*", "open"]), 1);
+        assert_eq!(lobby(&rooms, &ana, now), expected);
+        join(&mut rooms, ana.code(), "New", now).ok().unwrap();
+        rooms.start(&ana, now, deal).unwrap();
+        let (room, _) = rooms.room(&ana).ok().unwrap();
+        let (number, game) = room.game().unwrap();
+        // A late message for game 1 can't be about this one.
+        assert_eq!((number, game.len()), (2, 2));
+        for token in [host_token, gone_token] {
+            assert_eq!(error(rooms.reconnect(&token)), Some(SeatNotFound.into()));
+        }
+    }
+
+    #[test]
+    fn the_host_can_remove_players_from_the_lobby_and_they_can_join_again() {
+        let (mut rooms, now) = setup();
+        let (host, _) = create(&mut rooms, now);
+        let (ana, token) = rooms
+            .join(host.code.clone(), name("Ana"), address(1), now)
+            .ok()
+            .unwrap();
+        let ben = join(&mut rooms, host.code(), "Ben", now).ok().unwrap();
+        let remove =
+            |rooms: &mut Test, by: &Connection, who| rooms.remove_player(by, &name(who), now);
+        assert_eq!(remove(&mut rooms, &ana, "Ben"), Err(HostOnly.into()));
+        assert_eq!(
+            remove(&mut rooms, &host, "Host"),
+            Err(InvalidMessage.into())
+        );
+        assert_eq!(remove(&mut rooms, &host, "Nobody"), Ok(None));
+        assert_eq!(remove(&mut rooms, &host, "Ana"), Ok(Some(ana.id())));
+        assert_eq!(lobby(&rooms, &host, now).0, ["Host*", "Ben*"]);
+        assert_eq!(error(rooms.reconnect(&token)), Some(SeatNotFound.into()));
+        join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
+        // Also someone who is away.
+        rooms.disconnect(&ben, now);
+        assert_eq!(remove(&mut rooms, &host, "Ben"), Ok(None));
+        assert_eq!(lobby(&rooms, &host, now).0, ["Host*", "Ana*"]);
+        rooms.start(&host, now, deal).unwrap();
+        let late = remove(&mut rooms, &host, "Ana");
+        assert_eq!(late, Err(GameAlreadyStarted.into()));
     }
 
     #[test]

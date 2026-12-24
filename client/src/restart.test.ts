@@ -11,12 +11,12 @@ function open() {
     let click = () => {};
     return { hidden: true, textContent: '', addEventListener: (_: string, listener: () => void) => (click = listener), press: () => click() };
   };
-  const [button, no, yes, note] = [part(), part(), part(), part()];
+  const [button, no, yes, lobby, note] = [part(), part(), part(), part(), part()];
   const dialog = {
     open: false,
     showModal: () => (dialog.open = true),
     close: () => (dialog.open = false),
-    querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes })[id],
+    querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes, '#restart-lobby': lobby })[id],
   };
   const game = (number: number, seat = 1) => ({ number, seat, players: ['<b>Ana</b>', 'Ben'] }) as unknown as NonNullable<View['game']>;
   let view: View = { status: 'connected' };
@@ -32,7 +32,7 @@ function open() {
   expect(button.hidden).toBe(true); // There is no game yet.
   change({ game: game(7) });
   expect(button.hidden).toBe(false);
-  return { button, no, yes, note, dialog, game, send, change, latest };
+  return { button, no, yes, lobby, note, dialog, game, send, change, latest };
 }
 
 test('restarts only after a Yes', () => {
@@ -60,6 +60,21 @@ test('says who restarted, by their seat in the old game, and for a few seconds',
   expect(note.textContent).not.toBe('');
   vi.advanceTimersByTime(1000);
   expect(note.textContent).toBe('');
+});
+
+test('takes everyone back to the lobby, and says who did', () => {
+  const { button, lobby, note, dialog, game, send, change, latest } = open();
+  button.press();
+  lobby.press();
+  expect([dialog.open, send.mock.calls]).toEqual([false, [[{ type: 'returnToLobby', game: 7 }]]]);
+  latest({ type: 'error', code: 'any', retryAfterSeconds: 1 });
+  expect(note.textContent).toBe('It’s too soon to go back to the lobby. Try again in 1 second.');
+  button.press();
+  change({ game: undefined, latest: { type: 'returnedToLobby', seat: 0 } as never });
+  expect([dialog.open, button.hidden, note.textContent]).toEqual([false, true, '<b>Ana</b> took everyone back to the lobby']);
+  change({ game: game(8) });
+  change({ game: undefined, latest: { type: 'returnedToLobby', seat: 1 } as never });
+  expect(note.textContent).toBe('You took everyone back to the lobby');
 });
 
 test('someone else’s restart takes the question away, and so does losing the connection', () => {

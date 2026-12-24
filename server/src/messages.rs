@@ -11,6 +11,8 @@
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
 //!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
 //!   `gameStarted`. A restart sends `restarted` before both.
+//! - Going back to the lobby sends `returnedToLobby` and then `room`. A browser that was away then learns it
+//!   from its `joined`, as `room` follows without a `gameStarted`.
 //!
 //! The types have no `Debug`, so that a token can't be logged by mistake.
 //!
@@ -182,6 +184,16 @@ pub enum ClientMessage {
         /// The number in `gameStarted`.
         game: u32,
     },
+    /// Ends this game, and takes everyone back to the lobby. Any player may send it.
+    ReturnToLobby {
+        /// The number in `gameStarted`.
+        game: u32,
+    },
+    /// Host only, and only in the lobby. The player loses their seat, but can join again.
+    RemovePlayer {
+        /// As in `room`.
+        name: Name,
+    },
 }
 
 /// A message from the server. A seat is a player's place in `Room::players`.
@@ -234,6 +246,10 @@ pub enum ServerMessage {
     Restarted {
         seat: PlayerIndex,
     },
+    /// This player, by their seat in the game, ended it. `room` follows, with the seats of the lobby.
+    ReturnedToLobby {
+        seat: PlayerIndex,
+    },
     Error {
         code: ErrorCode,
         /// Only with `tooManyAttempts`, which always has it.
@@ -271,6 +287,8 @@ pub enum ErrorCode {
     SeatNotFound,
     /// This seat reconnected from another page. The old page must not reconnect by itself.
     OpenedElsewhere,
+    /// The host removed them from the lobby. Their token no longer works, but they can join again.
+    Removed,
     AvatarTaken,
     HostOnly,
     UnknownVariant,
@@ -392,7 +410,9 @@ impl ServerMessage {
             Self::Hello { .. } | Self::Alive {} | Self::Joined { .. } | Self::Error { .. } => {
                 Audience::Connection
             }
-            Self::AvatarAction { .. } | Self::Restarted { .. } => Audience::Room,
+            Self::AvatarAction { .. } | Self::Restarted { .. } | Self::ReturnedToLobby { .. } => {
+                Audience::Room
+            }
         }
     }
 

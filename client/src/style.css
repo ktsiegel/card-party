@@ -386,6 +386,23 @@ body {
   width: calc(var(--tall) * 2 / 3);
   height: var(--tall);
 }
+/* Removes a player. Its circle is smaller than what can be pressed. */
+#lobby #seats button {
+  position: absolute;
+  top: -0.5rem;
+  right: -0.6rem;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  background: radial-gradient(circle, rgb(6 11 26 / 0.9) 0.8rem, rgb(255 207 135 / 0.6) 0.82rem 0.86rem, transparent 0.89rem);
+  font-size: 1.25rem;
+  font-weight: 400;
+  line-height: 1;
+}
 /* The shadow on the ground. */
 #seats div::before {
   position: absolute;
@@ -1864,6 +1881,9 @@ body {
   cursor: pointer;
   font: inherit;
 }
+#restart-lobby {
+  grid-column: 1 / -1;
+}
 #restart-yes {
   border-color: transparent;
   background: #ffcf87;
@@ -1894,6 +1914,13 @@ body {
   text-align: center;
   overflow-wrap: anywhere;
   pointer-events: none;
+}
+/* Who took everyone back to the lobby. Over the room code, which nobody needs at that moment, and not over the buttons. */
+body:has(#lobby:not([hidden])) #restart-note {
+  z-index: 1;
+  top: 0.6rem;
+  bottom: auto;
+  background: #0b1226;
 }
 /* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
 #restart-note:empty,

@@ -30,6 +30,8 @@ const PROBLEMS: Partial<Record<ErrorCode, string>> = {
   avatarTaken: 'Someone just took that animal. Pick another.',
   notEnoughPlayers: ALONE,
 };
+/** After removing someone, the next player moves to their place, so a second press soon after would remove them too. */
+const REMOVED = 1000;
 /** How long the button says that the link is copied. */
 const COPIED = 2500;
 
@@ -75,8 +77,12 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     if (room !== before.room) {
       problem = undefined;
     }
-    // While the lobby is hidden, the start screen shows the errors.
-    if (!lobby.hidden && latest !== before.latest && latest?.type === 'error') {
+    if (before.game) {
+      returned = false; // They came back to the game, not to the lobby.
+    }
+    // While the lobby is hidden, the start screen shows the errors. `gameNotStarted` is about a move or a restart
+    // from just before everyone came back to the lobby.
+    if (!lobby.hidden && latest !== before.latest && latest?.type === 'error' && latest.code !== 'gameNotStarted') {
       problem = PROBLEMS[latest.code] ?? 'Something went wrong. Try again.';
     }
     before = view;
@@ -93,7 +99,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     code.textContent = view.code!;
     back.hidden = !returned;
     welcome.textContent = `Welcome back, ${you.name}.`;
-    seats.forEach((seat, i) => showSeat(seat, room, i));
+    seats.forEach((seat, i) => showSeat(seat, room, i, remove));
     for (const { animal, button } of animals) {
       const owner = room.players.find(({ avatar, holdsSeat }) => avatar === animal && holdsSeat);
       const taken = owner && owner !== you;
@@ -123,6 +129,14 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     }
     if (appears) {
       title.focus(); // The button that led here is gone.
+    }
+  }
+
+  let removed = -Infinity;
+  function remove(name: string): void {
+    if (performance.now() - removed >= REMOVED && connection.send({ type: 'removePlayer', name })) {
+      removed = performance.now();
+      title.focus(); // The button is about to go.
     }
   }
 
@@ -180,12 +194,13 @@ function picture(animal: Animal): HTMLElement {
   return place;
 }
 
-/** Only changes what is new, so that a screen reader says just that. */
-function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: number): void {
+/** Only changes what is new, so that a screen reader says just that. The host can `remove` the others. */
+function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: number, remove: (name: string) => void): void {
   // After a minute away, someone's place is open. They get it back if they return in time.
   const player = players[i]?.holdsSeat ? players[i] : undefined;
   const tags = player ? [i === yours && 'You', i === host && 'Host', !player.connected && 'Away'].filter(Boolean) : [];
-  const shown = JSON.stringify([player, tags]);
+  const removable = !!player && yours === host && i !== yours;
+  const shown = JSON.stringify([player, tags, removable]);
   if (seat.dataset.shown === shown) {
     return;
   }
@@ -197,6 +212,14 @@ function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: nu
     animal.setAttribute('role', 'img');
     animal.setAttribute('aria-label', ANIMALS[player.avatar]);
     stand.append(animal);
+  }
+  if (removable) {
+    const button = element('button', '×');
+    button.setAttribute('type', 'button');
+    button.setAttribute('aria-label', `Remove ${player.name}`);
+    button.setAttribute('title', `Remove ${player.name}`);
+    button.addEventListener('click', () => remove(player.name));
+    stand.append(button);
   }
   // `bdi` keeps a right-to-left name from reordering the rest.
   const name = player ? element('p', element('bdi', player.name), element('small', tags.join(', '))) : element('p', 'Open');
