@@ -1498,6 +1498,12 @@ body {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
+/* A phone on its side: the lobby's choices fill the right half, and only the top left corner is free. */
+@media (max-height: 480px) {
+  #lobby:not([hidden]) ~ #sound {
+    inset: 0.6rem auto auto 0.75rem;
+  }
+}
 #pinch-hint {
   /* Above the clues left. */
   bottom: 6.5rem;
