@@ -695,11 +695,11 @@ body {
   text-align: center;
 }
 #turns svg {
-  width: 1.35rem;
   padding: 0.12rem;
   /* Shows the edge of a dark suit. */
   border: 1px solid rgb(255 255 255 / 0.35);
   fill: #fff;
+  fill-rule: evenodd;
   stroke: #000;
   stroke-width: 9;
   paint-order: stroke;
