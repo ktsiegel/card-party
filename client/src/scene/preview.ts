@@ -62,7 +62,8 @@ if (stage) {
     showPieces();
   });
   // B plays a wrong card, or starts again after the third. The bomb's step comes after the fireworks'.
-  const bomb = makeBomb();
+  // Animals for the wreckage to go round come with C43.
+  const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });
   view.effects.add(bomb.group);
   addEventListener('keydown', ({ key }) => key === 'b' && (bomb.strikes === STRIKES ? bomb.show(0) : bomb.strike()));
   let shown: Layout | undefined;
@@ -73,6 +74,7 @@ if (stage) {
     }
     shown = table.layout;
     bomb.update(frame);
+    view.camera.position.add(bomb.shake);
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
