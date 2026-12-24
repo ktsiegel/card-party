@@ -15,7 +15,8 @@ stopPullToRefresh();
 const connection = connect();
 const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
-const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
+// The sounds would slow down the table, which everyone waits for.
+const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!, table);
 
 const message = document.querySelector<HTMLElement>('#message')!;
 try {

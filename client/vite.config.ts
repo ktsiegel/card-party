@@ -1,9 +1,30 @@
+import type { Plugin } from 'vite';
 import { defineConfig } from 'vitest/config';
 
 const packages = decodeURI(new URL('../vendor/hanabi-live/packages', import.meta.url).pathname);
 const rules = `${packages}/game`;
 
+/** Has the browser fetch the 3D table together with the code that asks for it, instead of after that has run. */
+function preloadTable(): Plugin {
+  let base = '/';
+  return {
+    name: 'preload-table',
+    apply: 'build',
+    configResolved: (config) => void ({ base } = config),
+    transformIndexHtml: {
+      order: 'post',
+      handler(_, { path, bundle }) {
+        if (path !== '/index.html') return;
+        const table = Object.values(bundle!).find((file) => file.type === 'chunk' && file.facadeModuleId?.endsWith('/src/table.ts'));
+        if (!table) throw new Error('The build has no file of its own for the table.');
+        return [{ tag: 'link', attrs: { rel: 'modulepreload', crossorigin: true, href: `${base}${table.fileName}` }, injectTo: 'head' }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
+  plugins: [preloadTable()],
   // Also applies to the rules, whose own tsconfig.json extends an npm package we don't install.
   tsconfig: 'tsconfig.json',
   resolve: {

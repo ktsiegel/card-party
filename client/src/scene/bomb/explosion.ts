@@ -49,8 +49,10 @@ export interface Explosion {
   workAhead(budget: number): void;
   /** Takes away the table and what was on it, for when the wreck isn't ready yet. */
   vanish(): void;
-  /** Draws every piece once it is prepared, too small to see and with the table still there, so that the shaders get ready. */
+  /** Has the pieces drawn once they are prepared, too small to see and with the table still there, so that the shaders get ready. */
   warmUp(): void;
+  /** Call it in every frame after `warmUp`. Each adds one thing to draw, as all at once would hold up the picture. False when there are no more. */
+  warmNext(): boolean;
   /** Shows the wreck at an age in seconds. */
   show(age: number): void;
   /** Puts everything back as it was. */
@@ -177,6 +179,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
   let settled = false;
   /** What the pieces take the place of, and what of it is hidden while they do. */
   let hidden: Object3D[] = [];
+  /** What `warmNext` has yet to add. */
+  let unseen: Object3D[] = [];
   const whole = [...table, ...loose];
   return {
     group,
@@ -267,6 +271,13 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       hidden = [];
       group.scale.setScalar(1e-4);
       group.position.y = TABLE_TOP - 0.05;
+      group.traverseVisible((object) => void (object instanceof Mesh && unseen.push(object)));
+      for (const object of unseen) object.visible = false;
+    },
+    warmNext() {
+      const next = unseen.shift();
+      if (next) next.visible = true;
+      return !!next;
     },
     show(seconds) {
       group.scale.setScalar(1);
@@ -290,8 +301,9 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       });
     },
     clear() {
-      for (const object of hidden) object.visible = true;
+      for (const object of [...hidden, ...unseen]) object.visible = true;
       hidden = [];
+      unseen = [];
       group.visible = false;
       free(strewn);
       strewn.clear();

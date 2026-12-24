@@ -111,12 +111,17 @@ impl Server {
 
     /// The answer to a request for this path, which is sent exactly as it is.
     fn get(&self, path: &str) -> String {
+        self.get_with(path, "")
+    }
+
+    /// `headers` are whole lines, each with its end.
+    fn get_with(&self, path: &str, headers: &str) -> String {
         let mut connection = TcpStream::connect(&self.address).unwrap();
         connection.set_read_timeout(LIMIT).unwrap();
         let host = &self.address;
         write!(
             connection,
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{headers}\r\n"
         )
         .unwrap();
         let mut answer = String::new();
@@ -715,6 +720,43 @@ fn serves_the_site_and_nothing_else() {
 }
 
 #[test]
+fn code_is_sent_compressed_to_browsers_that_can_read_it() {
+    let server = Server::try_start("brotli", &[], |site| {
+        std::fs::write(site.join("assets/index-1a2b.js.br"), "squeezed").unwrap();
+    })
+    .unwrap();
+    let path = "/assets/index-1a2b.js";
+    for accepted in ["br", "gzip, deflate, br, zstd", "gzip;q=0.5, BR; q=0.8"] {
+        let answer = server.get_with(path, &format!("Accept-Encoding: {accepted}\r\n"));
+        for part in [
+            "content-type: text/javascript",
+            "immutable",
+            "vary: accept-encoding\r\n",
+            "content-encoding: br\r\n",
+            "content-security-policy: ",
+        ] {
+            assert!(answer.contains(part), "{accepted}: {answer}");
+        }
+        assert!(answer.ends_with("\r\n\r\nsqueezed"), "{accepted}: {answer}");
+    }
+    for refused in [
+        "",
+        "Accept-Encoding: gzip, zstd\r\n",
+        "Accept-Encoding: br;q=0, gzip\r\n",
+    ] {
+        let answer = server.get_with(path, refused);
+        assert!(answer.contains("vary: accept-encoding\r\n"), "{answer}");
+        assert!(!answer.contains("content-encoding"), "{answer}");
+        assert!(answer.ends_with("\r\n\r\nstart()"), "{answer}");
+    }
+    // The style sheet has no compressed copy here, and the copies have no address of their own.
+    let answer = server.get_with("/assets/index-3c4d.css", "Accept-Encoding: br\r\n");
+    assert!(answer.ends_with("\r\n\r\np {}"), "{answer}");
+    let copy = server.get("/assets/index-1a2b.js.br");
+    assert!(copy.starts_with("HTTP/1.1 404"), "{copy}");
+}
+
+#[test]
 fn every_answer_has_the_security_headers() {
     let server = Server::start("headers");
     for path in ["/", "/assets/index-1a2b.js", "/health", "/missing"] {
@@ -742,6 +784,13 @@ fn a_site_that_is_not_as_built_is_refused() {
         std::fs::remove_file(site.join("index.html")).unwrap();
     });
     assert!(line.contains("no index.html"), "{line}");
+    let line = error("leftover", |site| {
+        std::fs::write(site.join("assets/old-5e6f.js.br"), "").unwrap();
+    });
+    assert!(
+        line.contains("/assets/old-5e6f.js.br has no original"),
+        "{line}"
+    );
     #[cfg(unix)]
     {
         let line = error("link", |site| {

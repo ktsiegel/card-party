@@ -3,7 +3,7 @@
 
 use axum::body::Bytes;
 use axum::extract::Request;
-use axum::http::{HeaderName, HeaderValue, StatusCode, header};
+use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, get};
 use std::collections::HashMap;
@@ -36,10 +36,17 @@ pub async fn add_security_headers(mut response: Response) -> Response {
     response
 }
 
+struct File {
+    plain: Bytes,
+    /// The same, compressed with Brotli, if the build wrote that too.
+    brotli: Option<Bytes>,
+}
+
 /// Reads the site from the folder that `npm run build` writes.
 pub fn load(folder: &Path) -> io::Result<MethodRouter> {
-    let mut files = HashMap::new();
-    read_folder(folder, "/", &mut files)?;
+    let mut read = HashMap::new();
+    read_folder(folder, "/", &mut read)?;
+    let mut files = pair(read)?;
     let index = files.remove("/index.html");
     files.insert(
         "/".to_owned(),
@@ -47,8 +54,45 @@ pub fn load(folder: &Path) -> io::Result<MethodRouter> {
     );
     let files = Arc::new(files);
     Ok(get(async move |request: Request| {
-        answer(&files, request.uri().path())
+        answer(&files, request.uri().path(), request.headers())
     }))
+}
+
+/// Puts each compressed file, such as `code.js.br`, with the one that it was made from.
+fn pair(mut read: HashMap<String, Bytes>) -> io::Result<HashMap<String, File>> {
+    let compressed: Vec<_> = read.extract_if(|url, _| url.ends_with(".br")).collect();
+    let mut files: HashMap<_, _> = read
+        .into_iter()
+        .map(|(url, plain)| {
+            let file = File {
+                plain,
+                brotli: None,
+            };
+            (url, file)
+        })
+        .collect();
+    for (url, brotli) in compressed {
+        let file = files
+            .get_mut(url.trim_end_matches(".br"))
+            .ok_or_else(|| io::Error::other(format!("{url} has no original")))?;
+        file.brotli = Some(brotli);
+    }
+    Ok(files)
+}
+
+/// Whether the browser says that it can read Brotli.
+fn takes_brotli(headers: &HeaderMap) -> bool {
+    let values = headers.get_all(header::ACCEPT_ENCODING).iter();
+    let mut codings = values
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','));
+    codings.any(|coding| {
+        let (name, weight) = coding.split_once(';').unwrap_or((coding, ""));
+        let weight = weight.trim().strip_prefix("q=").unwrap_or("1");
+        // A weight of 0 means "not this one".
+        name.trim().eq_ignore_ascii_case("br")
+            && weight.trim().parse().is_ok_and(|weight: f32| weight > 0.0)
+    })
 }
 
 fn read_folder(folder: &Path, url: &str, files: &mut HashMap<String, Bytes>) -> io::Result<()> {
@@ -68,7 +112,7 @@ fn read_folder(folder: &Path, url: &str, files: &mut HashMap<String, Bytes>) -> 
     Ok(())
 }
 
-fn answer(files: &HashMap<String, Bytes>, path: &str) -> Response {
+fn answer(files: &HashMap<String, File>, path: &str, asked: &HeaderMap) -> Response {
     let Some(file) = files.get(path) else {
         return StatusCode::NOT_FOUND.into_response();
     };
@@ -89,5 +133,15 @@ fn answer(files: &HashMap<String, Bytes>, path: &str) -> Response {
         (header::CONTENT_TYPE, content_type),
         (header::CACHE_CONTROL, cache),
     ];
-    (headers, file.clone()).into_response()
+    let Some(brotli) = &file.brotli else {
+        return (headers, file.plain.clone()).into_response();
+    };
+    // Tells anything that keeps answers that this one depends on the browser.
+    let vary = [(header::VARY, "accept-encoding")];
+    if takes_brotli(asked) {
+        let encoding = [(header::CONTENT_ENCODING, "br")];
+        (headers, vary, encoding, brotli.clone()).into_response()
+    } else {
+        (headers, vary, file.plain.clone()).into_response()
+    }
 }

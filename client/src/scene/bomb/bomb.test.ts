@@ -69,6 +69,19 @@ function setUp(still = false) {
   return { setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
+test('the pieces are made only after the first picture, and again after the table changes', () => {
+  const { bomb, run, whole, strewn } = setUp();
+  for (let time = 0; time < 2; time++) {
+    run(9 / 30);
+    expect(strewn()).toEqual([]);
+    run(1 / 30);
+    expect(strewn().length).toBeGreaterThan(0);
+    run(1);
+    expect([strewn(), whole()]).toEqual([[], true]);
+    bomb.place({ ...SPOT, x: 3 });
+  }
+});
+
 test('each wrong card burns the fuse clearly shorter, and the third puts it out', () => {
   const { bomb, run, reach } = setUp();
   run(1);
@@ -245,8 +258,8 @@ test('a second wreck is made of what is there then, and nothing is left of the f
     // The table grows.
     table[0]!.scale.x = 2;
     bomb.place(SPOT);
-    run(0.2);
-    // It is broken anew right away, and not at the third wrong card, when there is much else to do.
+    run(0.5);
+    // It is broken anew soon, and not at the third wrong card, when there is much else to do.
     expect(madeOf()).toBeCloseTo(8);
   }
 });
@@ -416,11 +429,24 @@ test('in another setting, it blows up the table there', () => {
 });
 
 test('the pieces get their shaders ready without a gap in the picture', () => {
-  const { run, table, card, cards, pieces, wreck } = setUp();
-  run(1 / 30);
+  const { bomb, run, table, card, cards, pieces, wreck } = setUp();
+  run(10 / 30);
   expect(pieces().length).toBeGreaterThan(0);
   expect(wreck.scale.x).toBeLessThan(0.001);
   expect([...table, card, cards].every(({ visible }) => visible)).toBe(true);
-  run(0.2);
-  expect(pieces()).toEqual([]);
+  // One more is drawn in each frame, so that no frame has to wait for them all.
+  const drawn = (): number => {
+    let count = 0;
+    wreck.traverseVisible((object) => void (object instanceof Mesh && count++));
+    return count;
+  };
+  const counts = Array.from({ length: 30 }, () => (run(1 / 30), drawn()));
+  const most = Math.max(...counts);
+  expect(most).toBeGreaterThan(5);
+  expect(counts.slice(0, most)).toEqual(counts.slice(0, most).map((_, i) => i + 1));
+  expect([counts.at(-1), pieces()]).toEqual([0, []]);
+  // At the blast, all of them show.
+  bomb.show(STRIKES);
+  for (let i = 0; i < 1000 && !pieces().length; i++) run(1 / 30);
+  expect(drawn()).toBeGreaterThan(5);
 });

@@ -52,9 +52,9 @@ export interface Sounds {
 
 /**
  * `button` turns all sound off and on, and this browser remembers which. It shows whether there is sound now, so before
- * the first tap it shows none, and is one way to start it.
+ * the first tap it shows none, and is one way to start it. Nothing is downloaded before `after` is done, even if it fails.
  */
-export function makeSounds(button: HTMLButtonElement): Sounds {
+export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>): Sounds {
   let muted = useStorage((storage) => storage.getItem(MUTED_KEY)) === 'yes';
   /** Made by the first tap or key. */
   let context: AudioContext | undefined;
@@ -73,6 +73,7 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
     const known = loaded.get(name);
     if (known) return known;
     const loading = (async () => {
+      await after?.catch(() => {});
       try {
         const response = await fetch(files[`./sounds/${name}.mp3`]!);
         if (!response.ok) throw new Error(`${response.status}`);

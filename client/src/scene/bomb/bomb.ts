@@ -16,6 +16,8 @@ const BURN = 1;
 const BEAT = 0.75;
 /** Seconds after which nothing moves or glows any more. */
 const LONG_AGO = 99;
+/** Frames without a new shader before the pieces are made. More than the progress bar and the lobby's rehearsal wait for, so that both come first. */
+const IDLE = 10;
 /** The color of the blast's flash, at its brightest. */
 const BLAST = new Color(0.7, 0.3, 0.08);
 const SPARKS = 34;
@@ -102,8 +104,8 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
   let prepared = false;
   /** The wreck should show, but isn't ready. */
   let waiting = false;
-  /** The pieces have to be made and drawn, so that the blast doesn't have to wait for that. */
-  let cold = true;
+  /** Set while the pieces still have to be made and drawn, so that the blast doesn't have to wait for that. It tells when to. */
+  let cold: (() => boolean) | undefined = makeQuiet(IDLE);
   /** Set while they are drawn for that. It tells when their shaders are ready. */
   let warm: (() => boolean) | undefined;
   /** The share of the fuse that was left at the last wrong card. */
@@ -128,7 +130,9 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       body.scale.setScalar(size);
       // Everything else may have moved too, so the pieces have to be worked out again.
       if (!exploded) prepared = false;
-      cold = true;
+      if (warm) explosion.clear();
+      warm = undefined;
+      cold = makeQuiet(IDLE);
     },
     strike() {
       if (strikes === STRIKES) return;
@@ -161,15 +165,15 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
         explosions.set(table, explosion);
         group.add(explosion.group);
         prepared = false;
-        cold = true;
+        cold = makeQuiet(IDLE);
       }
       if (strikes < STRIKES) {
-        if (cold) {
+        if (cold?.()) {
           explosion.prepare(collar, body.position, quality);
           explosion.warmUp();
           warm = makeQuiet(2);
-          cold = false;
-        } else if (warm?.()) {
+          cold = undefined;
+        } else if (warm && !explosion.warmNext() && warm()) {
           explosion.clear();
           warm = undefined;
         }
