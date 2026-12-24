@@ -28,6 +28,7 @@ vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, play, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
+vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
   ...(await original<object>()),
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),

@@ -1,17 +1,15 @@
 import type { KnownCardIdentity, Variant } from '@hanabi-live/game';
 import { ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, Shape, SRGBColorSpace, Texture } from 'three/webgpu';
-import { attribute, float, max, mix, smoothstep, texture, uniform, uv, varying, vec2 } from 'three/tsl';
+import { attribute, float, mix, texture, varying } from 'three/tsl';
 import { drawBack, drawCard, HEIGHT, WIDTH } from '../card-face';
 import { drawKnown, type Known } from '../clue-marks';
-import { ON_TABLE, tint, UNREFLECTED, type Vec3 } from './shared';
+import { ON_TABLE, UNREFLECTED, type Vec3 } from './shared';
 
 /** A card's size in the scene, before any scaling. */
 export const CARD = { width: 0.79, height: (0.79 * HEIGHT) / WIDTH, thickness: 0.02 };
 const CORNER = 0.063;
 /** Added to the level of detail of the pictures. */
 const SHARPEN = -0.7;
-/** The edge of a card that clues have touched. It is bright enough to glow. */
-const GOLD = tint('#ffa51e', 2.6);
 
 /**
  * One set is enough for the whole table. Keep it for the next game of the same variant, or its pictures and shaders are
@@ -24,11 +22,8 @@ export interface Cards {
   make(face?: KnownCardIdentity): Mesh;
   /** Changes what is on a card's front, such as when your own card is played. It has no marks after this. */
   show(card: Mesh, face?: KnownCardIdentity): void;
-  /**
-   * Gives a card a gold edge once clues have touched it, which flares up when there is another. `known` is for your
-   * own cards, and says what is on their back.
-   */
-  mark(card: Mesh, clues: number, known?: Known): void;
+  /** Shows on the back of one of your own cards what you know about it. */
+  mark(card: Mesh, known: Known): void;
   /** Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. */
   warn(card: Mesh, face: KnownCardIdentity, danger: boolean): void;
   /** Frees the graphics memory of all these cards. Take them out of the scene first. */
@@ -84,17 +79,6 @@ export function makeCards(variant: Variant): Cards {
   let waiting: (() => void)[] = [];
   let disposed = false;
 
-  /** How many clues have touched each card, and when it was last touched by another. */
-  const clued = new WeakMap<object, { clues: number; at: number }>();
-  /** 0 without clues and 1 with them, and more for a moment after a new one. All cards share the shaders. */
-  const lit = uniform(0).onObjectUpdate(({ object }) => {
-    const { clues = 0, at = 0 } = (object && clued.get(object)) ?? {};
-    return clues && 1 + 1.6 * Math.exp((at - performance.now()) / 400);
-  });
-  // The white border and the sides.
-  const across = uv().sub(0.5).abs().mul(vec2(WIDTH, HEIGHT));
-  const edge = smoothstep(0, 1.5, max(across.x.sub(129), across.y.sub(189))).mul(lit.min(1));
-
   interface Print {
     paint: () => void;
     material: MeshStandardNodeMaterial;
@@ -131,8 +115,8 @@ export function makeCards(variant: Variant): Cards {
     const front = varying(attribute<'float'>('aFront', 'float'));
     const color: Vec3 = behind ? mix(behind.color, picture.rgb.mul(shade), front) : picture.rgb.mul(shade);
     const light: Vec3 = behind ? mix(behind.light, picture.rgb.mul(glow), front) : picture.rgb.mul(glow);
-    material.colorNode = color.mul(edge.oneMinus());
-    material.emissiveNode = mix(light.mul(lit.max(1)), GOLD.mul(lit), edge);
+    material.colorNode = color;
+    material.emissiveNode = light;
     // Three.js doesn't free a material's textures with it.
     material.addEventListener('dispose', () => map.dispose());
     return { paint, material, map, color, light };
@@ -165,15 +149,11 @@ export function makeCards(variant: Variant): Cards {
     !!face && !!variant.suits[face.suitIndex] && variant.ranks.includes(face.rank);
   const show: Cards['show'] = (card, face) => {
     card.material = exists(face) ? front(face) : back.material;
-    clued.delete(card);
     leaveBack(card);
   };
   return {
     show,
-    mark(card, clues, known) {
-      const before = clued.get(card);
-      if (clues !== before?.clues) clued.set(card, { clues, at: before ? performance.now() : -Infinity });
-      if (!known) return;
+    mark(card, known) {
       const key = JSON.stringify(known);
       const now = backs.get(key);
       if (now?.cards.has(card)) return;
