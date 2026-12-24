@@ -24,14 +24,15 @@ import { makeTablePieces } from './table-pieces';
 import { makeTableView } from './table-view';
 
 const FIVE = ['Red', 'Yellow', 'Green', 'Blue', 'Purple'];
-/** Played instead of Rainbow with ?reversed, ?updown or ?sudoku, for the signs by their stacks. A published page can only have #. */
+/** Played instead of Rainbow with ?reversed, ?updown or ?sudoku, for the signs by their stacks, or ?hole. A published page can only have #. */
 const UNUSUAL: Record<string, object> = {
   reversed: { id: 42, recipe: 'r-y-g-b-p.rev', suits: [...FIVE.slice(0, 4), 'Purple Reversed'] },
   updown: { id: 53, recipe: 'r-y-g-b-p-t_updown', suits: [...FIVE, 'Teal'], upOrDown: true },
   sudoku: { id: 55, recipe: 'r-y-g-b-p_sudoku', suits: FIVE, sudoku: true },
+  hole: { id: 54, recipe: 'r-y-g-b-p-t_hole', suits: [...FIVE, 'Teal'], throwItInAHole: true },
 };
 function sampleVariant(): Variant {
-  const name = /reversed|updown|sudoku/.exec(location.search + location.hash)?.[0];
+  const name = /reversed|updown|sudoku|hole/.exec(location.search + location.hash)?.[0];
   if (!name) return addVariant(variantRulesSchema.parse(recorded.rules));
   const rules = catalogVariantSchema.parse({ name, ...UNUSUAL[name] });
   addCatalogVariants([rules]);
@@ -49,9 +50,17 @@ function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
+/** What you may see of a game. "Throw It in a Hole" hides what became of the cards that were played, until the third wrong one. */
+function seen(game: Game): Game {
+  const { variant, state } = game;
+  if (!variant.throwItInAHole) return game;
+  const strikes = state.strikes.length === STRIKES ? state.strikes : [];
+  return { ...game, state: { ...state, playStacks: state.playStacks.map(() => []) as never, strikes } };
+}
+
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
 function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): Game | undefined {
-  const { hands, playStacks, discardStacks, strikes, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
+  const { hands, playStacks, discardStacks, strikes, hole, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
   const { variant } = game;
   const fits = (order: number): boolean => {
     const { suitIndex, rank } = deck[order]!;
@@ -66,18 +75,20 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
   const after = getStackDirectionAfterPlay(playStackDirections[suitIndex]!, rank, start, variant);
   /** The same for each suit, but new for the one that was played. */
   const change = <T>(old: readonly T[], value: (now: T) => T): T[] => old.map((now, i) => (kind === 'play' && i === suitIndex ? value(now) : now));
+  const thrown = variant.throwItInAHole && kind !== 'discard';
   const state = {
     ...game.state,
+    hole: thrown ? [...hole, order] : hole,
     hands: hands.map((hand, i) => (i === player ? [...hand.filter((each) => each !== order), ...drawn] : hand)),
     playStacks: change<readonly number[]>(playStacks, (stack) => [...stack, order]),
     playStackDirections: change(playStackDirections, () => after),
     playStackStarts: change(playStackStarts, () => start),
     // Wrong cards too, as in the rules.
     strikes: kind === 'fail' ? [...strikes, { segment: 0, order }] : strikes,
-    discardStacks: discardStacks.map((stack, i) => (kind !== 'play' && i === suitIndex ? [...stack, order] : stack)),
+    discardStacks: discardStacks.map((stack, i) => (kind !== 'play' && !thrown && i === suitIndex ? [...stack, order] : stack)),
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
-  const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
+  const shown = { ...game.shown, ...(!(thrown && !player) && { [order]: deck[order] }), ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
   return { ...game, state, shown };
 }
 
@@ -115,11 +126,11 @@ if (stage) {
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
-    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
+    if (seen(game).state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
   });
   const discards = document.querySelector<HTMLElement>('#discards')!;
   function showPieces(): void {
-    pieces.show(game, table.layout, hands.leaving);
+    pieces.show(seen(game), table.layout, hands.leaving);
     // Those in the air join once they are out of the picture.
     const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
     showDiscards(discards, { ...game, state: { ...game.state, discardStacks: discardStacks as never } });
@@ -129,7 +140,7 @@ if (stage) {
     turn = 0;
     game = sampleGame(variant, players, deck);
     bomb.show(0);
-    hands.show({ game, cards });
+    hands.show({ game: seen(game), cards });
     showPieces();
     seats.setTurn(0);
   }
@@ -140,7 +151,7 @@ if (stage) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
       game = taken;
-      hands.show({ game, cards });
+      hands.show({ game: seen(game), cards });
       seats.setTurn(turn % players);
       return showPieces();
     }
@@ -156,7 +167,7 @@ if (stage) {
     if (key === 'b') next('fail');
     if (key !== 'r') return;
     game = { ...game, metadata: { ...game.metadata } };
-    hands.show({ game, cards });
+    hands.show({ game: seen(game), cards });
     showPieces();
   });
   let shown: Layout | undefined;
@@ -168,7 +179,7 @@ if (stage) {
     shown = table.layout;
     // First the bomb, and then the wrong card goes to the discards, unless it blows up with the table.
     if (!bomb.burning && !hands.moving) {
-      if (bomb.strikes < game.state.strikes.length) bomb.strike();
+      if (bomb.strikes < seen(game).state.strikes.length) bomb.strike();
       else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
     bomb.update(frame);

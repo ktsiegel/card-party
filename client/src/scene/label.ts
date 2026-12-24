@@ -7,6 +7,7 @@ export interface Label {
   write(text: string, lit?: boolean): void;
   /** The height of capitals and digits: in the scene's units, or as a share of the distance if the label keeps its size. */
   resize(height: number): void;
+  dispose(): void;
 }
 
 const FONT = 100;
@@ -50,6 +51,10 @@ export function makeLabel(letters: number, keepsSize = false): Label {
     resize(capitals) {
       const tall = (capitals * height) / (FONT * CAPITALS);
       sprite.scale.set((tall * width) / height, tall, 1);
+    },
+    dispose() {
+      map.dispose();
+      sprite.material.dispose();
     },
   };
 }
