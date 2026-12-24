@@ -170,8 +170,9 @@ export class Clay {
       const dx = (x - at[0]) / size[0];
       const dy = (y - at[1]) / size[1];
       const dz = (z - at[2]) / size[2];
-      const near = Math.hypot(dx, dy, dz);
-      const slope = Math.hypot(dx / size[0], dy / size[1], dz / size[2]);
+      // Not Math.hypot, which makes building the animals half as slow again.
+      const near = Math.sqrt(dx ** 2 + dy ** 2 + dz ** 2);
+      const slope = Math.sqrt((dx / size[0]) ** 2 + (dy / size[1]) ** 2 + (dz / size[2]) ** 2);
       total += Math.exp(-(near * (near - 1)) / slope / SOFTNESS);
     }
     return -SOFTNESS * Math.log(total);

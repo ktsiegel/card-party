@@ -1,10 +1,9 @@
 import { Box3, Mesh, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import type { Frame } from '../setting';
+import { ANIMALS } from './animals';
 import { penguin } from './penguin';
 import { makeAnimal } from './rig';
-
-const ANIMALS = { penguin };
 
 /** All points of the body as they are now. */
 function points(body: SkinnedMesh): Vector3[] {
