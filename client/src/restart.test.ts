@@ -11,7 +11,7 @@ function open() {
     let click = () => {};
     return { hidden: true, textContent: '', addEventListener: (_: string, listener: () => void) => (click = listener), press: () => click() };
   };
-  const [button, no, yes, lobby, note, watchers] = [part(), part(), part(), part(), part(), part()];
+  const [button, again, no, yes, lobby, note, watchers] = [part(), part(), part(), part(), part(), part(), part()];
   const dialog = {
     open: false,
     showModal: () => (dialog.open = true),
@@ -23,7 +23,7 @@ function open() {
   let listener = () => {};
   const send = vi.fn(() => view.status === 'connected');
   const connection = { view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send };
-  showRestart(connection as never, button as never, dialog as never, note as never);
+  showRestart(connection as never, button as never, again as never, dialog as never, note as never);
   const change = (changes: Partial<View>) => {
     view = { ...view, ...changes };
     listener();
@@ -32,7 +32,7 @@ function open() {
   expect(button.hidden).toBe(true); // There is no game yet.
   change({ game: game(7) });
   expect(button.hidden).toBe(false);
-  return { button, no, yes, lobby, note, watchers, dialog, game, send, change, latest };
+  return { button, again, no, yes, lobby, note, watchers, dialog, game, send, change, latest };
 }
 
 test('restarts only after a Yes', () => {
@@ -46,6 +46,14 @@ test('restarts only after a Yes', () => {
   yes.press();
   expect(dialog.open).toBe(false);
   expect(send.mock.calls).toEqual([[{ type: 'restart', game: 7 }]]);
+});
+
+test('plays again without asking, as the game is over', () => {
+  const { again, dialog, note, send, latest } = open();
+  again.press();
+  expect([dialog.open, send.mock.calls]).toEqual([false, [[{ type: 'restart', game: 7 }]]]);
+  latest({ type: 'error', code: 'any' });
+  expect(note.textContent).toBe('The game couldn’t be restarted. Try again.');
 });
 
 test('says who restarted, by their seat in the old game, and for a few seconds', () => {
@@ -63,13 +71,14 @@ test('says who restarted, by their seat in the old game, and for a few seconds',
 });
 
 test('says that whoever watches can then play, and gives them no button', () => {
-  const { button, note, watchers, game, change, latest } = open();
+  const { again, button, note, watchers, game, change, latest } = open();
   change({ room: { watchers: [] } as never });
   expect(watchers.hidden).toBe(true);
   change({ room: { watchers: ['Dan'] } as never });
   expect(watchers.hidden).toBe(false);
+  expect(again.hidden).toBe(false);
   change({ game: { ...game(7, 0), watching: true } });
-  expect(button.hidden).toBe(true);
+  expect([button.hidden, again.hidden]).toEqual([true, true]);
   latest({ type: 'restarted', seat: 0 });
   expect(note.textContent).toBe('<b>Ana</b> restarted the game');
 });
