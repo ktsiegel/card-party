@@ -1,6 +1,6 @@
 import { variantRulesSchema } from '@hanabi-live/game';
 import { Box3, Group, type InstancedMesh, type Material, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
-import { beforeEach, expect, test, vi } from 'vitest';
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
@@ -157,12 +157,19 @@ test('a card that stays in a hand is the same object, and one that leaves is gon
   say(started(0));
   hands.show(game());
   const [played, kept] = [hands.find(0), hands.find(1)];
+  const freed = vi.spyOn(played!, 'dispatchEvent');
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   expect(played!.parent).toBe(cards);
   const move = recorded.moves.findIndex(({ state }) => !state.hands[0]!.includes(0));
   for (let i = 1; i <= move; i++) say({ type: 'gameEvents', events: recorded.moves[i]!.events });
   hands.show(game());
   expect(hands.find(0)).toBeUndefined();
   expect(played!.parent).toBeNull();
+  // Later, or a restart would take the shaders with the last card, and build them again.
+  expect(freed).not.toHaveBeenCalledWith({ type: 'dispose' });
+  vi.advanceTimersByTime(2000);
+  expect(freed).toHaveBeenCalledWith(expect.objectContaining({ type: 'dispose' }));
   expect(hands.find(1)).toBe(kept);
   const held = game().state.hands.flat().map((order) => hands.find(order)!);
   expect(held.every((card) => card.parent === cards)).toBe(true);
@@ -205,6 +212,8 @@ test('the scene has the same cards in the same order, whether you watched or cam
 const picturesOf = (card: Mesh): Material[] => [card.material].flat();
 
 test('another game replaces every card, even with the same number, and keeps the pictures while the variant is the same', () => {
+  vi.useFakeTimers();
+  onTestFinished(() => void vi.useRealTimers());
   const game = store();
   say(started(3));
   hands.show(game());
@@ -218,7 +227,12 @@ test('another game replaces every card, even with the same number, and keeps the
   const { state, shown } = game();
   const face = { suitIndex: (shown[order]!.suitIndex + 1) % 5, rank: shown[order]!.rank };
   const other = { ...game(), metadata: { ...game().metadata }, state, shown: { ...shown, [order]: face } } as Game;
+  const gone: unknown[] = [];
+  for (const thing of cards.children.slice(2)) thing.addEventListener('dispose' as never, () => gone.push(thing));
+  const old = cards.children.slice(2);
   hands.show(other);
+  vi.advanceTimersByTime(2000);
+  expect(new Set(gone)).toEqual(new Set(old)); // Three.js would keep them for as long as their materials.
   expect(hands.find(order)).not.toBe(before);
   expect(picturesOf(hands.find(order)!)[0]).not.toBe(picturesOf(before)[0]);
   expect(before.parent).toBeNull();

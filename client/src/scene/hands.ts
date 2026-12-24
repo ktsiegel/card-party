@@ -7,7 +7,7 @@ import type { Layout } from './layout';
 import { makePatches } from './patches';
 import type { GameScene } from './scene';
 import { TABLE_TOP } from './setting';
-import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
+import { ON_TABLE, retire, seededRandom, UNREFLECTED } from './shared';
 import type { TableView } from './table-view';
 import { hewnBeam } from './wood';
 
@@ -71,7 +71,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   group.add(lights, shadows);
 
   function clear(): void {
-    group.remove(...rails, ...held.values());
+    for (const mesh of [...rails, ...held.values()]) retire(mesh);
     for (const { geometry } of rails) geometry.dispose();
     rails = [];
     held.clear();
@@ -132,13 +132,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
 
   return {
     show(next) {
-      if (next?.variant !== game?.variant) {
-        cards?.dispose();
-        cards = next && makeCards(next.variant);
-      }
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
       if (next?.metadata !== game?.metadata) {
         clear();
+        if (next?.variant !== game?.variant) {
+          cards?.dispose();
+          cards = next && makeCards(next.variant);
+        }
         if (next) setUp(next);
       }
       game = next;
@@ -148,7 +148,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       const yours = new Set<number>(state.hands[you]);
       for (const [order, card] of held) {
         if (inHand.has(order)) continue;
-        group.remove(card);
+        retire(card);
         held.delete(order);
       }
       // In the order of the deck, so that the scene is the same whether you watched or came back.
