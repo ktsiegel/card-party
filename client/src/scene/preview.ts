@@ -2,6 +2,7 @@
 import { addVariant, getDefaultMetadata, type KnownCardIdentity, type NumPlayers, variantRulesSchema } from '@hanabi-live/game';
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
+import { makePinchZoom } from '../pinch-zoom';
 import { startStage } from '../stage';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
@@ -11,18 +12,37 @@ import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { startScene } from './scene';
+import { seededRandom } from './shared';
 import { makeTablePieces } from './table-pieces';
 import { makeTableView } from './table-view';
 
-/** The first cards of a rainbow game, with no more to it than what is drawn here needs. */
-function sampleGame(players: number): Game {
+/** A rainbow game with no more to it than what is drawn here needs. */
+function sampleGame(players: number, deck: KnownCardIdentity[]): Game {
   const variant = addVariant(variantRulesSchema.parse(recorded.rules));
   const size = players < 4 ? 5 : 4;
   const hands = Array.from({ length: players }, (_, player) => Array.from({ length: size }, (_, i) => player * size + i));
   // Yours are missing, as from the server.
-  const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, { suitIndex: (order * 3) % 5, rank: ((order * 7 + (order >> 2)) % 5) + 1 }]));
+  const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, deck[order]]));
   const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
-  return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state: { hands }, shown } as unknown as Game;
+  const state = { hands, playStacks: [[], [], [], [], []], hole: [], deck: [], cardsRemainingInTheDeck: 50 - players * size };
+  return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
+}
+
+/** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
+function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
+  const { hands, playStacks, cardsRemainingInTheDeck: left } = game.state;
+  const fits = (order: number): boolean => deck[order]!.rank === playStacks[deck[order]!.suitIndex]!.length + 1;
+  const order = hands[player]!.find((each) => kind === 'discard' || fits(each) === (kind === 'play'));
+  if (order === undefined) return undefined;
+  const drawn = left ? [50 - left] : [];
+  const state = {
+    ...game.state,
+    hands: hands.map((hand, i) => (i === player ? [...hand.filter((each) => each !== order), ...drawn] : hand)),
+    playStacks: playStacks.map((stack, i) => (kind === 'play' && i === deck[order]!.suitIndex ? [...stack, order] : stack)),
+    cardsRemainingInTheDeck: left - drawn.length,
+  } as unknown as Game['state'];
+  const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
+  return { game: { ...game, state, shown }, order };
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -38,33 +58,66 @@ if (stage) {
   const players = Number(/[2-5]/.exec(location.search)?.[0] ?? 4);
   const table = makeTableView(view);
   table.show(players);
-  const game = sampleGame(players);
+  // Three ones, two each of the next, and a single five, in an order that is always the same.
+  const random = seededRandom(4);
+  const deck = Array.from({ length: 50 }, (_, i) => ({ suitIndex: i % 5, rank: [1, 1, 1, 2, 2, 3, 3, 4, 4, 5][Math.floor(i / 5)], at: random() }))
+    .sort((a, b) => a.at - b.at) as unknown as KnownCardIdentity[];
+  let game = sampleGame(players, deck);
   const { variant } = game;
-  const hands = makeHands(view, table);
   const cards = makeCards(variant);
-  hands.show({ game, cards });
-  // A click plays the next card of the variant, with its firework, or starts again with a neutral one.
-  const deck = Array.from({ length: 25 }, (_, i) => ({ suitIndex: i % 5, rank: Math.floor(i / 5) + 1 }) as KnownCardIdentity);
   const fireworks = makeFireworks(view);
-  const pieces = makeTablePieces(variant, cards);
-  view.cards.add(pieces.group);
-  let played = 0;
-  const showPieces = (): void => {
-    const playStacks = variant.suits.map((_, suit) => deck.flatMap((card, i) => (i < played && card.suitIndex === suit ? i : [])));
-    pieces.show({ state: { playStacks: playStacks as never, cardsRemainingInTheDeck: 50 - played * 2 }, shown: deck }, table.layout);
-  };
-  canvas.addEventListener('click', () => {
-    played = (played + 1) % 26;
-    const card = deck[played - 1];
-    if (card) fireworks.launch(variant, card.suitIndex, card.rank);
-    else fireworks.launchNeutral();
-    showPieces();
-  });
-  // B plays a wrong card, or starts again after the third. The bomb's step comes after the fireworks'.
   // Animals for the wreckage to go round come with C43.
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });
   view.effects.add(bomb.group);
-  addEventListener('keydown', ({ key }) => key === 'b' && (bomb.strikes === STRIKES ? bomb.show(0) : bomb.strike()));
+  const pieces = makeTablePieces(variant, cards);
+  view.cards.add(pieces.group);
+  const failed = new Set<number>();
+  /** Wrong cards that have landed, and the bomb doesn't know of yet. */
+  let strikes = 0;
+  const hands = makeHands(view, table, (order) => {
+    showPieces();
+    const { suitIndex } = deck[order]!;
+    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
+    if (failed.delete(order)) strikes++;
+  });
+  const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
+  let turn = 0;
+  function restart(): void {
+    turn = strikes = 0;
+    failed.clear();
+    game = sampleGame(players, deck);
+    bomb.show(0);
+    hands.show({ game, cards });
+    showPieces();
+  }
+  /** The next player who can makes this move, or the game starts again. */
+  function next(kind: 'play' | 'fail' | 'discard'): void {
+    if (bomb.strikes === STRIKES) return restart();
+    for (let i = 0; i < players; i++) {
+      const taken = takeTurn(game, turn++ % players, deck, kind);
+      if (!taken) continue;
+      game = taken.game;
+      if (kind === 'fail') failed.add(taken.order);
+      hands.show({ game, cards });
+      return showPieces();
+    }
+    if (kind === 'play') return next('discard');
+    restart();
+  }
+  restart();
+  // A click plays the next card that fits, or discards one if none does. D discards, and B plays a wrong card, or
+  // starts again after the third. R comes back to the game, as after a lost connection.
+  canvas.addEventListener('click', () => next('play'));
+  addEventListener('keydown', ({ key }) => {
+    if (key === 'd') next('discard');
+    if (key === 'b') next('fail');
+    if (key !== 'r') return;
+    strikes += failed.size; // Those in the air don't land any more.
+    failed.clear();
+    game = { ...game, metadata: { ...game.metadata } };
+    hands.show({ game, cards });
+    showPieces();
+  });
   let shown: Layout | undefined;
   view.onFrame((frame) => {
     if (table.layout !== shown) {
@@ -72,9 +125,15 @@ if (stage) {
       showPieces();
     }
     shown = table.layout;
+    if (strikes && !hands.moving) {
+      strikes--;
+      bomb.strike();
+    }
     bomb.update(frame);
     view.camera.position.add(bomb.shake);
   });
+  const find = (id: string) => document.querySelector<HTMLElement>(id)!;
+  makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, bomb, fireworks });
+  Object.assign(window, { stage, view, table, hands, bomb, fireworks, next });
 }
