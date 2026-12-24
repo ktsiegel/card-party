@@ -1,17 +1,19 @@
-import { AdditiveBlending, Group, MathUtils, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
-import { exp, smoothstep, uniform, uv, vec3 } from 'three/tsl';
-import { type Frame, TABLE_TOP } from '../setting';
+import { AdditiveBlending, Group, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
+import { exp, positionGeometry, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { type Frame, type Setting, TABLE_TOP } from '../setting';
 import { seededRandom, time, UNREFLECTED } from '../shared';
 import { makeBody } from './body';
+import { type Around, makeExplosion } from './explosion';
 import { makeFountain, makeSmoke } from './particles';
 
 /** How much of the fuse is left after 0, 1, 2 and 3 wrong cards. The last bit is inside the collar. */
 const FUSE = [1, 0.4, 0.15, 0.04] as const;
 /** This many wrong cards end the game. */
 export const STRIKES = 3;
-/** Seconds for the fuse to burn to its next length. */
+/** Seconds for the fuse to burn to its next length, and for the bomb to swell before it goes off. */
 const BURN = 1;
-/** Longer than any smoke lasts, in seconds. */
+const BEAT = 0.75;
+/** Seconds after which nothing moves or glows any more. */
 const LONG_AGO = 99;
 const SPARKS = 34;
 const PUFFS = 9;
@@ -19,18 +21,44 @@ const PUFFS = 9;
 export interface Bomb {
   group: Group;
   readonly strikes: number;
-  /** Stands it on the table. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
+  /** True from the moment that the table breaks. */
+  readonly exploded: boolean;
+  /** How far the blast shakes the camera at the moment. */
+  readonly shake: Vector3;
+  /** Stands it on the table. Call it before the first frame, and once after the table or this spot has changed. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
   place(spot: { x: number; z: number; size: number }): void;
-  /** Plays a wrong card: the fuse burns down to its next length. */
+  /**
+   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once the card has come
+   * to rest, as everything flies from where it lies then.
+   */
   strike(): void;
-  /** Shows a number of wrong cards at once, as after a reconnect. 0 starts again. */
+  /**
+   * Shows a number of wrong cards at once, as after a reconnect. 0 starts again. Nothing happens if it is
+   * the number already, so it may be called as often as you like.
+   */
   show(strikes: number): void;
   /** Called every frame, after `place`. */
   update(frame: Frame): void;
 }
 
-export function makeBomb(): Bomb {
-  const { body, cut, fuseEnd } = makeBody();
+/** A dark sheet over the whole picture. */
+function makeVeil() {
+  const dark = uniform(0);
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthTest: false, depthWrite: false });
+  material.vertexNode = vec4(positionGeometry.xy, 0, 1);
+  material.colorNode = vec4(vec3(0.002, 0.003, 0.009), dark);
+  const veil = new Mesh(new PlaneGeometry(2, 2), material);
+  veil.renderOrder = 100;
+  veil.frustumCulled = false;
+  veil.layers.set(UNREFLECTED);
+  veil.userData = { dark };
+  return { veil, dark };
+}
+
+export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Around): Bomb {
+  const { body, collar, heat, cut, fuseEnd } = makeBody();
+  const explosion = makeExplosion(setting, around);
+  const { veil, dark } = makeVeil();
 
   // At the tip: a fountain of small sparks for as long as the fuse burns, and its glow.
   const tip = uniform(new Vector3());
@@ -56,10 +84,21 @@ export function makeBomb(): Bomb {
   const smoke = makeSmoke(PUFFS, sinceStrike);
 
   const group = new Group();
-  group.add(body, fountain.mesh, glow, light, smoke.mesh);
+  group.add(body, fountain.mesh, glow, light, smoke.mesh, explosion.group, veil);
 
+  const shake = new Vector3();
   let size = 1;
   let strikes = 0;
+  let exploded = false;
+  /** The pieces are ready to fly. */
+  let prepared = false;
+  /** The wreck should show, but isn't ready. */
+  let waiting = false;
+  /**
+   * When this is 2, the pieces are made and drawn once, still in their places, so that the blast doesn't have to
+   * wait for that. The next frame clears them.
+   */
+  let warmUp = 2;
   /** The share of the fuse that was left at the last wrong card. */
   let before = 1;
   const burnt = (): number => Math.min(1, sinceStrike.value / BURN);
@@ -69,10 +108,17 @@ export function makeBomb(): Bomb {
     get strikes() {
       return strikes;
     },
+    get exploded() {
+      return exploded;
+    },
+    shake,
     place(spot) {
       size = spot.size;
       body.position.set(spot.x, TABLE_TOP, spot.z);
       body.scale.setScalar(size);
+      // Everything else may have moved too, so the pieces have to be worked out again.
+      if (!exploded) prepared = false;
+      warmUp = 2;
     },
     strike() {
       if (strikes === STRIKES) return;
@@ -89,11 +135,50 @@ export function makeBomb(): Bomb {
     },
     show(next) {
       // Nothing here may fail, as that would stop the whole picture.
-      strikes = MathUtils.clamp(Math.trunc(next) || 0, 0, STRIKES);
+      const count = MathUtils.clamp(Math.trunc(next) || 0, 0, STRIKES);
+      if (count === strikes) return;
+      strikes = count;
+      prepared = false;
+      explosion.clear();
       sinceStrike.value = LONG_AGO;
     },
     update({ seconds, delta, still }) {
+      if (strikes < STRIKES && warmUp > 0) {
+        if (warmUp === 2) {
+          explosion.prepare(collar, body.position);
+          explosion.show(-1);
+        } else explosion.clear();
+        warmUp--;
+      }
       sinceStrike.value += delta;
+      /** Seconds since the blast, negative before it. */
+      const age = strikes < STRIKES ? -LONG_AGO : sinceStrike.value - BURN - BEAT;
+      if (strikes === STRIKES) {
+        if (!prepared) explosion.prepare(collar, body.position);
+        prepared = true;
+        explosion.workAhead(waiting ? 25 : 5);
+      }
+      exploded = age >= 0;
+      body.visible = !exploded;
+      // After a reconnect, the table is gone at once, and the wreck follows when it's ready.
+      const jump = still || sinceStrike.value >= LONG_AGO;
+      waiting = exploded && jump && !explosion.ready;
+      if (waiting) explosion.vanish();
+      else if (exploded) explosion.show(jump ? LONG_AGO : age);
+      // With reduced motion, the picture fades to dark before the blast, and back once the wreck is ready.
+      if (!exploded) dark.value = still ? Math.max(0, 1 + age / BEAT) : 0;
+      else if (!waiting) dark.value = Math.max(0, dark.value - delta / BEAT);
+      veil.visible = dark.value > 0;
+      const jolt = still || !exploded ? 0 : 0.13 * Math.exp(-age * 4.5);
+      shake.set(Math.sin(age * 47) * jolt, Math.sin(age * 61 + 1) * jolt, 0);
+
+      // The tense moment: it ducks, then swells and trembles, glowing from within.
+      const tense = still ? 0 : MathUtils.clamp(1 + age / BEAT, 0, 1);
+      const swell = tense * tense * 0.3 - Math.sin(Math.min(1, tense * 2.5) * Math.PI) * 0.1;
+      heat.value = tense ** 3;
+      body.rotation.z = Math.sin(tense * 41) * 0.05 * tense;
+      body.scale.set(size * (1 + swell * 0.8), size * (1 + swell), size * (1 + swell * 0.8));
+
       const burn = burnt();
       const length = lengthNow();
       cut(length);
