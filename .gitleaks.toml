@@ -1,0 +1,7 @@
+# The secret scan in the Dockerfile uses Gitleaks' own rules. This only lets through the made-up
+# token of the tests, and the wrong forms of it in messages/examples.json.
+[extend]
+useDefault = true
+
+[[allowlists]]
+regexes = ['''^(0123456789abcdef0123456789abcde(f0?)?|0123456789ABCDEF0123456789ABCDEF)$''']
