@@ -14,7 +14,7 @@
       <div>
         <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
         <button id="how" type="button" aria-haspopup="dialog" hidden>Rules <small></small></button>
-        <button id="leave" type="button" hidden>Back to start</button>
+        <button id="leave" type="button" hidden>Exit game</button>
         <button id="feedback-game" class="feedback" type="button" aria-label="Send feedback" aria-haspopup="dialog" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
         </button>
@@ -85,11 +85,14 @@
       <button type="button" aria-describedby="swapped">Play</button>
       <button type="button" aria-describedby="swapped">Discard <small></small></button>
     </div>
-    <dialog id="ending" aria-labelledby="ending-how" aria-describedby="ending-score ending-note">
+    <dialog id="ending" aria-labelledby="ending-how" aria-describedby="ending-score ending-note" closedby="closerequest">
       <h2 id="ending-how" tabindex="-1" autofocus></h2>
       <p id="ending-score"><b></b><span></span></p>
       <p id="ending-note"></p>
-      <button type="button">Back to start</button>
+      <div>
+        <button id="ending-close" type="button">Close</button>
+        <button id="play-again" type="button">Play again</button>
+      </div>
     </dialog>
     <p id="message" role="alert" hidden></p>
     <div id="loading" role="progressbar" aria-label="Loading the table"><span>Loading the table…</span><div><i></i></div></div>

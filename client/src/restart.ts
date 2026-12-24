@@ -1,4 +1,4 @@
-// The Restart button, its "Are you sure?" with the way back to the lobby, and who chose which. index.html has the elements, and style.css their style.
+// The Restart button, "Play again" at the end of a game, Restart's "Are you sure?" with the way back to the lobby, and who chose which. index.html has the elements, and style.css their style.
 
 import type { Connection, Game, View } from './connection.ts';
 
@@ -13,11 +13,12 @@ const PROBLEMS = {
 
 /**
  * Lets any player restart the current game or take everyone back to the lobby, but only after a Yes. Then `note` tells
- * everyone who did.
+ * everyone who did. `again` restarts without asking, as it only shows once the game is over.
  */
 export function showRestart(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
   button: HTMLElement,
+  again: HTMLElement,
   dialog: HTMLDialogElement,
   note: HTMLElement,
 ): void {
@@ -59,13 +60,18 @@ export function showRestart(
     button.hidden = !now;
   }
 
+  function ask(type: keyof typeof PROBLEMS): void {
+    waiting = game && connection.send({ type, game: game.number }) ? type : undefined;
+    if (!waiting) say('You’re not connected right now. Try again in a moment.');
+  }
+
   button.addEventListener('click', () => dialog.showModal());
+  again.addEventListener('click', () => ask('restart'));
   find('no').addEventListener('click', () => dialog.close());
   for (const [id, type] of [['yes', 'restart'], ['lobby', 'returnToLobby']] as const) {
     find(id).addEventListener('click', () => {
       dialog.close();
-      waiting = game && connection.send({ type, game: game.number }) ? type : undefined;
-      if (!waiting) say('You’re not connected right now. Try again in a moment.');
+      ask(type);
     });
   }
   connection.subscribe(update);

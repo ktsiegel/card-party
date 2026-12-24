@@ -362,7 +362,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
-  showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
+  showRestart({ ...now, send: connection.send }, find('restart'), find('play-again'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();
