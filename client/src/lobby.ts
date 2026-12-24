@@ -53,7 +53,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const seats = Array.from({ length: MAX_PLAYERS }, () => element('li'));
   find('#seats').append(...seats);
   const animals = avatarSchema.options.map((animal) => {
-    const button = element('button', ANIMALS[animal]);
+    const button = element('button', picture(animal), ANIMALS[animal]);
     button.setAttribute('type', 'button');
     button.addEventListener('click', () => {
       if (button.getAttribute('aria-disabled') !== 'true') {
@@ -172,6 +172,13 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   update();
 }
 
+/** A place for an animal's picture. They are all in one file, side by side in the order of `avatarSchema`. */
+function picture(animal: Animal): HTMLElement {
+  const place = element('span');
+  place.style.setProperty('--nth', `${avatarSchema.options.indexOf(animal)}`);
+  return place;
+}
+
 /** Only changes what is new, so that a screen reader says just that. */
 function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: number): void {
   // After a minute away, someone's place is open. They get it back if they return in time.
@@ -183,8 +190,13 @@ function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: nu
   }
   seat.dataset.shown = shown;
   seat.className = !player ? 'open' : [i === yours && 'you', !player.connected && 'away'].filter(Boolean).join(' ');
-  // The animal's own place, for C43.
-  const stand = element('div', player ? ANIMALS[player.avatar] : '');
+  const stand = element('div');
+  if (player) {
+    const animal = picture(player.avatar);
+    animal.setAttribute('role', 'img');
+    animal.setAttribute('aria-label', ANIMALS[player.avatar]);
+    stand.append(animal);
+  }
   // `bdi` keeps a right-to-left name from reordering the rest.
   const name = player ? element('p', element('bdi', player.name), element('small', tags.join(', '))) : element('p', 'Open');
   seat.replaceChildren(stand, name);

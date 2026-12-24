@@ -97,7 +97,7 @@ test("the name of the player whose turn it is glows, and only what changed is wr
   expect(written).toMatchObject([{ text: 'Ana', color: ben!.color }, { text: 'Ben', color: ana!.color }]);
 });
 
-test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343], [1280, 800]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
+test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343], [1024, 600], [1280, 800], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
   const camera = new PerspectiveCamera(50, width / height);
   const animals = new Group();
   new Scene().add(animals);
@@ -128,6 +128,13 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343
       expect(names).toHaveLength(players);
       names.forEach((name, i) => {
         expect(name.left > 0 && name.right < width && name.top > 0, `${players} players, place ${i}: on screen`).toBe(true);
+        // At the sides, the turns and the clue history end at 28% of the window's height, and at least at 11rem. Between
+        // them, giving a clue ends at 148 pixels.
+        if (height > 500 && width > height && i) {
+          const atSide = name.left < 316 || name.right > width - 316;
+          expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? 16 + Math.max(0.28 * height, 160) : 148);
+          expect(labels[i]!.position.x, 'above their animal').toBe(layout.players[i]!.x);
+        }
         for (const other of names.slice(i + 1)) {
           expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top, `${players} players, place ${i}: off the other names`).toBe(true);
         }

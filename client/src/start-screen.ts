@@ -59,12 +59,19 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
   /** The connection dropped while waiting. */
   let unanswered = false;
 
+  /** Not on a phone: only a tap brings up the keyboard there, and may not if the field has the focus already. */
+  function focus(field: 'name' | 'code'): void {
+    if (!matchMedia('(pointer: coarse)').matches) {
+      fields[field].focus();
+    }
+  }
+
   function say(text: string, field?: 'name' | 'code'): void {
     note.textContent = text;
     fields.name.setAttribute('aria-invalid', `${field === 'name'}`);
     fields.code.setAttribute('aria-invalid', `${field === 'code'}`);
     if (field) {
-      fields[field].focus();
+      focus(field);
     }
     // Not `disabled`, which would lose the keyboard's place.
     const busy = waiting || connection.view().status !== 'connected';
@@ -105,7 +112,7 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
       say(problem ?? (dropped || (visiting ? `If you join or create a room, you give up your place in room ${code}.` : '')), field);
       unanswered = false;
       if (appears && !fields.name.value) {
-        fields.name.focus();
+        focus('name');
       }
     }
   }

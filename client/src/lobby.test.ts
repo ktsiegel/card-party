@@ -12,6 +12,7 @@ class FakeElement {
   value = '';
   open = false;
   readonly dataset = {};
+  readonly style = { setProperty: vi.fn() };
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
   click = () => {};
@@ -68,7 +69,12 @@ const address = { hash: '', origin: 'https://hanabi.test', pathname: '/' };
 const startOver = vi.fn();
 const part = (selector: string) => parts.get(selector)!;
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
-const seats = () => (part('#seats').children as FakeElement[]).map((seat) => seat.textContent.replace(/\s+/g, ' '));
+/** What a screen reader says for each place: the name of the animal's picture, and then the text. */
+const seats = () =>
+  (part('#seats').children as FakeElement[]).map((seat) => {
+    const [picture] = (seat.children[0] as FakeElement).children as FakeElement[];
+    return `${picture?.getAttribute('aria-label') ?? ''} ${seat.textContent}`.trim().replace(/\s+/g, ' ');
+  });
 const animal = (label: string) =>
   (part('#animals div').children as FakeElement[]).find((button) => button.attributes.get('aria-label') === label)!;
 
@@ -117,6 +123,8 @@ test('shows who is in, and changes as they come and go', () => {
   expect([lobby.hidden, part('h1 b').textContent]).toEqual([false, 'H7KM2X']);
   expect(part('h1').focus).toHaveBeenCalledOnce();
   expect(seats()).toEqual(['Fox Ana You, Host', 'Open', 'Open', 'Open', 'Open']);
+  // The last picture of the nine.
+  expect((animal('Fox').children[0] as FakeElement).style.setProperty).toHaveBeenCalledWith('--nth', '8');
   const [first] = (part('#seats').children[0] as FakeElement).children;
   say(room(0, [ana, ben, cleo]));
   expect(seats()).toEqual(['Fox Ana You, Host', 'Bear <b>Ben</b>', 'Dog Cleo Away', 'Open', 'Open']);
@@ -198,7 +206,7 @@ test('makes way for the game', () => {
 
 test('the host picks a variant, and the others see it', () => {
   const variants = VARIANT_GROUPS.flatMap((group) => group.variants);
-  expect(variants).toHaveLength(62);
+  expect(variants).toHaveLength(63);
   for (const { recipe, line } of variants) {
     expect(line, recipe).not.toBe('');
     expect(clientMessageSchema.safeParse({ type: 'chooseVariant', variant: recipe }).success).toBe(true);
@@ -213,18 +221,18 @@ test('the host picks a variant, and the others see it', () => {
   const names = () => options().map(({ children }) => (children[0] as FakeElement).textContent);
   expect([part('#rules-title').textContent, part('#variant b').textContent]).toEqual(['Variant', 'No Variant']);
   part('#variant').click();
-  expect([list.open, options().length]).toEqual([true, 62]);
+  expect([list.open, options().length]).toEqual([true, 63]);
   expect(options()[0]!.focus).toHaveBeenCalledOnce();
   part('#variant-list').scrollTop = 300;
   part('#find').value = ' Rainbow  sixth';
   part('#find').click(); // Stands for typing.
-  expect(names()).toEqual(['Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
+  expect(names()).toEqual(['Rainbow', 'Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
   expect(part('#variant-list').scrollTop).toBe(0);
   part('#find').value = 'rainbow?';
   part('#find').click();
   expect([names(), part('#none').textContent]).toEqual([[], 'No variant matches. Try a shorter word.']);
   part('#variant').click();
-  expect([options().length, part('#none').textContent]).toEqual([62, '']);
+  expect([options().length, part('#none').textContent]).toEqual([63, '']);
   options().find(({ textContent }) => textContent.startsWith('Duck'))!.click();
   expect([list.open, sent]).toEqual([false, [{ type: 'chooseVariant', variant: 'r-y-g-b-p_duck' }]]);
 
