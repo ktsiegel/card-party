@@ -1,5 +1,5 @@
 import { gameEventSchema, getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
-import { type BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, type Sprite, Vector3 } from 'three/webgpu';
+import { type BufferGeometry, InstancedMesh, type Material, Matrix4, Mesh, Sprite, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import curated from '../../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
@@ -55,7 +55,7 @@ const setUp = (variant: Game['variant']) => {
   return { variant, cards, pieces: makeTablePieces(variant, cards) };
 };
 /** What can be seen on the table: how many cards lie in each place, and what is on top. */
-function seen({ variant, cards, pieces }: ReturnType<typeof setUp>) {
+function seen({ variant, cards, pieces }: ReturnType<typeof setUp>, layout = LAYOUT) {
   const parts = pieces.group.children;
   const [covered, empty] = parts.filter((part) => part instanceof InstancedMesh);
   const places = ({ count, instanceMatrix }: InstancedMesh) =>
@@ -67,12 +67,12 @@ function seen({ variant, cards, pieces }: ReturnType<typeof setUp>) {
   const [under, outlines] = [places(covered!), places(empty!)];
   const tops = parts.filter((part): part is Mesh => part instanceof Mesh && !(part instanceof InstancedMesh) && part.visible);
   const stacks = variant.suits.map((_, suit) => {
-    const place = onStack(LAYOUT, variant, suit, 1);
+    const place = onStack(layout, variant, suit, 1);
     const top = tops.filter(({ position }) => near([position], place));
     const face = variant.ranks.find((rank) => top[0] && String(materials(cards.make({ suitIndex: suit, rank } as never))) === String(materials(top[0])));
     return { cards: near(under, place) + top.length, face, outline: near(outlines, place) };
   });
-  const pile = onPile(LAYOUT, 1);
+  const pile = onPile(layout, 1);
   expect(under.length + tops.length).toBe(near(under, pile) + stacks.reduce((sum, stack) => sum + stack.cards, 0));
   return { pile: near(under, pile), written, outline: near(outlines, pile), stacks };
 }
@@ -137,6 +137,21 @@ test('the card on top is the last one played, whatever its number', () => {
   const shown = { 3: { suitIndex: 4, rank: 5 }, 9: { suitIndex: 4, rank: 4 }, 1: { suitIndex: 0, rank: 1 } } as const;
   table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT);
   expect(seen(table)).toEqual(expected(30, [1, 0, 0, 0, 2], [1, undefined, undefined, undefined, 4]));
+});
+
+test('a new number reaches the graphics card, and all moves with the layout', () => {
+  const table = setUp(getVariantByRecipe('r-y-g-b-p'));
+  const number = table.pieces.group.children.find((part) => part instanceof Sprite)!;
+  const stacks = [[], [], [], [], []];
+  table.pieces.show(made(stacks, 20), LAYOUT);
+  const { version } = number.material.map!;
+  for (const layout of [LAYOUT, layoutFor(0.46, 3)]) {
+    table.pieces.show(made(stacks, 19), layout);
+    expect(seen(table, layout)).toEqual(expected(19, [0, 0, 0, 0, 0]));
+    const { x, z } = number.position;
+    expect({ x, z }).toEqual(layout.pile);
+  }
+  expect(number.material.map!.version).toBeGreaterThan(version);
 });
 
 test('says only what the server said', () => {
