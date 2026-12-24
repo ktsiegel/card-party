@@ -183,6 +183,40 @@ body {
   /* Clicks beside the panels reach the picture. */
   pointer-events: none;
 }
+#clues-left {
+  position: fixed;
+  bottom: 1.25rem;
+  left: 1.25rem;
+  font-size: 0.8125rem;
+  line-height: 1;
+  text-shadow: 0 0 0.4rem #060b1a;
+  pointer-events: none;
+}
+#clues-left b {
+  font-size: 1.75rem;
+}
+#clues-left div {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.4rem;
+}
+/* Small paper lanterns, dark once spent. */
+#clues-left i {
+  box-sizing: border-box;
+  width: 0.6rem;
+  height: 0.85rem;
+  border: 1px solid #ffb45c;
+  border-radius: 40%;
+  opacity: 0.45;
+}
+#clues-left :is(.lit, .half) {
+  background: #ffb45c;
+  box-shadow: 0 0 0.4rem #ff8a2c;
+  opacity: 1;
+}
+#clues-left .half {
+  background: linear-gradient(90deg, #ffb45c 50%, transparent 50%);
+}
 #discards,
 #turns {
   box-sizing: border-box;
@@ -320,6 +354,9 @@ body {
     right: 0.75rem;
     max-height: calc(43dvh - 1rem);
   }
+  #clues-left {
+    left: 0.75rem;
+  }
   #discards {
     --card: 2rem;
   }
@@ -338,6 +375,13 @@ body {
 }
 /* Small windows, where the heading of the clue history (C46) goes in the top right corner. */
 @media (max-width: 780px), (max-height: 500px) {
+  /* Clear of the end of the game, on a phone held sideways. */
+  #clues-left div {
+    gap: 0.15rem;
+  }
+  #clues-left i {
+    width: 0.45rem;
+  }
   #turns {
     align-self: end;
   }

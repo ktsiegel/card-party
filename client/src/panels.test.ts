@@ -15,6 +15,7 @@ vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }))
 /** The little of the DOM that the panels use. It has no way to read HTML, so using one fails. */
 class FakeElement {
   hidden = true; // As in index.html.
+  className = '';
   scrollTop = 0;
   readonly scrollHeight = 500;
   clientHeight = 100;
@@ -66,13 +67,13 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
 function open() {
-  const [discards, turns, list] = [new FakeElement('div'), new FakeElement('details'), new FakeElement('ol')];
+  const [discards, turns, list, clues] = [new FakeElement('div'), new FakeElement('details'), new FakeElement('ol'), new FakeElement('div')];
   discards.append(new FakeElement('div'));
   turns.append(list);
   const connection = connect('wss://hanabi.test/socket');
-  showPanels(connection, discards as never, turns as never);
+  showPanels(connection, discards as never, turns as never, clues as never);
   enter();
-  return { connection, discards, turns, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
+  return { connection, discards, turns, clues, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
 }
 
 beforeEach(() => {
@@ -111,26 +112,27 @@ function expected(count: number) {
       'identity' in event && event.identity ? [[event.order as number, event.identity]] : [],
     ),
   );
-  const { discarded, misplayed } = recorded.moves[count]!.state;
+  const { discarded, misplayed, clueTokens } = recorded.moves[count]!.state;
   const gone = [...discarded, ...misplayed]
     .map((order) => cards.get(order)!)
     .sort((a, b) => a.suitIndex - b.suitIndex || a.rank - b.rank);
   return {
     discards: `Discards: ${gone.map(({ suitIndex, rank }) => `${SUITS[suitIndex]} ${rank}`).join(', ') || 'none'}`,
     turns: count,
+    clues: `${clueTokens} of 8 clues left`,
   };
 }
 
-test('both panels are right after every move, and after a reconnect', () => {
-  const { connection, discards, turns, lines } = open();
-  expect([discards.hidden, turns.hidden]).toEqual([true, true]);
+test('the panels are right after every move, and after a reconnect', () => {
+  const { connection, discards, turns, clues, lines } = open();
+  expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
   say(start(moves.slice(0, 1)));
-  expect([discards.hidden, turns.hidden]).toEqual([false, false]);
+  expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([false, false, false]);
   for (let move = 0; move < moves.length; move++) {
     if (move > 0) {
       say({ type: 'gameEvents', events: moves[move]! });
     }
-    expect({ discards: discards.text, turns: lines().length }).toEqual(expected(move));
+    expect({ discards: discards.text, turns: lines().length, clues: clues.text }).toEqual(expected(move));
   }
   expect(discards.text).toMatch(/^Discards: (\w+ \d, ){5}\w+ \d$/);
   const all = lines();
@@ -191,15 +193,36 @@ test('both panels are right after every move, and after a reconnect', () => {
   enter();
   say(start(moves.slice(0, 36)));
   expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(35).discards, turns: all.slice(0, 35) });
+  expect(clues.text).toBe(expected(35).clues);
   say({ type: 'gameEvents', events: moves.slice(36).flat() });
   expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(45).discards, turns: all });
 
   // A restart begins with empty panels.
   say(start(moves.slice(0, 1), { game: 8 }));
-  expect([discards.text, lines()]).toEqual(['Discards: none', []]);
+  expect([discards.text, lines(), clues.text]).toEqual(['Discards: none', [], '8 of 8 clues left']);
 
   connection.forgetSeat();
-  expect([discards.hidden, turns.hidden]).toEqual([true, true]);
+  expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
+});
+
+test('the clues left are a number and as many lit lanterns, with halves in "Clue Starved"', () => {
+  const { clues } = open();
+  const shown = () => {
+    const [number, noun, lanterns] = clues.children as [FakeElement, string, FakeElement];
+    return [clues.text, number.text + noun, lanterns.children.map((lantern) => (lantern as FakeElement).className[0] ?? '-').join('')];
+  };
+  const clue = z.array(gameEventSchema).parse([{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders: [5], clue: { type: 'rank', rank: 1 } }]);
+  say(start(moves.slice(0, 1)));
+  for (let i = 0; i < 7; i++) say({ type: 'gameEvents', events: clue });
+  expect(shown()).toEqual(['1 of 8 clues left', '1 clue left', 'l-------']);
+  say({ type: 'gameEvents', events: clue });
+  expect(shown()).toEqual(['0 of 8 clues left', '0 clues left', '--------']);
+
+  say(start(moves.slice(0, 1), { variant: { ...rules, variant: { ...rules.variant, clueStarved: true } } }));
+  expect(shown()).toEqual(['8 of 8 clues left', '8 clues left', 'llllllll']);
+  const discard = z.array(gameEventSchema).parse([{ type: 'discard', playerIndex: 0, order: 0, identity: { suitIndex: 0, rank: 1 } }]);
+  say({ type: 'gameEvents', events: [...clue, ...discard] });
+  expect(shown()).toEqual(['7.5 of 8 clues left', '7.5 clues left', 'lllllllh']);
 });
 
 test('new turns scroll into view, unless you are reading older ones', () => {
