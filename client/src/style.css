@@ -349,11 +349,11 @@ body {
   text-align: center;
 }
 #turns svg {
-  width: 1.35rem;
   padding: 0.12rem;
   /* Shows the edge of a dark suit. */
   border: 1px solid rgb(255 255 255 / 0.35);
   fill: #fff;
+  fill-rule: evenodd;
   stroke: #000;
   stroke-width: 9;
   paint-order: stroke;
@@ -413,6 +413,85 @@ body {
     right: 5.5rem;
     max-height: 100%;
   }
+}
+/* For keyboards and screen readers. The cards themselves are in the picture. */
+#hand {
+  position: fixed;
+  clip-path: inset(50%);
+}
+#card-actions {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  box-sizing: border-box;
+  min-width: 6rem;
+  padding: 0.3rem;
+  border: 1px solid rgb(255 255 255 / 0.2);
+  border-radius: 0.6rem;
+  background: #0b1226;
+  font-size: 0.875rem;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+/* Points at the card. */
+#card-actions::before {
+  position: absolute;
+  top: -0.35rem;
+  left: calc(var(--tip) - 0.35rem);
+  width: 0.7rem;
+  height: 0.7rem;
+  background: inherit;
+  content: '';
+  rotate: 45deg;
+}
+/* Where one above the other would cover the cards. */
+#card-actions.row {
+  flex-direction: row;
+  align-items: center;
+}
+#card-actions p {
+  margin: 0 0.2rem;
+  font-size: 0.75rem;
+  text-align: center;
+}
+#card-actions.row p {
+  max-width: 5.5rem;
+  white-space: normal;
+}
+#card-actions p:empty {
+  display: none;
+}
+#card-actions button {
+  min-width: 5.3rem;
+  height: 2.75rem;
+  padding: 0 0.5rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+#card-actions p + button {
+  background: #ffcf87;
+  color: #060b1a;
+  font-weight: 600;
+}
+#card-actions button[aria-disabled='true'] {
+  background: rgb(255 255 255 / 0.06);
+  color: rgb(244 234 216 / 0.65);
+  cursor: not-allowed;
+}
+#card-actions button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+#card-actions small {
+  display: block;
+  font-size: 0.6875rem;
 }
 #whole-table,
 #pinch-hint {
