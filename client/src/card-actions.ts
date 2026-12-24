@@ -146,6 +146,8 @@ export function showCardActions(
     hover(undefined);
   });
 
+  // On an iPhone or iPad, a tap makes a click only on an element with a listener of its own.
+  canvas.addEventListener('click', () => {});
   addEventListener('click', (event) => {
     const { target, clientX, clientY, pointerType } = event as PointerEvent;
     if (!open || menu.contains(target as Node) || keys.contains(target as Node)) return;
@@ -155,6 +157,9 @@ export function showCardActions(
     const again = touch && pinned && order === chosen;
     choose(again ? undefined : order, true);
   });
+
+  // A press in the popover must not move the focus, as losing it closes the popover before the click.
+  menu.addEventListener('mousedown', (event) => event.preventDefault());
 
   /** The card that a button in `keys` stands for. */
   const cardOf = (key: unknown): CardOrder | undefined => yours()[[...keys.children].indexOf(key as Element)];
