@@ -38,6 +38,10 @@ test('it waits in a hidden tab instead of catching up, and stops for a new game'
   show.update({ delta: 0.1, still: false });
   show.update({ delta: 0.1, still: false });
   expect(launch.mock.calls).toEqual([[variant, 0], [variant, 1]]);
+  show.update({ delta: 5, still: true });
+  show.update({ delta: 5, still: true });
+  expect(launch).toHaveBeenCalledTimes(2);
+  show.start(variant, 0);
   show.stop();
   show.update({ delta: 5, still: false });
   show.update({ delta: 5, still: false });

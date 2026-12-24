@@ -26,6 +26,11 @@ export function cluesFor({ state, shown, variant }: Pick<Game, 'state' | 'shown'
   });
 }
 
+export interface Giving {
+  /** While true, it only says that it's your turn, so that everyone can watch what the last move set off. */
+  hold(on: boolean): void;
+}
+
 /**
  * Opens the panel at the start of each of your turns, and only says whose turn it is on the others. `point`
  * receives the cards that the picked clue touches, or none, after every change.
@@ -34,7 +39,7 @@ export function showGiving(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
   panel: HTMLElement,
   point: (orders: readonly CardOrder[]) => void,
-): void {
+): Giving {
   const find = <Found extends HTMLElement>(selector: string) => panel.querySelector<Found>(selector)!;
   const [note, details, form] = [find('p'), find<HTMLDetailsElement>('details'), find('form')];
   const [people, options, give] = [find<HTMLFieldSetElement>('.people'), find<HTMLFieldSetElement>('.options'), find<HTMLButtonElement>('form button')];
@@ -45,6 +50,7 @@ export function showGiving(
   let picked: number | undefined;
   /** Waiting for the server, so that a second press can't send another move. */
   let sent = false;
+  let held = false;
   let radios: HTMLInputElement[] = [];
 
   /** Radio buttons, so that arrow keys work as usual. */
@@ -88,7 +94,7 @@ export function showGiving(
   function refresh(): void {
     const current = game?.state.turn.currentPlayerIndex;
     panel.hidden = current === undefined;
-    details.hidden = current !== game?.seat;
+    details.hidden = held || current !== game?.seat;
     const choices = game && !details.hidden && receiver !== undefined ? cluesFor(game, receiver) : [];
     radios.forEach((input, i) => input.classList.toggle('blocked', choices[i]?.allowed === false));
     const choice = picked === undefined ? undefined : choices[picked];
@@ -102,7 +108,8 @@ export function showGiving(
     }
     const name = (seat: number) => player(seat, game!, 'You');
     const say = (...text: (Node | string)[]) => note.replaceChildren(...text);
-    if (details.hidden) say(name(current), '’s turn');
+    if (current !== game.seat) say(name(current), '’s turn');
+    else if (held) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more');
     else if (receiver === undefined) say('Your turn. Pick a player');
     else if (!choice) say('Pick a color or number');
@@ -144,4 +151,11 @@ export function showGiving(
   };
   connection.subscribe(update);
   update();
+  return {
+    hold(on) {
+      if (on === held) return;
+      held = on;
+      refresh();
+    },
+  };
 }

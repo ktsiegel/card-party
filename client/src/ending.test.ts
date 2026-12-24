@@ -33,6 +33,7 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
+let focused: { id: string } | undefined;
 /** The rules, while someone has them open. */
 let reading: { addEventListener(name: string, listener: () => void): void } | undefined;
 
@@ -43,6 +44,7 @@ function open(game?: ServerMessage) {
     textContent: '',
     addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
   });
+  const button = { hidden: true, focus: vi.fn(), addEventListener: (_: string, listener: () => void) => listeners.set('leave', listener) };
   const parts = { h2: part(), b: part(), span: part(), '#ending-note': part(), button: part() };
   const dialog = {
     open: false,
@@ -51,7 +53,7 @@ function open(game?: ServerMessage) {
     querySelector: (selector: keyof typeof parts) => parts[selector],
   };
   const connection = connect('wss://hanabi.test/socket');
-  const show = () => showEnding(connection, dialog as never, () => connection.forgetSeat());
+  const show = () => showEnding(connection, dialog as never, button as never, () => connection.forgetSeat());
   if (game) {
     enter();
     say(game);
@@ -62,7 +64,8 @@ function open(game?: ServerMessage) {
   }
   const { h2, b, span, '#ending-note': note } = parts;
   return {
-    press: () => listeners.get('click')?.(),
+    button,
+    press: (name = 'click') => listeners.get(name)?.(),
     /** What it says, or undefined while it is hidden. */
     text: () => (dialog.open ? [h2.textContent, b.textContent + span.textContent, note.textContent] : undefined),
   };
@@ -72,7 +75,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   reading = undefined;
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: () => reading });
+  focused = undefined;
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: () => reading, get activeElement() { return focused; } });
   vi.stubGlobal('WebSocket', class {
     onmessage() {}
     onclose() {}
@@ -92,8 +96,6 @@ const HIDDEN = 'This variant hides failed plays, so the exact score isn’t show
 test.each([
   ['perfect', ['A perfect score', '25 of 25', '']],
   ['deck', ['The deck ran out', '24 of 25', '']],
-  // Five cards were played before the third strike.
-  ['strikes', ['The bomb blew up', '0 of 25', 'Three strikes, so the score is zero.']],
   // In the last round, but before everyone had a last turn.
   ['noPoints', ['No more points were possible', '29 of 30', '']],
   // 31 plays, of which two failed: not a perfect score, but seat 1 isn't told.
@@ -141,7 +143,7 @@ test('shows a game that was already over', () => {
 
 test('a new game clears it, and shows its own ending', () => {
   const { text } = open();
-  say(start(all.strikes, all.strikes.last));
+  say(start(all.noPoints, all.noPoints.last));
   expect(text()).toBeDefined();
   say(start(all.deck));
   expect(text()).toBeUndefined();
@@ -154,6 +156,18 @@ test('the button leaves, which here gives up the seat', () => {
   say(start(all.deck, all.deck.last));
   press();
   expect(text()).toBeUndefined();
+});
+
+test('after the bomb has blown up, there is only a button to leave', () => {
+  const { text, button, press } = open();
+  say(start(all.strikes));
+  expect(button.hidden).toBe(true);
+  focused = { id: 'how' }; // The rules, which it replaces.
+  say(move(all.strikes.last));
+  expect([text(), button.hidden]).toEqual([undefined, false]);
+  expect(button.focus).toHaveBeenCalledOnce();
+  press('leave');
+  expect([text(), button.hidden]).toEqual([undefined, true]);
 });
 
 test('names no cause for an ending that our server never sends', () => {

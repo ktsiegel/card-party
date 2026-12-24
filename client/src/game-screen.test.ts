@@ -8,14 +8,17 @@ import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
+import { LIFETIME } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
+  hold: vi.fn(),
+  low: vi.fn(),
   bomb: { strikes: 0, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
@@ -26,7 +29,7 @@ const { hear, bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted((
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, play, solids: () => [] }) }));
-vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange }) }));
+vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
@@ -35,7 +38,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
-vi.mock('./giving.ts', () => ({ showGiving() {} }));
+vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
@@ -43,7 +46,7 @@ vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (
 vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));
 vi.mock('./ending.ts', async (original) => ({
   ...(await original<object>()),
-  showEnding(feed: Connection, _: unknown, leave: () => void) {
+  showEnding(feed: Connection, _: unknown, __: unknown, leave: () => void) {
     [parts.ending, parts.leave] = [feed, leave];
   },
 }));
@@ -112,7 +115,7 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
-  const element = { hidden: true, querySelector: () => element, getBoundingClientRect: () => ({}) };
+  const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
@@ -472,6 +475,42 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
   window.dispatchEvent(new Event('resize'));
   step(0);
   expect(settle.mock.lastCall![0]).toMatchObject({ panels: longest });
+});
+
+test('giving a clue waits until the firework of a completed stack is out', () => {
+  say(startAt(13));
+  step(0);
+  expect(hold).toHaveBeenLastCalledWith(false);
+  say(goOn(moves[14])); // It completes a stack.
+  expect(hold).toHaveBeenLastCalledWith(true); // At once.
+  expect(low).toHaveBeenLastCalledWith('low', true);
+  step(ARRIVED);
+  step(LIFETIME - 1);
+  expect(hold).toHaveBeenLastCalledWith(true);
+  step(1);
+  expect(hold).toHaveBeenLastCalledWith(false);
+  expect(low).toHaveBeenLastCalledWith('low', false);
+
+  say(startAt(13));
+  step(0);
+  say(goOn(moves[14]));
+  step(ARRIVED);
+  say({ ...startAt(0), game: 8 } as ServerMessage);
+  expect(hold).toHaveBeenLastCalledWith(false);
+});
+
+test('a win starts with the firework of the last stack, even if another one is overdue', () => {
+  // As the last stack is that of the first suit in the recorded game, the first two change places.
+  const swapped = (list: unknown) => JSON.parse(JSON.stringify(list), (key, value) => (key === 'suitIndex' && value < 2 ? 1 - value : value));
+  say(start(recorded.rules, swapped(moves.slice(0, 40).flat())));
+  step(0);
+  say(goOn(swapped(moves[40])));
+  vi.advanceTimersByTime(ARRIVED * 1000);
+  say(goOn(swapped(moves.slice(41).flat())));
+  hear.mockClear();
+  for (let i = 0; i < 5; i++) step(1);
+  expect(launch.mock.calls.map(([, suit]) => suit).slice(0, 4)).toEqual([3, 1, 2, 3]);
+  expect(hear.mock.calls.filter(([name]) => name === 'win-music')).toHaveLength(1);
 });
 
 test('a win sets off many fireworks, but not for someone who comes back later, and a new game ends them', () => {

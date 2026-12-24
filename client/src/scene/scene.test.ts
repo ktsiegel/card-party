@@ -33,6 +33,7 @@ const makeSetting: MakeSetting = (camera) => ({
   table: [],
   landing: { water: 0, posts: [] },
   bursts: [],
+  farthest: 55,
   setQuality: ({ reflections }) => calls.push(`quality ${reflections}`),
   arrange: () => {},
   update: () => calls.push(`setting sees camera at ${camera.matrixWorld.elements[12]}`),

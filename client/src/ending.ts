@@ -1,17 +1,19 @@
-// How the game ended, and the score, over the picture. index.html has the elements and style.
+// How the game ended, and the score, over the picture. index.html has the elements, and style.css their style.
 
 import { MAX_STRIKES } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
 
 /**
  * Shows the end of the current game, and hides it when a new one starts or there is none. `leave`
- * runs when the player presses "Back to start".
+ * runs when the player presses "Back to start". The owner wants nothing over the picture once the bomb has blown up, so
+ * then there is only `button`, which does the same.
  *
  * It only reads the view. To let an animation finish first, pass a view that changes later.
  */
 export function showEnding(
   connection: Pick<Connection, 'view' | 'subscribe'>,
   dialog: HTMLDialogElement,
+  button: HTMLElement,
   leave: () => void,
 ): void {
   const find = (selector: string) => dialog.querySelector<HTMLElement>(selector)!;
@@ -23,6 +25,10 @@ export function showEnding(
       return;
     }
     shown = game;
+    // It takes the place of the rules, also for the keyboard.
+    const focused = document.activeElement?.id === 'how';
+    button.hidden = !game || !hasBlownUp(game);
+    if (focused && !button.hidden) button.focus();
     const ending = game && describe(game);
     if (!ending) {
       dialog.close();
@@ -39,17 +45,19 @@ export function showEnding(
     if (reading) reading.addEventListener('close', show, { once: true });
     else show();
   };
-  find('button').addEventListener('click', leave);
+  for (const each of [find('button'), button]) each.addEventListener('click', leave);
   connection.subscribe(update);
   update();
 }
+
+const hasBlownUp = ({ state }: Game): boolean => state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout');
 
 /**
  * How many wrong cards the players know of. "Throw It in a Hole" hides each of them until the third ends the game, so
  * `state.strikes` stays empty there.
  */
-export const strikesOf = ({ state }: Game): number =>
-  state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout') ? MAX_STRIKES : state.strikes.length;
+export const strikesOf = (game: Game): number =>
+  hasBlownUp(game) ? MAX_STRIKES : game.state.strikes.length;
 
 /**
  * Whether the game is over with the highest score of its variant. Never in "Throw It in a Hole", where nobody is told which
@@ -59,17 +67,14 @@ export const isWon = ({ state, variant }: Game): boolean =>
   !variant.throwItInAHole &&
   state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'normal' && entry.score === variant.maxScore);
 
-/** Undefined until the game is over. */
+/** Undefined until the game is over, and if the bomb ended it. */
 function describe(game: Game): { how: string; score: string; note?: string } | undefined {
   const { state, variant } = game;
   const over = state.log.find((entry) => entry.type === 'gameOver');
-  if (!over) {
+  if (!over || over.endCondition === 'strikeout') {
     return undefined;
   }
   const score = `${over.score}`;
-  if (over.endCondition === 'strikeout') {
-    return { how: 'The bomb blew up', score, note: 'Three strikes, so the score is zero.' };
-  }
   if (over.endCondition !== 'normal') {
     // Our server has no clocks, votes or "All or Nothing", so it never sends these.
     return { how: 'The game ended early', score, note: 'A game that ends early scores zero.' };

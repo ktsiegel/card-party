@@ -55,6 +55,8 @@ export interface Setting {
   landing: Landing;
   /** Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. */
   bursts: readonly number[];
+  /** How far off they may burst at most, so that nothing stands before them. */
+  farthest: number;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**

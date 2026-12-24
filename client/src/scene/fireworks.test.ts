@@ -41,10 +41,12 @@ function show(viewport: typeof LAPTOP): void {
   step(frame);
 }
 
+let setting: { bursts: number[]; farthest: number; landing: object };
+
 beforeEach(() => {
   effects = new Group();
   camera = new PerspectiveCamera();
-  const setting = { bursts: [0.38, 0.62, 0.45, 0.55], landing: { water: -0.6, posts: [] } };
+  setting = { bursts: [0.38, 0.62, 0.45, 0.55], farthest: 55, landing: { water: -0.6, posts: [] } };
   const onFrame = (added: typeof step): void => void (step = added);
   fireworks = makeFireworks({ camera, effects, setting, onFrame } as unknown as GameScene);
   frame = { seconds: 0, delta: 0.05, still: false, viewport: LAPTOP, quality: LEVELS.high };
@@ -151,6 +153,18 @@ test('bursts stay in the picture and clear of the panels', () => {
   const { to } = latest();
   expect(to.y).toBeCloseTo(camera.position.y);
   expect(Math.abs(to.clone().project(camera).x)).toBeLessThan(0.3);
+});
+
+test('it bursts no farther off than the setting allows, in the same place on the screen', () => {
+  const places = [55, 20].map((farthest) => {
+    setting.farthest = farthest;
+    for (let i = 0; i < 4; i++) launched(); // Every fourth one bursts in the same place.
+    const { to } = latest();
+    expect(to.distanceTo(camera.position)).toBeLessThanOrEqual(farthest + 0.001);
+    return to.clone().project(camera);
+  });
+  expect(places[1]!.x).toBeCloseTo(places[0]!.x);
+  expect(places[1]!.y).toBeCloseTo(places[0]!.y);
 });
 
 test('it bursts in the same place while someone is zoomed in', () => {

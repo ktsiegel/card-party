@@ -11,7 +11,10 @@ import type { Frame } from './scene/setting.ts';
 export const GAPS = [0.6, 1.1, 0.7, 0.9, 0.5, 1, 0.8];
 /** No launch comes later, in seconds. */
 export const LAST = 13;
-/** For someone who prefers reduced motion, each picture of a firework fades out before another takes its place. */
+/**
+ * For someone who prefers reduced motion, each picture of a firework fades out before another takes its place. Turning
+ * that on during the show ends it, as the pictures that are there already come too fast for that.
+ */
 export const STILL_GAP = 1.6;
 
 export interface WinShow {
@@ -23,7 +26,7 @@ export interface WinShow {
 }
 
 export function makeWinShow({ launch }: Pick<Fireworks, 'launch'>): WinShow {
-  let show: { variant: Variant; suit: number; launches: number; time: number; next: number } | undefined;
+  let show: { variant: Variant; suit: number; launches: number; time: number; next: number; still?: boolean } | undefined;
   return {
     start(variant, first) {
       show = { variant, suit: first, launches: 0, time: 0, next: 0 };
@@ -33,6 +36,8 @@ export function makeWinShow({ launch }: Pick<Fireworks, 'launch'>): WinShow {
     },
     update({ delta, still }) {
       if (!show) return;
+      if (still && show.still === false) return this.stop();
+      show.still = still;
       if (show.time >= show.next) {
         launch(show.variant, show.suit);
         show.suit = (show.suit + 1) % show.variant.suits.length;

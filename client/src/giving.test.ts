@@ -84,11 +84,11 @@ function open(game?: Game) {
   const send = vi.fn(() => true);
   const panel = new FakeElement();
   const point = vi.fn();
-  showGiving({ view: () => view, subscribe: (added) => ((listener = added), () => {}), send }, panel as never, point);
+  const { hold } = showGiving({ view: () => view, subscribe: (added) => ((listener = added), () => {}), send }, panel as never, point);
   const [people, options, give] = ['.people', '.options', 'form button'].map((name) => panel.querySelector(name)) as [FakeElement, FakeElement, FakeElement];
   const details = panel.querySelector('details');
   return {
-    panel, send, people, options, give, details,
+    panel, hold, send, people, options, give, details,
     change(changes: Partial<View>) {
       view = { ...view, ...changes };
       listener();
@@ -99,6 +99,15 @@ function open(game?: Game) {
     pointed: () => point.mock.lastCall![0] as number[],
   };
 }
+
+test('it waits while a firework is in the air', () => {
+  const { hold, change, details, note } = open(gameAfter(3));
+  hold(true);
+  change({ game: gameAfter(4) });
+  expect([details.hidden, note()]).toEqual([true, 'Your turn']);
+  hold(false);
+  expect([details.hidden, details.open, note()]).toEqual([false, true, 'Your turn. Pick a player']);
+});
 
 test('in a whole game, each of your clues shows the cards that the engine then touched, and is sent once', () => {
   let clues = 0;
