@@ -2,6 +2,23 @@
 
 My version of the cooperative card game Hanabi.
 
+## Before every merge
+
+GitHub runs no checks, as they cost money. Merge the latest `main` into the branch,
+and run this:
+
+```sh
+./check.sh
+```
+
+After a change to `Dockerfile`, or to what the server needs to run, also build the
+image and play a game in it. This needs Docker on Linux:
+
+```sh
+git archive HEAD | docker build --tag hanabi -
+node server/tests/hosting.mjs hanabi
+```
+
 ## Client
 
 The browser app is in `client/`. It needs Node 26 or later.
@@ -71,7 +88,7 @@ cd client
 npm run agreement
 ```
 
-CI doesn't run it. Run it whenever `vendor/hanabi-live` is updated.
+`check.sh` doesn't run it. Run it whenever `vendor/hanabi-live` is updated.
 
 ## Playthrough of every variant
 
@@ -89,4 +106,4 @@ npm install --no-save playwright && npx playwright install chromium
 npm run playthrough
 ```
 
-Run it after changes to the cards, the clues or the stacks.
+`check.sh` doesn't run it. Run it after changes to the cards, the clues or the stacks.

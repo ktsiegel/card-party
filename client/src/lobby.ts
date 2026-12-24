@@ -19,7 +19,7 @@ const ANIMALS: Record<Animal, string> = {
   bunny: 'Bunny',
   dog: 'Dog',
   reindeer: 'Reindeer',
-  tRex: 'T. rex',
+  tRex: 'T. Rex',
   hippo: 'Hippo',
   sheep: 'Sheep',
   fox: 'Fox',

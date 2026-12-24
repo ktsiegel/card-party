@@ -11,8 +11,18 @@
     <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
     <div id="corner">
       <div id="clues-left" role="img" hidden></div>
-      <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
+      <div>
+        <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
+        <button id="how" type="button" aria-haspopup="dialog" hidden>Rules <small></small></button>
+      </div>
     </div>
+    <dialog id="how-panel" aria-labelledby="how-title" closedby="any">
+      <header>
+        <h2 id="how-title"></h2>
+        <button type="button">Close</button>
+      </header>
+      <div id="how-text" tabindex="0"></div>
+    </dialog>
     <dialog id="confirm-restart" aria-labelledby="confirm-title" aria-describedby="confirm-note">
       <h2 id="confirm-title">Are you sure?</h2>
       <p id="confirm-note">This ends the game for everyone and deals a new one.</p>
@@ -143,6 +153,9 @@
         </div>
       </dialog>
     </main>
+    <button id="sound" type="button" aria-label="Sound">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></svg>
+    </button>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

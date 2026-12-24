@@ -166,14 +166,13 @@ test.each([
   expect(known).toBeGreaterThan(0);
 });
 
-test('marks what the clues say, and the same after coming back', () => {
+test('marks what you know about your own cards, and the same after coming back', () => {
   const game = store();
   const marksAt = (scene: ReturnType<typeof makeScene>, set: Cards) => {
     const mark = vi.spyOn(set, 'mark');
     scene.hands.show({ game: game(), cards: set });
     return new Map(game().state.hands.flat().map((order) => {
-      const [, clues, known] = mark.mock.calls.findLast(([card]) => card === scene.hands.find(order))!;
-      return [order, { clues, known }];
+      return [order, mark.mock.calls.findLast(([card]) => card === scene.hands.find(order))?.[1]];
     }));
   };
   say(started(0));
@@ -187,11 +186,10 @@ test('marks what the clues say, and the same after coming back', () => {
     say(started(i + 1));
     expect(marksAt(makeScene(), makeCards(game().variant))).toEqual(marks);
     const { hands: all, clues } = game().state;
-    for (const [order, { clues: count, known }] of marks) {
-      expect(count).toBe(clues.filter(({ list }) => list.some((each) => each === order)).length);
+    for (const [order, known] of marks) {
       // Teammates' cards show their fronts.
       expect(!!known).toBe(all[YOU]!.some((each) => each === order));
-      if (known && count) touched++;
+      if (known && clues.some(({ list }) => list.some((each) => each === order))) touched++;
     }
   });
   expect(touched).toBeGreaterThan(0);

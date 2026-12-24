@@ -32,7 +32,12 @@ export function showEnding(
     score.textContent = ending.score;
     best.textContent = ` of ${game.variant.maxScore}`;
     note.textContent = ending.note ?? '';
-    dialog.show(); // Focuses the heading, so that a screen reader reads it all.
+    // Focuses the heading, so that a screen reader reads it all. That would take Escape away from someone who is reading the
+    // rules, so it waits until they are done.
+    const show = () => void (shown === game && dialog.show());
+    const reading = document.querySelector('dialog:modal');
+    if (reading) reading.addEventListener('close', show, { once: true });
+    else show();
   };
   find('button').addEventListener('click', leave);
   connection.subscribe(update);
@@ -46,8 +51,17 @@ export function showEnding(
 export const strikesOf = ({ state }: Game): number =>
   state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout') ? MAX_STRIKES : state.strikes.length;
 
+/**
+ * Whether the game is over with the highest score of its variant. Never in "Throw It in a Hole", where nobody is told which
+ * plays failed.
+ */
+export const isWon = ({ state, variant }: Game): boolean =>
+  !variant.throwItInAHole &&
+  state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'normal' && entry.score === variant.maxScore);
+
 /** Undefined until the game is over. */
-function describe({ state, variant }: Game): { how: string; score: string; note?: string } | undefined {
+function describe(game: Game): { how: string; score: string; note?: string } | undefined {
+  const { state, variant } = game;
   const over = state.log.find((entry) => entry.type === 'gameOver');
   if (!over) {
     return undefined;
@@ -68,5 +82,5 @@ function describe({ state, variant }: Game): { how: string; score: string; note?
     const most = Math.min(over.score, variant.maxScore);
     return { how, score: `Up to ${most}`, note: 'This variant hides failed plays, so the exact score isn’t shown.' };
   }
-  return { how: over.score === variant.maxScore ? 'A perfect score' : how, score };
+  return { how: isWon(game) ? 'A perfect score' : how, score };
 }

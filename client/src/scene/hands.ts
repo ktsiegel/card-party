@@ -271,7 +271,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       }
       for (const [order, card] of held) {
         const about = state.deck[order];
-        now.cards.mark(card, about?.numPositiveClues ?? 0, about && yours.has(order) ? knownOf(about) : undefined);
+        const known = about && yours.has(order) ? knownOf(about) : undefined;
+        if (known) now.cards.mark(card, known);
         const face = yours.has(order) ? undefined : shown[order];
         if (face) now.cards.warn(card, face, isDangerous(next, face));
       }
