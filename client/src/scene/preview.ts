@@ -2,6 +2,7 @@
 import { addVariant, getDefaultMetadata, type KnownCardIdentity, type NumPlayers, variantRulesSchema } from '@hanabi-live/game';
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
+import { showDiscards } from '../panels';
 import { makePinchZoom } from '../pinch-zoom';
 import { startStage } from '../stage';
 import { makeBomb, STRIKES } from './bomb/bomb';
@@ -24,13 +25,13 @@ function sampleGame(players: number, deck: KnownCardIdentity[]): Game {
   // Yours are missing, as from the server.
   const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, deck[order]]));
   const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
-  const state = { hands, playStacks: [[], [], [], [], []], hole: [], deck: [], cardsRemainingInTheDeck: 50 - players * size };
+  const state = { hands, playStacks: [[], [], [], [], []], discardStacks: [[], [], [], [], []], hole: [], deck: [], cardsRemainingInTheDeck: 50 - players * size };
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
 function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
-  const { hands, playStacks, cardsRemainingInTheDeck: left } = game.state;
+  const { hands, playStacks, discardStacks, cardsRemainingInTheDeck: left } = game.state;
   const fits = (order: number): boolean => deck[order]!.rank === playStacks[deck[order]!.suitIndex]!.length + 1;
   const order = hands[player]!.find((each) => kind === 'discard' || fits(each) === (kind === 'play'));
   if (order === undefined) return undefined;
@@ -39,6 +40,8 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
     ...game.state,
     hands: hands.map((hand, i) => (i === player ? [...hand.filter((each) => each !== order), ...drawn] : hand)),
     playStacks: playStacks.map((stack, i) => (kind === 'play' && i === deck[order]!.suitIndex ? [...stack, order] : stack)),
+    // Wrong cards too, as in the rules.
+    discardStacks: discardStacks.map((stack, i) => (kind !== 'play' && i === deck[order]!.suitIndex ? [...stack, order] : stack)),
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
   const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
@@ -80,7 +83,13 @@ if (stage) {
     if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
     if (failed.delete(order)) strikes++;
   });
-  const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
+  const discards = document.querySelector<HTMLElement>('#discards')!;
+  function showPieces(): void {
+    pieces.show(game, table.layout, hands.leaving);
+    // Those in the air join once they are out of the picture.
+    const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
+    showDiscards(discards, { ...game, state: { discardStacks: discardStacks as never } });
+  }
   let turn = 0;
   function restart(): void {
     turn = strikes = 0;

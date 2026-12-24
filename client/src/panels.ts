@@ -46,7 +46,11 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
   update();
 }
 
-function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void {
+/** All that were discarded, and the wrong cards that were played. The rules keep those in "Throw It in a Hole" apart. */
+export function showDiscards(
+  panel: HTMLElement,
+  { state, shown, variant }: Pick<Game, 'shown' | 'variant'> & { state: Pick<Game['state'], 'discardStacks'> },
+): void {
   const pixels = Math.round(CARD_WIDTH * Math.max(1, devicePixelRatio));
   const names: string[] = [];
   const groups = state.discardStacks.flatMap((stack) => {
