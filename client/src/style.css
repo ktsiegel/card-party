@@ -1409,7 +1409,7 @@ body {
   }
   #moves summary,
   #moves:not([open]) summary {
-    line-height: 2.75rem;
+    line-height: 2.25rem;
   }
   #moves div {
     gap: 0.2rem;
@@ -1488,15 +1488,32 @@ body {
     padding-top: 0.4rem;
   }
 }
-/* Six colors in a row on narrow phones. */
-@media (max-width: 370px) {
-  #giving label {
-    min-width: 0;
-  }
-}
-@media (max-height: 380px) {
+/* On phones the owner wants them slimmer. They are still as wide as they were, with gaps between them. */
+@media (max-width: 780px), (max-height: 500px) {
   #giving {
     --option: 2.25rem;
+  }
+  #giving summary {
+    margin-block: -0.3rem;
+    padding-block: 0.5rem;
+  }
+  #giving:has([open]:not([hidden])) p {
+    padding-top: 0.2rem;
+  }
+  #moves button {
+    height: 2.25rem;
+  }
+  #moves {
+    min-height: 2.25rem;
+  }
+}
+/* Six colors and seven moves in a row on narrow phones. */
+@media (max-width: 370px) {
+  #moves {
+    font-size: 0.75rem;
+  }
+  #giving label {
+    min-width: 0;
   }
 }
 /* The discards and the clue history side by side, above giving a clue. */
@@ -2069,6 +2086,18 @@ body {
   }
   #ending b {
     font-size: 2rem;
+  }
+}
+/* As slim as the buttons in the panels on phones. */
+@media (max-width: 780px), (max-height: 500px) {
+  #corner button {
+    height: 2.25rem;
+    padding: 0 0.55rem;
+  }
+  body:has(#panels:not([hidden])) #sound {
+    width: 2.25rem;
+    height: 2.25rem;
+    padding: 0.4rem;
   }
 }
 [hidden] {
