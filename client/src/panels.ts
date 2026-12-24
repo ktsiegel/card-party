@@ -51,7 +51,8 @@ export function sortedDiscards({ state, shown }: Game): number[][] {
   return state.discardStacks.map((stack) => stack.toSorted((a, b) => shown[a]!.rank - shown[b]!.rank));
 }
 
-function showDiscards(panel: HTMLElement, game: Game): void {
+/** All that were discarded, and the wrong cards that were played. The rules keep those in "Throw It in a Hole" apart. */
+export function showDiscards(panel: HTMLElement, game: Game): void {
   const { shown, variant } = game;
   const pixels = Math.round(CARD_WIDTH * Math.max(1, devicePixelRatio));
   const names: string[] = [];
