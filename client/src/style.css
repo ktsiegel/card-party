@@ -1792,9 +1792,9 @@ body {
 /* A phone held sideways: it all fits without scrolling. */
 @media (max-height: 500px) {
   #ending {
-    width: min(32rem, 100vw - 13rem);
-    /* In the middle, or at least clear of Restart. */
-    margin-left: max(12.25rem, 50vw - 16rem);
+    width: min(32rem, 100vw - 17rem);
+    /* In the middle, or at least clear of Restart and Rules. */
+    margin-left: max(16.25rem, 50vw - 16rem);
     padding: 0.5rem 1rem 0.75rem;
   }
   #ending p {

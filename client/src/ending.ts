@@ -32,7 +32,12 @@ export function showEnding(
     score.textContent = ending.score;
     best.textContent = ` of ${game.variant.maxScore}`;
     note.textContent = ending.note ?? '';
-    dialog.show(); // Focuses the heading, so that a screen reader reads it all.
+    // Focuses the heading, so that a screen reader reads it all. That would take Escape away from someone who is reading the
+    // rules, so it waits until they are done.
+    const show = () => void (shown === game && dialog.show());
+    const reading = document.querySelector('dialog:modal');
+    if (reading) reading.addEventListener('close', show, { once: true });
+    else show();
   };
   find('button').addEventListener('click', leave);
   connection.subscribe(update);

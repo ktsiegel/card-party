@@ -25,6 +25,10 @@ export function showRules(connection: Pick<Connection, 'view' | 'subscribe'>, bu
       ...BASICS.flatMap((basic) => [element('h4', basic.title), element('p', basic.text)]),
     );
   };
+  // The clues of a card that someone looked up stay, so that they can read the rules about them.
+  for (const type of ['click', 'keydown'] as const) {
+    for (const part of [button, dialog]) part.addEventListener(type, (event) => event.stopPropagation());
+  }
   button.addEventListener('click', () => {
     dialog.showModal();
     text.scrollTop = 0;
