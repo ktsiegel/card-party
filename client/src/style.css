@@ -273,7 +273,8 @@ body {
   gap: 0.75rem;
   /* The last of it scrolls clear of the sound button. */
   padding: 1.25rem calc(1rem + var(--safe-right)) calc(4.75rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
-  overflow-y: auto;
+  /* Rings on the river may spread past the sides. */
+  overflow: hidden auto;
 }
 #lobby * {
   box-sizing: border-box;
@@ -376,14 +377,17 @@ body {
   line-height: 1.25;
   text-align: center;
 }
-/* Each animal's picture is two thirds as wide as it is tall, which is `--tall`. */
+/* Each animal's picture is `--tall`, and `--shape` is its width as a share of that. */
+:is(#seats, #animals) {
+  --shape: 2 / 3;
+}
 :is(#seats, #animals) span {
   display: block;
-  background: url(./animals.webp) calc(var(--tall) * var(--nth) * -2 / 3 - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
+  background: url(./animals.webp) calc(var(--tall) * var(--nth) * -1 * var(--shape) - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
 }
 #seats div {
   position: relative;
-  width: calc(var(--tall) * 2 / 3);
+  width: calc(var(--tall) * var(--shape));
   height: var(--tall);
 }
 /* Removes a player. Its circle is smaller than what can be pressed. */
@@ -423,6 +427,64 @@ body {
   border: 2px dashed rgb(244 234 216 / 0.55);
   background: none;
   filter: none;
+}
+/* At the river, everyone floats in an inner tube. table-view.ts keeps the raft and the far trees clear of them. */
+#seats.river {
+  --shape: 3 / 4;
+}
+#seats.river span {
+  z-index: 1;
+  background-image: url(./animals-in-tubes.webp);
+  filter: brightness(0.93);
+}
+/* What the tube darkens of the water, and a ring that spreads from it. */
+#seats.river div::before {
+  inset: 65% 1% -1%;
+  height: auto;
+  background: rgb(2 18 24 / 0.75);
+}
+#seats.river .open div::before {
+  background: none;
+}
+#seats.river li:not(.open) div::after {
+  position: absolute;
+  inset: 62% -3% -4%;
+  border: 2px solid rgb(255 214 160 / 0.4);
+  border-radius: 50%;
+  filter: blur(1px);
+  content: '';
+}
+@media (prefers-reduced-motion: no-preference) {
+  #seats.river span {
+    animation: float 4.6s ease-in-out calc(var(--nth) * -1.7s) infinite alternate;
+  }
+  #seats.river li:not(.open) div::after {
+    animation: ripple 4s ease-out infinite;
+  }
+  #seats.river li:nth-child(even) div::after {
+    animation-delay: -2.3s;
+  }
+}
+@keyframes float {
+  from {
+    transform: translateY(-1%) rotate(-1deg);
+  }
+  to {
+    transform: translateY(1%) rotate(1deg);
+  }
+}
+@keyframes ripple {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.14);
+  }
 }
 #seats p {
   display: grid;
@@ -753,6 +815,10 @@ body {
     /* Almost to the edges of the screen. */
     width: calc(100% + 1rem);
   }
+  /* A tube is wider than an animal on its feet. */
+  #lobby #seats.river button {
+    right: -0.1rem;
+  }
   #seats li {
     grid-template-columns: 100%;
   }
@@ -805,6 +871,9 @@ body {
     width: min(100%, 60rem);
     margin: auto 0 0;
   }
+  #seats.river {
+    --tall: min(15rem, 27vh, 23vw);
+  }
   #seats li {
     align-self: end;
   }
@@ -855,6 +924,10 @@ body {
     align-self: end;
     gap: 0;
     margin: 0;
+  }
+  /* So that no tube touches the next. */
+  #seats.river {
+    --tall: 5.2rem;
   }
   /* Long names reach past their column on both sides, and don't widen it. */
   #seats li {

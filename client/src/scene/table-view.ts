@@ -10,20 +10,27 @@ const CLOSEST = 4;
 /** The table and its cards take up at least this share of the screen. Any more, and cards at the edges would slip from under a pinch. */
 const IN_VIEW = { across: 0.6, down: 0.4 };
 
+/** How far behind the table's middle the water at the top of `Water` is. Beyond it are the trees and the sky. */
+const FAR = 50;
+
 /** A point of the page, in CSS pixels. */
 export interface Point {
   x: number;
   y: number;
 }
 
+/** A part of the page, in CSS pixels from its top. */
+export type Water = Pick<DOMRect, 'top' | 'bottom'>;
+
 export interface TableView {
   /** Where everything goes. Another object once it has changed, which not every new size of the picture does. */
   readonly layout: Layout;
   /**
    * Lays the table for 2 to 5 players. On a narrow screen, `sky` moves the picture down, to make room for something
-   * above the lake. Call it again when the panels have moved, as the moon keeps clear of them.
+   * above the lake. `water` is where the river must show behind the table, from top to bottom. Call it again when the
+   * panels have moved, as the moon keeps clear of them.
    */
-  show(players: number, options?: { sky?: number; panels?: readonly Panel[] }): void;
+  show(players: number, options?: { sky?: number; water?: Water; panels?: readonly Panel[] }): void;
   /** How far it is zoomed in. At 1, the whole table shows. Another layout, as after turning a phone, starts at 1 again. */
   readonly zoom: number;
   /**
@@ -61,7 +68,10 @@ export function discardWidth(width: number, height: number, players: number): nu
 /** Fits the table and the camera to the screen. Call this before adding steps that read the layout. */
 export function makeTableView({ camera, setting, onFrame }: GameScene): TableView {
   let [players, sky, panels] = [4, 0, [] as readonly Panel[]];
+  let water: Water | undefined;
   let layout = layoutFor(1, players);
+  /** The height that the camera looks at. */
+  let aim = layout.camera.aim;
   /** The picture that the layout is for, unless something else has changed since. */
   let shown: Viewport | undefined;
   /** The surroundings that were arranged for it. */
@@ -86,11 +96,23 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     left = stay(left, edges.left, edges.right, IN_VIEW.across);
     top = stay(top, edges.top, edges.bottom, IN_VIEW.down);
   }
+  /** Looks up or down no further than it takes to show `water` between the far trees and the table. */
+  function findAim(height: number): number {
+    const { camera: { y, z, aim }, table } = layout;
+    const usual = aim + (camera.aspect < 1.1 ? sky : 0);
+    if (!water) return usual;
+    // All of these are angles.
+    const below = (up: number, depth: number) => Math.atan((y - up) / (z - depth));
+    const aboveMiddle = (at: number) => Math.atan((1 - (2 * at) / height) * Math.tan((camera.fov * Math.PI) / 360));
+    const least = below(0, -FAR) + aboveMiddle(water.top);
+    const most = below(TABLE_TOP, -table.z) + aboveMiddle(water.bottom);
+    return y - Math.tan(Math.min(Math.max(below(usual, -4), least), most)) * (z + 4);
+  }
   /** From -1 to 1 each way. It rests at 0. */
   function placeCamera(sideways: number, upwards: number): void {
-    const { y, z, aim } = layout.camera;
+    const { y, z } = layout.camera;
     camera.position.set(sideways * 0.22, y + upwards * 0.07, z);
-    camera.lookAt(sideways * 0.08, aim + (camera.aspect < 1.1 ? sky : 0), -4);
+    camera.lookAt(sideways * 0.08, aim, -4);
   }
   onFrame(({ seconds, still, viewport }) => {
     if (viewport !== shown || setting.group !== around) {
@@ -103,6 +125,7 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
       camera.clearViewOffset();
       const { up, across } = layout.camera;
       camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
+      aim = findAim(viewport.height);
       placeCamera(0, 0);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
@@ -122,9 +145,9 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     get layout() {
       return layout;
     },
-    show(nextPlayers, { sky: nextSky = 0, panels: nextPanels = [] } = {}) {
+    show(nextPlayers, { sky: nextSky = 0, water: nextWater, panels: nextPanels = [] } = {}) {
       layout = layoutFor(camera.aspect, nextPlayers); // First, as it refuses other numbers.
-      [players, sky, panels] = [nextPlayers, nextSky, nextPanels];
+      [players, sky, water, panels] = [nextPlayers, nextSky, nextWater, nextPanels];
       shown = undefined; // The next frame fits the rest to it.
     },
     get zoom() {

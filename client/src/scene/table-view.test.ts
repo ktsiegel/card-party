@@ -190,6 +190,24 @@ test('on a narrow screen, there is room for something above the lake', () => {
   expect(wide.views[0]).toEqual(wide.views[1]);
 });
 
+test('water shows where the lobby needs it, from the far trees to the table, in windows of any shape', () => {
+  // Where style.css puts the animals.
+  const places = [[1440, 900, 324, 566], [1024, 768, 280, 470], [768, 1024, 240, 520], [390, 844, 145, 250], [320, 568, 130, 216], [852, 393, 218, 301], [667, 320, 140, 230]] as const;
+  for (const [width, height, top, bottom] of places) {
+    const { camera, table, frame } = start(width, height);
+    table.show(4, { sky: 4.2, water: { top, bottom } });
+    frame(0, true);
+    const at = (z: number, up: number) => ((1 - new Vector3(0, up, z).project(camera).y) / 2) * height;
+    expect(at(-table.layout.table.z, TABLE_TOP), `the table at ${width} by ${height}`).toBeGreaterThan(bottom - 0.01);
+    expect(at(-50, 0), `the far water at ${width} by ${height}`).toBeLessThan(top + 0.01);
+    // As usual again once the game starts.
+    table.show(4);
+    frame(0, true);
+    const { y, z, aim } = table.layout.camera;
+    expect(camera.getWorldDirection(new Vector3()).angleTo(new Vector3(0, aim - y, -4 - z))).toBeCloseTo(0);
+  }
+});
+
 test('the camera drifts a little around where it rests, and not with reduced motion', () => {
   const { camera, table, frame } = start(1280, 800);
   const places = Array.from({ length: 600 }, (_, seconds) => {
