@@ -854,7 +854,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
       ],
       // It stamps.
       manner: { pace: 1, bounce: 1.1, hop: 0.9, weight: 1.35, waddle: 0.03, step: 0.08 },
-      moves: { nope: NEARLY, hmm: STRAIN, wave: WHOLE_BODY_WAVE },
+      moves: { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE },
     };
   },
 
@@ -1156,6 +1156,11 @@ const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 1.5, lean: 0.12, nod: 0.34 
 const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 0.25, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
 /** Hands on hips, chest out. */
 const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
+/** Bowed over, with its face in its paws. */
+const WEEP: Pose = {
+  hands: 'face', elbows: -1, shrug: 1, squash: -0.04, nod: 0.34, lean: 0.04, shut: 1, wail: 1, tears: 1, pep: 0.3, speed: 14,
+  shake: [['squash', 0.08, 2.8], ['shrug', 0.12, 2.8], ['nod', 0.07, 2.8], ['tilt', 0.1, 0.7]],
+};
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -1196,11 +1201,10 @@ const MOVES: Record<ActionId, Action> = {
     end: 3,
     poses: [
       [0, { hands: 'out', squash: -0.06, nod: -0.24, flat: 1 }],
-      [0.3, {
-        hands: 'face', elbows: 1, squash: 0.06, nod: 0.2, lean: 0.08, shut: 1, wail: 1, tears: 1, pep: 0.3, speed: 16,
-        shake: [['squash', 0.1, 2.8], ['lift', 0.05, 2.8], ['nod', 0.07, 2.8], ['tilt', 0.1, 0.7]],
-      }],
-      [2.5, { hands: 'low', squash: -0.03, nod: -0.1, tilt: 0.1, shut: 0.6, flat: 1 }],
+      [0.3, WEEP],
+      // Peeps over its paws, to see whether anyone minds.
+      [2.05, { ...WEEP, lift: -0.17, shut: 0, wail: 0.4, shake: [] }],
+      [2.6, { hands: 'low', squash: -0.03, nod: -0.1, tilt: 0.1, shut: 0.6, flat: 1 }],
     ],
   },
   // Waves and scratches with the hand that the player's own seat shows best, the one away from the table.
@@ -1258,6 +1262,17 @@ const STRAIN: Action = {
     [1.65, { hands: ['rest', 'side'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
     [2.25, { hands: ['rest', 'side'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
     [2.95, { hands: 'low', squash: 0.13, nod: 0.3, shut: 0.55, flat: 1, speed: 8 }],
+  ],
+};
+
+/** A sob for arms too short to cover any eyes: it wails at the sky, with its claws in the air. */
+const HOWL: Action = {
+  still: 1,
+  end: 3,
+  poses: [
+    MOVES.sob.poses[0]!,
+    [0.3, { ...WEEP, elbows: 1, shrug: 0.4, nod: -0.16, lean: -0.05 }],
+    MOVES.sob.poses[3]!,
   ],
 };
 
@@ -1401,7 +1416,7 @@ export function makeAvatar(name: AvatarName): Avatar {
       turn: fold(ways.upper, ways.lower, Math.min(i / 2, 1)).invert().multiply(new Quaternion().setFromUnitVectors(UP, flip(line).normalize())),
     }));
     /** Lays the arm along points measured on the resting chest at +x, stretching it to fit. */
-    const lay = (bend: Vector3, end: Vector3, from = shoulder): void => {
+    const lay = (bend: Vector3, end: Vector3, from = shoulder, larger = 1): void => {
       const lines = [bend.clone().sub(from), middle, end.clone().sub(bend), lower];
       const [down, on] = [flip(lines[0]!).normalize(), flip(lines[2]!).normalize()];
       const swung = fold(ways.upper, down, 1);
@@ -1410,7 +1425,7 @@ export function makeAvatar(name: AvatarName): Avatar {
         const wider = 1 + (longer - 1) * 0.12;
         bone.position.copy(flip([from, bend, bend, end][i]!)).sub(new Vector3(...CHEST));
         bone.quaternion.copy(fold(down, on, share)).multiply(swung).multiply(turn);
-        bone.scale.set(wider, longer, wider);
+        bone.scale.set(wider, longer, wider).multiplyScalar(i === 3 ? larger : 1);
       });
     };
     lay(elbow, hand);
@@ -1521,13 +1536,15 @@ export function makeAvatar(name: AvatarName): Avatar {
     }
   }
   const middleOfPaw = paw.reduce((sum, each) => sum.add(each), new Vector3()).divideScalar(paw.length);
+  /** Paws over eyes are a little larger, to cover them. */
+  const larger = (): number => 1 + 0.15 * MathUtils.clamp(-now('elbows'), 0, 1);
   /** Where an arm's bone has to be for the middle of its paw, as it lies now, to rest on a spot. */
   const against = (spot: Spot, { side, lying }: (typeof arms)[number]): Vector3 => {
     const point = spots[spot]();
     point.x *= side;
     const normal = headClay.normal(point);
     const turn = head.quaternion.clone().invert().multiply(lying());
-    const laid = (each: Vector3): Vector3 => each.clone().setX(each.x * side).applyQuaternion(turn);
+    const laid = (each: Vector3): Vector3 => each.clone().setX(each.x * side).applyQuaternion(turn).multiplyScalar(larger());
     point.sub(laid(middleOfPaw).projectOnPlane(normal));
     const around = paw.map((each) => laid(each).add(point));
     for (let i = 0; i < 3; i++) {
@@ -1676,7 +1693,7 @@ export function makeAvatar(name: AvatarName): Avatar {
     arm.bend.lerp(middle, 1 - Math.exp(-delta * 18));
     if (press > 0.001) arm.bend.sub(from).clampLength(0, (a * stretch) / Math.min(1, press * 4)).add(from);
     end.sub(arm.bend).clampLength(0, b * stretch).add(arm.bend);
-    arm.lay(arm.bend, end, from);
+    arm.lay(arm.bend, end, from, larger());
     arm.end.copy(end).setX(end.x * arm.side);
   }
 

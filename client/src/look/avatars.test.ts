@@ -1,4 +1,4 @@
-import { Mesh, SkinnedMesh, Triangle, Vector3 } from 'three/webgpu';
+import { Mesh, Raycaster, SkinnedMesh, Triangle, Vector3 } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ACTIONS, AVATARS, type AvatarName, makeAvatar } from './avatars';
 
@@ -96,6 +96,35 @@ test.each(AVATARS)('%s thinks with its paw on its chin, then on its head, withou
     const { gap, stretch } = paw(-1);
     expect(Math.abs(gap)).toBeLessThan(0.035);
     expect(stretch).toBeLessThan(1.21);
+  }
+});
+
+test.each(AVATARS.filter((name) => name !== 't-rex'))('%s sobs with its paws over its eyes, without longer arms', (name) => {
+  const { group, update, play, paw } = make(name);
+  const body = group.children[0] as SkinnedMesh;
+  const face = body.skeleton.bones[3]!.children.find((part) => part instanceof Mesh) as Mesh;
+  // The first ball of the face is the eye at -x.
+  const eye = new Vector3();
+  const count = 19 * 12;
+  for (let i = 0; i < count; i++) eye.add(new Vector3().fromBufferAttribute(face.geometry.getAttribute('position'), i).divideScalar(count));
+  update(0);
+  play('sob');
+  for (let frame = 1; frame <= 105; frame++) {
+    update(frame / 60);
+    if (frame < 50 || frame % 6) continue;
+    for (const side of [1, -1]) {
+      const { gap, stretch } = paw(side);
+      expect(Math.abs(gap)).toBeLessThan(0.035);
+      expect(stretch).toBeLessThan(1.21);
+      // Looking straight at the eye from the front, an arm is what shows.
+      const at = face.localToWorld(eye.clone().setX(-side * eye.x));
+      body.computeBoundingSphere();
+      const ray = new Raycaster(at.setZ(at.z + 3), new Vector3(0, 0, -1));
+      ray.layers.enableAll();
+      const seen = ray.intersectObject(body)[0]!;
+      // Its second weight is an elbow's.
+      expect(body.geometry.getAttribute('skinIndex').getY(seen.face!.a)).toBe(side > 0 ? 7 : 11);
+    }
   }
 });
 
