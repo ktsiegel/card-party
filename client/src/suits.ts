@@ -1,6 +1,6 @@
 // How each suit looks. Its symbol tells it apart from the others of its variant without its color.
 
-import type { Suit, Variant } from '@hanabi-live/game';
+import type { Color, Suit, Variant } from '@hanabi-live/game';
 
 /**
  * SVG paths centered on 0, about 125 units across, with holes by the even-odd rule. The first five are
@@ -273,4 +273,10 @@ export function suitLook({ suits }: Variant, suitIndex: number): SuitLook {
   // The dark version of a suit has ".dark" after its ID.
   const [id, dark] = suit.id.split('.') as [string, string?];
   return dark ? { ...LOOKS[id]!, sky: DARKEST } : LOOKS[id]!;
+}
+
+/** The only suit that just this color of clue touches. Some variants have none, or several. */
+export function suitOfColor({ suits }: Pick<Variant, 'suits'>, { name }: Pick<Color, 'name'>): number | undefined {
+  const matches = suits.flatMap(({ clueColors: [first, second] }, i) => (first?.name === name && !second ? i : []));
+  return matches.length === 1 ? matches[0] : undefined;
 }
