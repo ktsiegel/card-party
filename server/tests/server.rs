@@ -890,10 +890,18 @@ fn the_lobby_is_the_same_for_everyone() {
     }
     ben.send(json!({ "type": "startGame" }));
     ben.expect_error("hostOnly");
-    // With another room, the old one is left.
-    ben.sit(create("Ben"));
-    let players = &ana.expect("room")["players"];
-    assert_eq!(players.as_array().unwrap().len(), 1);
+    // With another room, the old one is left, and also without one.
+    for step in 0..2 {
+        if step == 0 {
+            ben.sit(create("Ben"));
+        } else {
+            ben.sit(join(&code, "Ben"));
+            ana.expect("room");
+            ben.send(json!({ "type": "leaveRoom" }));
+        }
+        let players = &ana.expect("room")["players"];
+        assert_eq!(players.as_array().unwrap().len(), 1);
+    }
     ana.expect_nothing();
     drop(ana);
     ben.expect_nothing();

@@ -159,6 +159,10 @@ impl Live {
     ) -> Result<(), Refused> {
         let code = seat.code();
         match message {
+            ClientMessage::LeaveRoom {} => {
+                self.rooms.leave(seat, now);
+                self.send_room(code, now);
+            }
             ClientMessage::ChooseAvatar { avatar } => {
                 self.rooms.choose_avatar(seat, avatar, now)?;
                 self.send_room(code, now);

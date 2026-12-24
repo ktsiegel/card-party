@@ -229,13 +229,7 @@ export function connect(
     }
     const reconnecting = view.status === 'connecting';
     if (error.code === 'seatNotFound' || (reconnecting && error.code === 'invalidMessage')) {
-      useStorage((storage) => {
-        // Another tab may have stored a newer seat.
-        if (storage.getItem(TOKEN_KEY) === token) {
-          storage.removeItem(TOKEN_KEY);
-        }
-      });
-      token = undefined;
+      forgetToken();
       readySince ??= performance.now();
       return { status: 'connected', ...NO_SEAT, latest: error };
     }
@@ -245,6 +239,24 @@ export function connect(
     return { latest: error };
   }
 
+  function forgetToken(): void {
+    useStorage((storage) => {
+      // Another tab may have stored a newer seat.
+      if (storage.getItem(TOKEN_KEY) === token) {
+        storage.removeItem(TOKEN_KEY);
+      }
+    });
+    token = undefined;
+  }
+
+  function send(message: ClientMessage): boolean {
+    if (view.status !== 'connected' || socket?.readyState !== WebSocket.OPEN) {
+      return false;
+    }
+    socket.send(JSON.stringify(message));
+    return true;
+  }
+
   openWhenVisible();
   return {
     view: () => view,
@@ -252,17 +264,13 @@ export function connect(
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    send(message) {
-      if (view.status !== 'connected' || socket?.readyState !== WebSocket.OPEN) {
-        return false;
-      }
-      socket.send(JSON.stringify(message));
-      return true;
-    },
+    send,
     forgetSeat() {
+      if (view.code) {
+        send({ type: 'leaveRoom' }); // Otherwise the server keeps the seat for a minute.
+      }
       close();
-      token = undefined;
-      useStorage((storage) => storage.removeItem(TOKEN_KEY));
+      forgetToken();
       failures = 0;
       readySince = undefined;
       open();

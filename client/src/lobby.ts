@@ -72,7 +72,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     if (room !== before.room) {
       problem = undefined;
     }
-    if (latest !== before.latest && latest?.type === 'error') {
+    // While the lobby is hidden, the start screen shows the errors.
+    if (!lobby.hidden && latest !== before.latest && latest?.type === 'error') {
       problem = PROBLEMS[latest.code] ?? 'Something went wrong. Try again.';
     }
     before = view;

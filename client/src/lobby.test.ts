@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import examples from '../../messages/examples.json';
 import { connect } from './connection.ts';
 import { showLobby } from './lobby.ts';
 import { clientMessageSchema, type ServerMessage } from './messages.ts';
@@ -177,6 +178,21 @@ test('asks before starting without someone', () => {
   part('#begin').click();
   say(room(0, [ana, ben]));
   expect(part('#sure').open).toBe(false);
+
+  // Nobody can start now: the connection drops, or someone else becomes the host.
+  for (const change of [() => socket.onclose(), () => say(room(0, [ana, ben, cleo], 1))]) {
+    open(room(0, [ana, ben, cleo]));
+    part('#begin').click();
+    expect(part('#sure').open).toBe(true);
+    change();
+    expect(part('#sure').open).toBe(false);
+  }
+});
+
+test('makes way for the game', () => {
+  open(room(0, [ana, ben]));
+  say(examples.server.find(({ type }) => type === 'gameStarted') as ServerMessage);
+  expect(lobby.hidden).toBe(true);
 });
 
 test('the host picks a variant, and the others see it', () => {
@@ -253,9 +269,10 @@ test('makes way for a link to another room, and for another tab', () => {
   address.hash = '#ABCDEF';
   window.dispatchEvent(new Event('hashchange'));
   expect([lobby.hidden, part('#sure').open]).toEqual([true, false]); // An open dialog would block the page.
+  say({ type: 'error', code: 'wrongCode' }); // The start screen shows this.
   address.hash = '';
   window.dispatchEvent(new Event('hashchange'));
-  expect(lobby.hidden).toBe(false);
+  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, 'Cleo is away.']);
   say({ type: 'error', code: 'openedElsewhere' });
   expect(lobby.hidden).toBe(true);
 });
