@@ -304,16 +304,19 @@ test('with reduced motion, nothing shakes or flies: the wreck is just there when
 });
 
 test('only so many loose things fly, and flat or hidden ones do no harm', () => {
-  const { bomb, run, cards, card } = setUp();
+  const { bomb, run, cards, card, strewn } = setUp();
   cards.add(new Mesh(new PlaneGeometry(1, 1), card.material));
   const hidden = card.clone();
   hidden.scale.setScalar(0);
   cards.add(hidden);
   const pile = new InstancedMesh(card.geometry, card.material as MeshStandardNodeMaterial, 500);
   for (let i = 0; i < 500; i++) pile.setMatrixAt(i, new Matrix4().makeTranslation(-3, 0.9 + i * 0.01, 0));
+  // Even if the pile comes first, single cards go before it.
   cards.add(pile);
+  cards.children.reverse();
   for (let i = 0; i < STRIKES; i++) bomb.strike();
   run(2);
+  expect(strewn().filter((copy) => !(copy instanceof InstancedMesh) && copy.visible).length).toBe(2);
   let flying = 0;
   bomb.group.traverseVisible((object) => {
     if (!(object instanceof InstancedMesh) || object.count !== 500) return;

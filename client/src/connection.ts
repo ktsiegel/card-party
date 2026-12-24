@@ -76,6 +76,8 @@ const FIRST_WAIT = 1000;
 const LONGEST_WAIT = 15_000;
 /** How long a connection must last before the waits start again from the first. */
 const STABLE_AFTER = 30_000;
+/** The server sends something at least every 10 seconds. After this long without, it can't be reached. */
+const SILENCE = 25_000;
 const NO_SEAT = { code: undefined, room: undefined, game: undefined };
 
 /**
@@ -93,6 +95,7 @@ export function connect(
   let socket: WebSocket | undefined;
   let failures = 0;
   let retryTimer: ReturnType<typeof setTimeout> | undefined;
+  let silenceTimer: ReturnType<typeof setTimeout> | undefined;
   /** When this connection was ready to use. */
   let readySince: number | undefined;
 
@@ -110,17 +113,29 @@ export function connect(
   function open(): void {
     const opened = new WebSocket(url);
     socket = opened;
+    listen();
     opened.onmessage = ({ data }) => {
       if (socket === opened) {
+        listen();
         receive(data);
       }
     };
     opened.onclose = () => {
       if (socket === opened) {
-        retry();
-        update({ status: 'connecting' });
+        lose();
       }
     };
+  }
+
+  /** Waits for the next message. A dead connection can stay open for minutes without a word. */
+  function listen(): void {
+    clearTimeout(silenceTimer);
+    silenceTimer = setTimeout(lose, SILENCE);
+  }
+
+  function lose(): void {
+    retry();
+    update({ status: 'connecting' });
   }
 
   /** A hidden tab waits, as it could take the seat back from the tab in use. */
@@ -135,6 +150,7 @@ export function connect(
   /** Also cancels a retry. */
   function close(): void {
     clearTimeout(retryTimer);
+    clearTimeout(silenceTimer);
     document.removeEventListener('visibilitychange', openWhenVisible);
     const closing = socket;
     socket = undefined;
@@ -157,6 +173,9 @@ export function connect(
     let changes: Partial<View> | undefined;
     try {
       const message = typeof data === 'string' ? readServerMessage(data) : undefined;
+      if (message?.type === 'alive') {
+        return;
+      }
       changes = message && handle(message);
     } catch (error) {
       console.error(error); // The rules can't apply the events.
@@ -169,7 +188,7 @@ export function connect(
   }
 
   /** What a message changes in the view. */
-  function handle(message: ServerMessage): Partial<View> {
+  function handle(message: Exclude<ServerMessage, { type: 'alive' }>): Partial<View> {
     switch (message.type) {
       case 'hello':
         if (token !== undefined) {

@@ -64,7 +64,7 @@ interface Piece {
 }
 
 const CHIPS = 34;
-/** The most loose things that fly, as each costs time. A full table has about 45 cards. The rest just disappear. */
+/** The most loose things that fly, as each costs time. The rest, at the bottom of the draw pile, just disappear. */
 const MOST_LOOSE = 60;
 const chip = new BoxGeometry(1, 0.12, 0.2);
 const chipWood = new MeshStandardNodeMaterial({ color: '#8a5426', roughness: 0.9, emissive: '#8a5426', emissiveIntensity: 0.05 });
@@ -218,7 +218,9 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
         flyFrom(new Matrix4().compose(place, turn, size), chip, new Object3D(), chips, i);
       }
       most = pieces.length + MOST_LOOSE;
-      for (const source of [collar, ...loose.flatMap(meshesIn)]) {
+      // Things that are there once come first, such as cards in hand, and then many alike, such as the draw pile.
+      const things = [collar, ...loose.flatMap(meshesIn)].sort((a, b) => Number(a instanceof InstancedMesh) - Number(b instanceof InstancedMesh));
+      for (const source of things) {
         // Copies fly, so that the things themselves stay as they are.
         const stand = source.clone();
         strewn.add(stand);
@@ -229,7 +231,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
           stand.quaternion.identity();
           stand.scale.set(1, 1, 1);
           stand.frustumCulled = false;
-          for (let i = 0; i < stand.count; i++) {
+          for (let i = stand.count - 1; i >= 0; i--) {
             const matrix = new Matrix4();
             stand.getMatrixAt(i, matrix);
             flyFrom(matrix.premultiply(source.matrixWorld), source.geometry, new Object3D(), stand, i);

@@ -1,6 +1,6 @@
-// The discards and the list of turns, over the picture. index.html has their elements, and style.css their style.
+// The discards, the list of turns and the clues left, over the picture. index.html has their elements, and style.css their style.
 
-import { getCardName, getClueName, getRankName, type LogEntry } from '@hanabi-live/game';
+import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
 import { suitLook } from './suits.ts';
@@ -11,8 +11,8 @@ const CARD_WIDTH = 44;
 const MANY = 16;
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Keeps both panels showing the current game. They are hidden while there is none. */
-export function showPanels(connection: Connection, discards: HTMLElement, turns: HTMLDetailsElement): void {
+/** Keeps the panels showing the current game. They are hidden while there is none. */
+export function showPanels(connection: Connection, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
   const scrollToNewest = () => {
@@ -26,12 +26,15 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
     // Someone reading older turns stays where they are. New discards can make the list shorter, so
     // this comes before them.
     const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
-    discards.hidden = turns.hidden = !game;
+    discards.hidden = turns.hidden = clues.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
     }
     if (game && game.state.log !== shown?.state.log) {
       list.replaceChildren(...game.state.log.flatMap((entry) => turnRow(entry, game) ?? []));
+    }
+    if (game && game.state.clueTokens !== shown?.state.clueTokens) {
+      showCluesLeft(clues, game);
     }
     if (atNewest) {
       scrollToNewest();
@@ -58,6 +61,20 @@ function showDiscards(panel: HTMLElement, { state, shown, variant }: Game): void
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
   panel.classList.toggle('many', names.length > MANY);
   panel.querySelector('div')!.replaceChildren(...groups);
+}
+
+/** A number, over one small lantern for each clue the team can have. */
+function showCluesLeft(panel: HTMLElement, { state, variant }: Game): void {
+  // "Clue Starved" has half clues, and the state counts those.
+  const left = getUnadjustedClueTokens(state.clueTokens, variant);
+  const noun = left === 1 ? 'clue' : 'clues';
+  const lanterns = Array.from({ length: MAX_CLUES }, (_, i) => {
+    const lantern = element('i');
+    lantern.className = left >= i + 1 ? 'lit' : left > i ? 'half' : '';
+    return lantern;
+  });
+  panel.setAttribute('aria-label', `${left} of ${MAX_CLUES} clues left`);
+  panel.replaceChildren(element('b', `${left}`), ` ${noun} left`, element('div', ...lanterns));
 }
 
 /** Undefined for log entries that aren't a turn, such as the end of the game. */

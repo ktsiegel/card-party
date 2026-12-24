@@ -16,6 +16,9 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 getrandom = "0.4"
 hanabi-engine = { path = "../vendor/hanabi-live/server/engine" }
 hanabi-protocol = { path = "../vendor/hanabi-live/server/protocol" }
+# What axum uses for each connection. Used directly for its time limit and its buffer's size.
+hyper = { version = "1", default-features = false, features = ["http1", "server"] }
+hyper-util = { version = "0.1", default-features = false, features = ["service", "tokio"] }
 # "bundled" compiles SQLite into the server, which needs a C compiler.
 rusqlite = { version = "0.44", default-features = false, features = ["bundled"] }
 # hanabi-protocol checks messages against schemas that this derives. It uses the same version.

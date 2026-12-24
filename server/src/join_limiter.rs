@@ -52,7 +52,7 @@ pub const PER_NETWORK: u32 = 100;
 pub const TOTAL: u32 = 1000;
 
 /// An IPv6 prefix and its length. IPv4 is stored in its IPv4-mapped form.
-type Prefix = (u128, u32);
+pub(crate) type Prefix = (u128, u32);
 
 /// An attempt that may go ahead. It can't be copied, so it can't be refunded twice.
 #[derive(Debug)]
@@ -130,7 +130,7 @@ impl JoinLimiter {
 }
 
 /// The home and the wider network that an address belongs to.
-fn prefixes(address: IpAddr) -> [Prefix; 2] {
+pub(crate) fn prefixes(address: IpAddr) -> [Prefix; 2] {
     let (bits, lengths) = match address.to_canonical() {
         IpAddr::V4(v4) => (v4.to_ipv6_mapped().to_bits(), [128, 96 + 24]),
         IpAddr::V6(v6) => (v6.to_bits(), [64, 48]),
