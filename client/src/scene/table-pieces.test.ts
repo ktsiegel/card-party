@@ -137,6 +137,10 @@ test('the card on top is the last one played, whatever its number', () => {
   const shown = { 3: { suitIndex: 4, rank: 5 }, 9: { suitIndex: 4, rank: 4 }, 1: { suitIndex: 0, rank: 1 } } as const;
   table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT);
   expect(seen(table)).toEqual(expected(30, [1, 0, 0, 0, 2], [1, undefined, undefined, undefined, 4]));
+
+  // The last ones are still on their way there.
+  table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT, new Set([1, 9]));
+  expect(seen(table)).toEqual(expected(30, [0, 0, 0, 0, 1], [undefined, undefined, undefined, undefined, 5]));
 });
 
 test('a new number reaches the graphics card, and all moves with the layout', () => {
