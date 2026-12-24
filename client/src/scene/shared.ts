@@ -5,6 +5,7 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  type Mesh,
   type Node,
   RepeatWrapping,
   RGBAFormat,
@@ -113,4 +114,14 @@ export function seededRandom(seed: number): () => number {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/**
+ * Takes a mesh out of the scene for good, when its material stays. Three.js would keep what it made to draw the mesh
+ * for as long as the material. It is freed a little later, because the last mesh of its kind takes the shaders with
+ * it, and the next game soon needs them.
+ */
+export function retire(mesh: Mesh): void {
+  mesh.removeFromParent();
+  setTimeout(() => mesh.dispatchEvent({ type: 'dispose' } as never), 1000);
 }
