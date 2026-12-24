@@ -2,9 +2,14 @@
 
 import { useStorage } from './connection';
 
-/** Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter. The last seven are the animals' actions, and last as long. */
+/**
+ * Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter.
+ * `danger-discard` is for a card that was still needed and had no copy left. A game that ends without the highest score has
+ * `imperfect-end`; one with it has both `win-` sounds, which start together. The last seven are the animals' actions, and last as long.
+ */
 export const EFFECTS = [
   'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
+  'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
