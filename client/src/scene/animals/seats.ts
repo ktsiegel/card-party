@@ -1,4 +1,4 @@
-import { Box3, Light, MathUtils, type Object3D, Vector4 } from 'three/webgpu';
+import { Box3, Light, MathUtils, type Object3D, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -14,6 +14,8 @@ import type { Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
+/** From the top of an animal to the middle of its name, as a share of the height of the letters. */
+const ABOVE = 1.15;
 
 interface Kept extends Animal {
   parts: Parts;
@@ -75,6 +77,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current));
 
   let layout: Layout | undefined;
+  /** Where names have to stay below, so that they are clear of the panels. */
+  const highest = labels.map(() => Infinity);
   /** The picture is as low as a phone held sideways. style.css has the same limit for the panels. */
   let low = false;
   /** How much of the way to the edge a name can go in a low picture, from 0 to 1. */
@@ -88,7 +92,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       sprite.visible = !!animal;
       if (!animal) return void shade.copy(NOBODY);
       const { x, z, turn, size, below = Infinity, mirrored, name = { x: 0 } } = layout!.players[i]!;
-      // Raised arms and jumps reach a little above the ears.
+      // Raised arms and jumps reach a little above the ears, and can pass behind the name for a moment.
       const scale = Math.min(size, below / (animal.top * 1.09));
       animal.body.position.set(x, 0, z);
       animal.body.rotation.y = turn;
@@ -96,9 +100,21 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
-      sprite.position.set(x + at.x * room, Math.min(at.y ?? Infinity, (animal.top + 0.4) * scale), z);
+      sprite.position.set(x + at.x * room, 0, z);
+      highest[i] = at.y ?? Infinity;
     });
     group.visible = laid;
+  }
+
+  /** Names keep their size on the screen, so their distance from the ears has to as well, near or far. */
+  function placeNames(letters: number): void {
+    const ahead = camera.getWorldDirection(new Vector3());
+    seated.forEach(({ body, top }, i) => {
+      const { position } = labels[i]!.sprite;
+      position.y = top * body.scale.y;
+      const depth = position.clone().sub(camera.position).dot(ahead);
+      position.y = Math.min(highest[i]!, position.y + letters * depth * ABOVE);
+    });
   }
 
   let lit = false;
@@ -119,7 +135,10 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     /** A CSS pixel, as a share of the distance. */
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     // Smaller on the narrowest phones, where there is less room between them.
-    for (const { resize } of labels) resize(table.layout.letters * Math.min(1, width / 375) * pixel);
+    // And in a low picture, where the panels are close above them.
+    const letters = Math.min(table.layout.letters, low ? 14 : Infinity) * Math.min(1, width / 375) * pixel;
+    for (const { resize } of labels) resize(letters);
+    placeNames(letters);
     for (const { update } of seated) update(frame);
   });
 
