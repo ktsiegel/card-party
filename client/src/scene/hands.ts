@@ -4,6 +4,7 @@ import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards } from './cards';
 import { makeFlights, type Motion } from './flights';
+import { inHole } from './hole';
 import type { Layout } from './layout';
 import { makePatches } from './patches';
 import type { GameScene } from './scene';
@@ -177,8 +178,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
     const suit = playStacks.findIndex((stack) => stack.includes(order));
     if (suit >= 0) return onStack(table.layout, variant, suit, playStacks[suit]!.indexOf(order) + 1);
-    // Nobody is told whether these plays worked, so all go the same way: to the middle, until C34 adds the hole.
-    if (hole.includes(order)) return onStack(table.layout, variant, (variant.suits.length - 1) / 2, 1);
+    // Nobody is told whether these plays worked, so all go the same way.
+    if (hole.includes(order)) return inHole(table.layout);
     // Out of the picture in the upper left, where the page has the discards. It turns its front to you.
     const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
     const size = table.layout.card * 0.6;

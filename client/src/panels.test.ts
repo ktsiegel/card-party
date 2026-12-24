@@ -279,6 +279,12 @@ test('says only what the server said', () => {
   say(start(moves.slice(0, 1), { variant: variant({ duck: true }) }));
   say({ type: 'gameEvents', events: [{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders }] });
   expect(lines()).toEqual(['1 Ana told you Quack ×2']);
+
+  for (const [clue, sound] of [[{ type: 'color' }, 'Moo'], [{ type: 'rank' }, 'Oink']] as const) {
+    say(start(moves.slice(0, 1), { variant: variant({ cowAndPig: true }) }));
+    say({ type: 'gameEvents', events: [{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders, clue }] });
+    expect(lines()).toEqual([`1 Ana told you ${sound} ×2`]);
+  }
 });
 
 test('every suit of every variant has its own symbols, so that it can be told apart without color', () => {

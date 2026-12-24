@@ -21,14 +21,15 @@ import { makeTablePieces } from './table-pieces';
 import { makeTableView } from './table-view';
 
 const FIVE = ['Red', 'Yellow', 'Green', 'Blue', 'Purple'];
-/** Played instead of Rainbow with ?reversed, ?updown or ?sudoku, for the signs by their stacks. A published page can only have #. */
+/** Played instead of Rainbow with ?reversed, ?updown or ?sudoku, for the signs by their stacks, or ?hole. A published page can only have #. */
 const UNUSUAL: Record<string, object> = {
   reversed: { id: 42, recipe: 'r-y-g-b-p.rev', suits: [...FIVE.slice(0, 4), 'Purple Reversed'] },
   updown: { id: 53, recipe: 'r-y-g-b-p-t_updown', suits: [...FIVE, 'Teal'], upOrDown: true },
   sudoku: { id: 55, recipe: 'r-y-g-b-p_sudoku', suits: FIVE, sudoku: true },
+  hole: { id: 54, recipe: 'r-y-g-b-p-t_hole', suits: [...FIVE, 'Teal'], throwItInAHole: true },
 };
 function sampleVariant(): Variant {
-  const name = /reversed|updown|sudoku/.exec(location.search + location.hash)?.[0];
+  const name = /reversed|updown|sudoku|hole/.exec(location.search + location.hash)?.[0];
   if (!name) return addVariant(variantRulesSchema.parse(recorded.rules));
   const rules = catalogVariantSchema.parse({ name, ...UNUSUAL[name] });
   addCatalogVariants([rules]);
@@ -46,9 +47,13 @@ function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
+/** What you may see of a game. "Throw It in a Hole" hides what became of the cards that were played. */
+const seen = (game: Game): Game =>
+  game.variant.throwItInAHole ? { ...game, state: { ...game.state, playStacks: game.state.playStacks.map(() => []) as never } } : game;
+
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
 function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
-  const { hands, playStacks, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
+  const { hands, playStacks, hole, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
   const { variant } = game;
   const fits = (order: number): boolean => {
     const { suitIndex, rank } = deck[order]!;
@@ -63,15 +68,17 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
   const after = getStackDirectionAfterPlay(playStackDirections[suitIndex]!, rank, start, variant);
   /** The same for each suit, but new for the one that was played. */
   const change = <T>(old: readonly T[], value: (now: T) => T): T[] => old.map((now, i) => (kind === 'play' && i === suitIndex ? value(now) : now));
+  const thrown = variant.throwItInAHole && kind !== 'discard';
   const state = {
     ...game.state,
+    hole: thrown ? [...hole, order] : hole,
     hands: hands.map((hand, i) => (i === player ? [...hand.filter((each) => each !== order), ...drawn] : hand)),
     playStacks: change<readonly number[]>(playStacks, (stack) => [...stack, order]),
     playStackDirections: change(playStackDirections, () => after),
     playStackStarts: change(playStackStarts, () => start),
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
-  const shown = { ...game.shown, [order]: deck[order], ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
+  const shown = { ...game.shown, ...(!(thrown && !player) && { [order]: deck[order] }), ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
   return { game: { ...game, state, shown }, order };
 }
 
@@ -111,17 +118,22 @@ if (stage) {
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
-    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
-    if (failed.delete(order)) strikes++;
+    if (seen(game).state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
+    if (!failed.has(order)) return;
+    // "Throw It in a Hole" says nothing about wrong cards until the third ends the game.
+    if (!variant.throwItInAHole) strikes++;
+    else if (failed.size >= STRIKES) strikes = STRIKES;
+    else return;
+    failed.delete(order);
   });
-  const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
+  const showPieces = (): void => pieces.show(seen(game), table.layout, hands.leaving);
   let turn = 0;
   function restart(): void {
     turn = strikes = 0;
     failed.clear();
     game = sampleGame(variant, players, deck);
     bomb.show(0);
-    hands.show({ game, cards });
+    hands.show({ game: seen(game), cards });
     showPieces();
   }
   /** The next player who can makes this move, or the game starts again. */
@@ -132,7 +144,7 @@ if (stage) {
       if (!taken) continue;
       game = taken.game;
       if (kind === 'fail') failed.add(taken.order);
-      hands.show({ game, cards });
+      hands.show({ game: seen(game), cards });
       return showPieces();
     }
     if (kind === 'play') return next('discard');
@@ -146,10 +158,12 @@ if (stage) {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
     if (key !== 'r') return;
-    strikes += failed.size; // Those in the air don't land any more.
-    failed.clear();
+    if (!variant.throwItInAHole) {
+      strikes += failed.size; // Those in the air don't land any more.
+      failed.clear();
+    }
     game = { ...game, metadata: { ...game.metadata } };
-    hands.show({ game, cards });
+    hands.show({ game: seen(game), cards });
     showPieces();
   });
   let shown: Layout | undefined;

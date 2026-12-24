@@ -19,12 +19,13 @@ import {
 import { smoothstep, uv } from 'three/tsl';
 import type { Game } from '../connection';
 import { CARD, type Cards } from './cards';
+import { makeHole } from './hole';
 import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 import { hasSign, makeStackSign, stackOrder, type Stacks } from './stack-signs';
 
-/** The stacks, with their signs if they have any, and the draw pile of one game. */
+/** The stacks, with their signs if they have any, or the hole, and the draw pile of one game. */
 export interface TablePieces {
   group: Group;
   /**
@@ -32,7 +33,7 @@ export interface TablePieces {
    * their way from a hand, aren't on their stacks yet. So call it after `show` of the hands, and when a card has landed.
    */
   show(
-    game: { state: Stacks & Pick<Game['state'], 'cardsRemainingInTheDeck'>; shown: Game['shown'] },
+    game: { state: Stacks & Pick<Game['state'], 'cardsRemainingInTheDeck' | 'hole'>; shown: Game['shown'] },
     layout: Layout,
     leaving?: Pick<ReadonlySet<number>, 'has'>,
   ): void;
@@ -118,7 +119,8 @@ function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
 
 /** `cards` are the game's own, which the hands share. */
 export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
-  // "Throw It in a Hole" hides which stack a card went to, so there are none to show. C34 adds the hole.
+  // "Throw It in a Hole" hides which stack a card went to, so there are none to show.
+  const hole = variant.throwItInAHole ? { ...makeHole(), number: makeNumber() } : undefined;
   const suits = variant.throwItInAHole ? [] : variant.suits;
   const tops = suits.map(() => cards.make());
   const signs = suits.flatMap((_, suit) => (hasSign(variant, suit) ? [{ suit, ...makeStackSign(variant, suit) }] : []));
@@ -148,6 +150,14 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   const number = makeNumber();
   const group = new Group();
   group.add(...tops, ...signs.map((sign) => sign.group), covered, empty, shadows, number.sprite);
+  if (hole) group.add(hole.mesh, hole.number.sprite);
+  /** Writes how many cards are in a place. */
+  const count = ({ sprite, write }: typeof number, cards: number, x: number, height: number, z: number, card: number): void => {
+    write(`${cards}`);
+    sprite.position.set(x, TABLE_TOP + height * card, z);
+    // The digits are 72 of the picture's 160 pixels tall.
+    sprite.scale.set((DIGITS * card * 192) / 72, (DIGITS * card * 160) / 72, 1);
+  };
   let stacks: readonly (readonly number[])[] = [];
   return {
     group,
@@ -177,15 +187,19 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
       setPlaces(covered, under);
       setPlaces(empty, flat.empty);
       setPlaces(shadows, flat.used);
-      number.write(`${left}`);
-      number.sprite.position.set(x, TABLE_TOP + (left * PILED + 0.1) * layout.card, z);
-      // The digits are 72 of the picture's 160 pixels tall.
-      number.sprite.scale.set((DIGITS * layout.card * 192) / 72, (DIGITS * layout.card * 160) / 72, 1);
+      count(number, left, x, left * PILED + 0.1, z, layout.card);
+      hole?.place(layout);
+      // How many were played, which everyone knows, and not how many of them worked.
+      if (hole) count(hole.number, state.hole.filter((order) => !leaving?.has(order)).length, 0, 0.1, layout.stacks, layout.card);
     },
     find: (order) => tops[stacks.findIndex((stack) => stack.includes(order))],
     dispose() {
-      for (const sign of signs) sign.dispose();
-      for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
+      for (const each of [...signs, ...(hole ? [hole] : [])]) each.dispose();
+      for (const { material } of [number, ...(hole ? [hole.number] : [])].map(({ sprite }) => sprite)) {
+        material.map!.dispose();
+        material.dispose();
+      }
+      for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark]) part.dispose();
     },
   };
 }
