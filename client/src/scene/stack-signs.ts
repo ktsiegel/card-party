@@ -83,9 +83,9 @@ function drawArrow(context: CanvasRenderingContext2D, x: number, reach: number, 
 function drawSign(context: CanvasRenderingContext2D, { played, next, later }: StackOrder, color: string, brief: boolean): void {
   type Tile = { kind: 'played' | 'next' | 'or' | 'later' | 'complete'; text: string; start?: boolean; way?: 'up' | 'down' | undefined };
   const tile = (kind: Tile['kind']) => (rank: number): Tile => ({ kind, text: `${rank}`, start: rank === START_CARD_RANK });
-  // On a phone, three choices leave no room for arrows. Only an empty stack has as many, and there 1 can only go up and 5 down.
+  // On a phone, three choices leave no room for arrows or "or". Only an empty stack has as many, and there 1 can only go up and 5 down.
   const arrows = !brief || next.length < 3;
-  const or: Tile[] = next.length > 3 ? [] : [{ kind: 'or', text: 'or' }];
+  const or: Tile[] = next.length > (brief ? 2 : 3) ? [] : [{ kind: 'or', text: 'or' }];
   const choices = next.flatMap(({ rank, way }, i): Tile[] => [...(i ? or : []), { ...tile('next')(rank), way: arrows ? way : undefined }]);
   const complete: Tile[] = next.length ? [] : [{ kind: 'complete', text: '✓' }];
   const tiles = brief ? [...choices, ...complete] : [...played.map(tile('played')), ...choices, ...later.map(tile('later'))];
@@ -176,7 +176,11 @@ export function makeStackSign(variant: Variant, suit: number): StackSign {
 
   const group = new Group();
   group.add(board, empty);
-  for (const mesh of [board, empty]) mesh.layers.set(UNREFLECTED);
+  for (const mesh of [board, empty]) {
+    mesh.layers.set(UNREFLECTED);
+    // After the soft shadows on the table, which would darken them.
+    mesh.renderOrder = 2;
+  }
   let drawn = '';
   return {
     group,

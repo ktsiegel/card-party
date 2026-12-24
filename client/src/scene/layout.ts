@@ -141,7 +141,7 @@ const FOUR_NARROW: Plan = {
   sides: [{ x: -3.36, z: -0.42, turn: 0.71 }],
   far: -2.46,
   stacks: 0.22,
-  signs: { y: 0.15, z: -0.93, width: 0.87, brief: true, symbol: 0 },
+  signs: { y: 0.17, z: -0.93, width: 0.98, brief: true, symbol: 0 },
   pile: { x: -3.93, z: 1.05 },
   bomb: { x: 3.33, z: 1.57, size: 0.36 },
   you: { x: -2.22, z: 3.65, size: 1.02, below: 2.85 },

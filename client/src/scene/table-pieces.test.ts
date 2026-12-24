@@ -26,6 +26,8 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 /** What is written on the pile. */
 let written: string | undefined;
+/** What the last sign to be drawn says. */
+let said: string[] = [];
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -35,8 +37,11 @@ beforeEach(() => {
   const makeCanvas = () => {
     const canvas = { width: 0, height: 0, getContext: () => context };
     // The pile's number is on the only picture of this size. The rest are signs.
-    const write = (text?: string) => canvas.width === 192 && (written = text);
-    const own: Record<string, unknown> = { clearRect: () => write(), fillText: write };
+    const isNumber = () => canvas.width === 192;
+    const own: Record<string, unknown> = {
+      clearRect: () => (isNumber() ? (written = undefined) : (said = [])),
+      fillText: (text: string) => (isNumber() ? (written = text) : said.push(text)),
+    };
     const context = new Proxy(own, { get: (known, name: string) => known[name] ?? (() => {}) });
     return canvas;
   };
@@ -145,6 +150,10 @@ test('the card on top is the last one played, whatever its number', () => {
   const shown = { 3: { suitIndex: 4, rank: 5 }, 9: { suitIndex: 4, rank: 4 }, 1: { suitIndex: 0, rank: 1 } } as const;
   table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT);
   expect(seen(table)).toEqual(expected(30, [1, 0, 0, 0, 2], [1, undefined, undefined, undefined, 4]));
+
+  // The last ones are still on their way there.
+  table.pieces.show(made([[1], [], [], [], [3, 9]], 30, shown), LAYOUT, new Set([1, 9]));
+  expect(seen(table)).toEqual(expected(30, [0, 0, 0, 0, 1], [undefined, undefined, undefined, undefined, 5]));
 });
 
 test('only stacks that do not count up from 1 have a sign, which is drawn again when it changes', () => {
@@ -162,6 +171,23 @@ test('only stacks that do not count up from 1 have a sign, which is drawn again 
   });
   const [first] = drawings[0]! as [number, boolean];
   expect(drawings).toEqual([[first, true], [first + 1, false], [first + 1, false]]);
+
+  // It waits for a card in the air, and is drawn anew for a phone, and at the size of its stack.
+  const next = made([[], [], [], [], [3, 9]], 30, { ...shown, 9: { suitIndex: 4, rank: 4 } } as const);
+  table.pieces.show(next, LAYOUT, new Set([9]));
+  expect(map!.version).toBe(first + 1);
+  table.pieces.show(next, LAYOUT);
+  expect(map!.version).toBe(first + 2);
+  expect(said).toEqual(['5', '4', '3', '2', '1']);
+  const narrow = layoutFor(0.46, 5);
+  table.pieces.show(next, narrow);
+  expect(map!.version).toBe(first + 3);
+  expect(said).toEqual(['3']);
+  expect(signs[0]!.scale.x).toBeCloseTo(narrow.card);
+  expect(board!.position.z).toBe(narrow.signs.z);
+  // A card that wasn't named leaves nothing to say.
+  table.pieces.show(made([[], [], [], [], [3, 9]], 30, shown), narrow);
+  expect(signs[0]!.visible).toBe(false);
 });
 
 test('a new number reaches the graphics card, and all moves with the layout', () => {
