@@ -40,6 +40,7 @@ beforeEach(() => {
     const isNumber = () => canvas.width === 192;
     const own: Record<string, unknown> = {
       clearRect: () => (isNumber() ? (written = undefined) : (said = [])),
+      measureText: () => ({ width: 0 }),
       fillText: (text: string) => (isNumber() ? (written = text) : said.push(text)),
     };
     const context = new Proxy(own, { get: (known, name: string) => known[name] ?? (() => {}) });

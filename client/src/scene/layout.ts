@@ -91,7 +91,7 @@ const FOUR_WIDE: Plan = {
   atSide: { back: 2.84, size: 1.41, low: { y: 3.5 } },
   opposite: { back: 2.93, size: 1.64, below: 4.8, low: { y: 3.8 } },
   inwards: 0,
-  letters: 14,
+  letters: 16,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
 };
 const WIDE: Record<number, Plan> = {
@@ -150,12 +150,13 @@ const FOUR_NARROW: Plan = {
   atSide: { back: 2.4, size: 1.2 },
   opposite: { back: 2.69, size: 1.5 },
   inwards: 1,
-  letters: 12,
+  letters: 12.7,
   camera: { y: 8.52, z: 8.8, aim: 3.1, up: 0.72, across: 0.5 },
 };
 const NARROW: Record<number, Plan> = {
   2: {
     ...FOUR_NARROW,
+    letters: 14,
     table: { x: 5.4, z: 2.9 },
     sides: [],
     far: -2.4,
@@ -168,6 +169,7 @@ const NARROW: Record<number, Plan> = {
   3: {
     ...FOUR_NARROW,
     far: undefined,
+    letters: 13.5,
     table: { x: 5.8, z: 2.83 },
     sides: [{ x: -2.7, z: -1.3, turn: 0.535 }],
     yours: { x: 0.68, z: 2.23 },
@@ -182,6 +184,8 @@ const NARROW: Record<number, Plan> = {
   5: {
     ...FOUR_NARROW,
     far: undefined,
+    // Any larger, and long names run into each other.
+    letters: 12,
     table: { x: 5.85, z: 2.97 },
     card: 0.886,
     sides: [

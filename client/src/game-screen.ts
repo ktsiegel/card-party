@@ -66,9 +66,9 @@ function makeFeed() {
 /** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
 function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avatar; name: string }[] {
   const names = [...players.slice(seat), ...players.slice(0, seat)];
-  return names.flatMap((name, i) => {
+  return names.flatMap((name) => {
     const avatar = room?.players.find((player) => player.name === name)?.avatar;
-    return avatar ? { avatar, name: i === 0 ? 'You' : name } : [];
+    return avatar ? { avatar, name } : [];
   });
 }
 

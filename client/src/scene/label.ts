@@ -5,6 +5,8 @@ export interface Label {
   sprite: Sprite;
   /** `lit` gives the letters a lantern's glow. */
   write(text: string, lit?: boolean): void;
+  /** How wide the text is, with its edge, as a multiple of the height of its capitals. */
+  readonly wide: number;
   /** The height of capitals and digits: in the scene's units, or as a share of the distance if the label keeps its size. */
   resize(height: number): void;
   dispose(): void;
@@ -28,6 +30,7 @@ export function makeLabel(letters: number, keepsSize = false): Label {
   sprite.renderOrder = 1;
   sprite.layers.set(UNREFLECTED);
   let written = '';
+  let wide = 0;
   return {
     sprite,
     write(text, lit = false) {
@@ -43,10 +46,14 @@ export function makeLabel(letters: number, keepsSize = false): Label {
       context.shadowBlur = lit ? FONT * 0.2 : 0;
       context.shadowColor = context.strokeStyle = lit ? '#7a2c06' : '#0a0d1c';
       context.strokeText(text, ...at);
+      wide = (Math.min(context.measureText(text).width, at[2]) + context.lineWidth) / (FONT * CAPITALS);
       context.shadowColor = '#ff9d3c';
       context.fillStyle = lit ? '#ffd48a' : '#fff3dc';
       context.fillText(text, ...at);
       map.needsUpdate = true;
+    },
+    get wide() {
+      return wide;
     },
     resize(capitals) {
       const tall = (capitals * height) / (FONT * CAPITALS);

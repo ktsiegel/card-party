@@ -424,7 +424,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
   say({ type: 'room', seat: 2, players, host: 1, variant: 'r', setting: 'river' }, startAt(0));
-  expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'You' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
+  expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
   expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));
   expect(setTurn).toHaveBeenLastCalledWith(0);
