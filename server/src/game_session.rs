@@ -165,6 +165,7 @@ mod tests {
     use super::*;
     use crate::messages::{Avatar, Name, SeatToken};
     use crate::saved_games::TokenHash;
+    use crate::variants::RECIPES;
     use hanabi_engine::{CompletionTiming, EndCondition, create_shuffled_deck};
     use serde_json::{Value, from_value, json, to_value};
     use std::collections::{BTreeMap, HashSet};
@@ -179,18 +180,6 @@ mod tests {
 
     fn find(recipe: &str) -> CuratedVariant {
         CuratedVariant::find(recipe).unwrap()
-    }
-
-    fn curated_recipes() -> Vec<String> {
-        let json =
-            include_str!("../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json");
-        let groups: Vec<Value> = serde_json::from_str(json).unwrap();
-        let recipes = groups
-            .iter()
-            .flat_map(|group| group["recipes"].as_array().unwrap());
-        recipes
-            .map(|recipe| recipe.as_str().unwrap().into())
-            .collect()
     }
 
     fn json(message: hanabi_engine::Result<ServerMessage>) -> Value {
@@ -331,7 +320,7 @@ mod tests {
     #[test]
     fn full_games_reach_every_ending_and_hide_own_cards() {
         let mut endings = BTreeMap::new();
-        for (index, recipe) in curated_recipes().iter().enumerate() {
+        for (index, recipe) in RECIPES.iter().enumerate() {
             // "Throw It in a Hole" needs mistakes, as it must hide them.
             let hole = recipe.ends_with("t_hole");
             let careless = if hole { 60 } else { [0, 5, 60][index % 3] };
@@ -494,11 +483,10 @@ mod tests {
 
     #[test]
     fn start_deals_every_curated_variant() {
-        assert_eq!(curated_recipes().len(), 62);
         let mut decks = HashSet::new();
-        for recipe in curated_recipes() {
+        for recipe in RECIPES.iter() {
             for players in 2..=5 {
-                let game = GameSession::start(find(&recipe), seats(players))
+                let game = GameSession::start(find(recipe), seats(players))
                     .ok()
                     .unwrap();
                 assert_eq!(game.status(), Status::Playing);

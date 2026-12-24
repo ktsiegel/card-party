@@ -198,7 +198,7 @@ test('makes way for the game', () => {
 
 test('the host picks a variant, and the others see it', () => {
   const variants = VARIANT_GROUPS.flatMap((group) => group.variants);
-  expect(variants).toHaveLength(62);
+  expect(variants).toHaveLength(63);
   for (const { recipe, line } of variants) {
     expect(line, recipe).not.toBe('');
     expect(clientMessageSchema.safeParse({ type: 'chooseVariant', variant: recipe }).success).toBe(true);
@@ -213,18 +213,18 @@ test('the host picks a variant, and the others see it', () => {
   const names = () => options().map(({ children }) => (children[0] as FakeElement).textContent);
   expect([part('#rules-title').textContent, part('#variant b').textContent]).toEqual(['Variant', 'No Variant']);
   part('#variant').click();
-  expect([list.open, options().length]).toEqual([true, 62]);
+  expect([list.open, options().length]).toEqual([true, 63]);
   expect(options()[0]!.focus).toHaveBeenCalledOnce();
   part('#variant-list').scrollTop = 300;
   part('#find').value = ' Rainbow  sixth';
   part('#find').click(); // Stands for typing.
-  expect(names()).toEqual(['Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
+  expect(names()).toEqual(['Rainbow', 'Dark Rainbow (6 Suits)', 'Cocoa Rainbow (6 Suits)']);
   expect(part('#variant-list').scrollTop).toBe(0);
   part('#find').value = 'rainbow?';
   part('#find').click();
   expect([names(), part('#none').textContent]).toEqual([[], 'No variant matches. Try a shorter word.']);
   part('#variant').click();
-  expect([options().length, part('#none').textContent]).toEqual([62, '']);
+  expect([options().length, part('#none').textContent]).toEqual([63, '']);
   options().find(({ textContent }) => textContent.startsWith('Duck'))!.click();
   expect([list.open, sent]).toEqual([false, [{ type: 'chooseVariant', variant: 'r-y-g-b-p_duck' }]]);
 

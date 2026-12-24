@@ -30,7 +30,9 @@ fn main() -> Result<()> {
         .into_iter()
         .flatten()
         .flat_map(|group| group["recipes"].as_array().expect("a group has recipes"))
-        .map(|recipe| (recipe.as_str().expect("a recipe"), 20));
+        .map(|recipe| recipe.as_str().expect("a recipe"))
+        .chain(["r-y-g-b-p-ra"]) // As in `variants.rs`.
+        .map(|recipe| (recipe, 20));
     let main = ["r-y-g-b-p", "r-y-g-b-ra"].map(|recipe| (recipe, 500));
 
     let mut out = std::io::stdout().lock();
