@@ -23,7 +23,7 @@ function sampleGame(players: number, deck: KnownCardIdentity[]): Game {
   // Yours are missing, as from the server.
   const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, deck[order]]));
   const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
-  const state = { hands, playStacks: [[], [], [], [], []], hole: [], cardsRemainingInTheDeck: 50 - players * size };
+  const state = { hands, playStacks: [[], [], [], [], []], hole: [], deck: [], cardsRemainingInTheDeck: 50 - players * size };
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
@@ -65,7 +65,8 @@ if (stage) {
   const { variant } = game;
   const cards = makeCards(variant);
   const fireworks = makeFireworks(view);
-  const bomb = makeBomb();
+  // Animals for the wreckage to go round come with C43.
+  const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
@@ -88,6 +89,7 @@ if (stage) {
   }
   /** The next player who can makes this move, or the game starts again. */
   function next(kind: 'play' | 'fail' | 'discard'): void {
+    if (bomb.strikes === STRIKES) return restart();
     for (let i = 0; i < players; i++) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
@@ -105,7 +107,7 @@ if (stage) {
   canvas.addEventListener('click', () => next('play'));
   addEventListener('keydown', ({ key }) => {
     if (key === 'd') next('discard');
-    if (key === 'b') bomb.strikes === STRIKES ? restart() : next('fail');
+    if (key === 'b') next('fail');
     if (key !== 'r') return;
     game = { ...game, metadata: { ...game.metadata } };
     hands.show({ game, cards });
@@ -119,6 +121,7 @@ if (stage) {
     }
     shown = table.layout;
     bomb.update(frame);
+    view.camera.position.add(bomb.shake);
   });
   // For counting draw calls and trying the bomb's other states from the browser's console.
   Object.assign(window, { stage, view, table, hands, bomb, fireworks, next });

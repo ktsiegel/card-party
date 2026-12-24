@@ -7,7 +7,7 @@ import { connect, type Game } from '../connection';
 import recorded from '../connection.game.json';
 import { type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
-import { cardPlace, makeHands, seatFrom } from './hands';
+import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import type { Frame } from './setting';
 import { onStack } from './table-pieces';
@@ -135,8 +135,8 @@ test.each([
       { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
     ];
     scenes.forEach((scene, i) => scene.show(versions[i]!));
-    // On the pile, twice in mid-air, and in place.
-    for (const wait of [0, 200, 200, FLIGHT]) {
+    // On the pile, in mid-air, and in place.
+    for (const wait of [0, 200, 200, 200, FLIGHT]) {
       vi.advanceTimersByTime(wait);
       const [seen, ...others] = scenes.map((scene) => {
         scene.frame(1280, 800);
@@ -313,9 +313,10 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
     const { position } = hands.find(order)!;
     const { x, z } = table.layout.pile;
     expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
-    vi.advanceTimersByTime(FLIGHT / 2);
+    vi.advanceTimersByTime(WAIT + FLIGHT / 2);
     frame(1280, 800);
     expect(position.y).toBeGreaterThan(2);
+    show(game()); // As after a clue, which doesn't start it again.
     vi.advanceTimersByTime(FLIGHT / 2);
     frame(1280, 800);
     expectAllInPlace(game());
@@ -349,6 +350,8 @@ test('a played card lands on its stack, and any other out of the picture in the 
     vi.advanceTimersByTime(1);
     scene.frame(1280, 800);
     expect(landings).toEqual(gone);
+    vi.advanceTimersByTime(WAIT);
+    scene.frame(1280, 800);
     expectAllInPlace(game(), scene);
     left.forEach((order, at) => {
       const { position } = flying[at]!;
@@ -384,7 +387,7 @@ test('all ends in place when moves come fast, in the background, after a drop, i
     next(i, i + 3, 60);
     scene.frame(1280, 800);
   }
-  vi.advanceTimersByTime(FLIGHT);
+  vi.advanceTimersByTime(WAIT + FLIGHT);
   scene.frame(1280, 800);
   expectAllInPlace(game(), scene);
 
@@ -415,6 +418,24 @@ test('all ends in place when moves come fast, in the background, after a drop, i
   next(37, 39, 0);
   scene.hands.skip();
   expectAllInPlace(game(), scene);
+});
+
+test('several moves at once land in the order they were played', () => {
+  const landings: number[] = [];
+  const scene = makeScene((order) => landings.push(order));
+  const game = store();
+  say(started(0));
+  scene.show(game());
+  const before = game().state.hands.flat();
+  const played: number[] = [];
+  for (let i = 1; i < 12; i++) {
+    move(i);
+    played.push(...before.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
+  }
+  expect(played).not.toEqual(played.toSorted((a, b) => a - b));
+  scene.show(game());
+  scene.hands.skip();
+  expect(landings).toEqual(played);
 });
 
 test('in "Throw It in a Hole", every play goes to the same place, and yours keeps its back', () => {

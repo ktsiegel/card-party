@@ -3,7 +3,7 @@ import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu'
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards } from './cards';
-import { makeFlights } from './flights';
+import { makeFlights, type Motion } from './flights';
 import type { Layout } from './layout';
 import { makePatches } from './patches';
 import type { GameScene } from './scene';
@@ -17,8 +17,15 @@ import { hewnBeam } from './wood';
 const SPACING = 0.9;
 /** How high cards stand in the rail, so that their bottom numbers show. */
 const RAISED = 0.1;
-/** How high cards rise on their way into a hand and out of one: clear of the hands, and of each other. */
-const [DRAWN, PLAYED] = [2.2, 1.2];
+/** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
+export const WAIT = 250;
+/** Into a hand and out of one, clear of the hands and of each other. */
+const DRAWN: Motion = {
+  lift: 2.2,
+  // Soon, as a back that is tilted towards the lamp shines white, and more so the higher it is.
+  turn: [0, 0.4],
+};
+const PLAYED: Motion = { lift: 1.6, turn: [0.2, 0.8] };
 
 export interface Hands {
   /**
@@ -115,7 +122,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   let layout: Layout | undefined;
 
   /** Puts the rails in place, and sends the cards in hands to theirs. */
-  function settle({ state, seat: you, metadata }: Game): void {
+  function settle({ state, seat: you, metadata }: Game, drawn?: ReadonlySet<number>): void {
     if (table.layout.hands.length !== state.hands.length) return;
     layout = table.layout;
     shadows.count = rails.length * 2;
@@ -131,7 +138,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       shadows.setMatrixAt(seat * 2, patch(0, 0.004, 0.03, length * 1.5, 0.55));
       shadows.setMatrixAt(seat * 2 + 1, patch(0, 0.128, 0.01, length * 1.3, 0.13));
       hand.forEach((order, index) => {
-        flights.send(held.get(order)!, cardPlace(table.layout, seat, index, hand.length, order), DRAWN);
+        const place = cardPlace(table.layout, seat, index, hand.length, order);
+        flights.send(held.get(order)!, place, drawn?.has(order) ? { ...DRAWN, wait: WAIT } : DRAWN);
       });
     });
     shadows.instanceMatrix.needsUpdate = true;
@@ -198,8 +206,10 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       const { state, seat: you, shown, variant } = next;
       const inHand = new Set<number>(state.hands.flat());
       const yours = new Set<number>(state.hands[you]);
-      for (const [order, card] of held) {
-        if (inHand.has(order)) continue;
+      // In the order they were played, also when this shows several moves at once.
+      const segment = (order: number): number => state.deck[order]?.segmentPlayed ?? state.deck[order]?.segmentDiscarded ?? 0;
+      const gone = [...held].filter(([order]) => !inHand.has(order)).sort(([a], [b]) => segment(a) - segment(b));
+      for (const [order, card] of gone) {
         held.delete(order);
         leaving.set(order, card);
         // The first that anyone sees of one of yours.
@@ -210,6 +220,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
           landed?.(order);
         });
       }
+      const drawn = new Set<number>();
       // In the order of the deck, so that the scene is the same whether you watched or came back.
       for (const order of [...inHand].sort((a, b) => a - b)) {
         if (held.has(order)) continue;
@@ -219,9 +230,10 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
         const turned = yours.has(order) ? new Matrix4().makeRotationY(Math.PI) : new Matrix4().makeRotationX(Math.PI);
         onPile(table.layout, getTotalCardsInDeck(variant) - order).multiply(turned).decompose(card.position, card.quaternion, card.scale);
         held.set(order, card);
+        drawn.add(order);
         group.add(card);
       }
-      settle(next);
+      settle(next, drawn);
       if (another) move(true);
     },
     leaving,

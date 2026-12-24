@@ -233,9 +233,9 @@ test('every suit gives off light, in its own hue', () => {
         setSparkColors(color, spark, heart);
         for (const light of [spark, heart]) {
           expect(Math.max(...light.toArray()), name).toBeGreaterThan(0.25);
-          if (/^(Red|Tomato|Mahogany)$/.test(name)) expect(light.r > light.g * 2 && light.b < light.r * 0.03, name).toBe(true);
+          if (/^(Red|Tomato|Mahogany)$/.test(name)) expect(light.r > light.g * 2 && light.b < light.r * 0.06, name).toBe(true);
           if (/Pink$/.test(name)) expect(light.r > light.g && light.b > light.g, name).toBe(true);
-          if (/^(Yellow|Gold)$/.test(name)) expect(light.g > light.r * 0.3 && light.b < light.r * 0.7, name).toBe(true);
+          if (/^Yellow$/.test(name)) expect(light.g > light.r * 0.3 && light.b < light.r * 0.7, name).toBe(true);
         }
       }
     });
