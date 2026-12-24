@@ -144,6 +144,8 @@ pub enum ClientMessage {
     Reconnect {
         token: SeatToken,
     },
+    /// Gives up the seat, also for its token. In a game, the player is only disconnected.
+    LeaveRoom {},
     ChooseAvatar {
         avatar: Avatar,
     },

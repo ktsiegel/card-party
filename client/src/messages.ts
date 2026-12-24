@@ -61,6 +61,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('createRoom'), name: nameSchema }),
   z.strictObject({ type: z.literal('joinRoom'), code: roomCodeSchema, name: nameSchema }),
   z.strictObject({ type: z.literal('reconnect'), token: seatTokenSchema }),
+  z.strictObject({ type: z.literal('leaveRoom') }),
   z.strictObject({ type: z.literal('chooseAvatar'), avatar: avatarSchema }),
   z.strictObject({ type: z.literal('chooseVariant'), variant: recipeSchema }),
   z.strictObject({ type: z.literal('startGame') }),

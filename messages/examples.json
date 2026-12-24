@@ -4,6 +4,7 @@
     {"type": "createRoom", "name": "🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖🦖"},
     {"type": "joinRoom", "code": "H7KM2X", "name": "Zoë B. 2"},
     {"type": "reconnect", "token": "0123456789abcdef0123456789abcdef"},
+    {"type": "leaveRoom"},
     {"type": "chooseAvatar", "avatar": "penguin"},
     {"type": "chooseAvatar", "avatar": "bear"},
     {"type": "chooseAvatar", "avatar": "bunny"},

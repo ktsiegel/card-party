@@ -39,7 +39,7 @@ export function linkedRoom({ code }: View): string | undefined {
 /**
  * Shows the screen whenever this browser has no seat, or was opened with a link to another room.
  * That can also be an old link, after the browser's Back button, so only the player's press on
- * "Join" gives up the seat they have.
+ * "Join" or "Create a room" gives up the seat they have.
  *
  * Returns a function for "that's not me". It gives up the seat, and asks for another name.
  */
@@ -99,7 +99,7 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
       waiting = false;
       const [field, problem] = error ? problemWith(error) : [];
       const dropped = unanswered && 'The connection dropped. Try again. If your name is taken, wait a minute.';
-      say(problem ?? (dropped || (visiting ? `If you join, you give up your place in room ${code}.` : '')), field);
+      say(problem ?? (dropped || (visiting ? `If you join or create a room, you give up your place in room ${code}.` : '')), field);
       unanswered = false;
       if (appears && !fields.name.value) {
         fields.name.focus();
