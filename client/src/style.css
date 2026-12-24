@@ -434,8 +434,41 @@ body {
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
-#rules {
-  grid-column: 1 / -1;
+#settings div {
+  display: flex;
+  gap: 0.5rem;
+}
+#lobby #settings button {
+  position: relative;
+  width: 7.5rem;
+  height: 4rem;
+  overflow: hidden;
+  border-color: rgb(255 255 255 / 0.25);
+  background: center / cover;
+}
+#lobby #settings .nightLake {
+  background-image: url(./settings/night-lake.webp);
+}
+#lobby #settings .river {
+  background-image: url(./settings/river.webp);
+}
+#settings span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 0.1rem 0.5rem;
+  background: rgb(6 11 26 / 0.75);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: start;
+}
+#lobby #settings [aria-pressed='true']:not([aria-disabled='true']) {
+  border-color: #ffcf87;
+  box-shadow: 0 0 0 1px #ffcf87;
+}
+#settings [aria-pressed='true']:not([aria-disabled='true']) span {
+  color: #ffcf87;
+  font-weight: 600;
 }
 #lobby #variant {
   display: grid;
@@ -588,6 +621,10 @@ body {
     grid-template-columns: repeat(5, 1fr);
     gap: 0.35rem;
   }
+  #lobby #settings button {
+    flex: 1;
+    height: 3.25rem;
+  }
 }
 /* A phone on its side: the friends on the left, the choices on the right. */
 @media (max-height: 480px) {
@@ -647,6 +684,14 @@ body {
   #lobby #animals button {
     height: 2.5rem;
   }
+  #lobby #settings button {
+    width: 5.25rem;
+    height: 3.25rem;
+  }
+  #settings span {
+    padding: 0.1rem 0.35rem;
+    font-size: 0.8125rem;
+  }
   #lobby #variant {
     min-height: 3.25rem;
   }
@@ -666,6 +711,13 @@ body {
     grid-auto-flow: column;
     align-items: center;
     gap: 0.75rem;
+  }
+}
+/* On a small phone on its side, the variant's text needs the whole width. */
+@media (max-width: 700px) and (max-height: 480px) {
+  #settings,
+  #rules {
+    grid-column: 1 / -1;
   }
 }
 #panels {

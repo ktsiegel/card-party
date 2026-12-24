@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 import perfect from './connection.game.json';
 import { connect } from './connection.ts';
-import { showEnding } from './ending.ts';
+import { showEnding, strikesOf } from './ending.ts';
 // Whole games from the Rust engine (server/examples/agreement_games.rs), as seat 1 was sent them:
 // all events before the last move, and those of the last move.
 import games from './ending.games.json';
@@ -113,6 +113,21 @@ test.each([
   const reloaded = open();
   say(start(all[name], all[name].last));
   expect(reloaded.text()).toEqual(expected);
+});
+
+test('counts only the strikes that the players know of', () => {
+  const { view } = connect('wss://hanabi.test/socket');
+  enter();
+  const strikes = () => strikesOf(view().game!);
+  say(start(all.strikes));
+  expect(strikes()).toBe(2);
+  say(move(all.strikes.last));
+  expect(strikes()).toBe(3);
+  // Two of these plays failed.
+  say(start(all.hole, all.hole.last));
+  expect(strikes()).toBe(0);
+  say(start(all.hole, [{ type: 'gameOver', endCondition: 'strikeout', voters: [] }]));
+  expect(strikes()).toBe(3);
 });
 
 test('shows a game that was already over', () => {

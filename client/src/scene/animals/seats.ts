@@ -2,41 +2,56 @@ import { Box3, Light, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar } from '../../messages';
 import { BODIES } from '../animal-light';
+import { makeLabel } from '../label';
 import type { Layout } from '../layout';
 import type { GameScene } from '../scene';
 import type { Solid } from '../shared';
 import type { TableView } from '../table-view';
 import { ANIMALS } from './animals';
 import { felt } from './material';
-import { type Animal, makeAnimal } from './rig';
+import { type Animal, makeAnimal, type Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
 
 interface Kept extends Animal {
+  parts: Parts;
   /** How far it reaches at its own size, ears included: up, and out from its middle. */
   top: number;
   radius: number;
+  /** How far what it sits in reaches. */
+  room: number;
+}
+
+interface Player {
+  avatar: Avatar;
+  name: string;
 }
 
 export interface Seats {
   /**
    * Seats an animal for each player, clockwise from you, or none. No two may be the same. They get their places
-   * once the table is laid for as many players.
+   * once the table is laid for as many players. Your own name should be "You", as there is only room for a short one.
    */
-  show(avatars: readonly Avatar[]): void;
+  show(players: readonly Player[]): void;
+  /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
+  setTurn(seat: number | undefined): void;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
   solids(): Solid[];
 }
 
-/** Stands the animals round the table. Every light must be in the scene by the first frame, or it won't reach them. */
-export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
+/**
+ * Stands the animals round the table, with their names above them. Make it after the table's view, which sets the camera
+ * that the names are sized for. Every light must be in the scene by the first frame, or it won't reach the animals.
+ */
+export function makeSeats({ animals: group, setting, camera, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
   const keep = (avatar: Avatar): Kept => {
     let animal = kept.get(avatar);
     if (!animal) {
-      animal = { ...makeAnimal(ANIMALS[avatar](), Object.keys(ANIMALS).indexOf(avatar) * 7.3), top: 0, radius: 0 };
+      const parts = ANIMALS[avatar]();
+      animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0 };
       animal.body.updateMatrixWorld(true); // Or its legs would be left out.
       const { min, max } = new Box3().setFromObject(animal.body);
       animal.top = max.y;
@@ -47,20 +62,31 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<Ta
   };
 
   let seated: Kept[] = [];
+  let players: readonly Player[] = [];
+  let current: number | undefined = 0;
+  /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
+  const labels = BODIES.map(() => makeLabel(9, true));
+  group.add(...labels.map(({ sprite }) => sprite));
+  const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current));
+
   let layout: Layout | undefined;
   function arrange(): void {
     layout = table.layout;
     const laid = layout.players.length === seated.length;
     BODIES.forEach((shade, i) => {
       const animal = laid ? seated[i] : undefined;
+      const { sprite } = labels[i]!;
+      sprite.visible = !!animal;
       if (!animal) return void shade.copy(NOBODY);
-      const { x, z, turn, size, below = Infinity, mirrored } = layout!.players[i]!;
+      const { x, z, turn, size, below = Infinity, mirrored, name = { x: 0 } } = layout!.players[i]!;
       // Raised arms and jumps reach a little above the ears.
       const scale = Math.min(size, below / (animal.top * 1.09));
       animal.body.position.set(x, 0, z);
       animal.body.rotation.y = turn;
       animal.body.scale.set(mirrored ? -scale : scale, scale, scale);
+      animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
+      sprite.position.set(x + name.x, Math.min(name.y ?? Infinity, (animal.top + 0.4) * scale), z);
     });
     group.visible = laid;
   }
@@ -74,17 +100,28 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: Pick<Ta
       lit = true;
     }
     if (table.layout !== layout) arrange();
+    const { width, height } = frame.viewport;
+    /** A CSS pixel, as a share of the distance. */
+    const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
+    // Smaller on the narrowest phones, where there is less room between them.
+    for (const { resize } of labels) resize(table.layout.letters * Math.min(1, width / 375) * pixel);
     for (const { update } of seated) update(frame);
   });
 
   return {
-    show(avatars) {
+    show(next) {
+      players = next;
+      write();
       for (const { body } of seated) group.remove(body);
-      seated = avatars.map(keep);
+      seated = players.map(({ avatar }) => keep(avatar));
       for (const { body } of seated) group.add(body);
       layout = undefined; // The next frame puts them in their places.
     },
+    setTurn(seat) {
+      current = seat;
+      write();
+    },
     solids: () =>
-      seated.map(({ body: { position, scale }, top, radius }) => ({ x: position.x, z: position.z, radius: radius * scale.y, bottom: 0, top: top * scale.y })),
+      seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };
 }

@@ -2,7 +2,7 @@ import { MathUtils, Vector3 } from 'three/webgpu';
 import type { Viewport } from '../viewport';
 import { type Layout, layoutFor } from './layout';
 import type { GameScene } from './scene';
-import { type Panel, TABLE_TOP } from './setting';
+import { type Panel, type Setting, TABLE_TOP } from './setting';
 
 /** The most it zooms in. The smallest cards, with five players on a phone, are then at least 60 CSS pixels wide. */
 const CLOSEST = 4;
@@ -38,6 +38,8 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
   let layout = layoutFor(1, players);
   /** The picture that the layout is for, unless something else has changed since. */
   let shown: Viewport | undefined;
+  /** The surroundings that were arranged for it. */
+  let around: Setting['group'] | undefined;
   /** The layout that `zoom` is for. */
   let zoomed = layout;
   let zoom = 1;
@@ -65,8 +67,9 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     camera.lookAt(sideways * 0.08, aim + (camera.aspect < 1.1 ? sky : 0), -4);
   }
   onFrame(({ seconds, still, viewport }) => {
-    if (viewport !== shown) {
+    if (viewport !== shown || setting.group !== around) {
       shown = viewport;
+      around = setting.group;
       layout = layoutFor(camera.aspect, players);
       if (layout !== zoomed) zoom = 1;
       zoomed = layout;

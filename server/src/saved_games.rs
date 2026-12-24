@@ -14,7 +14,7 @@
 //! - C15: a damaged page can make saves fail, even of other games. If `open` fails, or a save fails
 //!   because the file is corrupt, log that clearly. The owner then moves the file aside and restarts.
 
-use crate::messages::{Avatar, Name, SeatToken};
+use crate::messages::{Avatar, Name, SeatToken, Setting};
 use hanabi_engine::{CompletionTiming, DeckCard, PlayerAction, Termination, TimeControl};
 use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ use std::time::{Duration, SystemTime};
 pub const EXPIRY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Increase this whenever the JSON of `SavedGame` changes, or an engine update changes the rules, as
 /// old moves could then replay differently. Saves in other formats don't load.
-const FORMAT: i64 = 2;
+const FORMAT: i64 = 3;
 /// 256 MB, in pages of 4 KB. If the file filled the disk, there would be no room for the journal, and
 /// even deleting expired games would fail.
 const MAX_PAGES: i64 = 65_536;
@@ -39,6 +39,7 @@ pub struct SavedGame {
     /// The variant's recipe, such as "r-y-g-b-p". Not the engine's variant ID, which can mean
     /// another variant after a restart.
     pub variant: String,
+    pub setting: Setting,
     pub time_control: Option<TimeControl>,
     /// The players, in seat order.
     pub seats: Vec<SavedSeat>,
@@ -249,9 +250,9 @@ fn unix_seconds(time: SystemTime) -> i64 {
 mod tests {
     use super::*;
 
-    /// A small save in format 2. If this no longer matches, increase `FORMAT`.
+    /// A small save in format 3. If this no longer matches, increase `FORMAT`.
     const JSON: &str = concat!(
-        r#"{"variant":"r-y","time_control":{"baseSeconds":120,"perTurnSeconds":20},"#,
+        r#"{"variant":"r-y","setting":"river","time_control":{"baseSeconds":120,"perTurnSeconds":20},"#,
         r#""seats":[{"name":"Zoë \"1\"","avatar":"tRex","token":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,"#,
         r#"15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31,32]}],"deck":[{"suitIndex":1,"rank":5}],"#,
         r#""moves":[{"Action":[{"type":"play","order":3},null]},"#,

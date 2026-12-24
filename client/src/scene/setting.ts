@@ -1,5 +1,6 @@
-import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import type { Group, Mesh, MeshStandardNodeMaterial, Object3D, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
 import type { Viewport } from '../viewport';
+import type { Parts } from './animals/rig';
 import type { Quality } from './quality';
 import type { Solid } from './shared';
 
@@ -61,6 +62,11 @@ export interface Setting {
    * where the camera rests change. The camera must be at rest there, as the moon is placed by what it sees.
    */
   arrange(arrangement: Arrangement): void;
+  /**
+   * Gives an animal that has its place something to sit in, and answers how far that reaches from its middle, in the
+   * animal's own size. Without it the animals stand.
+   */
+  sit?(player: number, body: Object3D, parts: Parts): number;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
 }

@@ -1,5 +1,6 @@
 // How the game ended, and the score, over the picture. index.html has the elements and style.
 
+import { MAX_STRIKES } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
 
 /**
@@ -37,6 +38,13 @@ export function showEnding(
   connection.subscribe(update);
   update();
 }
+
+/**
+ * How many wrong cards the players know of. "Throw It in a Hole" hides each of them until the third ends the game, so
+ * `state.strikes` stays empty there.
+ */
+export const strikesOf = ({ state }: Game): number =>
+  state.log.some((entry) => entry.type === 'gameOver' && entry.endCondition === 'strikeout') ? MAX_STRIKES : state.strikes.length;
 
 /** Undefined until the game is over. */
 function describe({ state, variant }: Game): { how: string; score: string; note?: string } | undefined {

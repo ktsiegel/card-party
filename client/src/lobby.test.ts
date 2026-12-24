@@ -57,7 +57,7 @@ const ana = { name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true } as 
 const ben = { name: '<b>Ben</b>', avatar: 'bear', connected: true, holdsSeat: true } as const;
 const cleo = { name: 'Cleo', avatar: 'dog', connected: false, holdsSeat: true };
 const room = (seat: number, players: object[], host = 0) =>
-  ({ type: 'room', seat, players, host, variant: 'r-y-g-b-p' }) as Room;
+  ({ type: 'room', seat, players, host, variant: 'r-y-g-b-p', setting: 'nightLake' }) as Room;
 
 let parts: Map<string, FakeElement>;
 let lobby: FakeElement;
@@ -251,6 +251,23 @@ test('the host picks a variant, and the others see it', () => {
   }
   part('#variant').click(); // Still not connected.
   expect(part('#variants').open).toBe(false);
+});
+
+test('the host picks the scenery, and the others see only that', () => {
+  const shown = () => (part('#settings div').children as FakeElement[]).filter(({ hidden }) => !hidden);
+  const state = () => shown().map(({ textContent, attributes }) => [textContent, attributes.get('aria-pressed'), attributes.get('aria-disabled')]);
+  open(room(0, [ana, ben]));
+  expect(part('#settings-title').textContent).toBe('Scenery');
+  expect(state()).toEqual([['Night lake', 'true', 'false'], ['River', 'false', 'false']]);
+  shown()[1]!.click();
+  expect(sent).toEqual([{ type: 'chooseSetting', setting: 'river' }]);
+
+  // Someone else becomes the host.
+  say({ ...room(0, [ana, ben], 1), setting: 'river' });
+  expect(part('#settings-title').textContent).toBe('<b>Ben</b>’s scenery');
+  expect(state()).toEqual([['River', 'true', 'true']]);
+  shown()[0]!.click();
+  expect(sent).toHaveLength(1);
 });
 
 test('only someone who comes back is asked whether it is them', () => {

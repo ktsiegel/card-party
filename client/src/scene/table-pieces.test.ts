@@ -211,10 +211,14 @@ test('says only what the server said', () => {
   table.pieces.show(made([[4], [], [], [], []], 20), LAYOUT);
   expect(seen(table).stacks[0]).toEqual({ cards: 1, face: undefined, outline: 0 });
 
-  // Here even an empty stack would be wrong, as cards were played.
+  // Here even an empty stack would be wrong, as cards were played. There is only the hole, and how many went in and arrived.
   const { group, show } = setUp(getVariantByRecipe('r-y-g-b-p-t_hole')).pieces;
-  show(made([[], [], [], [], []], 20), LAYOUT);
-  expect(group.children.filter((part) => part instanceof Mesh && !(part instanceof InstancedMesh))).toEqual([]);
+  const now = made([[], [], [], [], []], 20);
+  Object.assign(now.state, { hole: [3, 8, 9] });
+  show(now, LAYOUT, new Set([9]));
+  expect(written).toBe('2');
+  const holes = group.children.filter((part) => part instanceof Mesh && !(part instanceof InstancedMesh));
+  expect(holes.map(({ position: { x, z } }) => [x, z])).toEqual([[0, LAYOUT.stacks]]);
   expect(group.children.filter((part) => part instanceof InstancedMesh).map(({ count }) => count)).toEqual([20, 0, 1]);
 });
 
@@ -243,8 +247,8 @@ test('every variant fits where five stacks do, and cards lie on each other', () 
   }
 });
 
-// Three meshes, three shapes, four materials and a picture. A sign adds two shapes, two materials and two pictures.
-test.each([['r-y-g-b-p', 11], ['r-y-g-b-p.rev', 17]])('dispose frees all but the cards, which the hands share: %s', (recipe, count) => {
+// Three meshes, three shapes, four materials and a picture. A sign adds two shapes, two materials and two pictures, and the hole a shape, two materials and a picture.
+test.each([['r-y-g-b-p', 11], ['r-y-g-b-p.rev', 17], ['r-y-g-b-p-t_hole', 15]])('dispose frees all but the cards, which the hands share: %s', (recipe, count) => {
   const { cards, pieces } = setUp(getVariantByRecipe(recipe));
   const card = cards.make();
   const parts = new Set<object>();

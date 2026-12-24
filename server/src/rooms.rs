@@ -51,6 +51,7 @@
 use crate::join_limiter::{Blocked, JoinLimiter};
 use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, Name, Recipe, RoomCode, RoomPlayer, SeatToken, ServerMessage,
+    Setting,
 };
 use crate::saved_games::{self, EXPIRY, SavedGame, SavedGames, SavedSeat, TokenHash};
 use crate::variants::CuratedVariant;
@@ -139,6 +140,7 @@ impl Connection {
 /// What a new game needs from its room.
 pub struct NewGame {
     pub variant: CuratedVariant,
+    pub setting: Setting,
     /// The players, by seat.
     pub seats: Vec<SavedSeat>,
 }
@@ -174,6 +176,7 @@ pub struct Room<G> {
     /// In seat order. In the lobby, that is the order of joining.
     players: Vec<Player>,
     variant: CuratedVariant,
+    setting: Setting,
     game: Option<Game<G>>,
     /// When the last connected player left. Only matters while nobody is connected.
     emptied: Instant,
@@ -200,6 +203,7 @@ impl<G> Room<G> {
             players: self.players.iter().map(player).collect(),
             host: index(self.host(now)),
             variant: Recipe::try_from(recipe).expect("the tests check every recipe"),
+            setting: self.setting,
         }
     }
 
@@ -254,6 +258,7 @@ impl<G> Room<G> {
         };
         let state = deal(NewGame {
             variant: self.variant,
+            setting: self.setting,
             seats: players.iter().map(seat).collect(),
         })?;
         self.players = players;
@@ -316,6 +321,7 @@ impl<G> Rooms<G> {
         let room = Room {
             players: vec![],
             variant: CuratedVariant::find(DEFAULT_VARIANT_RECIPE).expect("it is on the list"),
+            setting: Setting::default(),
             game: None,
             emptied: now,
         };
@@ -446,6 +452,18 @@ impl<G> Rooms<G> {
         Ok(())
     }
 
+    pub fn choose_setting(
+        &mut self,
+        connection: &Connection,
+        setting: Setting,
+        now: Instant,
+    ) -> Result<()> {
+        let (room, seat) = self.seat_mut(connection)?;
+        room.check_host_in_lobby(seat, now)?;
+        room.setting = setting;
+        Ok(())
+    }
+
     /// `deal` makes the game. If it fails, the room stays in the lobby.
     pub fn start(
         &mut self,
@@ -559,6 +577,7 @@ impl<G> Rooms<G> {
                 Ok(Room {
                     players: players.collect(),
                     variant,
+                    setting: saved.setting,
                     game: Some(Game {
                         number: 1,
                         last_deal: now,
@@ -868,7 +887,7 @@ mod tests {
     }
 
     #[test]
-    fn only_the_host_chooses_a_listed_variant() {
+    fn only_the_host_chooses_the_setting_and_a_listed_variant() {
         let (mut rooms, now) = setup();
         let (host, _) = create(&mut rooms, now);
         let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
@@ -878,6 +897,8 @@ mod tests {
             error(rooms.choose_variant(&ana, &rainbow, now)),
             Some(HostOnly.into())
         );
+        let by_guest = rooms.choose_setting(&ana, Setting::River, now);
+        assert_eq!(error(by_guest), Some(HostOnly.into()));
         rooms.choose_variant(&host, &rainbow, now).unwrap();
         // This one is valid, but not on the list.
         let unlisted = rooms.choose_variant(&host, &recipe("r-y-g-b-bk"), now);
@@ -889,6 +910,8 @@ mod tests {
         });
         assert_eq!((start, dealt), (Ok(()), Some("r-y-g-b-ra")));
         let late = rooms.choose_variant(&host, &rainbow, now);
+        assert_eq!(error(late), Some(GameAlreadyStarted.into()));
+        let late = rooms.choose_setting(&host, Setting::River, now);
         assert_eq!(error(late), Some(GameAlreadyStarted.into()));
     }
 
@@ -1114,10 +1137,11 @@ mod tests {
         }
         let rainbow = Recipe::try_from("r-y-g-b-ra".to_owned()).unwrap();
         rooms.choose_variant(&host, &rainbow, now).unwrap();
+        rooms.choose_setting(&host, Setting::River, now).unwrap();
         let code = host.code().as_str();
         let save = |saved: &SavedGame| store.save(code, saved, time);
         let deal = |new: NewGame| {
-            let game = GameSession::start(new.variant, new.seats)?;
+            let game = GameSession::start(new)?;
             let saved = save(game.saved());
             saved.map_err(|_| ServerError).map(|()| game)
         };
@@ -1132,6 +1156,8 @@ mod tests {
             rooms.disconnect(&connection, now);
             sent
         };
+        let (sent, _) = see(&mut rooms, &tokens[0]);
+        assert!(sent.contains(r#""setting":"river""#));
         // The player in seat 0 plays a card.
         let first = tokens.iter().find_map(|token| {
             let (connection, _) = rooms.reconnect(token).ok().unwrap();
@@ -1191,7 +1217,7 @@ mod tests {
         let (host, token) = created.ok().unwrap();
         let joined = rooms.join(host.code.clone(), name("Ana"), address(1), now);
         let (ana, _) = joined.ok().unwrap();
-        let deal = |new: NewGame| GameSession::start(new.variant, new.seats);
+        let deal = |new: NewGame| GameSession::start(new);
         rooms.start(&host, now, deal).unwrap();
         let mut players = [&host, &ana];
         players.sort_by_key(|player| rooms.room(player).ok().unwrap().1);
@@ -1232,6 +1258,7 @@ mod tests {
         let save = |code: &str, variant: &str| {
             let saved = SavedGame {
                 variant: variant.into(),
+                setting: Setting::default(),
                 time_control: None,
                 seats: vec![],
                 deck: vec![],
@@ -1316,6 +1343,7 @@ mod tests {
         // Its save goes too, or it could come back.
         let saved = SavedGame {
             variant: DEFAULT_VARIANT_RECIPE.into(),
+            setting: Setting::default(),
             time_control: None,
             seats: vec![],
             deck: vec![],

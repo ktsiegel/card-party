@@ -1,14 +1,31 @@
-import { AmbientLight, Box3, Group, PointLight, Scene, SkinnedMesh } from 'three/webgpu';
-import { expect, test } from 'vitest';
+import { AmbientLight, Box3, Group, PerspectiveCamera, PointLight, Scene, SkinnedMesh, Sprite, Vector3 } from 'three/webgpu';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { avatarSchema } from '../../messages';
 import { BODIES, standIn } from '../animal-light';
+import { CARD } from '../cards';
+import { cardPlace } from '../hands';
 import { layoutFor } from '../layout';
 import type { GameScene } from '../scene';
 import type { Frame } from '../setting';
+import { makeTableView } from '../table-view';
 import { felt } from './material';
 import { makeSeats } from './seats';
 
-const ALL = avatarSchema.options;
+const ALL = avatarSchema.options.map((avatar) => ({ avatar, name: `The ${avatar}` }));
+
+/** What was written, with its color and the most room it may take, in pixels of the picture. */
+let written: { text: string; color: string; room: number }[];
+beforeEach(() => {
+  written = [];
+  const context = {
+    fillStyle: '',
+    clearRect() {},
+    strokeText() {},
+    fillText: (text: string, _x: number, _y: number, room: number) => void written.push({ text, color: context.fillStyle, room }),
+  };
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
+});
+afterEach(() => void vi.unstubAllGlobals());
 
 function start() {
   const animals = new Group();
@@ -16,21 +33,22 @@ function start() {
   new Scene().add(animals, standIn(new AmbientLight()), own);
   const table = { layout: layoutFor(1.6, 4) };
   let step: (frame: Frame) => void;
-  const seats = makeSeats({ animals, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
-  const frame = () => step({ seconds: 20, still: true } as Frame);
-  return { animals, own, table, seats, frame };
+  const seats = makeSeats({ animals, setting: {}, camera: new PerspectiveCamera(), onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
+  const frame = () => step({ seconds: 20, still: true, viewport: { width: 1280, height: 800, pixelRatio: 1 } } as Frame);
+  const bodies = () => animals.children.filter((child) => child instanceof SkinnedMesh);
+  return { animals, bodies, own, table, seats, frame };
 }
 
 test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their places at every table, at an aspect of %s (%s)', (aspect) => {
-  const { animals, table, seats, frame } = start();
+  const { animals, bodies, table, seats, frame } = start();
   for (const players of [2, 5, 3, 4]) {
     table.layout = layoutFor(aspect, players);
     seats.show(ALL.slice(0, players));
     frame();
     animals.updateMatrixWorld(true);
-    expect(animals.children).toHaveLength(players);
+    expect(bodies()).toHaveLength(players);
     table.layout.players.forEach(({ x, z, turn, size, below = Infinity, mirrored = false }, i) => {
-      const body = animals.children[i] as SkinnedMesh;
+      const body = bodies()[i]!;
       expect(body.position.toArray()).toEqual([x, 0, z]);
       expect(body.rotation.y).toBe(turn);
       expect(body.scale.x < 0).toBe(mirrored);
@@ -47,22 +65,81 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
 });
 
 test('nobody shows until the table is laid for as many, and an animal that comes back is the same one', () => {
-  const { animals, table, seats, frame } = start();
+  const { animals, bodies, table, seats, frame } = start();
   seats.show(ALL.slice(0, 3));
   frame();
   expect(animals.visible).toBe(false);
   table.layout = layoutFor(1.6, 3);
   frame();
   expect(animals.visible).toBe(true);
-  const [first] = animals.children;
+  const [first] = bodies();
   seats.show(ALL.slice(3, 6));
-  expect(animals.children).not.toContain(first);
+  expect(bodies()).not.toContain(first);
   seats.show(ALL.slice(0, 3));
-  expect(animals.children[0]).toBe(first);
+  expect(bodies()[0]).toBe(first);
 });
 
 test('the felt leaves out the lights that it works out for itself', () => {
   const { own, frame } = start();
   frame();
   expect((felt.lightsNode as unknown as { getLights(): unknown[] }).getLights()).toEqual([own]);
+});
+
+test("the name of the player whose turn it is glows, and only what changed is written again", () => {
+  const { seats } = start();
+  seats.show([{ avatar: 'fox', name: 'Ana' }, { avatar: 'dog', name: 'Ben' }, { avatar: 'bear', name: 'Cleo' }]);
+  const [ana, ben, cleo] = written;
+  expect([ana!.text, ben!.text, cleo!.text]).toEqual(['Ana', 'Ben', 'Cleo']);
+  expect(ben!.color).toBe(cleo!.color);
+  expect(ana!.color).not.toBe(ben!.color);
+  written = [];
+  seats.setTurn(1);
+  expect(written).toMatchObject([{ text: 'Ana', color: ben!.color }, { text: 'Ben', color: ana!.color }]);
+});
+
+test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343], [1280, 800]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
+  const camera = new PerspectiveCamera(50, width / height);
+  const animals = new Group();
+  new Scene().add(animals);
+  const steps: ((frame: Frame) => void)[] = [];
+  const view = { camera, animals, setting: { arrange() {} }, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
+  const table = makeTableView(view);
+  const seats = makeSeats(view, table);
+  const pixels = (point: Vector3) => point.project(camera).multiply(new Vector3(width / 2, -height / 2, 1)).add(new Vector3(width / 2, height / 2, 0));
+  for (const players of [2, 3, 4, 5]) {
+    table.show(players);
+    // Each animal gets each place.
+    for (let first = 0; first < ALL.length; first++) {
+      seats.show(Array.from({ length: players }, (_, i) => ALL[(first + i) % ALL.length]!));
+      for (const step of steps) step({ seconds: 0, still: true, viewport: { width, height, pixelRatio: 1 } } as Frame);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      const { layout } = table;
+      const labels = animals.children.filter((child) => child instanceof Sprite).filter(({ visible }) => visible);
+      const names = labels.map(({ position, scale, material }, i) => {
+        expect(material.sizeAttenuation).toBe(false);
+        // Its picture is 640 by 160 pixels, with capitals of 72. Below them are the tails of letters. Yours says "You".
+        const pixel = (scale.y / 160) * (height / 2) * camera.projectionMatrix.elements[5]!;
+        expect(pixel * 72).toBeGreaterThan(10);
+        const { x, y } = pixels(position.clone());
+        const across = ((i ? written[0]!.room : 200) / 2) * pixel;
+        return { left: x - across, right: x + across, top: y - 45 * pixel, bottom: y + 64 * pixel };
+      });
+      expect(names).toHaveLength(players);
+      names.forEach((name, i) => {
+        expect(name.left > 0 && name.right < width && name.top > 0, `${players} players, place ${i}: on screen`).toBe(true);
+        for (const other of names.slice(i + 1)) {
+          expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top, `${players} players, place ${i}: off the other names`).toBe(true);
+        }
+        const cards = players < 4 ? 5 : 4;
+        for (let card = 0; card < players * cards; card++) {
+          const place = cardPlace(layout, Math.floor(card / cards), card % cards, cards, card);
+          for (let edge = 0; edge <= 10; edge++) {
+            const [top, bottom] = [0.5, -0.5].map((up) => pixels(new Vector3((edge / 10 - 0.5) * CARD.width, up * CARD.height, 0).applyMatrix4(place)));
+            expect(top!.x > name.left && top!.x < name.right && top!.y < name.bottom && bottom!.y > name.top, `${players} players, place ${i}: off the cards`).toBe(false);
+          }
+        }
+      });
+    }
+  }
 });

@@ -18,7 +18,8 @@
 //! so the room must put the players in a random order first.
 
 use crate::messages::{ErrorCode, GameStart, PlayerEvents, ServerMessage};
-use crate::saved_games::{Error, SavedGame, SavedMove, SavedSeat, Status};
+use crate::rooms::NewGame;
+use crate::saved_games::{Error, SavedGame, SavedMove, Status};
 use crate::variants::CuratedVariant;
 use hanabi_engine::{
     DeckCard, EngineState, GameSetup, Interpretation, Options, apply_action, create_deck,
@@ -37,12 +38,18 @@ pub struct GameSession {
 
 impl GameSession {
     /// Deals a new game to these players, in seat order.
-    pub fn start(variant: CuratedVariant, seats: Vec<SavedSeat>) -> Result<Self, ErrorCode> {
+    pub fn start(new: NewGame) -> Result<Self, ErrorCode> {
+        let NewGame {
+            variant,
+            setting,
+            seats,
+        } = new;
         if seats.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers);
         }
         let saved = SavedGame {
             variant: variant.engine_variant().recipe.clone(),
+            setting,
             time_control: None,
             seats,
             deck: new_deck(variant).map_err(|_| ErrorCode::ServerError)?,
@@ -163,8 +170,8 @@ mod helpers;
 mod tests {
     use super::helpers::Random;
     use super::*;
-    use crate::messages::{Avatar, Name, SeatToken};
-    use crate::saved_games::TokenHash;
+    use crate::messages::{Avatar, Name, SeatToken, Setting};
+    use crate::saved_games::{SavedSeat, TokenHash};
     use crate::variants::RECIPES;
     use hanabi_engine::{CompletionTiming, EndCondition, create_shuffled_deck};
     use serde_json::{Value, from_value, json, to_value};
@@ -195,10 +202,19 @@ mod tests {
         (0..count).map(seat).collect()
     }
 
+    fn new_game(variant: &str, players: usize) -> NewGame {
+        NewGame {
+            variant: find(variant),
+            setting: Setting::default(),
+            seats: seats(players),
+        }
+    }
+
     /// A game that is the same in every run, unlike those of `start`.
     fn fixed_save(variant: &str, players: usize, seed: usize) -> SavedGame {
         SavedGame {
             variant: variant.into(),
+            setting: Setting::default(),
             time_control: None,
             seats: seats(players),
             deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
@@ -308,6 +324,58 @@ mod tests {
                 let identity = json!({ "suitIndex": card.suit_index, "rank": card.rank });
                 assert_eq!(event["identity"], identity);
             }
+        }
+    }
+
+    /// Two games that differ only in what a variant hides must look the same to a player. In each,
+    /// seat 0 makes the first move, and one card that the player can't see is another one.
+    #[test]
+    fn games_that_differ_only_in_what_is_hidden_look_the_same() {
+        let clue = |clue: Value| json!({ "type": "clue", "receiverIndex": 1, "clue": clue });
+        let color = |color: usize| clue(json!({ "type": "color", "color": color }));
+        let rank = |rank: usize| clue(json!({ "type": "rank", "rank": rank }));
+        let play = || json!({ "type": "play", "order": 0 });
+        // The recipe, who looks, the card that differs, and what it and the move are in each game.
+        let cases = [
+            ("r-y-g-b-p-t_hole", 0, 0, (0, 1, play()), (1, 4, play())),
+            ("r-y-g-b-p_duck", 1, 5, (0, 1, color(0)), (3, 4, rank(4))),
+            ("r-y-g-b-p_cowpig", 1, 5, (0, 1, color(0)), (3, 1, color(3))),
+            ("r-y-g-b-p_cowpig", 1, 5, (0, 1, rank(1)), (0, 4, rank(4))),
+        ];
+        for (recipe, player, order, one, other) in cases {
+            let [one, other] = [one, other].map(|(suit, rank, first)| {
+                let mut save = fixed_save(recipe, 2, 1);
+                let deck = &mut save.deck;
+                // From where nobody has drawn yet.
+                let rest = 20..deck.len();
+                // Neither the suit nor the rank is anywhere else in the player's hand.
+                for own in player * 5..player * 5 + 5 {
+                    let harmless = |card: &DeckCard| {
+                        ![0, 3].contains(&card.suit_index) && ![1, 4].contains(&card.rank)
+                    };
+                    let from = rest.clone().find(|&i| harmless(&deck[i]));
+                    deck.swap(own, from.unwrap());
+                }
+                let from = rest
+                    .clone()
+                    .find(|&i| (deck[i].suit_index, deck[i].rank) == (suit, rank))
+                    .unwrap();
+                deck.swap(order, from);
+                let game = GameSession::rebuild(save).ok().unwrap();
+                after(&game, seat(0), action(first)).ok().unwrap()
+            });
+            assert!(one.state.deck[order] != other.state.deck[order]);
+            if recipe.ends_with("hole") {
+                assert_eq!((one.state.strikes, other.state.strikes), (0, 1));
+                // The teammate saw the card, but isn't told either what became of it.
+                assert_eq!(json(one.last_move(seat(1))), json(other.last_move(seat(1))));
+            }
+            let seen = |game: &GameSession| json(game.view(seat(player), 7));
+            assert_eq!(seen(&one), seen(&other), "{recipe}");
+            assert_eq!(
+                json(one.last_move(seat(player))),
+                json(other.last_move(seat(player)))
+            );
         }
     }
 
@@ -486,16 +554,14 @@ mod tests {
         let mut decks = HashSet::new();
         for recipe in RECIPES.iter() {
             for players in 2..=5 {
-                let game = GameSession::start(find(recipe), seats(players))
-                    .ok()
-                    .unwrap();
+                let game = GameSession::start(new_game(recipe, players)).ok().unwrap();
                 assert_eq!(game.status(), Status::Playing);
                 assert_eq!(game.state.seed, None);
                 let deck = to_value(&game.saved.deck).unwrap().to_string();
                 assert!(decks.insert(deck), "{recipe}: the same deck again");
             }
         }
-        let error = GameSession::start(find("r-y-g-b-p"), seats(1)).err();
+        let error = GameSession::start(new_game("r-y-g-b-p", 1)).err();
         assert_eq!(error, Some(ErrorCode::NotEnoughPlayers));
     }
 
