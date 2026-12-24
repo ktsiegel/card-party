@@ -1,6 +1,6 @@
-import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3 } from 'three/webgpu';
-import { cameraPosition, exp, float, max, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { makeMirror } from '../mirror';
+import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry } from 'three/webgpu';
+import { cameraPosition, exp, float, max, mix, normalize, positionWorld, screenUV, smoothstep, vec2, vec3 } from 'three/tsl';
+import { makeMirror, makeOutlook } from '../mirror';
 import type { Quality } from '../quality';
 import { flash, noise, time, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
 import { HAZE, LANTERNS, lightInAir, nightLift, WATER_LEVEL } from './lake';
@@ -31,11 +31,7 @@ export function makeWater(camera: PerspectiveCamera): Water {
   const mirror = makeMirror(camera, WATER_LEVEL, 0);
   mirror.camera.layers.disable(UNREFLECTED);
 
-  /** Where the horizon falls on screen, from 0 at the top. Nothing is mirrored above it. */
-  const horizon = uniform(0.4);
-  /** Screen heights per radian. */
-  const perRadian = uniform(1);
-  const aspect = uniform(1);
+  const { horizon, perRadian, aspect, follow } = makeOutlook(mirror);
 
   const at = positionWorld.xz;
   const toCamera = cameraPosition.sub(positionWorld);
@@ -108,16 +104,9 @@ export function makeWater(camera: PerspectiveCamera): Water {
   mesh.position.set(0, WATER_LEVEL, -33);
   mesh.layers.set(UNREFLECTED);
 
-  const point = new Vector3();
   return {
     mesh,
     setQuality: mirror.setQuality,
-    follow(current) {
-      current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
-      horizon.value = (1 - point.project(current).y) / 2 + 0.002;
-      perRadian.value = 1 / ((current.fov * Math.PI) / 180);
-      aspect.value = current.aspect;
-      mirror.image.target.updateMatrixWorld();
-    },
+    follow,
   };
 }

@@ -14,7 +14,7 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { attribute, float, luminance, mix, normalWorldGeometry, positionGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, float, luminance, mix, normalGeometry, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Arrangement, TABLE_TOP } from '../setting';
 import { type Float, noise, seededRandom, type Vec2, type Vec3 } from '../shared';
@@ -124,11 +124,13 @@ export function makeRaft(renderer: WebGPURenderer): Raft {
 
   // One unit long and one thick, with its bark along it and its rings at the ends.
   const bark = new MeshStandardNodeMaterial({ roughness: 0.95 });
-  const end = smoothstep(0.7, 0.9, normalWorldGeometry.z.abs());
+  // Both from the shape itself, as the logs keep their look when they are blown about.
+  const end = smoothstep(0.7, 0.9, normalGeometry.z.abs());
+  const fromMiddle = uv().sub(0.5).length().mul(2);
   const furrows = noise(vec2(uv().x.mul(1.1), positionWorld.z.mul(0.12))).r;
-  const rings = positionGeometry.xy.length().add(furrows.mul(0.05)).mul(34).sin().mul(0.14).add(0.86);
+  const rings = fromMiddle.add(furrows.mul(0.05)).mul(34).sin().mul(0.14).add(0.86);
   const barked = mix(vec3(0.07, 0.04, 0.022), vec3(0.26, 0.15, 0.08), smoothstep(0.32, 0.68, furrows));
-  const cut = vec3(0.5, 0.31, 0.16).mul(rings).mul(smoothstep(1.02, 0.86, positionGeometry.xy.length()).mul(0.6).add(0.4));
+  const cut = vec3(0.5, 0.31, 0.16).mul(rings).mul(smoothstep(1.02, 0.86, fromMiddle).mul(0.6).add(0.4));
   const log = soaked(mix(barked, cut, end));
   bark.colorNode = log;
   bark.emissiveNode = log.mul(0.14);

@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import { exp, float, mix, normalize, vec3 } from 'three/tsl';
+import { exp, mix, normalize, vec3 } from 'three/tsl';
 import { type Float, time, type Vec3 } from '../shared';
 
 /** The height of the river. The raft's deck is at the table's height, well above it. */
@@ -32,4 +32,4 @@ export function haze(direction: Vec3): Vec3 {
 }
 
 /** How much of the haze lies between the viewer and something. */
-export const thickness = (distance: Float): Float => exp(distance.sub(14).max(0).mul(-0.0078)).oneMinus().mul(float(0.9));
+export const thickness = (distance: Float): Float => exp(distance.sub(14).max(0).mul(-0.0078)).oneMinus().mul(0.9);

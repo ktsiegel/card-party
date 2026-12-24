@@ -1,6 +1,6 @@
-import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3 } from 'three/webgpu';
-import { cameraPosition, exp, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
-import { makeMirror } from '../mirror';
+import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry } from 'three/webgpu';
+import { cameraPosition, exp, mix, normalize, positionWorld, screenUV, smoothstep, vec2, vec3 } from 'three/tsl';
+import { makeMirror, makeOutlook } from '../mirror';
 import type { Quality } from '../quality';
 import { flash, type Float, noise, time, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
 import { curve, haze, RIVER, shore, SUN, thickness, travel } from './course';
@@ -29,11 +29,7 @@ export function makeWater(camera: PerspectiveCamera): Water {
   // The animals and cards are left out: the raft hides what the river would show of them.
   mirror.camera.layers.disable(UNREFLECTED);
 
-  /** Where the horizon falls on screen, from 0 at the top. Nothing is mirrored above it. */
-  const horizon = uniform(0.4);
-  /** Screen heights per radian. */
-  const perRadian = uniform(1);
-  const aspect = uniform(1);
+  const { horizon, perRadian, aspect, follow } = makeOutlook(mirror);
 
   const at = positionWorld.xz;
   const toCamera = cameraPosition.sub(positionWorld);
@@ -51,9 +47,9 @@ export function makeWater(camera: PerspectiveCamera): Water {
   const lively = smoothstep(0.34, 0.64, strands).mul(0.75).add(0.35);
 
   // Rings spread from the raft, which rocks on the water.
-  const ringsOf = (away: Float, strength: number): Float => away.mul(8.5).sub(time.mul(2.6)).sin().mul(exp(away.mul(-1.9))).mul(smoothstep(0, 0.12, away)).mul(strength);
+  const ringsOf = (away: Float): Float => away.mul(8.5).sub(time.mul(2.6)).sin().mul(exp(away.mul(-1.9))).mul(smoothstep(0, 0.12, away));
   const raftAway = fromRaft(at).add(ripples.x.add(swell.y.mul(2)).mul(0.2));
-  const rings = ringsOf(fromLogs(at).add(ripples.x.add(swell.y).mul(0.1)).max(0), 1).mul(whole);
+  const rings = ringsOf(fromLogs(at).add(ripples.x.add(swell.y).mul(0.1)).max(0)).mul(whole);
   const contact = mix(1, smoothstep(-0.6, 1.3, raftAway).mul(0.45).add(0.55), whole);
   const lap = smoothstep(0.09, 0.01, fromLogs(at).add(chop.x.mul(0.04))).mul(whole);
 
@@ -106,16 +102,9 @@ export function makeWater(camera: PerspectiveCamera): Water {
   mesh.position.set(0, RIVER, -110);
   mesh.layers.set(UNREFLECTED);
 
-  const point = new Vector3();
   return {
     mesh,
     setQuality: mirror.setQuality,
-    follow(current) {
-      current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
-      horizon.value = (1 - point.project(current).y) / 2 + 0.002;
-      perRadian.value = 1 / ((current.fov * Math.PI) / 180);
-      aspect.value = current.aspect;
-      mirror.image.target.updateMatrixWorld();
-    },
+    follow,
   };
 }

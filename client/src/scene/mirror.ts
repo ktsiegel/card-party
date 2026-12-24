@@ -1,5 +1,5 @@
-import type { PerspectiveCamera } from 'three/webgpu';
-import { reflector } from 'three/tsl';
+import { type PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { reflector, uniform } from 'three/tsl';
 import { type Quality, takeTurns } from './quality';
 
 export interface Mirror {
@@ -32,6 +32,29 @@ export function makeMirror(camera: PerspectiveCamera, height: number, turn: numb
     setQuality(quality) {
       drawing.resolutionScale = quality.reflections;
       turns.setQuality(quality);
+    },
+  };
+}
+
+/** What water needs to know of the view, to look up its reflections. */
+export function makeOutlook({ image }: Mirror) {
+  /** Where the horizon falls on screen, from 0 at the top. Nothing is mirrored above it. */
+  const horizon = uniform(0.4);
+  /** Screen heights per radian. */
+  const perRadian = uniform(1);
+  const aspect = uniform(1);
+  const point = new Vector3();
+  return {
+    horizon,
+    perRadian,
+    aspect,
+    /** Call before rendering, after the camera moves. */
+    follow(current: PerspectiveCamera): void {
+      current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
+      horizon.value = (1 - point.project(current).y) / 2 + 0.002;
+      perRadian.value = 1 / ((current.fov * Math.PI) / 180);
+      aspect.value = current.aspect;
+      image.target.updateMatrixWorld();
     },
   };
 }

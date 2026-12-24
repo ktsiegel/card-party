@@ -19,8 +19,9 @@ test.each([{ x: 7.29, z: 2.77 }, { x: 5.1, z: 2.83 }])('the raft fits the table,
   setting.group.updateMatrixWorld(true);
   const [deck, logs] = setting.table.map((mesh) => new Box3().setFromObject(mesh, true)) as [Box3, Box3];
   expect(deck.max.y).toBeCloseTo(TABLE_TOP, 1);
-  expect(deck.max.x).toBeCloseTo(table.x, 0);
-  expect(deck.max.z).toBeCloseTo(table.z * 0.9, 0);
+  expect(deck.max.x).toBeGreaterThan(table.x - 0.15);
+  expect(deck.max.x).toBeLessThan(table.x + 0.15);
+  expect(deck.max.z).toBeCloseTo(table.z * 0.9, 1);
   expect(deck.min.y).toBeGreaterThan(RIVER);
   expect(logs.max.y).toBeLessThan(TABLE_TOP);
   expect(logs.min.y).toBeLessThan(RIVER);
