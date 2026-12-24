@@ -15,6 +15,9 @@
         <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
         <button id="how" type="button" aria-haspopup="dialog" hidden>Rules <small></small></button>
         <button id="leave" type="button" hidden>Back to start</button>
+        <button id="feedback-game" class="feedback" type="button" aria-label="Send feedback" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
+        </button>
       </div>
     </div>
     <dialog id="how-panel" aria-labelledby="how-title" closedby="any">
@@ -158,6 +161,27 @@
     <button id="sound" type="button" aria-label="Sound">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z" /><path class="on" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11" /><path class="off" d="M16.5 9.5l5 5M21.5 9.5l-5 5" /></svg>
     </button>
+    <button id="feedback-start" class="feedback" type="button" aria-label="Send feedback" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
+      <span>Feedback</span>
+    </button>
+    <dialog id="feedback" aria-labelledby="feedback-title" closedby="any">
+      <form>
+        <h2 id="feedback-title">Send feedback</h2>
+        <p id="feedback-about">Found a bug, or have an idea? Your name, the variant, and your browser and screen size are sent along.</p>
+        <textarea aria-labelledby="feedback-title" aria-describedby="feedback-about feedback-note" rows="5" maxlength="2000" autofocus></textarea>
+        <p id="feedback-note" role="status"></p>
+        <div>
+          <button class="close" type="button">Cancel</button>
+          <button>Submit</button>
+        </div>
+      </form>
+      <div id="feedback-done" hidden>
+        <h2>Thank you!</h2>
+        <p>Your feedback was sent.</p>
+        <button class="close" type="button">Close</button>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

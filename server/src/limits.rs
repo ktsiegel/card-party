@@ -54,10 +54,23 @@ const PER_NETWORK: usize = 100;
 /// Open connections in all, so that they fit in the memory and in the limit on open files.
 const TOTAL: usize = 500;
 
+/// Feedback from one home.
+const FEEDBACK: Limit = Limit {
+    burst: 5,
+    refill: Duration::from_secs(60),
+};
+/// Feedback from one IPv4 /24 or IPv6 /48, so that one customer can't soon fill the whole table.
+const FEEDBACK_OF_NETWORK: Limit = Limit {
+    burst: 20,
+    refill: Duration::from_secs(60),
+};
+
 /// Counts the connections of each home, which is one IPv4 address or IPv6 /64, and network.
 #[derive(Default)]
 pub struct Doors {
     opening: HashMap<Prefix, Allowance>,
+    /// By home and by network.
+    feedback: HashMap<Prefix, Allowance>,
     /// Open connections, by home and by network. None are 0.
     open: HashMap<Prefix, usize>,
     total: usize,
@@ -82,6 +95,18 @@ impl Doors {
         true
     }
 
+    /// Whether this address may send feedback now. If so, it counts.
+    pub fn feedback(&mut self, address: IpAddr, now: Instant) -> bool {
+        let limits = [FEEDBACK, FEEDBACK_OF_NETWORK];
+        prefixes(address)
+            .into_iter()
+            .zip(limits)
+            .all(|(prefix, limit)| {
+                let allowance = self.feedback.entry(prefix);
+                allowance.or_insert(Allowance::new(now)).take(limit, now)
+            })
+    }
+
     pub fn close(&mut self, address: IpAddr) {
         for prefix in prefixes(address) {
             if let Some(open) = self.open.get_mut(&prefix) {
@@ -101,7 +126,9 @@ impl Doors {
 
     /// Forgets the allowances that are full again. Call this every minute.
     pub fn forget(&mut self, now: Instant) {
-        self.opening.retain(|_, allowance| allowance.full_at > now);
+        for allowances in [&mut self.opening, &mut self.feedback] {
+            allowances.retain(|_, allowance| allowance.full_at > now);
+        }
     }
 }
 
@@ -155,6 +182,20 @@ mod tests {
             "it opens too many too fast"
         );
         assert!(doors.open(address(0, 0), now + OPENING.refill));
+    }
+
+    #[test]
+    fn no_home_or_network_can_flood_us_with_feedback() {
+        let now = Instant::now();
+        let mut doors = Doors::default();
+        let mut send = |address, now| (0..50).filter(|_| doors.feedback(address, now)).count();
+        assert_eq!(send(address(0, 0), now), 5);
+        assert_eq!(send(address(0, 0), now + FEEDBACK.refill), 1);
+        let neighbours: usize = (1..50).map(|n| send(address(0, n), now)).sum();
+        assert!((10..20).contains(&neighbours), "{neighbours}");
+        assert_eq!(send(address(1, 0), now), 5);
+        doors.forget(now + FEEDBACK_OF_NETWORK.refill * 50);
+        assert!(doors.feedback.is_empty());
     }
 
     #[test]

@@ -93,6 +93,10 @@ impl Live {
         })
     }
 
+    pub fn store(&self) -> &SavedGames {
+        &self.store
+    }
+
     /// Does what a message asks for, or answers why not.
     pub fn receive(&mut self, player: &mut Player, text: &str, now: Instant) {
         let message = read_client_message(text).map_err(Refused::from);
@@ -414,9 +418,8 @@ mod tests {
         let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
         live.receive(&mut ben, &join, now);
         let mut waiting = || {
-            [&mut to_ana, &mut to_ben].map(|queue| -> Vec<_> {
-                std::iter::from_fn(|| queue.try_recv().ok()).collect()
-            })
+            [&mut to_ana, &mut to_ben]
+                .map(|queue| -> Vec<_> { std::iter::from_fn(|| queue.try_recv().ok()).collect() })
         };
         let [_, before] = waiting();
         assert!(before[1].contains("invalidMessage"), "without a seat");

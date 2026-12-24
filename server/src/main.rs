@@ -4,12 +4,17 @@
 //!   Only pages from there can connect. Default: http:// and the address that it listens on.
 //! - `HANABI_SITE`: the folder of the built client. Default: ../client/dist.
 //! - `HANABI_SAVES`: the file of the saved games. Default: games.db.
+//! - `HANABI_FEEDBACK_KEY`: what opens the players' feedback, at least 32 characters. It is a secret.
+//!   Default: none, and then nobody can read the feedback, but players can still send it.
+//! - `HANABI_VERSION`: the commit that is running, which is saved with feedback. Default: empty.
 //! - `HANABI_BEHIND_FLY`: "true" if every request comes through Fly.io's proxy, which then says what
 //!   each player's address is. Anywhere else, players could make up their address. Default: "false".
 
 use axum::Router;
+use axum::extract::DefaultBodyLimit;
 use axum::middleware::map_response;
 use axum::routing::get;
+use hanabi_server::feedback;
 use hanabi_server::http;
 use hanabi_server::live::Live;
 use hanabi_server::saved_games::SavedGames;
@@ -46,6 +51,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let behind_fly = behind_fly
         .parse()
         .map_err(|_| "HANABI_BEHIND_FLY must be true or false")?;
+    let feedback_key = match setting("HANABI_FEEDBACK_KEY", "")?.as_str() {
+        "" => None,
+        key => Some(feedback::Key::new(key).ok_or("HANABI_FEEDBACK_KEY is too short")?),
+    };
     let address = setting("HANABI_ADDRESS", "127.0.0.1:8080")?;
     let listener = address
         .parse()
@@ -59,11 +68,19 @@ async fn run() -> Result<(), Box<dyn Error>> {
         doors: Mutex::default(),
         origin: setting("HANABI_ORIGIN", &format!("http://{address}"))?,
         behind_fly,
+        feedback_key,
+        version: setting("HANABI_VERSION", "")?,
     });
     tokio::spawn(server.clone().clean_up());
     let router = Router::new()
         .route("/health", get("ok"))
         .route("/socket", get(socket::open))
+        .route(
+            "/feedback/entries",
+            get(feedback::list)
+                .post(feedback::add)
+                .layer(DefaultBodyLimit::max(feedback::MAX_BYTES)),
+        )
         .fallback_service(site)
         .layer(map_response(site::add_security_headers))
         .with_state(server);
