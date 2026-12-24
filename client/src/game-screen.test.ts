@@ -375,6 +375,23 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   expect(play).not.toHaveBeenCalled();
 });
 
+test('nobody sobs over the bomb in a new game, or once you leave', () => {
+  const { rules, before, last } = games.strikes;
+  for (const next of [() => say(start(rules, before, 2)), () => connection.forgetSeat()]) {
+    enter();
+    say(start(rules, before, 2));
+    step(0);
+    say(goOn(last));
+    bomb.exploded = false;
+    bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
+    while (!bomb.exploded) step(ARRIVED);
+    expect(heard()).toContain('explosion');
+    next();
+    for (let i = 0; i < 9; i++) step(ARRIVED);
+    expect(play).not.toHaveBeenCalled();
+  }
+});
+
 test('the start screen replaces the game after a link to another room', () => {
   say(startAt(5));
   step(0);

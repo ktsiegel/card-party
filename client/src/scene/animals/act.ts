@@ -89,7 +89,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     face: () => nearHead('face'),
     chin: () => nearHead('chin'),
     side: () => nearHead('side'),
-    // Low in front of the belly at the ground, and up beside the shoulder at both ends, one hand above the other.
+    // Low in front of the belly at the ground, and up beside the shoulder at the end of the swing, one hand above the other.
     grip: (side) => {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
@@ -393,14 +393,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       });
 
       // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the bottom,
-      // and lies back over a shoulder at either end.
+      // and lies back over a shoulder at the end.
       club.position.copy(arms[1]!.end).sub(new Vector3(...HEART));
       chest.updateMatrix();
       const held = club.position.clone().applyMatrix4(chest.matrix);
       const swung = now('swing');
       const round = swung * 2.35;
       const across = Math.min(1, (held.y - 0.06) / CLUB_LENGTH / Math.max(0.01, Math.cos(round)));
-      const away = Math.max(MathUtils.lerp(0.4, swung > 0 ? -0.5 : -0.65, smoothstep(Math.abs(swung), 0.3, 1)), Math.cos(round) > 0 ? Math.sqrt(1 - across ** 2) : -1);
+      const away = Math.max(MathUtils.lerp(0.2, swung > 0 ? -0.5 : -0.65, smoothstep(Math.abs(swung), 0.3, 1)), Math.cos(round) > 0 ? Math.sqrt(1 - across ** 2) : -1);
       const broad = Math.sqrt(1 - away ** 2);
       const down = new Vector3(Math.sin(round) * broad, -Math.cos(round) * broad, away);
       club.quaternion.setFromUnitVectors(UP.clone().negate(), down.applyQuaternion(chest.quaternion.clone().invert()));

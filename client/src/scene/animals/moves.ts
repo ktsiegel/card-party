@@ -21,7 +21,7 @@ export interface Manner {
  * How far each part of a pose goes. Everything is 0 at rest. `shrug` brings the shoulders up and forward, with the head sunk between them,
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
- * `swing` goes from -1 at the top of a golf swing through 0 at the ground to 1, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
+ * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
@@ -52,9 +52,9 @@ export interface Action {
   end: number;
 }
 
-/** A step back from the table, for the club to swing in between. */
-const ADDRESS: Pose = { hands: 'grip', grip: 1, back: 0.85, lean: 0.12, nod: 0.34 };
-const FOLLOW: Pose = { hands: 'grip', grip: 1, back: 0.85, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** A step back from the table, for the club to swing in between. Any further, and some would step off the dock. */
+const ADDRESS: Pose = { hands: 'grip', grip: 1, back: 0.55, lean: 0.12, nod: 0.34 };
+const FOLLOW: Pose = { hands: 'grip', grip: 1, back: 0.55, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
 /** Hands on hips, chest out. */
 const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
 /** Bowed over, with its face in its paws. */
