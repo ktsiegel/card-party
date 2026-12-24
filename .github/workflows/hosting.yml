@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/hosting.yml
+      - .gitleaks.toml
       - Dockerfile
       - fly.toml
       - server/**
