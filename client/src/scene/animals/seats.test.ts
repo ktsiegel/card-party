@@ -135,6 +135,12 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [734, 343
           expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? 16 + Math.max(0.28 * height, 160) : 148);
           expect(labels[i]!.position.x, 'above their animal').toBe(layout.players[i]!.x);
         }
+        // On a phone held sideways, 8 pixels from the top, the sides end after 7.5rem and giving a clue, 394 pixels wide, after 99.
+        if (height < 500 && i) {
+          const middle = name.left < width / 2 + 197 && name.right > width / 2 - 197;
+          const atSide = name.left < width / 2 - 207 || name.right > width / 2 + 207;
+          expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? 128 : middle ? 107 : 0);
+        }
         for (const other of names.slice(i + 1)) {
           expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top, `${players} players, place ${i}: off the other names`).toBe(true);
         }

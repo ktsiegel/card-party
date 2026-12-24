@@ -15,8 +15,11 @@ export interface Stand extends Spot {
   below?: number;
   /** Swaps its left and right, so that it swings a golf club towards you and not away. */
   mirrored?: boolean;
-  /** Where its name goes: `x` from where it stands, and above raised arms but no higher than `y`. */
-  name?: { x: number; y?: number };
+  /**
+   * Where its name goes: `x` from where it stands, and above raised arms but no higher than `y`. `low` is for a picture
+   * as low as a phone held sideways, where the panels reach further down.
+   */
+  name?: { x: number; y?: number; low?: { x: number; y: number } };
 }
 
 export interface Layout {
@@ -49,7 +52,13 @@ export interface Layout {
 }
 
 /** Its player stands as in the plan, except for what `player` says. `highest` is for the name. */
-type Side = Spot & { player?: { back?: number; size?: number; below?: number; highest?: number } };
+type Side = Spot & { player?: Partial<Usual> & { below?: number; highest?: number } };
+/** `low` is how high its name may be in a low picture, and how far towards the edge of the picture. */
+interface Usual {
+  back: number;
+  size: number;
+  low?: { out?: number; y: number };
+}
 
 /** A layout, with what follows from the places of the hands left out. */
 interface Plan extends Omit<Layout, 'hands' | 'players'> {
@@ -60,8 +69,8 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   /** How far back the hand opposite you is, if there is one. */
   far: number | undefined;
   /** How far teammates stand behind their hands, and how big they are. */
-  atSide: { back: number; size: number };
-  opposite: { back: number; size: number; below?: number };
+  atSide: Usual;
+  opposite: Usual & { below?: number };
   /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
 }
@@ -79,8 +88,8 @@ const FOUR_WIDE: Plan = {
   pile: { x: -4.35, z: 0.98 },
   bomb: { x: 3.55, z: 1.5, size: 0.36 },
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
-  atSide: { back: 2.84, size: 1.41 },
-  opposite: { back: 2.93, size: 1.64, below: 4.8 },
+  atSide: { back: 2.84, size: 1.41, low: { y: 3.6 } },
+  opposite: { back: 2.93, size: 1.64, below: 4.8, low: { y: 4 } },
   inwards: 0,
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
@@ -114,8 +123,8 @@ const WIDE: Record<number, Plan> = {
     far: undefined,
     table: { x: 7.29, z: 2.77 },
     sides: [
-      { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5 } },
-      { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4 } },
+      { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5, low: { out: 2.3, y: 2.8 } } },
+      { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4, low: { y: 3.1 } } },
     ],
     yours: { x: 1.11, z: 2.36 },
     stacks: -0.93,
@@ -195,7 +204,7 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: 
   const middle = far === undefined ? [] : [{ x: 0, z: far, turn: 0, usual: opposite, player: undefined }];
   const teammates = [...left, ...middle, ...right];
   const stands = teammates.map(({ x, z, turn, usual, player }): Stand => {
-    const { back, size, below, highest } = { ...usual, ...player };
+    const { back, size, below, highest, low } = { ...usual, ...player };
     return {
       x: x - Math.sin(turn) * back,
       z: z - Math.cos(turn) * back,
@@ -203,7 +212,7 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: 
       size,
       below,
       mirrored: x < 0,
-      name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest },
+      name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest, low: low && { x: Math.sign(x) * (low.out ?? 0), y: low.y } },
     };
   });
   return {
