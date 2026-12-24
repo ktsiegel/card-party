@@ -1,0 +1,321 @@
+// A game: puts its state on the table, and its panels and buttons over the picture. index.html has their elements.
+
+import { CardStatus } from '@hanabi-live/game';
+import { showAvatarActions } from './avatar-actions.ts';
+import { showCardActions } from './card-actions.ts';
+import { showClues } from './clues.ts';
+import type { Connection, Game, View } from './connection.ts';
+import { isWon, showEnding, strikesOf } from './ending.ts';
+import { showGiving } from './giving.ts';
+import type { Avatar } from './messages.ts';
+import { showPanels } from './panels.ts';
+import { makePinchZoom } from './pinch-zoom.ts';
+import { showRestart } from './restart.ts';
+import { makeSeats } from './scene/animals/seats.ts';
+import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
+import { type Cards, makeCards } from './scene/cards.ts';
+import { makeFireworks } from './scene/fireworks.ts';
+import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
+import type { Layout } from './scene/layout.ts';
+import { makePointer } from './scene/pointer.ts';
+import type { GameScene } from './scene/scene.ts';
+import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
+import { makeTableView } from './scene/table-view.ts';
+import type { Sounds } from './sound.ts';
+import { isStopped, linkedRoom } from './start-screen.ts';
+
+/** How long the note about a refused move stays, in milliseconds. */
+const NOTE = 6000;
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework or the bomb first. */
+const [FIREWORK, BLAST] = [4, 5];
+/** The trumpet for a lost card, so that the music of the end doesn't start over it. */
+const TRUMPET = 2.4;
+/** Without a game, the table is laid as in the lobby's design. `sky` makes room for the screens above it on a phone. */
+const LOBBY = { players: 4, sky: 4.2 };
+
+/** What one part of the page sees of the connection, which can be later than it happens. */
+function makeFeed() {
+  let view: View = { status: 'connecting' };
+  const listeners = new Set<() => void>();
+  return {
+    view: () => view,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    show(next: View): void {
+      if (next === view) return;
+      view = next;
+      for (const listener of listeners) {
+        try {
+          listener();
+        } catch (error) {
+          console.error(error); // One broken panel must not stop the others, or the picture.
+        }
+      }
+    },
+  };
+}
+
+/** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
+function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avatar; name: string }[] {
+  const names = [...players.slice(seat), ...players.slice(0, seat)];
+  return names.flatMap((name, i) => {
+    const avatar = room?.players.find((player) => player.name === name)?.avatar;
+    return avatar ? { avatar, name: i === 0 ? 'You' : name } : [];
+  });
+}
+
+/** The suit whose stack a card completed, or -1. */
+const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
+  state.playStacks.findIndex((stack) => stack.length === variant.stackSize && stack.at(-1) === order);
+
+/**
+ * The cards of the latest moves that lowered the best score that was still possible: the last of their kind, and still
+ * needed. Only those that everyone saw, so none that went into the hole.
+ */
+const lostBetween = (last: Game, { state, shown }: Game): number[] =>
+  state.discardStacks.flat().filter((order) => {
+    const card = shown[order];
+    return card && !last.state.discardStacks.flat().includes(order) && last.state.cardStatus[card.suitIndex]?.[card.rank] === CardStatus.Critical;
+  });
+
+/** Shows the game whenever this browser is in one, and a table without cards otherwise. Call it once per page. */
+export function showGame(connection: Connection, scene: GameScene, canvas: HTMLCanvasElement, sounds: Sounds): void {
+  const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
+  const [discards, giving, trouble] = [find('discards'), find('giving'), find('trouble')];
+  const [turns, clues] = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')];
+  const panels = [discards, clues, turns, giving];
+  /** Where the panel for giving a clue was on your last turn. */
+  let asked: { left: number; top: number; right: number; bottom: number } | undefined;
+
+  // Each adds a step to the frame, in this order: the camera, the animals, what moves, then the bomb below.
+  const table = makeTableView(scene);
+  const seats = makeSeats(scene, table);
+  const fireworks = makeFireworks(scene);
+  const hands = makeHands(scene, table, land);
+  const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
+  const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
+  scene.effects.add(bomb.group);
+
+  /** At once, for your own moves. */
+  const now = makeFeed();
+  /** Without the discards that haven't left the picture yet. Those that the bomb blows up with the table never do. */
+  const landed = makeFeed();
+  /** Only a game that is over, once nothing moves any more. */
+  const ended = makeFeed();
+  const unfinished: View = { status: 'connected' };
+
+  let game: Game | undefined;
+  /** What the seats show, as text to compare. */
+  let seated = '[]';
+  /** Kept for the next game of the same variant. */
+  let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
+  /** The layout that the bomb and the pieces have their places in. */
+  let layout: Layout | undefined;
+  /** Seconds that the end of the game still waits. */
+  let wait = 0;
+  /** Cards that will be missed once they land in the discards. */
+  let lost: number[] = [];
+  /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
+  let sad = false;
+  let handled: View['latest'];
+  /** A move is on its way to the server. */
+  let moving = false;
+  let refused = false;
+  let forgetting: ReturnType<typeof setTimeout> | undefined;
+
+  /** Like the connection's own, for moves. */
+  function sendMove(message: Parameters<Connection['send']>[0]): boolean {
+    moving = connection.send(message);
+    refuse(false);
+    return moving;
+  }
+
+  function refuse(yes: boolean): void {
+    clearTimeout(forgetting);
+    if (yes) forgetting = setTimeout(() => refuse(false), NOTE);
+    refused = yes;
+    report();
+  }
+
+  /** Only a new text, or a screen reader would repeat it. */
+  function report(): void {
+    const text =
+      !game ? ''
+      : connection.view().status !== 'connected' ? 'Reconnecting…'
+      : refused ? 'That move didn’t go through. Try again.'
+      : '';
+    if (trouble.textContent !== text) trouble.textContent = text;
+  }
+
+  function cardsFor({ variant }: Game): Cards {
+    if (set?.recipe !== variant.recipe) {
+      hands.show();
+      set?.pieces.group.removeFromParent();
+      set?.pieces.dispose();
+      set?.cards.dispose();
+      const cards = makeCards(variant);
+      set = { recipe: variant.recipe, cards, pieces: makeTablePieces(variant, cards) };
+      scene.cards.add(set.pieces.group);
+    }
+    return set.cards;
+  }
+
+  function showPieces(): void {
+    if (!set) return;
+    set.pieces.group.visible = !!game;
+    if (game) set.pieces.show(game, table.layout, hands.leaving);
+  }
+
+  function land(order: number): void {
+    showPieces();
+    if (!game) return;
+    sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
+    if (lost.includes(order)) {
+      sounds.play('danger-discard');
+      wait = Math.max(wait, TRUMPET);
+    }
+    const suit = suitCompletedBy(game, order);
+    if (suit < 0) return;
+    fireworks.launch(game.variant, suit);
+    wait = FIREWORK;
+    if (isWon(game) && !hands.leaving.size) {
+      sounds.play('win-fireworks');
+      sounds.play('win-music');
+    } else sounds.play('firework');
+  }
+
+  /** What is heard at once when moves come in, and what will be once their cards land. */
+  function hear(last: Game, next: Game): void {
+    if (next.state.cardsRemainingInTheDeck < last.state.cardsRemainingInTheDeck) sounds.play('card-draw', WAIT / 1000);
+    const news = next.state.log.slice(last.state.log.length);
+    if (news.some(({ type }) => type === 'clue')) sounds.play('clue');
+    lost.push(...lostBetween(last, next));
+    // Where wrong cards are hidden, everyone still sees when too few were played.
+    sad ||= news.some((entry) => entry.type === 'gameOver' && entry.endCondition !== 'strikeout' && entry.score < next.variant.maxScore);
+  }
+
+  let shown: { view: View; leaving: string } | undefined;
+  function showLanded(): void {
+    const view = now.view();
+    const leaving = [...hands.leaving.keys()].join();
+    if (view === shown?.view && leaving === shown.leaving) return;
+    shown = { view, leaving };
+    if (!game || !leaving) return landed.show(view);
+    const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order))) as readonly unknown[] as Game['state']['discardStacks'];
+    landed.show({ ...view, game: { ...game, state: { ...game.state, discardStacks } } });
+  }
+
+  /** The moon and the fireworks keep clear of the panels. */
+  function layTable(): void {
+    fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
+    if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky });
+    // The panels change with every turn, but the moon stays: it keeps clear of the most room
+    // that the sides take, and of giving a clue.
+    if (!giving.hidden && !giving.querySelector('details')!.hidden) {
+      // Also what is above it, where the turns are when someone opens them on a phone.
+      const { left, right, bottom } = giving.getBoundingClientRect();
+      asked = { left, right, bottom, top: discards.getBoundingClientRect().top };
+    }
+    const height = parseFloat(getComputedStyle(discards).maxHeight);
+    const sides = [discards, clues].map((panel) => {
+      const { left, top, right } = panel.getBoundingClientRect();
+      return { left, top, right, bottom: top + height };
+    });
+    table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
+  }
+
+  function update(): void {
+    const view = connection.view();
+    // The start screen is there instead.
+    const next = isStopped(view) || linkedRoom(view) ? undefined : view.game;
+    if (moving && view.latest !== handled && view.latest?.type === 'error') {
+      moving = false;
+      refuse(true);
+    }
+    handled = view.latest;
+    if (next !== game) {
+      moving = refused = false;
+      // Also after coming back to the same game.
+      const another = next?.metadata !== game?.metadata;
+      if (!another && game && next) hear(game, next);
+      game = next;
+      if (another) {
+        wait = 0;
+        lost = [];
+        sad = false;
+        bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
+        layTable();
+        pinch.showWhole();
+        if (game) pinch.showHint();
+      }
+      // The blast shakes the camera more from close by.
+      if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
+      hands.show(game && { game, cards: cardsFor(game) });
+      showPieces();
+    }
+    const animals = game ? animalsOf(game, view.room) : [];
+    if (JSON.stringify(animals) !== seated) seats.show(animals);
+    seated = JSON.stringify(animals);
+    const current = game?.state.turn.currentPlayerIndex ?? undefined;
+    seats.setTurn(game && current !== undefined ? seatFrom(game.seat, current, game.players.length) : undefined);
+    report();
+    now.show({ ...view, game });
+  }
+
+  scene.onFrame((frame) => {
+    if (table.layout !== layout) {
+      layout = table.layout;
+      bomb.place(layout.bomb);
+      showPieces();
+    }
+    // First the bomb, and then the wrong card goes to the discards, unless it blows up with the table.
+    const calm = !bomb.burning && !hands.moving;
+    const due = !!game && bomb.strikes < strikesOf(game);
+    if (calm && due) {
+      bomb.strike();
+      sounds.play('fuse');
+      if (bomb.strikes === STRIKES) wait = BLAST;
+    } else if (calm && bomb.strikes < STRIKES) hands.discardWrong();
+    const whole = !bomb.exploded;
+    bomb.update(frame);
+    if (whole && bomb.exploded) sounds.play('explosion');
+    scene.camera.position.add(bomb.shake);
+
+    showLanded();
+    wait -= frame.delta;
+    const over = game?.state.log.some(({ type }) => type === 'gameOver');
+    const done = over && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
+    ended.show(done ? now.view() : unfinished);
+    if (done && sad) sounds.play('imperfect-end');
+    if (done) sad = false;
+  });
+
+  const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
+  const player = { ...now, send: sendMove };
+  showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  showPanels(landed, discards, turns, find('clues-left'));
+  showClues(landed, clues, discards, canvas, pointer);
+  showGiving(player, giving, pointer.point);
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => {
+    seats.play(place, action);
+    sounds.play(action);
+  });
+  showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
+  // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
+  showEnding(ended, find<HTMLDialogElement>('ending'), () => {
+    if (game && connection.view().status === 'connected') connection.forgetSeat();
+  });
+
+  const sizes = new ResizeObserver(layTable);
+  for (const panel of panels) sizes.observe(panel);
+  window.addEventListener('hashchange', update);
+  window.addEventListener('resize', () => {
+    asked = undefined;
+    layTable();
+  });
+  connection.subscribe(update);
+  layTable();
+  update();
+}

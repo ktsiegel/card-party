@@ -182,7 +182,7 @@ test('with reduced motion, eyes stay open even if the clock stops in a blink', (
   const { body, update } = makeAnimal(ANIMALS.penguin(), 0);
   const face = body.getObjectsByProperty('isMesh', true)[1] as Mesh;
   const shut = (still: boolean): number => {
-    update({ seconds: 4.5, delta: 1 / 60, still });
+    update({ seconds: 4.58, delta: 1 / 60, still });
     return face.morphTargetInfluences![0]!;
   };
   expect(shut(false)).toBeGreaterThan(0.9);

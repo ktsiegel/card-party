@@ -56,6 +56,8 @@ export interface Parts {
   manner: Manner;
   /** How far round its head it scratches, if its ears are in the way of the usual place. */
   itch?: number;
+  /** How far above the middle of its eyes it holds its paws in a sob, if not the usual. */
+  cover?: number;
   /** Its own way to do some of the actions. */
   moves?: Partial<Record<AvatarAction, Action>>;
 }
@@ -69,7 +71,7 @@ export function bent(
   { paw = coat.color, flat = 1, more = [] }: { paw?: string; flat?: number; more?: BufferGeometry[] } = {},
 ): Arm {
   const end = new Vector3(...hand);
-  const arm = repaint(body.join(limb(coat, [shoulder, elbow, hand], radii, flat)), (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
+  const arm = repaint(body.join(limb(coat, [shoulder, elbow, hand], radii, flat), shoulder), (point) => [paw, (0.235 - point.distanceTo(end)) / 0.07]);
   return { shoulder, elbow, hand, parts: [arm, ...more] };
 }
 
@@ -136,7 +138,7 @@ function makeClub(): BufferGeometry[] {
 
 /** A tear with its tip up. */
 function makeTear(): BufferGeometry {
-  const tear = new SphereGeometry(0.07, 6, 5);
+  const tear = new SphereGeometry(0.07, 10, 8);
   const position = tear.getAttribute('position');
   for (let i = 0; i < position.count; i++) {
     const up = Math.max(0, position.getY(i)) / 0.07;

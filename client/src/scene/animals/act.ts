@@ -35,7 +35,7 @@ function pulse(seconds: number, period: number, length: number): number {
 
 /** `offset`, in seconds, keeps animals from blinking together. */
 export function makeAnimal(parts: Parts, offset: number): Animal {
-  const { clay, eye, manner, itch, stretch = LONGEST } = parts;
+  const { clay, eye, manner, itch, cover = 0.065, stretch = LONGEST } = parts;
   const moves = { ...MOVES, ...parts.moves };
   const { body, face, root, hips, chest, head, feet, club, tears, shoulder, elbow, hand, ...rig } = makeRig(parts);
   const upper = elbow.clone().sub(shoulder);
@@ -53,7 +53,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** Where hands touch the resting head, for the one at +x. They stroke it as they `lift`. */
   const stroke = (): number => MathUtils.clamp(now('lift'), -0.2, 0.08);
   const spots = {
-    face: () => clay.head.touch(eye[0] * 0.78, eye[1] + 0.065 + stroke()),
+    face: () => clay.head.touch(eye[0] * 0.78, eye[1] + cover + stroke()),
     chin: () => clay.head.hit(new Vector3(0.1, 0.55 + stroke(), 1.1), new Vector3(0, 0.62, -0.78)),
     // Beside the eyes, where a hand gets to without a longer arm, and shows from both the front and behind.
     side: () => clay.head.touch(0, Math.min(eye[1], 1.6) + stroke(), itch ?? 1.42),
@@ -111,7 +111,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const paw: Vector3[] = [];
   for (const part of parts.arm.parts) {
     const points = part.getAttribute('position');
-    for (let i = 0; i < points.count; i += 3) {
+    for (let i = 0; i < points.count; i++) {
       const point = new Vector3().fromBufferAttribute(points, i).sub(hand);
       if (point.length() < 0.17) paw.push(point);
     }
@@ -373,7 +373,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       );
       follow(delta, steps, flick, moving);
       const joy = MathUtils.clamp(now('joy'), 0, 1);
-      const shut = Math.max(pulse(t, 4.7, 0.4) * moving, MathUtils.clamp(now('shut'), 0, 1));
+      const shut = Math.max(pulse(t, 4.7, 0.24) * moving, MathUtils.clamp(now('shut'), 0, 1));
       const wail = MathUtils.clamp(now('wail'), 0, 1);
       const wobble = 1 + (0.12 + 0.3 * Math.sin(t * 19)) * moving;
       const flat = MathUtils.clamp(now('flat'), 0, 1);

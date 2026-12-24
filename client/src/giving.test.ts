@@ -53,10 +53,8 @@ class FakeElement {
 let socket: { onmessage(event: { data: string }): void };
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
-  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   vi.stubGlobal('document', {
     hidden: false,
-    querySelectorAll: () => [],
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
   });

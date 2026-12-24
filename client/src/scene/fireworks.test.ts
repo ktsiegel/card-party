@@ -143,13 +143,14 @@ test('bursts stay in the picture and clear of the panels', () => {
       expect(to.y).toBeGreaterThan(-0.6);
     }
   }
-  // The list of moves can reach further down than the sky does on a phone.
-  fireworks.arrange([{ left: 20, top: 16, right: 316, bottom: 337 }]);
+  // The panels can reach further down than the sky does on a phone, and least far in the middle.
+  const lists = [{ left: 20, right: 170 }, { left: 220, right: 370 }].map((side) => ({ ...side, top: 16, bottom: 400 }));
+  fireworks.arrange([...lists, { left: 170, top: 16, right: 220, bottom: 337 }]);
   run(1);
   fireworks.launch(PLAIN, 0);
   const { to } = latest();
   expect(to.y).toBeCloseTo(camera.position.y);
-  expect(to.clone().project(camera).x).toBeGreaterThan(0.6);
+  expect(Math.abs(to.clone().project(camera).x)).toBeLessThan(0.3);
 });
 
 test('it bursts in the same place while someone is zoomed in', () => {

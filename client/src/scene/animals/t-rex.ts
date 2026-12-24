@@ -21,18 +21,18 @@ export function tRex(): Parts {
   const head = new Clay(
     skin,
     [
-      [[0, 1.52, -0.02], [0.47, 0.42, 0.42]],
+      [[0, 1.55, -0.02], [0.48, 0.45, 0.43]],
       [[0, 1.36, 0.36], [0.37, 0.22, 0.36]],
       [[0, 1.17, 0.24], [0.36, 0.17, 0.4]],
-      ...sides([0.24, 1.75, 0.14], [0.16, 0.14, 0.17]),
+      ...sides([0.24, 1.71, 0.16], [0.14, 0.13, 0.16]),
       ...sides([0.13, 1.5, 0.56], [0.1, 0.08, 0.1]),
     ],
     [[pale, [0, 1.02, 0.36], [0.6, 0.215, 0.62]], [dark, [0, 1.62, -0.44], [0.25, 0.42, 0.4]]],
   );
   /** The mouth's height, `turn` radians round from the front. */
   const lips = {
-    smile: (turn: number) => 1.235 + 0.1 * turn ** 2,
-    flat: (turn: number) => 1.285 + 0.01 * turn ** 2,
+    smile: (turn: number) => 1.235 + 0.14 * turn ** 2,
+    flat: (turn: number) => 1.285 - 0.12 * turn ** 2,
     wail: (turn: number) => 1.3 - 0.09 * turn ** 2,
   };
   /** Something along the mouth, which moves with it. */
@@ -56,19 +56,18 @@ export function tRex(): Parts {
     head: [
       head.mesh(48),
       ...both(head.dot(LINE, 0.12, 1.53, [0.03, 0.022, 0.012])),
-      ...head.blush(0, 1.43, 0.95),
-      ...ridge([0.12, 1.86, 0.18, 2.04, 0.12], [0.34, 1.7, 0.5, 1.84, 0.13], [0.42, 1.44, 0.6, 1.5, 0.12]),
+      ...ridge([0.12, 1.92, 0.18, 2.09, 0.12], [0.34, 1.7, 0.5, 1.84, 0.13], [0.42, 1.44, 0.6, 1.5, 0.12]),
     ],
-    eye: [0.245, 1.72, 0.105],
+    eye: [0.245, 1.725, 0.116],
     face: [
       onLips((lip) => {
-        const turns = [-1.15, -0.8, -0.4, 0, 0.4, 0.8, 1.15];
+        const turns = [-0.85, -0.6, -0.3, 0, 0.3, 0.6, 0.85];
         return head.line(LINE, [0.008, 0.016, 0.016, 0.016, 0.008], ...turns.map((turn): Spot => [0, lip(turn), turn]));
       }),
-      ...[-0.75, -0.45, -0.15, 0.15, 0.45, 0.75].map((turn) =>
-        onLips((lip) => head.line(TOOTH, [0.036, 0.012], [0, lip(turn) + 0.005, turn], [0, lip(turn) - 0.075, turn])),
+      ...[-0.6, -0.2, 0.2, 0.6].map((turn) =>
+        onLips((lip) => head.line(TOOTH, [0.036, 0.018], [0, lip(turn) + 0.005, turn], [0, lip(turn) - 0.05, turn])),
       ),
-      head.open(1.17, 0.19, 0.1, 1.17),
+      head.open(1.205, 0.22, 0.1, 1.215),
     ],
     // Tiny, with two claws each. They reach for things, and get nowhere near.
     arm: bent(body, skin, [0.31, 0.82, 0.16], [0.42, 0.72, 0.34], [0.36, 0.75, 0.5], [0.085, 0.07, 0.06], {

@@ -6,15 +6,16 @@ import type { Connection, Game } from './connection.ts';
 import { suitLook } from './suits.ts';
 
 /** Their width in CSS pixels, in the biggest windows. */
-const CARD_WIDTH = 44;
+const CARD_WIDTH = 36;
 /** With more discards than this, the cards of a suit overlap. */
-const MANY = 16;
+const MANY = 10;
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
-export function showPanels(connection: Connection, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
+export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
+  const isAtNewest = watchEnd(turns);
   const scrollToNewest = () => {
     turns.scrollTop = turns.scrollHeight;
   };
@@ -23,9 +24,8 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
     if (game === shown) {
       return;
     }
-    // Someone reading older turns stays where they are. New discards can make the list shorter, so
-    // this comes before them.
-    const atNewest = turns.scrollHeight - turns.scrollTop - turns.clientHeight < 10;
+    // Someone reading older turns stays where they are.
+    const atNewest = isAtNewest();
     discards.hidden = turns.hidden = clues.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
@@ -44,6 +44,15 @@ export function showPanels(connection: Connection, discards: HTMLElement, turns:
   turns.addEventListener('toggle', scrollToNewest);
   connection.subscribe(update);
   update();
+}
+
+/** Answers whether a list is at its end, or was before the window changed its height. */
+export function watchEnd(list: HTMLElement): () => boolean {
+  const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 10;
+  let last = true;
+  // A lower window moves the end, but scrolls nothing.
+  list.addEventListener('scroll', () => (last = atEnd()));
+  return () => last || atEnd();
 }
 
 /** By suit, and in each suit by rank. */

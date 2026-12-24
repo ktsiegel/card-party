@@ -78,6 +78,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('location', address);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('history', { replaceState: () => (address.hash = '') });
   vi.stubGlobal('document', { hidden: false, removeEventListener() {} });
   vi.stubGlobal('WebSocket', class {
@@ -119,6 +120,14 @@ test('creating a room asks for a name first, and remembers it', () => {
   open();
   say(hello);
   expect([page.name.value, focused]).toEqual(['Ana', undefined]);
+});
+
+test('a phone gets no focus before the tap that brings up its keyboard', () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  open();
+  say(hello);
+  create();
+  expect([page.enter.hidden, invalid(), focused]).toEqual([false, ['name'], undefined]);
 });
 
 test('a link fills in the code, also in a page that is already open', () => {

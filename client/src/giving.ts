@@ -4,9 +4,6 @@ import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueN
 import type { Connection, Game, View } from './connection.ts';
 import { clueIcon, element, player } from './panels.ts';
 
-/** Windows with room for only one open panel. Matches style.css. */
-const CRAMPED = '(max-width: 780px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape)';
-
 /** A clue that the variant has, for one player. */
 export interface Choice {
   clue: MsgClue;
@@ -123,16 +120,6 @@ export function showGiving(
     refresh();
   });
   details.addEventListener('toggle', refresh);
-
-  // Panels with the same name close each other.
-  const cramped = matchMedia(CRAMPED);
-  const share = () => {
-    for (const each of document.querySelectorAll<HTMLDetailsElement>('#panels details')) {
-      each.name = cramped.matches ? 'panel' : '';
-    }
-  };
-  cramped.addEventListener('change', share);
-  share();
 
   const update = () => {
     const { game: next, latest, status: now } = connection.view();

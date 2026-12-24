@@ -1,6 +1,7 @@
 import type { Avatar } from '../../messages';
 import { bear } from './bear';
 import { bunny } from './bunny';
+import { cow } from './cow';
 import { dog } from './dog';
 import { fox } from './fox';
 import { hippo } from './hippo';
@@ -21,4 +22,5 @@ export const ANIMALS: Record<Avatar, () => Parts> = {
   hippo,
   sheep,
   fox,
+  cow,
 };

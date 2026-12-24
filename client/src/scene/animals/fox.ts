@@ -21,7 +21,7 @@ export function fox(): Parts {
     [
       [[0, 1.45, 0], [0.52, 0.45, 0.45]],
       ...sides([0.33, 1.3, 0.08], [0.24, 0.18, 0.26]),
-      ...sides([0.5, 1.27, 0.02], [0.14, 0.11, 0.15]),
+      ...sides([0.44, 1.31, 0.02], [0.15, 0.13, 0.17]),
       [[0, 1.27, 0.44], [0.14, 0.115, 0.28]],
       ...sides([0.08, 1.2, 0.41], [0.11, 0.085, 0.18]),
     ],
@@ -30,10 +30,10 @@ export function fox(): Parts {
   // Each ear has a smaller white one set into its front.
   const ear = mergeGeometries([
     repaint(
-      head.join(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.41, 2.09, -0.04], [0.47, 2.32, -0.02]], [0.24, 0.2, 0.125, 0.03], 0.42)),
+      head.join(limb(fur, [[0.29, 1.66, -0.04], [0.35, 1.88, -0.05], [0.4, 2.07, -0.04], [0.45, 2.27, -0.02]], [0.23, 0.2, 0.14, 0.055], 0.42)),
       ({ x, y }) => [dark, (y + x * 0.27 - 2.12) / 0.05],
     ),
-    limb({ color: white }, [[0.3, 1.7, 0.02], [0.35, 1.88, 0.005], [0.4, 2.07, 0]], [0.16, 0.14, 0.04], 0.42),
+    limb({ color: white }, [[0.3, 1.7, 0.02], [0.35, 1.88, 0.005], [0.39, 2.04, 0.005]], [0.15, 0.13, 0.05], 0.42),
   ]);
   // It leaves low, so that flossing arms pass over it, then curls up behind.
   const tail = repaint(
@@ -50,11 +50,10 @@ export function fox(): Parts {
     head: [
       head.mesh(48),
       head.dot(NOSE, 0, 1.33, [0.07, 0.055, 0.055]),
-      ...head.blush(0, 1.27, 0.75),
     ],
     // Its mouth opens higher than most, to stay on the slim muzzle.
     eye: [0.22, 1.5, 0.1],
-    face: [...head.smile(1.245, 0.1, 0.04).slice(0, 2), head.open(1.2, 0.065, 0.08, 1.19)],
+    face: [head.lips(1.245, 0.1, 0.045, 1.19), head.open(1.2, 0.065, 0.08, 1.19)],
     arm: bent(body, fur, [0.29, 0.8, 0.04], [0.47, 0.57, 0.08], [0.42, 0.34, 0.24], [0.11, 0.11, 0.11], { paw: dark }),
     loose: [
       ...ears(ear, [0.31, 1.72, -0.04], [0.47, 2.32, -0.02], -0.14),

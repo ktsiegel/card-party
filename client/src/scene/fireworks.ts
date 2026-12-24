@@ -356,8 +356,9 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     const open = places.filter(({ y }) => y === highest);
     // Level with the camera is the horizon. A burst that is all below it would be beside the table.
     const horizon = ((1 - camera.getWorldDirection(target).setY(0).add(camera.position).project(camera).y) / 2) * height;
-    // If the panels reach that far down, more of it shows at the right, as they are at the left.
-    const { x, y } = highest > horizon + radius ? { x: width - radius, y: horizon } : open[launches % open.length]!;
+    const { x, y: below } = open[launches % open.length]!;
+    // If the panels reach that far down, part of it is behind the ones that reach least far.
+    const y = below > horizon + radius ? horizon : below;
     target.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     // As far off as a burst of that size on screen can be with its lowest sparks at the water.
     const spread = (radius * 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / height;

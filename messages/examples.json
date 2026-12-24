@@ -14,6 +14,7 @@
     {"type": "chooseAvatar", "avatar": "hippo"},
     {"type": "chooseAvatar", "avatar": "sheep"},
     {"type": "chooseAvatar", "avatar": "fox"},
+    {"type": "chooseAvatar", "avatar": "cow"},
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
     {"type": "chooseSetting", "setting": "nightLake"},
     {"type": "chooseSetting", "setting": "river"},

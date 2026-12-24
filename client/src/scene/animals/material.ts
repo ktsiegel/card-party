@@ -21,7 +21,7 @@ function makeFelt(): MeshStandardNodeMaterial {
   const inwards = normalWorld.xz.dot(middle.xz.sub(positionWorld.xz).normalize());
   const height = positionWorld.y.div(modelWorldMatrix.mul(vec4(0, 1, 0, 0)).length());
   const tucked = smoothstep(0.05, 0.5, inwards).mul(smoothstep(1.35, 1.1, height));
-  const edge = smoothstep(0.32, 0.95, facing.oneMinus()).mul(tucked.oneMinus());
+  const edge = smoothstep(0.6, 0.98, facing.oneMinus()).mul(tucked.oneMinus());
   /** Light from one side: broad on what faces it, and a rim on the outline of that side only. */
   const broad = (way: Vec3): Float => normalWorld.dot(way).mul(0.68).add(0.32).clamp(0, 1).pow(1.5);
   const rim = (way: Vec3): Float => edge.mul(smoothstep(-0.35, 0.3, normalWorld.dot(way)));
@@ -41,19 +41,19 @@ function makeFelt(): MeshStandardNodeMaterial {
     const reach = float(1).div(way.dot(way).mul(0.05).add(1));
     const past = pastBodies(positionWorld, position);
     const outline = rim(toward).mul(reach.sqrt()).mul(past);
-    light = light.add(tint.mul(broad(toward).mul(reach).mul(past).mul(2.5).add(outline.mul(1.1))));
-    glance = glance.add(tint.mul(outline.mul(0.65)));
+    light = light.add(tint.mul(broad(toward).mul(reach).mul(past).mul(2.5).add(outline.mul(0.6))));
+    glance = glance.add(tint.mul(outline.mul(0.28)));
   }
   const burst = flash.color.rgb.div(flash.color.r.max(flash.color.g).max(flash.color.b).mul(0.5).add(1));
   const toBurst = flash.position.sub(positionWorld).normalize();
-  light = light.add(burst.mul(broad(toBurst).mul(0.5).add(rim(toBurst).mul(2.2))));
-  glance = glance.add(burst.mul(rim(toBurst).mul(1.2)));
+  light = light.add(burst.mul(broad(toBurst).mul(0.5).add(rim(toBurst).mul(1.3))));
+  glance = glance.add(burst.mul(rim(toBurst).mul(0.55)));
   // However close the lantern, fur keeps its color.
   light = light.div(light.r.max(light.g).max(light.b).mul(0.32).add(1));
   // It takes the place of the fur's own color there. Added on top, warm light on blue would turn white.
   const gleam = glance.mul(color.g.mul(0.6).oneMinus());
   const lit = color.mul(light.add(finish.y));
-  material.emissiveNode = lit.mul(gleam.r.max(gleam.g).max(gleam.b).mul(1.5).oneMinus().clamp(0, 1)).add(gleam);
+  material.emissiveNode = lit.mul(gleam.r.max(gleam.g).max(gleam.b).mul(0.7).oneMinus().clamp(0, 1)).add(gleam);
   // The lamp above and the bomb still light it as they do everything else, but more softly.
   material.colorNode = color.mul(0.5);
   // Looks up its shadow from just outside the surface, which would otherwise shade itself in stripes.

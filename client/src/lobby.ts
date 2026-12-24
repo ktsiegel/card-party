@@ -6,7 +6,7 @@ import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element } from './panels.ts';
 import { makeSettingPicker } from './setting-picker.ts';
-import { linkedRoom } from './start-screen.ts';
+import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
 
 type Room = NonNullable<View['room']>;
@@ -23,6 +23,7 @@ const ANIMALS: Record<Animal, string> = {
   hippo: 'Hippo',
   sheep: 'Sheep',
   fox: 'Fox',
+  cow: 'Cow',
 };
 const ALONE = 'You need at least one friend here.';
 const PROBLEMS: Partial<Record<ErrorCode, string>> = {
@@ -80,9 +81,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     }
     before = view;
 
-    const stopped = status === 'openedElsewhere' || status === 'outdated';
     const appears = lobby.hidden;
-    lobby.hidden = !room || !!view.game || stopped || !!linkedRoom(view);
+    lobby.hidden = !room || !!view.game || isStopped(view) || !!linkedRoom(view);
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
       picker.close();

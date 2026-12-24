@@ -2,11 +2,9 @@
 
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
-import { clueIcon, element, player, sortedDiscards } from './panels.ts';
+import { clueIcon, element, player, sortedDiscards, watchEnd } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
-/** Where the panel starts closed. style.css has the same windows. */
-const SMALL = '(max-width: 780px), (max-height: 500px)';
 /** How far from a card a finger may land, in CSS pixels. */
 const REACH = 24;
 /** Crossing the gap between two cards takes less than this, in milliseconds. */
@@ -44,8 +42,8 @@ export function showClues(
   let held: Target = {};
   /** The card whose clues are listed, and how the whole list was before. */
   let listed: number | undefined;
-  let whole: { open: boolean; top: number; atNewest: boolean; other?: HTMLDetailsElement | undefined } = { open: false, top: 0, atNewest: false };
-  const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
+  let whole: { open: boolean; top: number; atNewest: boolean } = { open: false, top: 0, atNewest: false };
+  const isAtNewest = watchEnd(panel);
 
   function show(): void {
     const clues = game?.state.clues ?? [];
@@ -64,11 +62,11 @@ export function showClues(
     }
 
     if (card !== undefined && card !== listed) {
-      if (listed === undefined || !panel.open) {
-        // In small windows, opening this closes the panel that is open there.
-        const other = [...(panel.parentElement?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find((each) => each !== panel);
-        whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest(), other };
+      if (listed === undefined) {
+        whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
       }
+      // What is below the list stays where it is while someone passes over the cards.
+      if (listed === undefined) panel.style.minHeight = `${panel.offsetHeight}px`;
       panel.open = true;
     }
     let [touching, count] = [0, 0];
@@ -88,12 +86,9 @@ export function showClues(
       : count ? `Clues that touched this card: ${touching} of ${count}`
       : 'No clues while this card was in hand';
     if (card !== listed) {
-      // Unless another panel has closed this one meanwhile, such as at the start of your turn.
-      if (card === undefined && panel.open && !whole.open) {
-        panel.open = false;
-        if (whole.other) {
-          whole.other.open = true;
-        }
+      if (card === undefined) {
+        panel.open = whole.open;
+        panel.style.minHeight = '';
       }
       panel.scrollTop = card !== undefined ? 0 : whole.atNewest ? panel.scrollHeight : whole.top;
       listed = card;
@@ -170,7 +165,10 @@ export function showClues(
       change(target);
     }
   }
-  const hold = (target: Target) => change(undefined, target);
+  const hold = (target: Target) => {
+    change(undefined, target);
+    discards.querySelector('.clued, .picked')?.scrollIntoView({ block: 'nearest' });
+  };
 
   addEventListener('pointermove', (event) => {
     if (event.pointerType === 'mouse') {
@@ -189,9 +187,6 @@ export function showClues(
     } else if (target) {
       hold(target.card === held.card && held.clue === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
-      if ((event.target as Element).closest('summary')) {
-        whole.other = undefined; // The click itself opens or closes that panel.
-      }
       hold({}); // Also in the panel for giving a clue, whose cards the pointer shows only while nothing is looked up.
     } else if (listed !== undefined && (event.target as Element).closest('summary')) {
       event.preventDefault(); // Back to the whole list, as it was.
@@ -226,7 +221,6 @@ export function showClues(
   back.addEventListener('click', () => step(-1));
   next.addEventListener('click', () => step(1));
 
-  panel.open = !matchMedia(SMALL).matches;
   panel.addEventListener('toggle', scrollToNewest);
   connection.subscribe(update);
   update();
