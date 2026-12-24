@@ -97,7 +97,7 @@ export function makeClueArrows({ onFrame }: GameScene, hands: Pick<Hands, 'find'
       for (const { sprite } of arrows) sprite.removeFromParent();
       arrows = [];
       const clue = game?.state.clues.at(-1);
-      if (!clue || game!.state.turn.currentPlayerIndex === null) return;
+      if (!clue || game!.state.turn.currentPlayerIndex === undefined) return;
       const hand: readonly number[] = game!.state.hands[game!.seat]!;
       const look = arrowLook(clue, game!.variant);
       const signs = game!.variant.suits.some((_, suit) => hasSign(game!.variant, suit));

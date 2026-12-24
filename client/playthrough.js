@@ -136,7 +136,7 @@ async function openPage(browser, player, address, report) {
     }
   });
   await page.goto(`http://${address}`);
-  await page.waitForSelector('#loading', { state: 'hidden' });
+  await page.waitForSelector('#loading', { state: 'hidden', timeout: 4 * TIMEOUT });
   await page.evaluate(() => (window.drawing = false));
   return { page, player, received, seat: 0 };
 }

@@ -50,7 +50,7 @@ function setUp(recipe = 'r-y-g-b-p') {
   const variant = getVariantByRecipe(recipe);
   return {
     cards, covered, show,
-    say: (clues: StateClue[], currentPlayerIndex: number | null = 0) => show({ variant, seat: 1, state: { hands: [[3, 4], [1, 2]], clues, turn: { currentPlayerIndex } } } as unknown as Game),
+    say: (clues: StateClue[], over = false) => show({ variant, seat: 1, state: { hands: [[3, 4], [1, 2]], clues, turn: { currentPlayerIndex: over ? undefined : 0 } } } as unknown as Game),
     marked: () => (step(), [...cards].filter(([, { children }]) => children.some((child) => child instanceof Sprite && child.visible)).map(([order]) => order)),
   };
 }
@@ -70,7 +70,7 @@ test('arrows are above the cards of the latest clue, until the next one or the e
   cards.delete(4);
   say([first, second]);
   expect(marked()).toEqual([2]);
-  say([first, second], null);
+  say([first, second], true);
   expect(marked()).toEqual([]);
   say([first]);
   show();
