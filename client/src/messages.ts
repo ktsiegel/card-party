@@ -1,6 +1,7 @@
 // Every message between the browser and the server. server/src/messages.rs has the same types and
 // explains them, and messages/examples.json keeps the two the same.
 
+import './zod-setup.ts';
 import {
   cardOrderSchema,
   clueSchema,

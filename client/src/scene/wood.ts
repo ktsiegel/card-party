@@ -16,6 +16,7 @@ import {
   type WebGPURenderer,
 } from 'three/webgpu';
 import { bumpMap, float, hash, mix, mx_noise_float, normalWorldGeometry, smoothstep, step, texture, uv, vec2, vec3, vec4 } from 'three/tsl';
+import { drawOnce } from '../shaders';
 import { type Float, seededRandom, type Vec2, type Vec3 } from './shared';
 
 /** Length of board that can hold one knot. */
@@ -96,11 +97,12 @@ export function bakeWood(renderer: WebGPURenderer, span: Vector2, boardWidth: nu
   const material = new NodeMaterial();
   material.fragmentNode = wood(uv().sub(0.5).mul(vec2(span)), boardWidth);
   const quad = new QuadMesh(material);
-  const previous = renderer.getRenderTarget();
-  renderer.setRenderTarget(target);
-  quad.render(renderer);
-  renderer.setRenderTarget(previous);
-  material.dispose();
+  void drawOnce(() => {
+    const previous = renderer.getRenderTarget();
+    renderer.setRenderTarget(target);
+    quad.render(renderer);
+    renderer.setRenderTarget(previous);
+  }).then(() => material.dispose());
   return { map, span };
 }
 

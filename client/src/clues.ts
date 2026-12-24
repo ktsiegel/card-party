@@ -2,7 +2,8 @@
 
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
-import { clueIcon, element, player, sortedDiscards, watchEnd } from './panels.ts';
+import { element } from './element.ts';
+import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
 /** How far from a card a finger may land, in CSS pixels. */

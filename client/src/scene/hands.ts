@@ -103,7 +103,7 @@ function lightOf(variant: Variant, suitIndex: number): Color {
  * no longer in `leaving`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
  * in the air when another game started, and for a wrong card only after `discardWrong`.
  */
-export function makeHands({ cards: group, camera, setting, onFrame }: GameScene, table: TableView, landed?: (order: number) => void): Hands {
+export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameScene, 'cards' | 'camera' | 'setting' | 'onFrame'>, table: TableView, landed?: (order: number) => void): Hands {
   let game: Game | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();

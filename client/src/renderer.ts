@@ -1,4 +1,5 @@
 import { WebGPURenderer } from 'three/webgpu';
+import { compileInBackground } from './shaders';
 
 export interface RendererOptions {
   /** Skips WebGPU, to check the WebGL 2 fallback in a browser that has both. */
@@ -16,6 +17,7 @@ export async function createRenderer(
   const renderer = new WebGPURenderer({ canvas, antialias: true, ...options });
   try {
     await renderer.init();
+    compileInBackground(renderer);
     return renderer;
   } catch (error) {
     console.error('Neither WebGPU nor WebGL 2 could start.', error);

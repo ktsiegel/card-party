@@ -2,7 +2,7 @@
 
 import type { Connection, View } from './connection.ts';
 import { settingSchema } from './messages.ts';
-import { element } from './panels.ts';
+import { element } from './element.ts';
 
 type Room = NonNullable<View['room']>;
 
