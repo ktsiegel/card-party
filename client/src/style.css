@@ -9,6 +9,12 @@ body {
   display: block;
   width: 100vw;
   height: 100dvh;
+  /* Fingers on the table move the camera. Elsewhere they scroll and zoom the page as usual. */
+  touch-action: none;
+}
+/* Someone who zoomed the page itself in needs the table too, to zoom it out again. */
+#scene.page-zoomed {
+  touch-action: auto;
 }
 #message {
   max-width: 32rem;
@@ -402,6 +408,45 @@ body {
     top: 0;
     right: 5.5rem;
     max-height: 100%;
+  }
+}
+#whole-table,
+#pinch-hint {
+  position: fixed;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.75);
+  color: inherit;
+}
+#whole-table {
+  right: max(1.25rem, env(safe-area-inset-right));
+  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  height: 2.75rem;
+  padding: 0 1rem;
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+#whole-table:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#pinch-hint {
+  /* Above the clues left. */
+  bottom: 6.5rem;
+  left: 50%;
+  translate: -50%;
+  margin: 0;
+  padding: 0.4rem 1rem;
+  border-color: rgb(255 255 255 / 0.12);
+  font-size: 0.875rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+/* A phone held sideways: clear of the cards. */
+@media (max-height: 500px) {
+  #pinch-hint {
+    bottom: 1.25rem;
   }
 }
 /* Starts below the panels, which stay in use. */

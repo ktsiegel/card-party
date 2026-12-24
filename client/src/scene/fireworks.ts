@@ -9,6 +9,7 @@ import {
   Mesh,
   MeshBasicNodeMaterial,
   type Node,
+  type PerspectiveCamera,
   PlaneGeometry,
   Sprite,
   SpriteNodeMaterial,
@@ -351,7 +352,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
   let sinceLaunch = GAP;
 
   /** Finds a place below the panels and above the water, and answers with the size there of a burst that fills it. */
-  function aim({ width, height }: Viewport, target: Vector3): number {
+  function aim({ width, height }: Viewport, target: Vector3, camera: PerspectiveCamera): number {
     const radius = Math.min(height * 0.125, width * 0.17);
     const places = setting.bursts.map((column) => {
       const x = width * column;
@@ -377,7 +378,10 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     if (!viewport || sinceLaunch < GAP || shot.time < SPENT) return;
     sinceLaunch = 0;
     shot.time = 0;
-    shot.size = aim(viewport, shot.to) * size;
+    // In the same place while someone is zoomed in.
+    const whole = camera.clone();
+    whole.clearViewOffset();
+    shot.size = aim(viewport, shot.to, whole) * size;
     shot.from.set(shot.to.x * 0.8, setting.landing.water, shot.to.z);
     shot.colors = colors.length;
     shot.spark.setRGB(0, 0, 0);

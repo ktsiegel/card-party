@@ -2,6 +2,7 @@
 import { addVariant, getDefaultMetadata, type KnownCardIdentity, type NumPlayers, variantRulesSchema } from '@hanabi-live/game';
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
+import { makePinchZoom } from '../pinch-zoom';
 import { startStage } from '../stage';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
@@ -72,6 +73,8 @@ if (stage) {
     shown = table.layout;
     bomb.update(frame);
   });
+  const find = (id: string) => document.querySelector<HTMLElement>(id)!;
+  makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
   Object.assign(window, { stage, view, table, hands, bomb, fireworks });
 }
