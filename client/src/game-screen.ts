@@ -8,7 +8,7 @@ import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
-import { showPanels } from './panels.ts';
+import { isAway, showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
@@ -66,9 +66,9 @@ function makeFeed() {
 /** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
 function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avatar; name: string }[] {
   const names = [...players.slice(seat), ...players.slice(0, seat)];
-  return names.flatMap((name, i) => {
+  return names.flatMap((name) => {
     const avatar = room?.players.find((player) => player.name === name)?.avatar;
-    return avatar ? { avatar, name: i === 0 ? 'You' : name } : [];
+    return avatar ? { avatar, name } : [];
   });
 }
 
@@ -270,7 +270,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     }
     handled = view.latest;
     if (next !== game) {
+      // It got lost with the connection, which came back to the same turn.
+      const vanished = moving && !!next && next.number === game?.number && next.state.turn.turnNum === game.state.turn.turnNum;
       moving = refused = false;
+      if (vanished) refuse(true);
       // Also after coming back to the same game.
       const another = next?.metadata !== game?.metadata;
       if (!another && game && next) hear(game, next);
@@ -296,6 +299,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const animals = game ? animalsOf(game, view.room) : [];
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);
+    seats.setAway(animals.flatMap(({ name }, i) => (i > 0 && isAway(name, view.room) ? i : [])));
     const coming = game ? [] : (view.room?.players.map(({ avatar }) => avatar) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
     rehearsed = JSON.stringify(coming);

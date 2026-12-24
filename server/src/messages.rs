@@ -6,17 +6,16 @@
 //! The order of messages:
 //! - The server first sends `hello`. A browser that can't read it, or any later message, is an old
 //!   page and asks the player to reload.
-//! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then `room`,
-//!   then `gameStarted` if there is a game.
+//! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then
+//!   `gameStarted` if there is a game, then `room`.
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
 //!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
 //!   `gameStarted`. A restart sends `restarted` before both.
 //!
 //! The types have no `Debug`, so that a token can't be logged by mistake.
 //!
-//! For later parts:
-//! - C15: also give `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more.
-//! - C15: refuse to send a message to anyone but its `audience()`.
+//! `socket` also gives `MAX_CLIENT_BYTES` to the WebSocket library, so that it never holds more. `live`
+//! refuses to send a message to anyone but its `audience()`.
 
 use hanabi_engine::{EngineState, Recipient, events_for_recipient, variant_rules, wire_event};
 use hanabi_protocol::{

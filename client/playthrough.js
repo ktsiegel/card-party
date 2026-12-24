@@ -1,9 +1,11 @@
-// Plays a full game of every variant that players can choose, in two real browser pages on a real server, and prints
-// whatever goes wrong. It plays as someone who sees both hands: most games end with a high score, and every fifth with the bomb.
+// Plays a full game of every variant that players can choose, with a real browser page for each player and a real
+// server, and prints whatever goes wrong. It plays as someone who sees every hand: most games end with a high score, and every fifth with the bomb.
 // In each, it gives every clue the variant has that it gets the chance to, plays a wrong card, and restarts the server once.
 //
 //   npm run playthrough                      all of them
 //   npm run playthrough -- r-y-g-b-p_duck    only these recipes
+//   npm run playthrough -- --players 5       with more than two players
+//   npm run playthrough -- --size 852x343    in windows of another size, here a phone held sideways
 //
 // Pictures go to client/build/playthrough/. It needs Playwright, which is not among the packages: see README.md.
 
@@ -13,18 +15,27 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { parseArgs } from 'node:util';
 import { createServer } from 'vite';
 
 // Unlike `import`, this also finds a Playwright that is installed for the whole computer.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
+const { values: options, positionals: asked } = parseArgs({
+  options: { players: { type: 'string', default: '2' }, size: { type: 'string', default: '1280x800' } },
+  allowPositionals: true,
+});
+const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve'].slice(0, Number(options.players));
+if (NAMES.length < 2 || NAMES.length !== Number(options.players)) throw new Error('--players takes 2 to 5');
+/** For the names of the pictures. */
+const KIND = `${NAMES.length}-players-${options.size}`;
+const [width, height] = options.size.split('x').map(Number);
 /** Games at the same time, for a computer with four processors. */
-const AT_ONCE = 4;
+const AT_ONCE = Math.floor(8 / NAMES.length);
 const FIRST_PORT = 8300;
-const SIZE = { width: 1280, height: 800 };
 /** Milliseconds between moves, and until nothing moves any more. */
 const [PACE, STILL] = [700, 5000];
-/** A move that hasn't reached both pages after this many milliseconds is lost. */
+/** A move that hasn't reached all pages after this many milliseconds is lost. */
 const TIMEOUT = 60_000;
 
 const here = import.meta.dirname;
@@ -42,7 +53,6 @@ const { VARIANT_GROUPS } = await vite.ssrLoadModule('/src/variants.ts');
 const { cluesFor } = await vite.ssrLoadModule('/src/giving.ts');
 
 const all = VARIANT_GROUPS.flatMap(({ variants }) => variants);
-const asked = process.argv.slice(2);
 const chosen = all.map((variant, i) => ({ ...variant, i })).filter(({ recipe }) => asked.length === 0 || asked.includes(recipe));
 const waiting = [...chosen];
 let failed = 0;
@@ -51,7 +61,7 @@ await vite.close();
 console.log(`${chosen.length - failed} of ${chosen.length} variants finished correctly`);
 process.exitCode = failed > 0 || chosen.length === 0 ? 1 : 0;
 
-/** One game after another, in the same two pages, as starting the picture takes longest. */
+/** One game after another, in the same pages, as starting the picture takes longest. */
 async function playSome(address) {
   const saves = mkdtempSync(join(tmpdir(), 'hanabi-'));
   let problems = [];
@@ -81,7 +91,7 @@ async function playSome(address) {
     const log = { summary: 'no game' };
     problems = [];
     try {
-      pages ??= await Promise.all(['Ann', 'Ben'].map((player) => openPage(browser, player, address, (problem) => problems.push(problem))));
+      pages ??= await Promise.all(NAMES.map((player) => openPage(browser, player, address, (problem) => problems.push(problem))));
       const restart = async () => {
         await stop(server);
         server = await startServer();
@@ -89,7 +99,7 @@ async function playSome(address) {
       await playGame(pages, next, problems, log, restart);
     } catch (error) {
       problems.push(`stopped: ${error.stack.split('\n').slice(0, 6).join('\n    ')}`);
-      await pages?.[0].page.screenshot({ path: join(pictures, `${next.recipe}-failed.png`) }).catch(() => {});
+      await pages?.[0].page.screenshot({ path: join(pictures, `${next.recipe}-${KIND}-failed.png`) }).catch(() => {});
       for (const { page } of pages ?? []) await page.context().close();
       pages = undefined;
     }
@@ -103,7 +113,7 @@ async function playSome(address) {
 }
 
 async function openPage(browser, player, address, report) {
-  const context = await browser.newContext({ viewport: SIZE });
+  const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.setDefaultTimeout(TIMEOUT);
   page.on('pageerror', (error) => report(`${player}'s page: ${error.message}`));
@@ -144,18 +154,20 @@ async function openPage(browser, player, address, report) {
 
 async function playGame(pages, { recipe, name, i }, problems, log, restart) {
   for (const { received } of pages) Object.assign(received, { start: undefined, moves: [], again: undefined });
-  const [host, guest] = pages.map(({ page }) => page);
-  await host.fill('#name', 'Ann');
+  const [{ page: host }, ...guests] = pages;
+  await host.fill('#name', NAMES[0]);
   await host.click('#create', { force: true });
   await host.waitForSelector('#lobby:not([hidden])');
   const code = await host.textContent('#lobby h1 b');
-  await guest.fill('#name', 'Ben');
-  await guest.fill('#code', code);
-  await guest.click('#join', { force: true });
-  await guest.waitForSelector('#lobby:not([hidden])');
+  for (const { page, player } of guests) {
+    await page.fill('#name', player);
+    await page.fill('#code', code);
+    await page.click('#join', { force: true });
+    await page.waitForSelector('#lobby:not([hidden])');
+  }
   await host.click('#variant');
   await host.locator('#variant-list button').filter({ has: host.getByText(name, { exact: true }) }).click();
-  await guest.waitForFunction((name) => document.querySelector('#variant b').textContent === name, name);
+  for (const { page } of guests) await page.waitForFunction((name) => document.querySelector('#variant b').textContent === name, name);
   await host.click('#begin:not([aria-disabled=true])');
   for (const each of pages) {
     await until(() => each.received.start, 'the start of the game');
@@ -176,12 +188,12 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     if (game.turns > 150) throw new Error('The game never ends.');
     const move = player.next();
     const { page } = bySeat[game.current];
-    await (move.type === 'clue' ? giveClue(page, move, expect) : pressCard(page, move, game, expect));
+    await (move.type === 'clue' ? giveClue(page, move, game, expect) : pressCard(page, move, game, expect));
     game.turns++;
     for (const each of bySeat) await until(() => each.received.moves.length === game.turns, `move ${game.turns}, ${JSON.stringify(move)}`);
     const [event] = bySeat[game.current].received.moves.at(-1);
     if (move.type === 'clue') {
-      const { clue, touched } = game.choices(1 - game.current)[move.choice];
+      const { clue, touched } = game.choices(move.receiver)[move.choice];
       expect('the number of cards that the panel said the clue touches', move.said, touched.length);
       expect('the cards that the clue touched', `${event.orders}`, `${touched}`);
       const value = ({ type, color, rank }) => `${type} ${color ?? rank}`;
@@ -206,39 +218,42 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     // A wrong card waits for the bomb before it goes to the discards. A third strike in that time would take it along.
     await bySeat[0].page.waitForTimeout(game.strikes > strikes ? STILL : PACE);
     if (game.turns === 12) await comeBack(bySeat, restart, expect);
-    if (!pictured && game.score >= game.variant.maxScore * 0.5) {
+    // If it can, on the page of someone who just got a clue.
+    if (!pictured && game.score >= game.variant.maxScore * (move.type === 'clue' ? 0.4 : 0.5)) {
       pictured = true;
-      await picture(bySeat[0].page, `${recipe}-middle`);
+      await picture(bySeat[move.receiver ?? 0].page, `${recipe}-${KIND}-middle`);
     }
   }
   log.summary = `${game.turns} turns, ${game.strikes} strikes, ${game.score} of ${game.variant.maxScore}, ${game.ending}, clues never given: ${player.missing().join(' ') || 'none'}`;
   for (const { page } of bySeat) {
-    await page.waitForSelector('#ending[open]', { timeout: 2 * TIMEOUT });
-    const ending = await page.evaluate(() => [...document.querySelectorAll('#ending h2, #ending p')].map((part) => part.textContent));
-    const [how, score] = ending;
-    const most = ` of ${game.variant.suits.length * 5}`;
     const blown = game.strikes === 3;
-    const points = blown ? '0' : game.variant.throwItInAHole ? `Up to ${Math.min(game.score + game.strikes, game.variant.maxScore)}` : `${game.score}`;
-    expect('the score', score, points + most);
-    const perfect = game.score === game.variant.maxScore && !game.variant.throwItInAHole;
     expect('a bomb that blew up', blown, player.reckless);
-    if (blown) expect('the ending', how, 'The bomb blew up');
-    else if (perfect) expect('the ending', how, 'A perfect score');
-    else expect('the ending', ['The deck ran out', 'No more points were possible'].includes(how) && how, how);
+    // Nothing is shown over the picture after the bomb.
+    await page.waitForSelector(blown ? '#leave:not([hidden])' : '#ending[open]', { timeout: 2 * TIMEOUT });
+    expect('the ending shown', await page.locator('#ending').evaluate((dialog) => dialog.open), !blown);
+    const [how, score] = await page.evaluate(() => [...document.querySelectorAll('#ending h2, #ending p')].map((part) => part.textContent));
+    const points = game.variant.throwItInAHole ? `Up to ${Math.min(game.score + game.strikes, game.variant.maxScore)}` : `${game.score}`;
+    if (!blown) expect('the score', score, `${points} of ${game.variant.suits.length * 5}`);
+    const perfect = game.score === game.variant.maxScore && !game.variant.throwItInAHole;
+    if (perfect) expect('the ending', how, 'A perfect score');
+    else if (!blown) expect('the ending', ['The deck ran out', 'No more points were possible'].includes(how) && how, how);
     // The third wrong card isn't among them: it blows up with the table.
     const discards = await page.getAttribute('#discards', 'aria-label');
     expect('the number of discards', discards.replace(/^Discards: |none/g, '').split(', ').filter(Boolean).length, blown && !game.variant.throwItInAHole ? game.discarded - 1 : game.discarded);
   }
-  await picture(bySeat[0].page, `${recipe}-end`);
+  await picture(bySeat[0].page, `${recipe}-${KIND}-end`);
   for (const { page } of bySeat) {
-    await page.click('#ending button', { force: true });
+    await page.click(game.strikes === 3 ? '#leave' : '#ending button', { force: true });
     await page.waitForSelector('#start:not([hidden]) #enter:not([hidden])');
   }
 }
 
 /** Uses the panel, and returns once the server must have it. */
-async function giveClue(page, move, expect) {
+async function giveClue(page, move, game, expect) {
   await page.waitForFunction(() => !document.querySelector('#giving details').hidden);
+  // The panel has the others clockwise from the giver. A single one is already picked.
+  const place = (move.receiver - game.current - 1 + NAMES.length) % NAMES.length;
+  if (NAMES.length > 2) await page.locator('#giving .people input').nth(place).check({ force: true });
   await page.locator('#giving .options input').nth(move.choice).check({ force: true });
   move.said = await page.evaluate(() => {
     const text = document.querySelector('#giving p').textContent;
@@ -263,7 +278,7 @@ async function pressCard(page, { type, order }, game, expect) {
   await page.locator('#card-actions button').nth(type === 'play' ? 0 : 1).click({ force: true });
 }
 
-/** Stops the server and starts it again. Both players must come back to the same game, which their pages then build anew. */
+/** Stops the server and starts it again. All players must come back to the same game, which their pages then build anew. */
 async function comeBack(bySeat, restart, expect) {
   const read = (page) =>
     page.evaluate(() =>
@@ -306,17 +321,17 @@ async function until(test, what) {
   }
 }
 
-/** The whole game, from what both players were sent. Together they see every card. */
+/** The whole game, from what all players were sent. Together they see every card. */
 function makeModel(bySeat) {
   const { start } = bySeat[0].received;
   const variant = rules.addVariant(rules.variantRulesSchema.parse(start.variant));
-  const metadata = { ...rules.getDefaultMetadata(2, variant.recipe), ourPlayerIndex: undefined };
+  const metadata = { ...rules.getDefaultMetadata(NAMES.length, variant.recipe), ourPlayerIndex: undefined };
   let state = rules.getInitialGameState(metadata);
   /** What each card is. */
   const cards = {};
   const game = {
     variant, cards, turns: 0, current: 0, clues: 8, score: 0, strikes: 0, discarded: 0, over: false, ending: '',
-    hands: [[], []],
+    hands: NAMES.map(() => []),
     /** The ranks on each suit's stack, in the order they were played. */
     stacks: variant.suits.map(() => []),
     /** Ranks that fit on a suit's stack now. */
@@ -391,14 +406,15 @@ function makePlayer(game, i) {
 
       const clue = () => {
         if (game.clues < 1) return undefined;
-        const allowed = game.choices(1 - game.current).flatMap(({ allowed }, choice) => (allowed ? choice : []));
-        const choice = allowed.find((each) => !given.has(each));
-        return { new: choice !== undefined, choice: choice ?? allowed[game.turns % allowed.length] };
+        const others = NAMES.map((_, seat) => seat).filter((seat) => seat !== game.current);
+        const allowed = others.flatMap((receiver) => game.choices(receiver).flatMap(({ allowed }, choice) => (allowed ? { receiver, choice } : [])));
+        const fresh = allowed.find(({ choice }) => !given.has(choice));
+        return { ...(fresh ?? allowed[game.turns % allowed.length]), new: !!fresh };
       };
       const possible = clue();
       const give = () => {
         given.add(possible.choice);
-        return { type: 'clue', choice: possible.choice };
+        return { type: 'clue', receiver: possible.receiver, choice: possible.choice };
       };
       if (possible?.new && game.clues > 3) return give();
       const ready = hand.filter((order) => fits(game.cards[order]));

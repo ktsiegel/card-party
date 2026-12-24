@@ -76,9 +76,9 @@ beforeEach(() => {
       say = (message) => this.onmessage!({ data: JSON.stringify(message) });
     }
   });
-  const context = new Proxy({}, { get: () => () => {}, set: () => true });
+  const context = new Proxy({}, { get: () => () => ({}), set: () => true });
   vi.stubGlobal('Path2D', class {});
-  vi.stubGlobal('document', { hidden: false, createElement: () => ({ getContext: () => context }) });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, createElement: () => ({ getContext: () => context }) });
   vi.stubGlobal('requestAnimationFrame', () => 0);
 });
 

@@ -54,7 +54,7 @@ let socket: { onmessage(event: { data: string }): void };
 beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {} });
   vi.stubGlobal('document', {
-    hidden: false,
+    hidden: false, addEventListener() {},
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
   });
@@ -100,13 +100,23 @@ function open(game?: Game) {
   };
 }
 
+test('it says when the player whose turn it is has lost their connection', () => {
+  const { change, note } = open(gameAfter(0)); // Ana starts.
+  const room = (...away: string[]) => ({ players: ['Ben', 'Ana'].map((name) => ({ name, connected: !away.includes(name) })) }) as unknown as View['room'];
+  expect(note()).toBe('Ana’s turn');
+  change({ room: room('Ana') });
+  expect(note()).toBe('Ana’s turn (away)');
+  change({ room: room('Ben') });
+  expect(note()).toBe('Ana’s turn');
+});
+
 test('it waits while a firework is in the air', () => {
   const { hold, change, details, note } = open(gameAfter(3));
   hold(true);
   change({ game: gameAfter(4) });
   expect([details.hidden, note()]).toEqual([true, 'Your turn']);
   hold(false);
-  expect([details.hidden, details.open, note()]).toEqual([false, true, 'Your turn. Pick a player']);
+  expect([details.hidden, details.open, note()]).toEqual([false, true, '']);
 });
 
 test('in a whole game, each of your clues shows the cards that the engine then touched, and is sent once', () => {
@@ -116,7 +126,7 @@ test('in a whole game, each of your clues shows the cards that the engine then t
     if (event?.type !== 'clue' || event.playerIndex !== YOU || !event.clue) continue;
     clues++;
     const { change, pick, people, options, give, submit, send, note, pointed, panel, details } = open(gameAfter(move - 1));
-    expect([panel.hidden, details.hidden, details.open, give.disabled, note()]).toEqual([false, false, true, true, 'Your turn. Pick a player']);
+    expect([panel.hidden, details.hidden, details.open, give.disabled, note()]).toEqual([false, false, true, true, '']);
     submit();
     expect(send).not.toHaveBeenCalled();
     // The next player comes first.
@@ -134,7 +144,7 @@ test('in a whole game, each of your clues shows the cards that the engine then t
 
     // Your next turn starts afresh.
     change({ game: gameAfter(move - 1) });
-    expect([note(), give.disabled]).toEqual(['Your turn. Pick a player', true]);
+    expect([note(), give.disabled]).toEqual(['', true]);
     pick(people, event.receiverIndex === 2 ? 0 : 1);
     pick(options, event.clue.type === 'color' ? event.clue.color! : 3 + event.clue.rank!);
     expect(give.disabled).toBe(false);
@@ -191,7 +201,7 @@ test('says why a clue can’t be given, and doesn’t send it', () => {
   expect(give.disabled).toBe(true);
 
   change({ status: 'connected', game: deal('r-y-g-b-p', [[0, 1]], 0) });
-  expect([note(), options.disabled]).toEqual(['Not enough clues left. Discard to get more', true]);
+  expect([note(), options.disabled]).toEqual(['Not enough clues left. Discard to get more.', true]);
   pick(options, 0);
   submit();
   expect([give.disabled, pointed()]).toEqual([true, []]);

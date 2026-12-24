@@ -40,12 +40,13 @@ beforeEach(() => {
     const isNumber = () => canvas.width === 192;
     const own: Record<string, unknown> = {
       clearRect: () => (isNumber() ? (written = undefined) : (said = [])),
+      measureText: () => ({ width: 0 }),
       fillText: (text: string) => (isNumber() ? (written = text) : said.push(text)),
     };
     const context = new Proxy(own, { get: (known, name: string) => known[name] ?? (() => {}) });
     return canvas;
   };
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, createElement: makeCanvas });
+  vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: makeCanvas });
   vi.stubGlobal('WebSocket', class {
     static readonly OPEN = 1;
     onmessage() {}

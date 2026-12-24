@@ -108,11 +108,11 @@ npm run agreement
 
 ## Playthrough of every variant
 
-This plays a full game of each variant in two real browser pages on a real
-server, prints what goes wrong, and saves two pictures of each game in
+This plays a full game of each variant with a real browser page for each player
+and a real server, prints what goes wrong, and saves two pictures of each game in
 `client/build/playthrough/`. It needs Node, Rust and
-[Playwright](https://playwright.dev), and takes about 45 minutes. Its first lines
-say how to play only some variants.
+[Playwright](https://playwright.dev), and takes about 45 minutes with two players.
+Its first lines say how to play only some variants, or with up to five players.
 
 ```sh
 (cd server && cargo build --release)

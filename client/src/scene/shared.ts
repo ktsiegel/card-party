@@ -9,6 +9,7 @@ import {
   type Node,
   RepeatWrapping,
   RGBAFormat,
+  type Sprite,
   Vector3,
 } from 'three/webgpu';
 import { texture, uniform, vec3 } from 'three/tsl';
@@ -121,7 +122,7 @@ export function seededRandom(seed: number): () => number {
  * for as long as the material. It is freed a little later, because the last mesh of its kind takes the shaders with
  * it, and the next game soon needs them.
  */
-export function retire(mesh: Mesh): void {
+export function retire(mesh: Mesh | Sprite): void {
   mesh.removeFromParent();
   setTimeout(() => mesh.dispatchEvent({ type: 'dispose' } as never), 1000);
 }

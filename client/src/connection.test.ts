@@ -313,6 +313,42 @@ test('reconnects when the server goes silent, but not before', () => {
   expect(FakeSocket.last.received).toEqual([{ type: 'reconnect', token: TOKEN }]);
 });
 
+test('a move that gets no answer reconnects within seconds, and other messages do not', () => {
+  const connection = join();
+  connection.send({ type: 'avatarAction', action: 'wave' });
+  vi.advanceTimersByTime(6000);
+  expect(connection.view().status).toBe('connected');
+  const restart = { type: 'restart', game: 7 } as const;
+  connection.send(restart);
+  vi.advanceTimersByTime(4000);
+  FakeSocket.last.say(eventsOf(1));
+  vi.advanceTimersByTime(20_000);
+  expect(connection.view().status).toBe('connected');
+  FakeSocket.last.say({ type: 'alive' });
+  connection.send(restart);
+  vi.advanceTimersByTime(5000);
+  expect(connection.view().status).toBe('connecting');
+});
+
+test('a page that slept checks its connection as soon as it is seen', () => {
+  const connection = join();
+  const see = () => page.dispatchEvent(new Event('visibilitychange'));
+  const sleep = () => vi.setSystemTime(Date.now() + 60_000); // Its timers stop.
+  vi.advanceTimersByTime(3000);
+  see();
+  vi.advanceTimersByTime(3000);
+  expect(connection.view().status).toBe('connected'); // Too short to doubt it.
+  sleep();
+  see();
+  FakeSocket.last.say({ type: 'alive' }); // It came in the meantime.
+  vi.advanceTimersByTime(3000);
+  expect(connection.view().status).toBe('connected');
+  sleep();
+  see();
+  vi.advanceTimersByTime(2000);
+  expect(connection.view().status).toBe('connecting');
+});
+
 test('a hidden tab whose connection dies reconnects once, when it is seen', () => {
   join();
   page.hidden = true;

@@ -493,8 +493,8 @@ impl Table {
         let joined = json!({ "type": "joined", "code": code, "token": token });
         assert_eq!(browser.next(), Some(joined));
         self.here[seat] = true;
-        self.expect_all(Self::room);
         assert_eq!(self.browsers[seat].next(), Some(self.view(seat)));
+        self.expect_all(Self::room);
         if self.state.strikes > 0 && self.state.end.is_none() {
             self.reached.insert("a return after a failed play");
         }

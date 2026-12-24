@@ -6,7 +6,7 @@ import { CARD } from '../cards';
 import { cardPlace } from '../hands';
 import { layoutFor } from '../layout';
 import type { GameScene } from '../scene';
-import type { Frame } from '../setting';
+import { type Frame, TABLE_TOP } from '../setting';
 import { makeTableView } from '../table-view';
 import { felt } from './material';
 import { makeSeats } from './seats';
@@ -21,6 +21,8 @@ beforeEach(() => {
     fillStyle: '',
     clearRect() {},
     strokeText() {},
+    // As wide as there is room for.
+    measureText: () => ({ width: Infinity }),
     fillText: (text: string, _x: number, _y: number, room: number) => void written.push({ text, color: context.fillStyle, room }),
   };
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
@@ -116,13 +118,13 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
       camera.updateMatrixWorld();
       const { layout } = table;
       const labels = animals.children.filter((child) => child instanceof Sprite).filter(({ visible }) => visible);
-      const names = labels.map(({ position, scale, material }, i) => {
+      const names = labels.map(({ position, scale, material }) => {
         expect(material.sizeAttenuation).toBe(false);
-        // Its picture is 640 by 160 pixels, with capitals of 72. Below them are the tails of letters. Yours says "You".
+        // Its picture is 640 by 160 pixels, with capitals of 72. Below them are the tails of letters.
         const pixel = (scale.y / 160) * (height / 2) * camera.projectionMatrix.elements[5]!;
         expect(pixel * 72).toBeGreaterThan(10);
         const { x, y } = pixels(position.clone());
-        const across = ((i ? written[0]!.room : 200) / 2) * pixel;
+        const across = (written[0]!.room / 2) * pixel;
         return { left: x - across, right: x + across, top: y - 45 * pixel, bottom: y + 64 * pixel };
       });
       expect(names).toHaveLength(players);
@@ -140,6 +142,12 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
           const middle = name.left < width / 2 + 197 && name.right > width / 2 - 197;
           const atSide = name.left < width / 2 - 207 || name.right > width / 2 + 207;
           expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? 128 : middle ? 107 : 0);
+        }
+        if (!i) {
+          // The number on the draw pile: two digits, 0.4 cards high.
+          const { pile, card } = layout;
+          const [from, to] = [[-0.38, 0.3], [0.38, -0.2]].map(([x, up]) => pixels(new Vector3(pile.x + x! * card, TABLE_TOP + (0.5 + up!) * card, pile.z)));
+          expect(name.left < to!.x && name.right > from!.x && name.top < to!.y && name.bottom - 12 > from!.y, `${players} players: off the draw pile's number`).toBe(false);
         }
         for (const other of names.slice(i + 1)) {
           expect(name.right < other.left || other.right < name.left || name.bottom < other.top || other.bottom < name.top, `${players} players, place ${i}: off the other names`).toBe(true);

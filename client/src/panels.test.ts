@@ -7,7 +7,7 @@ import recorded from './connection.game.json';
 import { connect } from './connection.ts';
 import type { ServerMessage } from './messages.ts';
 import { showPanels } from './panels.ts';
-import { yourCardWidth } from './scene/table-view.ts';
+import { discardWidth } from './scene/table-view.ts';
 import { suitLook } from './suits.ts';
 
 // Node has no canvas.
@@ -112,7 +112,7 @@ beforeEach(() => {
   });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
-    hidden: false,
+    hidden: false, addEventListener() {},
     removeEventListener() {},
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
@@ -240,7 +240,7 @@ test('the panels are right after every move, and after a reconnect', () => {
 test('the discards are as big as your own cards, also after the window changes', () => {
   const { discards } = open();
   say(start(moves));
-  expect(discards.styles.get('--card')).toBe(`${yourCardWidth(1280, 800, 3)}px`);
+  expect(discards.styles.get('--card')).toBe(`${discardWidth(1280, 800, 3)}px`);
   expect(discards.classes).toContain('many'); // They don't fit side by side.
   // The newest stays in sight when there is less room, as when it is your turn on a phone.
   const newest = discards.querySelector('.newest')!;
@@ -252,9 +252,9 @@ test('the discards are as big as your own cards, also after the window changes',
   expect(discards.classes).not.toContain('many');
   vi.stubGlobal('innerWidth', 390);
   onWindow.get('resize')!();
-  expect(discards.styles.get('--card')).toBe(`${yourCardWidth(390, 800, 3)}px`);
+  expect(discards.styles.get('--card')).toBe(`${discardWidth(390, 800, 3)}px`);
   // To their upper edges. In the middle, they are 68 and 34 pixels wide.
-  expect([yourCardWidth(1280, 800, 3), yourCardWidth(390, 800, 3)]).toEqual([70, 36]);
+  expect([discardWidth(1280, 800, 3), discardWidth(390, 800, 3)]).toEqual([64, 36]);
 });
 
 test('the clues left are a number and as many lit lanterns, with halves in "Clue Starved"', () => {
