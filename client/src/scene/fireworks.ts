@@ -1,4 +1,4 @@
-import type { Rank, Variant } from '@hanabi-live/game';
+import type { Variant } from '@hanabi-live/game';
 import {
   AdditiveBlending,
   Color,
@@ -62,7 +62,7 @@ interface Style {
   shape: 'ball' | 'ring' | 'palm';
 }
 
-/** One for each suit of a variant, in order, so that they can be told apart without color. The last is the neutral one's. */
+/** One for each suit of a variant, in order, so that they can be told apart without color. */
 const STYLES: readonly Style[] = [
   { shell: 0.56, heart: 0.2, reach: 8.2, spread: 0.1, life: 2.7, tail: 0.95, width: 0.07, brightness: 0.8, twinkle: 0.25, shape: 'ball' },
   { shell: 0.42, heart: 0.12, reach: 6.9, spread: 0.35, life: 2.5, tail: 0.6, width: 0.066, brightness: 1, twinkle: 0.9, shape: 'ball' },
@@ -70,7 +70,6 @@ const STYLES: readonly Style[] = [
   { shell: 0.5, heart: 0.26, reach: 8, spread: 0.05, life: 2.8, tail: 0.34, width: 0.08, brightness: 1.35, twinkle: 0.2, shape: 'ring' },
   { shell: 0.72, heart: 0.08, reach: 7, spread: 0.24, life: 4.3, tail: 1.25, width: 0.05, brightness: 0.55, twinkle: 0.5, shape: 'ball' },
   { shell: 0.6, heart: 0.1, reach: 8, spread: 0.6, life: 3, tail: GLITTER_TAIL, width: 0.14, brightness: 2.2, twinkle: 0.3, shape: 'ball' },
-  { shell: 0.3, heart: 0.6, reach: 7.4, spread: 0, life: 3, tail: 0.18, width: 0.12, brightness: 1.6, twinkle: 0.2, shape: 'ball' },
 ];
 
 /** Works out the speed, timing and look of every spark of a style. The GPU does the rest. */
@@ -178,8 +177,6 @@ export function setSparkColors(color: string, spark: Color, heart: Color): void 
   heart.multiplyScalar(strength);
 }
 
-/** For variants that hide the result. */
-const NEUTRAL = { colors: ['#e8ecff'], style: STYLES[6]!, size: 0.8 };
 /** Omni has the most. */
 const MOST_COLORS = 7;
 /** Every firework's spark colors, then its heart colors. */
@@ -296,16 +293,12 @@ function makeGlowMaterial(): SpriteNodeMaterial {
 
 export interface Fireworks {
   /**
-   * For a card that was played, bigger the higher it is. Nothing happens before the scene's first frame, or
-   * when launches come faster than people play, as when a hidden tab catches up. That also keeps the flashes
-   * within the limit of three a second, which the bomb's flash counts towards too.
+   * Only for a play that completes a suit's stack. In variants that hide the result, never launch one during
+   * the game, as it would give that away. Nothing happens before the scene's first frame, or when launches
+   * come faster than people play, as when a hidden tab catches up. That also keeps the flashes within the
+   * limit of three a second, which the bomb's flash counts towards too.
    */
-  launch(variant: Variant, suitIndex: number, rank: number): void;
-  /**
-   * Always the same, for variants that hide the result. There, a failed play must launch it too, at the same
-   * moment as a successful one would, and without the bomb.
-   */
-  launchNeutral(): void;
+  launch(variant: Variant, suitIndex: number): void;
   /** What new fireworks should burst clear of. Call it whenever the page's panels change. */
   arrange(panels: readonly Panel[]): void;
 }
@@ -372,12 +365,13 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     return (spread * distance) / REACH;
   }
 
-  function launch({ colors, style, size }: { colors: readonly string[]; style: Style; size: number }): void {
+  function launch(variant: Variant, suitIndex: number): void {
+    const { colors } = suitLook(variant, suitIndex);
     const { shot, sparks, glow } = slots[launches % MOST]!;
     if (!viewport || sinceLaunch < GAP || shot.time < SPENT) return;
     sinceLaunch = 0;
     shot.time = 0;
-    shot.size = aim(viewport, shot.to) * size;
+    shot.size = aim(viewport, shot.to);
     shot.from.set(shot.to.x * 0.8, setting.landing.water, shot.to.z);
     shot.colors = colors.length;
     shot.spark.setRGB(0, 0, 0);
@@ -390,7 +384,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     });
     shot.spark.multiplyScalar(1 / colors.length);
     shot.heart.multiplyScalar(1 / colors.length);
-    sparks.geometry = geometries[STYLES.indexOf(style)]!;
+    sparks.geometry = geometries[suitIndex]!;
     sparks.visible = glow.visible = true;
     launches++;
   }
@@ -432,13 +426,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
   });
 
   return {
-    launch(variant, suitIndex, rank) {
-      if (!variant.suits[suitIndex] || !variant.ranks.includes(rank as Rank)) return launch(NEUTRAL);
-      // Ranks above 5 are START cards, which begin a stack as a 1 does.
-      const step = rank > 5 ? 1 : rank;
-      launch({ colors: suitLook(variant, suitIndex).colors, style: STYLES[suitIndex]!, size: 0.4 + step * 0.12 });
-    },
-    launchNeutral: () => launch(NEUTRAL),
+    launch,
     arrange(next) {
       panels = next;
     },
