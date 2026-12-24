@@ -1,6 +1,7 @@
 import { defineConfig } from 'vitest/config';
 
-const rules = decodeURI(new URL('../vendor/hanabi-live/packages/game', import.meta.url).pathname);
+const packages = decodeURI(new URL('../vendor/hanabi-live/packages', import.meta.url).pathname);
+const rules = `${packages}/game`;
 
 export default defineConfig({
   // Also applies to the rules, whose own tsconfig.json extends an npm package we don't install.
@@ -13,7 +14,7 @@ export default defineConfig({
   // Loopback only: the dev server must not be reachable from the network.
   server: {
     host: '127.0.0.1',
-    fs: { allow: ['.', `${rules}/src`] },
+    fs: { allow: ['.', `${rules}/src`, `${packages}/data/src/json`] },
     // The game server, if it runs. README.md says how.
     proxy: { '/socket': { target: 'ws://127.0.0.1:8080', ws: true } },
   },
