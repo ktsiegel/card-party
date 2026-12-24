@@ -69,7 +69,7 @@ if (stage) {
   const cards = makeCards(variant);
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
-  seats.show(avatarSchema.options.slice(0, players));
+  seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
@@ -92,6 +92,7 @@ if (stage) {
     bomb.show(0);
     hands.show({ game, cards });
     showPieces();
+    seats.setTurn(0);
   }
   /** The next player who can makes this move, or the game starts again. */
   function next(kind: 'play' | 'fail' | 'discard'): void {
@@ -102,6 +103,7 @@ if (stage) {
       game = taken.game;
       if (kind === 'fail') failed.add(taken.order);
       hands.show({ game, cards });
+      seats.setTurn(turn % players);
       return showPieces();
     }
     if (kind === 'play') return next('discard');

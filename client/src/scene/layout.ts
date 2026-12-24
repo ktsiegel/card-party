@@ -57,7 +57,7 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   /** How far teammates stand behind their hands, and how big they are. */
   atSide: { back: number; size: number };
   opposite: { back: number; size: number };
-  /** Moves names inwards, to stay on screen: the more a player is turned, the further. */
+  /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
   /** The limits for the first and the last teammate, who stand below the discards and the clue history. */
   first?: Pick<Stand, 'below' | 'name'>;
@@ -202,7 +202,7 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, first, last
       size,
       below,
       mirrored: x < 0,
-      name: { x: Math.sin(turn) * inwards, y: highest },
+      name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest },
       ...(i === 0 && first),
       ...(i === teammates.length - 1 && last),
     };

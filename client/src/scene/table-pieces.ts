@@ -1,6 +1,5 @@
 import { getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
 import {
-  CanvasTexture,
   Euler,
   Group,
   InstancedMesh,
@@ -10,14 +9,12 @@ import {
   PlaneGeometry,
   Quaternion,
   RingGeometry,
-  Sprite,
-  SpriteNodeMaterial,
-  SRGBColorSpace,
   Vector3,
 } from 'three/webgpu';
 import { smoothstep, uv } from 'three/tsl';
 import type { Game } from '../connection';
 import { CARD, type Cards } from './cards';
+import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
@@ -70,37 +67,6 @@ export function onStack({ card, stacks }: Layout, { suits }: Variant, suitIndex:
   return lie((suitIndex - (suits.length - 1) / 2) * APART * size, height, stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
 }
 
-/** Light digits with a dark edge, that face the camera. Nothing hides them. */
-function makeNumber(): { sprite: Sprite; write(text: string): void } {
-  const canvas = document.createElement('canvas');
-  [canvas.width, canvas.height] = [192, 160];
-  const context = canvas.getContext('2d')!;
-  const map = new CanvasTexture(canvas);
-  map.colorSpace = SRGBColorSpace;
-  const sprite = new Sprite(new SpriteNodeMaterial({ map, transparent: true, depthTest: false, depthWrite: false }));
-  sprite.renderOrder = 1;
-  sprite.layers.set(UNREFLECTED);
-  let written = '';
-  return {
-    sprite,
-    write(text) {
-      if (text === written) return;
-      written = text;
-      context.clearRect(0, 0, canvas.width, canvas.height);
-      context.font = '800 100px system-ui, sans-serif';
-      context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      context.lineJoin = 'round';
-      context.lineWidth = 17;
-      context.strokeStyle = '#0a0d1c';
-      context.fillStyle = '#fff3dc';
-      context.strokeText(text, 96, 85);
-      context.fillText(text, 96, 85);
-      map.needsUpdate = true;
-    },
-  };
-}
-
 function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
   places.forEach((place, i) => mesh.setMatrixAt(i, place));
   mesh.count = places.length;
@@ -135,7 +101,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   // Their cards move, and Three.js would only work out once whether they are in view.
   for (const mesh of [covered, empty, shadows]) mesh.frustumCulled = false;
 
-  const number = makeNumber();
+  const number = makeLabel(2);
   const group = new Group();
   group.add(...tops, covered, empty, shadows, number.sprite);
   return {
@@ -159,8 +125,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
       setPlaces(shadows, flat.used);
       number.write(`${left}`);
       number.sprite.position.set(x, TABLE_TOP + (left * PILED + 0.1) * layout.card, z);
-      // The digits are 72 of the picture's 160 pixels tall.
-      number.sprite.scale.set((DIGITS * layout.card * 192) / 72, (DIGITS * layout.card * 160) / 72, 1);
+      number.resize(DIGITS * layout.card);
     },
     dispose() {
       for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
