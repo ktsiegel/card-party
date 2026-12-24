@@ -61,12 +61,13 @@ test('sends the text with the name, variant and device, and thanks the player', 
   expect([page.form.hidden, page.text.value]).toEqual([true, '']);
 });
 
-test('before a game, sends the name that the browser remembers', async () => {
+test.each([[{}, ''], [{ game: { seat: 0, watching: true, players: ['Ana'], variant: { name: 'Rainbow' } } }, 'Rainbow']])('before a game, or while watching, sends the name that the browser remembers', async (now, variant) => {
+  view = now;
   page.text.value = 'Hello';
   fetch.mockResolvedValue({ ok: true, status: 204 });
   page.form.fire('submit');
   await vi.waitFor(() => expect(page.done.hidden).toBe(false));
-  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toMatchObject({ player: 'Katherine', variant: '' });
+  expect(JSON.parse(fetch.mock.calls[0]![1].body)).toMatchObject({ player: 'Katherine', variant });
 });
 
 test('keeps the text if it could not be sent, and says why', async () => {

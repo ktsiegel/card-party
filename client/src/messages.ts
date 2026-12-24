@@ -14,6 +14,7 @@ import {
 import * as z from 'zod';
 
 const VERSION = 1;
+const MAX_WATCHERS = 5;
 export const MAX_CLIENT_BYTES = 1024;
 /** The longest of 2,240 random games had 17 KB of events. */
 export const MAX_SERVER_BYTES = 64 * 1024;
@@ -120,8 +121,9 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
   }),
   z.strictObject({
     type: z.literal('room'),
-    seat: playerIndexSchema,
+    seat: playerIndexSchema.optional(),
     players: z.array(roomPlayerSchema).min(1).max(MAX_PLAYERS),
+    watchers: z.array(receivedNameSchema).max(MAX_WATCHERS),
     host: playerIndexSchema,
     variant: recipeSchema,
     setting: settingSchema,
@@ -131,7 +133,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     game: z.uint32(),
     variant: variantRulesSchema,
     players: z.array(receivedNameSchema).min(MIN_PLAYERS).max(MAX_PLAYERS),
-    seat: playerIndexSchema,
+    seat: playerIndexSchema.optional(),
     events: z.array(gameEventSchema),
   }),
   z.strictObject({ type: z.literal('gameEvents'), events: z.array(gameEventSchema) }),

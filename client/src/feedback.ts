@@ -57,7 +57,8 @@ export function showFeedback(connection: Pick<Connection, 'view' | 'subscribe'>,
 /** Returns what went wrong, if anything. */
 async function post(connection: Pick<Connection, 'view'>, text: string): Promise<string | undefined> {
   const { game, room } = connection.view();
-  const player = game?.players[game.seat] ?? room?.players[room.seat]?.name ?? useStorage((storage) => storage.getItem(NAME_KEY)) ?? '';
+  // Someone who watches has only the name that they typed.
+  const player = (game?.watching ? undefined : game?.players[game.seat]) ?? room?.players[room.seat ?? -1]?.name ?? useStorage((storage) => storage.getItem(NAME_KEY)) ?? '';
   const device = `${navigator.userAgent.slice(0, 280)}, ${innerWidth}×${innerHeight}`;
   try {
     const { ok, status } = await fetch('/feedback/entries', {

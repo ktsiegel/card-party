@@ -1,6 +1,6 @@
 // The Restart button, its "Are you sure?" with the way back to the lobby, and who chose which. index.html has the elements, and style.css their style.
 
-import type { Connection, Game, View } from './connection.ts';
+import { type Connection, type Game, isYou, type View } from './connection.ts';
 
 /** How long the note stays, in milliseconds. */
 const NOTE = 6000;
@@ -35,15 +35,15 @@ export function showRestart(
   }
 
   function update(): void {
-    const { status, game: now, latest } = connection.view();
+    const { status, game: now, latest, room } = connection.view();
     const news = latest === handled ? undefined : latest;
     handled = latest;
     if (news?.type === 'restarted' && now) {
       // The seat is from before the restart, and so is the game until `gameStarted` comes.
-      say(news.seat === now.seat ? 'You restarted the game' : `${now.players[news.seat]} restarted the game`);
+      say(isYou(now, news.seat) ? 'You restarted the game' : `${now.players[news.seat]} restarted the game`);
     }
     if (news?.type === 'returnedToLobby' && game) {
-      say(`${news.seat === game.seat ? 'You' : game.players[news.seat]} took everyone back to the lobby`);
+      say(`${isYou(game, news.seat) ? 'You' : game.players[news.seat]} took everyone back to the lobby`);
     }
     if (news?.type === 'error' && waiting) {
       const seconds = news.retryAfterSeconds;
@@ -56,7 +56,8 @@ export function showRestart(
     // Someone else restarted, or may do so while this player is away. A Yes would end a game they haven't seen.
     if (now?.number !== game?.number || status !== 'connected') dialog.close();
     game = now;
-    button.hidden = !now;
+    find('watchers').hidden = !room?.watchers.length;
+    button.hidden = !now || !!now.watching;
   }
 
   button.addEventListener('click', () => dialog.showModal());

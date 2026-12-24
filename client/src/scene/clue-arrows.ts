@@ -94,7 +94,8 @@ export function makeClueArrows({ onFrame }: GameScene, hands: Pick<Hands, 'find'
       arrows = [];
       const clue = game?.state.clues.at(-1);
       if (!clue || game!.state.turn.currentPlayerIndex === undefined) return;
-      const hand: readonly number[] = game!.state.hands[game!.seat]!;
+      const { state, seat, watching } = game!;
+      const hand: readonly number[] = state.hands[seat]!;
       const look = arrowLook(clue, game!.variant);
       const signs = game!.variant.suits.some((_, suit) => hasSign(game!.variant, suit));
       const key = JSON.stringify(look);
@@ -103,14 +104,14 @@ export function makeClueArrows({ onFrame }: GameScene, hands: Pick<Hands, 'find'
       arrows = clue.list.flatMap((order) => {
         const card = hands.find(order);
         if (!card) return [];
-        const yours = hand.includes(order);
+        const front = hand.includes(order);
         const sprite = new Sprite(material);
         sprite.layers.set(UNREFLECTED);
-        // Smaller at your own cards and partly over them, as the stacks are right behind them, and even closer if those
-        // have signs in front. A bit to the right there (your cards face away), clear of a number that you know.
-        sprite.scale.setScalar(yours ? 0.44 : 0.62);
-        const y = !yours ? 0.36 : signs ? -0.13 : 0.03;
-        sprite.position.set(yours && signs ? -0.09 : 0, CARD.height / 2 + y, 0);
+        // Smaller at the cards in front and partly over them, as the stacks are right behind them, and even closer if those
+        // have signs in front. A bit to the right there, clear of the number. Your own cards face away.
+        sprite.scale.setScalar(front ? 0.44 : 0.62);
+        const y = !front ? 0.36 : signs ? -0.13 : 0.03;
+        sprite.position.set(front && signs ? (watching ? 0.09 : -0.09) : 0, CARD.height / 2 + y, 0);
         sprite.visible = !pointer.covers(order);
         card.add(sprite);
         return { order, sprite };

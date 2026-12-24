@@ -177,7 +177,6 @@ test.for<[ErrorCode, string, string[]]>([
   ['nameTaken', 'already has this name', ['name']],
   ['wrongCode', 'No room has that code', ['code']],
   ['roomFull', 'is full', ['code']],
-  ['gameAlreadyStarted', 'already started', ['code']],
   ['serverError', 'Something went wrong', []],
 ])('%s is explained, and the same refusal twice is too', ([code, message, fields]) => {
   open('#H7KM2X');
@@ -244,7 +243,7 @@ test('“that’s not me” asks for another name', () => {
 });
 
 test('a link to another room asks before giving up the seat', () => {
-  const room: ServerMessage = { type: 'room', seat: 0, players: [{ name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true }], host: 0, variant: 'r-y-g-b-p', setting: 'nightLake' };
+  const room: ServerMessage = { type: 'room', seat: 0, players: [{ name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true }], watchers: [], host: 0, variant: 'r-y-g-b-p', setting: 'nightLake' };
   stored.set('hanabi-seat-token', TOKEN).set('hanabi-name', 'Ana');
   open('#ABCDEF');
   say(hello);
