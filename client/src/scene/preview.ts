@@ -88,7 +88,7 @@ if (stage) {
     pieces.show(game, table.layout, hands.leaving);
     // Those in the air join once they are out of the picture.
     const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
-    showDiscards(discards, { ...game, state: { discardStacks: discardStacks as never } });
+    showDiscards(discards, { ...game, state: { ...game.state, discardStacks: discardStacks as never } });
   }
   let turn = 0;
   function restart(): void {
