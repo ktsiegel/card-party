@@ -39,8 +39,8 @@ export interface Hands {
   /** The cards that have left a hand and are still in the air, for `show` of the table's pieces. */
   readonly leaving: ReadonlyMap<number, Mesh>;
   /**
-   * Some card isn't in its place yet. The bomb throws cards from where they are when it is struck, so strike it only
-   * when this is false: a drawn card arrives after the one before it has landed.
+   * Some card isn't in its place yet. The bomb throws cards from where they are when it is struck, so strike it once
+   * this is false. Check that in each frame and not in `landed`, as a drawn card arrives later than the one before it.
    */
   readonly moving: boolean;
   /** Puts every card in its place now. */

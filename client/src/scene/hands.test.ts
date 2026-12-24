@@ -302,6 +302,7 @@ function expectAllInPlace(game: Game, scene = { cards, hands, table }): void {
     new Matrix4().compose(position, quaternion, scale).elements.forEach((value, at) => expect(value).toBeCloseTo(place.elements[at]!, 5));
   }));
   expect(scene.hands.leaving.size).toBe(0);
+  expect(scene.hands.moving).toBe(false);
   expect(scene.cards.children).toHaveLength(2 + all.length + all.flat().length); // The light and shadows, and the rails.
 }
 const move = (i: number) => say({ type: 'gameEvents', events: recorded.moves[i]!.events });
@@ -335,6 +336,7 @@ test('a played card lands on its stack, and any other out of the picture in the 
   const landings: number[] = [];
   const scene = makeScene((order) => {
     expect(scene.hands.leaving.has(order)).toBe(false);
+    expect(scene.hands.moving).toBe(true); // The card that was drawn.
     landings.push(order);
   });
   const game = store();

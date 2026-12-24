@@ -111,6 +111,8 @@ if (stage) {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
     if (key !== 'r') return;
+    strikes += failed.size; // Those in the air don't land any more.
+    failed.clear();
     game = { ...game, metadata: { ...game.metadata } };
     hands.show({ game, cards });
     showPieces();
