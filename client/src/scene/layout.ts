@@ -17,7 +17,7 @@ export interface Stand extends Spot {
   mirrored?: boolean;
   /**
    * Where its name goes: `x` from where it stands, and above raised arms but no higher than `y`. `low` is for a picture
-   * as low as a phone held sideways, where the panels reach further down.
+   * as low as a phone held sideways, for those with more room beside their ears than above them.
    */
   name?: { x: number; y?: number; low?: { x: number; y: number } };
 }
@@ -57,7 +57,7 @@ type Side = Spot & { player?: Partial<Usual> & { below?: number; highest?: numbe
 interface Usual {
   back: number;
   size: number;
-  low?: { out?: number; y: number };
+  low?: { out: number; y: number };
 }
 
 /** A layout, with what follows from the places of the hands left out. */
@@ -88,8 +88,8 @@ const FOUR_WIDE: Plan = {
   pile: { x: -4.35, z: 0.98 },
   bomb: { x: 3.55, z: 1.5, size: 0.36 },
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
-  atSide: { back: 2.84, size: 1.41, low: { y: 3.5 } },
-  opposite: { back: 2.93, size: 1.64, below: 4.8, low: { y: 3.8 } },
+  atSide: { back: 2.84, size: 1.41 },
+  opposite: { back: 2.93, size: 1.64, below: 4.8 },
   inwards: 0,
   letters: 16,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
@@ -124,7 +124,7 @@ const WIDE: Record<number, Plan> = {
     table: { x: 7.29, z: 2.77 },
     sides: [
       { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5, low: { out: 2.3, y: 2.75 } } },
-      { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4, low: { y: 3.05 } } },
+      { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4 } },
     ],
     yours: { x: 1.11, z: 2.36 },
     stacks: -0.93,
@@ -150,13 +150,13 @@ const FOUR_NARROW: Plan = {
   atSide: { back: 2.4, size: 1.2 },
   opposite: { back: 2.69, size: 1.5 },
   inwards: 1,
-  letters: 12.7,
+  letters: 11.5,
   camera: { y: 8.52, z: 8.8, aim: 3.1, up: 0.72, across: 0.5 },
 };
 const NARROW: Record<number, Plan> = {
   2: {
     ...FOUR_NARROW,
-    letters: 14,
+    letters: 12,
     table: { x: 5.4, z: 2.9 },
     sides: [],
     far: -2.4,
@@ -169,7 +169,7 @@ const NARROW: Record<number, Plan> = {
   3: {
     ...FOUR_NARROW,
     far: undefined,
-    letters: 13.5,
+    letters: 12,
     table: { x: 5.8, z: 2.83 },
     sides: [{ x: -2.7, z: -1.3, turn: 0.535 }],
     yours: { x: 0.68, z: 2.23 },
@@ -184,8 +184,6 @@ const NARROW: Record<number, Plan> = {
   5: {
     ...FOUR_NARROW,
     far: undefined,
-    // Any larger, and long names run into each other.
-    letters: 12,
     table: { x: 5.85, z: 2.97 },
     card: 0.886,
     sides: [
@@ -216,7 +214,7 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: 
       size,
       below,
       mirrored: x < 0,
-      name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest, low: low && { x: Math.sign(x) * (low.out ?? 0), y: low.y } },
+      name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest, low: low && { x: Math.sign(x) * low.out, y: low.y } },
     };
   });
   return {

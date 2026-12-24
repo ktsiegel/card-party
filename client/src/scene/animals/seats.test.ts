@@ -92,7 +92,12 @@ test("the name of the player whose turn it is glows, and only what changed is wr
   seats.show([{ avatar: 'fox', name: 'Ana' }, { avatar: 'dog', name: 'Ben' }, { avatar: 'bear', name: 'Cleo' }]);
   const [ana, ben, cleo] = written;
   expect([ana!.text, ben!.text, cleo!.text]).toEqual(['Ana', 'Ben', 'Cleo']);
-  expect(ben!.color).toBe(cleo!.color);
+  // Your own name is no different.
+  expect([ana!.color, cleo!.color]).toEqual([ben!.color, ben!.color]);
+  written = [];
+  seats.setTurn(0);
+  expect(written).toMatchObject([{ text: 'Ana' }]);
+  ana!.color = written[0]!.color;
   expect(ana!.color).not.toBe(ben!.color);
   written = [];
   seats.setTurn(1);

@@ -21,6 +21,7 @@ import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
 import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 import { hasSign, makeStackSign, stackOrder, type Stacks } from './stack-signs';
+import { makeStackSlot } from './stack-slots';
 
 /** The stacks, with their signs if they have any, or the hole, and the draw pile of one game. */
 export interface TablePieces {
@@ -89,6 +90,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   const hole = variant.throwItInAHole ? { ...makeHole(), number: makeLabel(2) } : undefined;
   const suits = variant.throwItInAHole ? [] : variant.suits;
   const tops = suits.map(() => cards.make());
+  const slots = suits.map((_, suit) => makeStackSlot(variant, suit));
   const signs = suits.flatMap((_, suit) => (hasSign(variant, suit) ? [{ suit, ...makeStackSign(variant, suit) }] : []));
 
   // All cards that only show their back or their edge: the pile, and those under the top of a stack.
@@ -98,10 +100,10 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   covered.layers.set(UNREFLECTED);
   covered.layers.enable(ON_TABLE);
 
-  // Marks a stack without cards, or the pile once it has run out.
+  // Marks the pile once it has run out.
   const outline = new RingGeometry(0.46, 0.5, 4, 1, Math.PI / 4).scale(CARD.width * Math.SQRT2, CARD.height * Math.SQRT2, 1);
   const pale = new MeshStandardNodeMaterial({ color: '#e2dccd', roughness: 0.7, emissive: '#e2dccd', emissiveIntensity: 0.2 });
-  const empty = new InstancedMesh(outline, pale, suits.length + 1);
+  const empty = new InstancedMesh(outline, pale, 1);
 
   // Darkens the wood round the rest, with a soft edge.
   const dark = new MeshBasicNodeMaterial({ color: '#000000', transparent: true, depthWrite: false });
@@ -115,7 +117,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
 
   const number = makeLabel(2);
   const group = new Group();
-  group.add(...tops, ...signs.map((sign) => sign.group), covered, empty, shadows, number.sprite);
+  group.add(...slots.map(({ mesh }) => mesh), ...tops, ...signs.map((sign) => sign.group), covered, empty, shadows, number.sprite);
   if (hole) group.add(hole.mesh, hole.number.sprite);
   /** Writes how many cards are in a place. */
   const count = ({ sprite, write, resize }: typeof number, cards: number, x: number, height: number, z: number, card: number): void => {
@@ -130,16 +132,19 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
       const { playStacks, cardsRemainingInTheDeck: left } = state;
       stacks = playStacks;
       const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
-      const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
-      const mark = (used: boolean, x: number, z: number, size: number) => flat[used ? 'used' : 'empty'].push(lie(x, 0.004, z, size));
       const { x, z } = layout.pile;
-      mark(left > 0, x, z, layout.card);
+      const place = lie(x, 0.004, z, layout.card);
+      const used = left > 0 ? [place] : [];
       tops.forEach((top, suit) => {
         const stack = playStacks[suit]!.filter((order) => !leaving?.has(order));
         for (let i = 1; i < stack.length; i++) under.push(onStack(layout, variant, suit, i));
         onStack(layout, variant, suit, Math.max(1, stack.length)).decompose(top.position, top.quaternion, top.scale);
-        mark(stack.length > 0, top.position.x, top.position.z, top.scale.x);
+        const flat = lie(top.position.x, 0.004, top.position.z, top.scale.x);
+        const { mesh: slot } = slots[suit]!;
+        flat.decompose(slot.position, slot.quaternion, slot.scale);
         top.visible = stack.length > 0;
+        slot.visible = !top.visible;
+        if (top.visible) used.push(flat);
         cards.show(top, shown[stack.at(-1)!]);
       });
       for (const { suit, group: sign, show } of signs) {
@@ -150,8 +155,8 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
         if (!playStacks[suit]!.some((order) => leaving?.has(order))) show(stackOrder(variant, state, shown, suit), layout.signs);
       }
       setPlaces(covered, under);
-      setPlaces(empty, flat.empty);
-      setPlaces(shadows, flat.used);
+      setPlaces(empty, left > 0 ? [] : [place]);
+      setPlaces(shadows, used);
       count(number, left, x, left * PILED + 0.1, z, layout.card);
       hole?.place(layout);
       // How many were played, which everyone knows, and not how many of them worked.
@@ -159,7 +164,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
     },
     find: (order) => tops[stacks.findIndex((stack) => stack.includes(order))],
     dispose() {
-      for (const part of [...signs, number, ...(hole ? [hole, hole.number] : []), covered, empty, outline, pale, shadows, shadows.geometry, dark]) part.dispose();
+      for (const part of [...slots, ...signs, number, ...(hole ? [hole, hole.number] : []), covered, empty, outline, pale, shadows, shadows.geometry, dark]) part.dispose();
     },
   };
 }
