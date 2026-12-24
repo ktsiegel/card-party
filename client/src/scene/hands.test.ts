@@ -1,13 +1,13 @@
 import { variantRulesSchema } from '@hanabi-live/game';
-import { Group, type Material, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { Box3, Group, type InstancedMesh, type Material, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
-import { connect } from '../connection';
+import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
-import { type Hands, makeHands } from './hands';
+import { makeHands } from './hands';
 import type { GameScene } from './scene';
 import type { Frame } from './setting';
-import { makeTableView, type TableView } from './table-view';
+import { makeTableView } from './table-view';
 
 const YOU = 1;
 let say: (message: object) => void;
@@ -28,11 +28,26 @@ const started = (move: number, game = 7) => ({
   events: recorded.moves.slice(0, move + 1).flatMap(({ events }) => events as object[]),
 });
 
-let camera: PerspectiveCamera;
-let cards: Group;
-let table: TableView;
-let hands: Hands;
-let frame: (width: number, height: number) => void;
+function makeScene() {
+  const [camera, cards] = [new PerspectiveCamera(), new Group()];
+  const steps: ((frame: Frame) => void)[] = [];
+  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
+  const view = { camera, cards, setting, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
+  const table = makeTableView(view);
+  const hands = makeHands(view, table);
+  table.show(3);
+  return {
+    camera, cards, table, hands,
+    frame(width: number, height: number) {
+      camera.aspect = width / height;
+      for (const step of steps) step({ viewport: { width, height, pixelRatio: 1 }, seconds: 0 } as Frame);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      cards.updateMatrixWorld();
+    },
+  };
+}
+let { camera, cards, table, hands, frame } = {} as ReturnType<typeof makeScene>;
 
 beforeEach(() => {
   class Socket {
@@ -47,21 +62,7 @@ beforeEach(() => {
   // Cards wait for this to draw their pictures, which needs a real page.
   vi.stubGlobal('requestAnimationFrame', () => 0);
 
-  camera = new PerspectiveCamera();
-  cards = new Group();
-  const steps: ((frame: Frame) => void)[] = [];
-  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
-  const view = { camera, cards, setting, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
-  table = makeTableView(view);
-  hands = makeHands(view, table);
-  frame = (width, height) => {
-    camera.aspect = width / height;
-    for (const step of steps) step({ viewport: { width, height, pixelRatio: 1 }, seconds: 0 } as Frame);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    cards.updateMatrixWorld();
-  };
-  table.show(3);
+  ({ camera, cards, table, hands, frame } = makeScene());
 });
 
 /** Where a card is in the picture, in pixels. */
@@ -87,30 +88,63 @@ test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, your newest card 
   });
 });
 
-test('teammates’ cards look at you, and yours look away and have no face, even when the clues tell which they are', () => {
+/** All that a scene's cards show. Materials and shapes are numbered as they first appear in it. */
+function everythingIn(group: Group, numbers: Map<unknown, number>) {
+  const numberOf = (part: unknown): number => {
+    if (!numbers.has(part)) numbers.set(part, numbers.size);
+    return numbers.get(part)!;
+  };
+  return group.children.map((child) => {
+    child.updateMatrix();
+    const { material, geometry, count, instanceMatrix, instanceColor } = child as InstancedMesh;
+    const { name, userData, visible, renderOrder, castShadow, receiveShadow, layers, matrix, children } = child;
+    return {
+      name, userData, visible, renderOrder, castShadow, receiveShadow, layers: layers.mask, children: children.length,
+      matrix: matrix.elements,
+      looks: [material, geometry].flat().map(numberOf),
+      patches: instanceMatrix && [count, instanceMatrix.array.slice(0, count * 16), instanceColor?.array.slice(0, count * 3)],
+    };
+  });
+}
+
+test.each([
+  ['watching', () => 7],
+  ['loading the page again after each move', (move: number) => move],
+])('nothing in the scene depends on what your own cards are, while %s', (_, numberAt) => {
   const game = store();
+  const scenes = [makeScene(), makeScene(), makeScene()].map((scene) => ({ ...scene, numbers: new Map<unknown, number>() }));
   let known = 0;
   for (let move = 0; move < recorded.moves.length; move++) {
-    // Another game each time, so that every card is made anew, as after loading the page again.
-    say(started(move, move));
-    hands.show(game());
-    frame(1280, 800);
-    const { state, shown } = game();
-    const back = hands.find(state.hands[YOU]![0]!)!.material;
-    expect(back).not.toBeInstanceOf(Array);
+    if (move && numberAt(move) === numberAt(0)) say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+    else say(started(move, numberAt(move)));
+    const real = game();
+    const { state, shown } = real;
+    const yours = state.hands[YOU]!;
+    known += yours.filter((order) => state.deck[order]?.suitIndex != null && state.deck[order].rank != null).length;
+    const versions: Game[] = [
+      real,
+      { ...real, state: { ...state, deck: [] } },
+      { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
+    ];
+    const [seen, ...others] = scenes.map((scene, i) => {
+      scene.hands.show(versions[i]);
+      scene.frame(1280, 800);
+      return everythingIn(scene.cards, scene.numbers);
+    });
+    for (const other of others) expect(other).toEqual(seen);
+
+    // And yours are all alike, and look away.
+    const [{ hands, table }] = scenes as [(typeof scenes)[0]];
+    const backs = new Set(yours.map((order) => hands.find(order)!.material));
+    expect(backs.size).toBe(1);
+    expect(table.layout.hands).toHaveLength(3);
     state.hands.forEach((hand, player) => {
       for (const order of hand) {
         const card = hands.find(order)!;
-        const towardsYou = card.getWorldDirection(new Vector3()).dot(new Vector3(0, 0, 1));
-        if (player === YOU) {
-          expect(card.material).toBe(back);
-          expect(towardsYou).toBeLessThan(-0.9);
-          if (state.deck[order]?.suitIndex != null && state.deck[order].rank != null) known++;
-        } else {
-          expect((card.material as Material[])[1]).toBe(back);
-          expect(shown[order]).toBeDefined();
-          expect(towardsYou).toBeGreaterThan(0.5);
-        }
+        expect(backs.has(card.material)).toBe(player === YOU);
+        const towardsYou = card.getWorldDirection(new Vector3()).z;
+        if (player === YOU) expect(towardsYou).toBeLessThan(-0.9);
+        else expect(towardsYou).toBeGreaterThan(0.5);
       }
     });
   }
@@ -148,26 +182,83 @@ test('finds the card under the pointer', () => {
   }
 });
 
-test('a new game frees the cards of the old one, but coming back to a game keeps them', () => {
+test('the scene has the same cards in the same order, whether you watched or came back', () => {
+  const game = store();
+  say(started(0));
+  hands.show(game());
+  for (let move = 1; move < 30; move++) {
+    say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+    hands.show(game());
+  }
+  const orders = () => {
+    const inHand = game().state.hands.flat();
+    return cards.children.flatMap((child) => inHand.find((order) => hands.find(order) === child) ?? []);
+  };
+  const watched = orders();
+  expect(watched).toEqual(game().state.hands.flat().sort((a, b) => a - b));
+  say(started(29));
+  hands.show(game());
+  expect(orders()).toEqual(watched);
+});
+
+/** Its front first. */
+const picturesOf = (card: Mesh): Material[] => [card.material].flat();
+
+test('another game replaces every card, even with the same number, and keeps the pictures while the variant is the same', () => {
   const game = store();
   say(started(3));
   hands.show(game());
-  const things = cards.children.length;
-  const card = hands.find(game().state.hands[YOU]![0]!)!;
-  const freed = vi.fn();
-  for (const part of [card.geometry, card.material as Material, ...cards.children.map((child) => (child as Mesh).geometry)]) part.addEventListener('dispose', freed);
+  const order = game().state.hands[0]![0]!;
+  const before = hands.find(order)!;
+  const freed: unknown[] = [];
+  const watch = (part: Material | Mesh['geometry']) => part.addEventListener('dispose', () => freed.push(part));
+  for (const part of [before.geometry, ...picturesOf(before)]) watch(part);
+
+  // Another room's game can have the same number, and the same card there is another.
+  const { state, shown } = game();
+  const face = { suitIndex: (shown[order]!.suitIndex + 1) % 5, rank: shown[order]!.rank };
+  const other = { ...game(), metadata: { ...game().metadata }, state, shown: { ...shown, [order]: face } } as Game;
+  hands.show(other);
+  expect(hands.find(order)).not.toBe(before);
+  expect(picturesOf(hands.find(order)!)[0]).not.toBe(picturesOf(before)[0]);
+  expect(before.parent).toBeNull();
   say(started(3));
   hands.show(game());
-  expect(freed).not.toHaveBeenCalled();
-  expect(hands.find(game().state.hands[YOU]![0]!)).toBe(card);
+  expect(picturesOf(hands.find(order)!)[0]).toBe(picturesOf(before)[0]);
+  expect(freed).toEqual([]);
 
-  say(started(3, 8));
-  hands.show(game());
-  // The cards' shape and back, and three rails.
-  expect(new Set(freed.mock.contexts).size).toBe(5);
-  expect(cards.children).toHaveLength(things);
-  expect(cards.children).not.toContain(card);
   hands.show();
+  expect(new Set(freed)).toEqual(new Set([before.geometry, ...picturesOf(before)]));
   expect(cards.children).toHaveLength(2); // The lights and shadows, which every game uses.
   frame(1280, 800);
+});
+
+test('a rail as long as a full hand stands under each, and none is left over from the last game', () => {
+  const game = store();
+  for (const number of [1, 2]) {
+    say(started(0, number));
+    hands.show(game());
+    frame(1280, 800);
+    const rails = (cards.children as Mesh[]).filter((child) => child.receiveShadow && !game().state.hands.flat().some((order) => hands.find(order) === child));
+    expect(rails).toHaveLength(3);
+    rails.forEach(({ position, geometry }, i) => {
+      const { x, z } = table.layout.hands[i]!;
+      expect([position.x, position.z]).toEqual([x, z]);
+      const { min, max } = new Box3().setFromBufferAttribute(geometry.attributes.position as never);
+      expect(max.x - min.x).toBeCloseTo(5 * 0.9 + 0.06, 1);
+    });
+  }
+});
+
+test('waits for a table with as many players', () => {
+  const game = store();
+  say(started(0));
+  table.show(2);
+  hands.show(game());
+  frame(1280, 800);
+  table.show(3);
+  frame(1280, 800);
+  const { x, z } = table.layout.hands[0]!;
+  const { position } = hands.find(game().state.hands[YOU]![2]!)!;
+  expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
 });

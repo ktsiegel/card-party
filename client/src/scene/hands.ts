@@ -18,8 +18,8 @@ const RAISED = 0.1;
 
 export interface Hands {
   /**
-   * Shows the hands of a game as they are now, or none. Another game's cards are freed. The table must already be
-   * laid for its number of players.
+   * Shows the hands of a game as they are now, or none, which frees the cards' pictures. Nothing gets a place until
+   * the table is laid for as many players.
    */
   show(game?: Game): void;
   /** A card that is in a hand, by its order in the deck. */
@@ -73,15 +73,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   function clear(): void {
     group.remove(...rails, ...held.values());
     for (const { geometry } of rails) geometry.dispose();
-    cards?.dispose();
     rails = [];
     held.clear();
     lights.count = shadows.count = 0;
   }
 
   /** Rails are as long as the hands that were dealt, also when hands get shorter at the end. */
-  function setUp({ variant, metadata, players }: Game): void {
-    cards = makeCards(variant);
+  function setUp({ metadata, players }: Game): void {
     const end = new Vector3((getCardsPerHand(metadata.options) * SPACING) / 2 + 0.03, 0.06, 0);
     rails = players.map((_, seat) => {
       const rail = new Mesh(hewnBeam(new Vector3(-end.x, end.y, 0), end, [0.2, 0.12], 1, 20 + seat), setting.darkWood);
@@ -95,6 +93,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
 
   /** Puts everything where it belongs, at once. */
   function settle({ state, seat: you, shown, variant, metadata }: Game): void {
+    if (table.layout.hands.length !== state.hands.length) return;
     lights.count = 0;
     shadows.count = rails.length * 2;
     const length = getCardsPerHand(metadata.options) * SPACING;
@@ -133,7 +132,12 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
 
   return {
     show(next) {
-      if (next?.number !== game?.number) {
+      if (next?.variant !== game?.variant) {
+        cards?.dispose();
+        cards = next && makeCards(next.variant);
+      }
+      // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
+      if (next?.metadata !== game?.metadata) {
         clear();
         if (next) setUp(next);
       }
@@ -141,20 +145,20 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       if (!next) return;
       const { state, seat: you, shown } = next;
       const inHand = new Set<number>(state.hands.flat());
+      const yours = new Set<number>(state.hands[you]);
       for (const [order, card] of held) {
         if (inHand.has(order)) continue;
         group.remove(card);
         held.delete(order);
       }
-      state.hands.forEach((hand, player) => {
-        for (const order of hand) {
-          if (held.has(order)) continue;
-          // `shown` never has your own, but nothing here should depend on that.
-          const card = cards!.make(player === you ? undefined : shown[order]);
-          held.set(order, card);
-          group.add(card);
-        }
-      });
+      // In the order of the deck, so that the scene is the same whether you watched or came back.
+      for (const order of [...inHand].sort((a, b) => a - b)) {
+        if (held.has(order)) continue;
+        // `shown` never has your own, but nothing here should depend on that.
+        const card = cards!.make(yours.has(order) ? undefined : shown[order]);
+        held.set(order, card);
+        group.add(card);
+      }
       settle(next);
     },
     find: (order) => held.get(order),
