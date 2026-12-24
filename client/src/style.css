@@ -37,7 +37,7 @@ body {
   overflow-y: auto;
 }
 /* Without graphics there is no game to join. */
-#message:not([hidden]) ~ #start {
+#message:not([hidden]) ~ :is(#start, #lobby) {
   display: none;
 }
 #start h1 {
@@ -140,6 +140,7 @@ body {
   min-height: 1.5rem;
   margin-top: 0.75rem;
 }
+#stay,
 #reload {
   margin-top: 0.75rem;
 }
@@ -178,6 +179,495 @@ body {
     min-height: 3rem;
   }
 }
+#lobby {
+  position: fixed;
+  inset: 0;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 1.25rem 1rem 1.5rem;
+  overflow-y: auto;
+}
+#lobby * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+#lobby > * {
+  flex: none;
+}
+#lobby :is(button, input) {
+  height: 2.9rem;
+  padding: 0 1.25rem;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.75);
+  color: inherit;
+  font: inherit;
+}
+#lobby button {
+  cursor: pointer;
+  font-weight: 600;
+}
+#lobby button[aria-disabled='true'] {
+  cursor: default;
+}
+#lobby :is(#begin, #anyway) {
+  border-color: transparent;
+  background: #ffcf87;
+  color: #060b1a;
+}
+#begin[aria-disabled='true'] {
+  opacity: 0.5;
+}
+#lobby :is(button, input):focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#back {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 0.75rem;
+  padding: 0.15rem 0.35rem 0.15rem 1rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.8rem;
+  background: rgb(6 11 26 / 0.85);
+}
+#lobby #back button {
+  padding: 0 0.65rem;
+  border: 0;
+  background: none;
+  color: #ffcf87;
+  font-weight: inherit;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+#lobby > header {
+  display: grid;
+  justify-items: center;
+  gap: 0.6rem;
+  margin-bottom: auto;
+  text-align: center;
+}
+#lobby h1 {
+  margin: 0;
+  outline: none;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.2;
+  text-shadow: 0 0 0.5rem #060b1a;
+}
+#lobby h1 b {
+  display: block;
+  /* Balances the space after the last letter. */
+  padding-left: 0.2em;
+  font-size: 3.25rem;
+  font-weight: 300;
+  letter-spacing: 0.2em;
+  text-shadow: 0 0 1.5rem rgb(255 170 80 / 0.7), 0 0 0.75rem rgb(6 11 26 / 0.8);
+}
+#lobby #link {
+  width: min(24rem, 100%);
+  text-align: center;
+}
+#seats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  align-items: end;
+  gap: 0.2rem;
+  width: min(100%, 50rem);
+  margin: 0 0 auto;
+  padding: 0;
+  list-style: none;
+}
+#seats li {
+  display: grid;
+  justify-items: center;
+  gap: 0.15rem;
+  line-height: 1.25;
+  text-align: center;
+}
+/* Where the animals will stand (C43). Until then, their names are there. */
+#seats div {
+  display: grid;
+  align-items: end;
+  height: min(12.5rem, 24vh);
+  padding-bottom: 0.5rem;
+  text-shadow: 0 0 0.4rem #060b1a;
+}
+#seats p {
+  display: grid;
+  align-content: center;
+  max-width: 100%;
+  min-height: 2.6rem;
+  margin: 0;
+  padding: 0.2rem 0.7rem 0.25rem;
+  border-radius: 0.7rem;
+  background: rgb(6 11 26 / 0.75);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+#seats small {
+  font-size: 0.8125rem;
+  font-weight: 400;
+  opacity: 0.85;
+}
+#seats .you p {
+  color: #ffcf87;
+}
+#seats .away div {
+  opacity: 0.35;
+}
+#seats .away p {
+  font-style: italic;
+}
+#seats .open p {
+  font-weight: 400;
+  opacity: 0.85;
+}
+#setup {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  width: 100%;
+}
+#go {
+  display: grid;
+  justify-items: center;
+  gap: 0.4rem;
+}
+#begin {
+  min-width: 13rem;
+}
+#waiting {
+  margin: 0;
+  padding: 0.25rem 0.75rem;
+  border-radius: 0.7rem;
+  background: rgb(6 11 26 / 0.75);
+  font-size: 0.875rem;
+  line-height: 1.3;
+  text-align: center;
+  text-wrap: balance;
+}
+#waiting:empty {
+  visibility: hidden;
+}
+/* For guests, in place of the button. */
+#waiting:has(+ [hidden]) {
+  padding: 0.6rem 1rem;
+  font-size: 1rem;
+}
+#setup section {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: start;
+  gap: 0.9rem 1.25rem;
+  width: min(100%, 56rem);
+  padding: 1rem 1.25rem 1.1rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1rem;
+  background: rgb(6 11 26 / 0.8);
+}
+#setup section h2 {
+  margin: 0 0 0.35rem;
+  font-size: 0.9375rem;
+  font-weight: 400;
+  line-height: 1.3;
+  opacity: 0.85;
+}
+#animals {
+  grid-column: 1 / -1;
+}
+#animals div {
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  gap: 0.4rem;
+}
+#lobby #animals button {
+  padding: 0;
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.05);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+#lobby #animals button:hover:not([aria-disabled='true']) {
+  background: rgb(255 207 135 / 0.18);
+}
+#lobby #animals [aria-disabled='true'] {
+  background: none;
+  color: rgb(244 234 216 / 0.45);
+}
+#lobby #animals [aria-pressed='true'] {
+  border-color: #ffcf87;
+  background: rgb(255 207 135 / 0.18);
+  box-shadow: inset 0 0 0 1px #ffcf87;
+  color: #ffcf87;
+  font-weight: 600;
+}
+#lobby dialog {
+  padding: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1rem;
+  background: #0b1226;
+  color: inherit;
+}
+#sure {
+  width: min(24rem, 100% - 1.5rem);
+}
+#lobby dialog::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+#lobby dialog h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+#sure p {
+  margin: 0 0 1rem;
+}
+#sure div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+#rules {
+  grid-column: 1 / -1;
+}
+#lobby #variant {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  column-gap: 0.75rem;
+  width: 100%;
+  height: auto;
+  min-height: 4rem;
+  padding: 0.35rem 0.8rem;
+  font-weight: 400;
+  line-height: 1.3;
+  text-align: start;
+}
+#variant small {
+  grid-column: 1;
+  font-size: 0.8125rem;
+  opacity: 0.85;
+}
+#variant::after {
+  content: 'Change';
+  grid-area: 1 / 2 / 3;
+  color: #ffcf87;
+  font-size: 0.875rem;
+}
+/* For guests. */
+#lobby #variant[aria-disabled='true'] {
+  border-color: rgb(255 255 255 / 0.12);
+}
+#variant[aria-disabled='true']::after {
+  content: none;
+}
+#variants {
+  width: min(40rem, 100% - 1.5rem);
+  height: min(44rem, 100% - 1.5rem);
+}
+#variants[open] {
+  display: flex;
+  flex-direction: column;
+}
+#lobby #variants {
+  padding-bottom: 0;
+}
+#variants header {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+#lobby #variants h2 {
+  margin: 0;
+}
+#find {
+  flex: 1 0 100%;
+}
+#none {
+  margin: 0;
+}
+#find::placeholder {
+  color: inherit;
+  opacity: 0.6;
+}
+#variant-list {
+  /* The scroll bar is at the edge of the dialog. */
+  margin: 0 -1.25rem;
+  padding: 0 1.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgb(255 255 255 / 0.3) transparent;
+}
+#variant-list h3 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: 0.6rem 0 0.35rem;
+  background: #0b1226;
+  color: #ffcf87;
+  font-size: 0.9375rem;
+  font-weight: 600;
+}
+#lobby #variant-list button {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 0.3rem;
+  padding: 0.55rem 0.75rem;
+  border-color: transparent;
+  background: rgb(255 255 255 / 0.06);
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: start;
+}
+#lobby #variant-list button:hover {
+  background: rgb(255 207 135 / 0.18);
+}
+#lobby #variant-list button:focus-visible {
+  outline-offset: -2px;
+}
+#lobby #variant-list [aria-pressed='true'] {
+  border-color: #ffcf87;
+  background: rgb(255 207 135 / 0.18);
+}
+#variant-list span {
+  display: block;
+  font-size: 0.875rem;
+  opacity: 0.85;
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  #lobby {
+    gap: 0.6rem;
+    padding: 0.9rem 0.75rem 1rem;
+  }
+  #lobby > header {
+    grid-template-columns: auto auto;
+    align-items: end;
+    gap: 0.75rem 1rem;
+  }
+  #lobby h1 {
+    font-size: 0.9375rem;
+  }
+  #lobby h1 b {
+    padding: 0;
+    font-size: 2.1rem;
+    letter-spacing: 0.14em;
+  }
+  #copy {
+    padding: 0 0.9rem;
+  }
+  #lobby #link {
+    grid-column: 1 / -1;
+  }
+  #seats div {
+    height: min(7.5rem, 18vh);
+  }
+  #seats p {
+    padding: 0.15rem 0.35rem 0.2rem;
+    font-size: 0.9375rem;
+  }
+  #setup section {
+    grid-template-columns: 1fr;
+    gap: 0.75rem;
+    padding: 0.85rem;
+  }
+  #animals div {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.35rem;
+  }
+}
+/* A phone on its side: the friends on the left, the choices on the right. */
+@media (max-height: 480px) {
+  #lobby {
+    display: grid;
+    grid-template: auto auto 1fr / 0.75fr 1fr;
+    justify-items: center;
+    gap: 0.4rem 1rem;
+    padding: 0.6rem 0.75rem;
+  }
+  #back {
+    grid-column: 2;
+  }
+  #lobby > header {
+    grid-area: 1 / 1 / 3;
+  }
+  #lobby h1 {
+    font-size: 0.875rem;
+  }
+  #lobby h1 b {
+    font-size: 2rem;
+  }
+  #seats {
+    grid-area: 3 / 1;
+    align-self: end;
+    gap: 0;
+    margin: 0;
+  }
+  #seats div {
+    height: 6rem;
+    font-size: 0.8125rem;
+  }
+  #seats p {
+    padding: 0.1rem 0.3rem 0.15rem;
+    font-size: 0.8125rem;
+  }
+  #setup {
+    grid-area: 1 / 2 / 4;
+    align-self: start;
+    gap: 0.4rem;
+  }
+  #back:not([hidden]) ~ #setup {
+    grid-row: 2 / 4;
+  }
+  #setup section {
+    gap: 0.5rem 0.75rem;
+    padding: 0.6rem 0.75rem 0.7rem;
+  }
+  #setup section h2 {
+    margin-bottom: 0.2rem;
+    font-size: 0.8125rem;
+  }
+  #animals div {
+    grid-template-columns: repeat(5, 1fr);
+    gap: 0.25rem;
+  }
+  #lobby #animals button {
+    height: 2.5rem;
+  }
+  #lobby #variant {
+    min-height: 3.25rem;
+  }
+  #lobby #variants {
+    padding-top: 0.75rem;
+  }
+  #variants header {
+    flex-wrap: nowrap;
+  }
+  #find {
+    flex: 1;
+  }
+  #variants-close {
+    order: 1;
+  }
+  #go {
+    grid-auto-flow: column;
+    align-items: center;
+    gap: 0.75rem;
+  }
+}
 #panels {
   position: fixed;
   top: 1rem;
@@ -193,14 +683,20 @@ body {
   /* Clicks beside the panels reach the picture. */
   pointer-events: none;
 }
-#clues-left {
+#corner {
   position: fixed;
   bottom: 1.25rem;
   left: 1.25rem;
+  display: flex;
+  align-items: end;
+  gap: 1rem;
+  /* Clicks between and on the clues left reach the picture. */
+  pointer-events: none;
+}
+#clues-left {
   font-size: 0.8125rem;
   line-height: 1;
   text-shadow: 0 0 0.4rem #060b1a;
-  pointer-events: none;
 }
 #clues-left b {
   font-size: 1.75rem;
@@ -228,6 +724,7 @@ body {
   background: linear-gradient(90deg, #ffb45c 50%, transparent 50%);
 }
 #discards,
+#clues,
 #turns {
   box-sizing: border-box;
   border: 1px solid rgb(255 255 255 / 0.12);
@@ -257,15 +754,161 @@ body {
   width: var(--card);
   height: auto;
   border-radius: 0.2rem;
+  pointer-events: auto;
+}
+#discards .picked {
+  position: relative;
+  outline: 3px solid #fff;
+}
+#discards .clued {
+  position: relative;
+  outline: 3px solid #ffd23e;
+}
+#discards:has(.clued) canvas:not(.clued) {
+  opacity: 0.4;
 }
 /* Each card still shows its number and symbol. */
 #discards.many canvas + canvas {
   margin-left: calc(var(--card) * -0.55);
 }
+/* At the top center, between the discards and the clue history (C46). */
+#giving {
+  --option: 2.25rem;
+  position: fixed;
+  top: 1rem;
+  left: 28.5rem;
+  right: 20.25rem;
+  box-sizing: border-box;
+  width: fit-content;
+  margin: 0 auto;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.6);
+  line-height: 1.2;
+  pointer-events: auto;
+}
+#giving p {
+  margin: 0;
+  color: #ffcf87;
+}
+/* Beside the heading. Its text must not widen the panel. */
+#giving:has(details:not([hidden])) p {
+  float: right;
+  width: calc(100% - 6rem);
+  text-align: right;
+}
+#giving:has(details:not([hidden], [open])) p {
+  display: none;
+}
+#giving summary {
+  width: fit-content;
+  cursor: pointer;
+  list-style: none;
+}
+#giving summary::-webkit-details-marker {
+  display: none;
+}
+#giving summary::after {
+  content: ' ▸';
+}
+#giving [open] summary::after {
+  content: ' ▾';
+}
+#giving form {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem 0.5rem;
+  clear: both;
+  padding: 0.35rem 0 0.2rem;
+}
+/* Colors and numbers are one row, or two where that is too wide. */
+#giving :is(fieldset, .options div) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#giving .people {
+  grid-column: 1 / -1;
+}
+#giving label {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  /* Wider for a color that is a word, in variants where no one suit has its symbol. */
+  min-width: var(--option);
+  height: var(--option);
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.1);
+}
+#giving .people label {
+  flex: 1 1 0;
+  min-width: 0;
+}
+#giving input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#giving :is(bdi, label b) {
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#giving label bdi {
+  padding: 0 0.3rem;
+}
+#giving label:hover {
+  background: rgb(255 255 255 / 0.2);
+}
+#giving label:has(:checked) {
+  background: #ffcf87;
+  color: #060b1a;
+}
+#giving label:has(:focus-visible) {
+  outline: 2px solid #fff;
+  outline-offset: 1px;
+}
+/* Can still be picked, to read why it can't be given. */
+#giving label:has(.blocked:not(:checked)) {
+  background: none;
+}
+#giving label:has(.blocked, :disabled) > :last-child {
+  opacity: 0.3;
+}
+#giving button {
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: #ffcf87;
+  color: #060b1a;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+#giving button:disabled {
+  background: rgb(255 255 255 / 0.1);
+  color: rgb(244 234 216 / 0.6);
+  cursor: default;
+}
+#giving :is(summary, button):focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#clues,
 #turns {
   width: 18.5rem;
-  /* Three turns, however many discards are above it. */
-  min-height: 7.5rem;
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #0b1226;
@@ -273,12 +916,58 @@ body {
   scrollbar-width: thin;
   scrollbar-color: rgb(255 255 255 / 0.3) transparent;
 }
-#turns:not([open]) {
+#clues {
+  position: absolute;
+  top: 0;
+  right: 0;
+  max-height: calc(40dvh - 1rem);
+}
+#clues > div {
+  display: grid;
+  grid-template-columns: 2.75rem 1fr 2.75rem;
+}
+#clues :is(button, select) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  height: 2.25rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+#clues :is(button, select):focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: -2px;
+}
+#clues div button {
+  font-size: 1.5rem;
+  line-height: 1;
+}
+#clues select {
+  text-align: center;
+  text-overflow: ellipsis;
+}
+#clues option {
+  background: #0b1226;
+}
+#clues p {
+  margin: 0;
+  color: #ffcf87;
+  text-align: center;
+}
+#turns {
+  /* Three turns, however many discards are above it. */
+  min-height: 7.5rem;
+}
+#panels > details:not([open]) {
   flex: none;
   width: auto;
   min-height: 0;
 }
-#turns summary {
+#panels > details > summary {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -287,21 +976,21 @@ body {
   cursor: pointer;
   list-style: none;
 }
-#turns summary::-webkit-details-marker {
+#panels > details > summary::-webkit-details-marker {
   display: none;
 }
-#turns summary::after {
+#panels > details > summary::after {
   content: ' ▸';
 }
-#turns[open] summary::after {
+#panels > [open] > summary::after {
   content: ' ▾';
 }
-#turns summary:focus-visible {
+#panels > details > summary:focus-visible {
   border-radius: 0.6rem;
   outline: 2px solid #ffcf87;
   outline-offset: -2px;
 }
-#turns ol {
+:is(#clues, #turns) ol {
   margin: 0;
   padding: 0 0 0.3rem;
   list-style: none;
@@ -315,15 +1004,35 @@ body {
   padding: 0 0.6rem;
   white-space: nowrap;
 }
-/* The newest. */
+#clues li button {
+  display: grid;
+  grid-template-columns: 1.1rem 1fr auto 1fr auto 1.2rem;
+  align-items: center;
+  gap: 0.35rem;
+  width: 100%;
+  height: 1.8rem;
+  padding: 0 0.6rem;
+  text-align: left;
+  white-space: nowrap;
+}
+/* For one card: the clues that touched it have a bar and bold names, and the others are fainter. */
+#clues .touches button {
+  box-shadow: inset 0.25rem 0 #ffcf87;
+  font-weight: 700;
+}
+#clues .one li:not(.touches) button {
+  opacity: 0.6;
+}
+/* The newest, or the one that points at its cards. */
+#clues [aria-pressed='true'],
 #turns li:last-child {
   background: rgb(255 207 135 / 0.25);
 }
-#turns small {
+:is(#clues, #turns) small {
   opacity: 0.75;
   font-variant-numeric: tabular-nums;
 }
-#turns bdi,
+:is(#clues, #turns) bdi,
 #turns span {
   overflow: hidden;
   text-align: left;
@@ -334,21 +1043,21 @@ body {
   align-items: center;
   gap: 0.2rem;
 }
-#turns :is(b, svg) {
+#panels :is(b, svg) {
   box-sizing: border-box;
   flex: none;
   min-width: 1.35rem;
   height: 1.35rem;
   border-radius: 0.3rem;
 }
-#turns b {
+#panels b {
   padding: 0 0.2rem;
   background: #f4ead8;
   color: #060b1a;
   line-height: 1.35rem;
   text-align: center;
 }
-#turns svg {
+#panels svg {
   padding: 0.12rem;
   /* Shows the edge of a dark suit. */
   border: 1px solid rgb(255 255 255 / 0.35);
@@ -364,8 +1073,9 @@ body {
     right: 0.75rem;
     max-height: calc(43dvh - 1rem);
   }
-  #clues-left {
+  #corner {
     left: 0.75rem;
+    gap: 0.6rem;
   }
   #discards {
     --card: 2rem;
@@ -395,13 +1105,25 @@ body {
   #turns {
     align-self: end;
   }
-  #turns summary {
-    padding-block: 0.7rem;
+  #panels > details > summary {
+    padding-block: 0.77rem;
   }
   #turns:not([open]) {
     position: absolute;
-    top: 2.75rem;
+    top: 3rem;
     right: 0;
+  }
+  /* Open, it is below the discards, and covers no card. */
+  #clues[open] {
+    position: static;
+    align-self: end;
+    min-height: 7.5rem;
+    max-height: none;
+  }
+  /* Leaves room for a card's clues, until another tap brings the whole list back. */
+  #clues[open]:has(.one) summary,
+  #panels:has(#clues[open] .one) #giving {
+    display: none;
   }
 }
 /* Beside that heading, as there is no room below the discards. */
@@ -412,6 +1134,100 @@ body {
     top: 0;
     right: 5.5rem;
     max-height: 100%;
+  }
+  #clues[open] {
+    position: absolute;
+    z-index: 2; /* Also over the heading of the turns. */
+    min-height: 0;
+    /* Ends where the cards begin. */
+    max-height: calc(46dvh - 1rem);
+  }
+}
+@media (pointer: coarse) {
+  #clues :is(li button, div button, select) {
+    height: 2.75rem;
+  }
+}
+/* Fingers need 44 pixels. */
+@media (any-pointer: coarse), (max-width: 1150px), (max-height: 500px) {
+  #giving {
+    --option: 2.75rem;
+  }
+  #giving summary {
+    margin: -0.4rem 0 -0.4rem -0.6rem;
+    padding: 0.9rem 0.6rem;
+  }
+  #giving:has([open]:not([hidden])) p {
+    padding-top: 0.45rem;
+  }
+}
+/* In the column of panels, below the discards. */
+@media (max-width: 1150px), (max-height: 500px) {
+  #giving {
+    position: static;
+    margin: 0;
+  }
+}
+@media (max-width: 780px) and (min-height: 501px) {
+  /* Ends below the headings on the right. */
+  #discards {
+    min-height: 5.5rem;
+  }
+}
+@media (max-width: 780px) {
+  #giving:has([open]:not([hidden])) {
+    width: 100%;
+  }
+  #giving .options div {
+    width: 100%;
+  }
+  #giving label {
+    flex-grow: 1;
+  }
+  /* Two lines, to leave room for six colors. */
+  #giving button {
+    width: 3.2rem;
+    padding: 0;
+  }
+}
+/* A phone held sideways, or as low: beside the heading of the discards. */
+@media (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+  #giving:has(details[open]:not([hidden])) {
+    position: fixed;
+    top: 0.5rem;
+    left: 6.5rem;
+    right: 6rem;
+    width: fit-content;
+    margin: 0 auto;
+    padding: 0.2rem 0.4rem;
+  }
+  #giving form {
+    gap: 0.25rem;
+    padding: 0;
+  }
+  #giving .people {
+    grid-column: 1;
+  }
+  #giving .options {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+  #giving .options div {
+    width: auto;
+  }
+  #giving button {
+    width: auto;
+    padding: 0 0.7rem;
+  }
+  /* Below the heading of the clue history. */
+  #panels:has(#giving details[open]:not([hidden])) #turns {
+    top: 3rem;
+    right: 0;
+  }
+}
+/* Short windows: only the heading of the discards shows while you give a clue. */
+@media (max-width: 780px) and (max-height: 840px), (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+  #panels:has(#giving:not([hidden]) details[open]:not([hidden])) #discards div {
+    display: none;
   }
 }
 /* For keyboards and screen readers. The cards themselves are in the picture. */
@@ -492,6 +1308,85 @@ body {
 #card-actions small {
   display: block;
   font-size: 0.6875rem;
+}
+#restart {
+  height: 2.75rem;
+  padding: 0 0.7rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.4rem;
+  background: rgb(6 11 26 / 0.6);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 0.8125rem;
+  pointer-events: auto;
+}
+#confirm-restart {
+  box-sizing: border-box;
+  width: min(24rem, 100% - 1.5rem);
+  padding: 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1rem;
+  background: #0b1226;
+  color: inherit;
+}
+#confirm-restart::backdrop {
+  background: rgb(0 0 0 / 0.55);
+}
+#confirm-restart h2 {
+  margin: 0 0 0.35rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+#confirm-restart p {
+  margin: 0 0 1rem;
+}
+#confirm-restart div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+}
+#confirm-restart button {
+  height: 2.9rem;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.6rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+#restart-yes {
+  border-color: transparent;
+  background: #ffcf87;
+  color: #060b1a;
+  font-weight: 600;
+}
+:is(#restart, #confirm-restart button):focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+/* In the middle of the picture, for a few seconds. */
+#restart-note {
+  position: fixed;
+  /* Above the end of the game. */
+  bottom: 56dvh;
+  left: 50%;
+  translate: -50%;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100vw - 1.5rem);
+  margin: 0;
+  padding: 0.6rem 1.25rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.8rem;
+  background: rgb(6 11 26 / 0.85);
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+/* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
+#restart-note:empty {
+  opacity: 0;
 }
 #whole-table,
 #pinch-hint {
@@ -583,7 +1478,9 @@ body {
 /* A phone held sideways: it all fits without scrolling. */
 @media (max-height: 500px) {
   #ending {
-    width: min(32rem, 100vw - 1.5rem);
+    width: min(32rem, 100vw - 13rem);
+    /* In the middle, or at least clear of Restart. */
+    margin-left: max(12.25rem, 50vw - 16rem);
     padding: 0.5rem 1rem 0.75rem;
   }
   #ending p {

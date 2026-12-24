@@ -289,7 +289,7 @@ impl Table {
     /// Starts a game from the lobby.
     fn start(server: Server, names: &[&str]) -> Self {
         let lobby = |seat, count| {
-            let player = |name| json!({ "name": name, "connected": true });
+            let player = |name| json!({ "name": name, "connected": true, "holdsSeat": true });
             let players: Vec<_> = names[..count].iter().map(player).collect();
             json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": "r-y-g-b-p" })
         };
@@ -306,7 +306,12 @@ impl Table {
             code = joined["code"].as_str().unwrap().into();
             players.push((browser, joined["token"].as_str().unwrap().into()));
             for (other, (browser, _)) in players.iter_mut().enumerate() {
-                assert_eq!(browser.next(), Some(lobby(other, seat + 1)));
+                let mut room = browser.expect("room");
+                for player in room["players"].as_array_mut().unwrap() {
+                    // It is a random one.
+                    assert!(player.as_object_mut().unwrap().remove("avatar").is_some());
+                }
+                assert_eq!(room, lobby(other, seat + 1));
             }
         }
         players[0].0.send(json!({ "type": "startGame" }));
@@ -377,7 +382,7 @@ impl Table {
 
     /// `room`, as this player must get it now.
     fn room(&self, seat: usize) -> Value {
-        let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here });
+        let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here, "holdsSeat": true });
         let players: Vec<_> = self.save.seats.iter().zip(&self.here).map(player).collect();
         json!({ "type": "room", "seat": seat, "players": players, "host": 0, "variant": self.save.variant })
     }
@@ -863,12 +868,14 @@ fn the_lobby_is_the_same_for_everyone() {
     let (mut ana, mut ben) = (server.browser(), server.browser());
     let (code, _) = ana.sit(create("Ana"));
     ben.sit(join(&code, "Ben"));
-    ana.expect("room");
+    let room = ana.expect("room");
+    let is_free = |avatar: &&str| room["players"][1]["avatar"] != **avatar;
+    let free = ["fox", "bear"].into_iter().find(is_free).unwrap();
     for (message, field, value) in [
         (
-            json!({ "type": "chooseAvatar", "avatar": "fox" }),
+            json!({ "type": "chooseAvatar", "avatar": free }),
             "/players/0/avatar",
-            "fox",
+            free,
         ),
         (
             json!({ "type": "chooseVariant", "variant": "r-y-g-b-ra" }),
@@ -883,10 +890,18 @@ fn the_lobby_is_the_same_for_everyone() {
     }
     ben.send(json!({ "type": "startGame" }));
     ben.expect_error("hostOnly");
-    // With another room, the old one is left.
-    ben.sit(create("Ben"));
-    let players = &ana.expect("room")["players"];
-    assert_eq!(players.as_array().unwrap().len(), 1);
+    // With another room, the old one is left, and also without one.
+    for step in 0..2 {
+        if step == 0 {
+            ben.sit(create("Ben"));
+        } else {
+            ben.sit(join(&code, "Ben"));
+            ana.expect("room");
+            ben.send(json!({ "type": "leaveRoom" }));
+        }
+        let players = &ana.expect("room")["players"];
+        assert_eq!(players.as_array().unwrap().len(), 1);
+    }
     ana.expect_nothing();
     drop(ana);
     ben.expect_nothing();
