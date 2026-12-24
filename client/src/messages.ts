@@ -47,6 +47,7 @@ export const avatarSchema = z.enum([
   'hippo',
   'sheep',
   'fox',
+  'cow',
 ]);
 export const settingSchema = z.enum(['nightLake', 'river']);
 export type Avatar = z.infer<typeof avatarSchema>;

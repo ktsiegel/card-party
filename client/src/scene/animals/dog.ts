@@ -20,7 +20,7 @@ export function dog(): Parts {
     [[white, [0, 1.24, 0.6], [0.29, 0.2, 0.3]]],
   );
   const ear = head.join(
-    limb({ color: brown }, [[0.28, 1.84, -0.03], [0.5, 1.82, 0.02], [0.63, 1.52, 0.08], [0.6, 1.18, 0.14]], [0.09, 0.14, 0.19, 0.14], 0.5),
+    limb({ color: brown }, [[0.3, 1.8, -0.02], [0.49, 1.76, 0.03], [0.62, 1.48, 0.09], [0.6, 1.17, 0.14]], [0.08, 0.12, 0.16, 0.13], 0.55),
   );
   return {
     clay: { body, head },
@@ -33,13 +33,11 @@ export function dog(): Parts {
     ],
     head: [
       head.mesh(48),
-      head.patch(brown, 0.255, 1.56, 0.175, 0.21, { spin: -0.25 }),
-      // One brow is on the patch, so only the other needs color.
-      head.patch(brown, -0.2, 1.71, 0.06, 0.035, { spin: 0.25, fade: 0.5 }),
-      head.dot(NOSE, 0, 1.4, [0.095, 0.07, 0.065]),
-      ...head.blush(0, 1.27, 0.85),
+      head.patch(brown, 0.255, 1.52, 0.175, 0.21, { spin: -0.25 }),
+      head.dot(NOSE, 0, 1.39, [0.095, 0.07, 0.065]),
+      ...both(head.blush(0, 1.27, 0.85)),
     ],
-    eye: [0.22, 1.54, 0.105],
+    eye: [0.225, 1.5, 0.11],
     face: [...head.smile(1.29, 0.17, 0.07)],
     arm: bent(body, fur, [0.33, 0.8, 0.05], [0.52, 0.58, 0.1], [0.48, 0.34, 0.26], [0.12, 0.115, 0.12], {
       more: [ball({ color: white }, [0.475, 0.31, 0.28], [0.13, 0.12, 0.13])],

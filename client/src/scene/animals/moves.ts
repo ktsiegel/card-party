@@ -70,8 +70,8 @@ export const MOVES: Record<AvatarAction, Action> = {
     still: 1,
     end: 2.5,
     poses: [
-      [0, { hands: 'out', squash: 0.05, nod: 0.08, shut: 0.3, flat: 1 }],
-      [0.2, { ...AKIMBO, nod: 0.04, shut: 0.4, speed: 15, shake: [['turn', 0.95, 1.6], ['tap', 0.4, 3.2]] }],
+      [0, { hands: 'out', squash: 0.05, nod: 0.08, shut: 0.1, flat: 1 }],
+      [0.2, { ...AKIMBO, nod: 0.04, shut: 0.12, speed: 15, shake: [['turn', 0.95, 1.6], ['tap', 0.4, 3.2]] }],
       [1.95, { ...AKIMBO, nod: -0.22, tilt: 0.12, shut: 1 }],
     ],
   },
@@ -114,7 +114,7 @@ export const MOVES: Record<AvatarAction, Action> = {
     end: 2.4,
     poses: [
       [0, { hands: ['rest', 'low'], squash: 0.09, tilt: -0.1 }],
-      [0.18, { hands: ['rest', 'wave'], squash: -0.04, tilt: 0.2, nod: -0.06, joy: 1, laugh: 0.6, pep: 1, speed: 15, shake: [['sway', 0.24, 2.4], ['lift', 0.14, 2.4]] }],
+      [0.18, { hands: ['rest', 'wave'], squash: -0.04, tilt: 0.2, nod: -0.06, joy: 1, laugh: 1, pep: 1, speed: 15, shake: [['sway', 0.24, 2.4], ['lift', 0.14, 2.4]] }],
     ],
   },
   hmm: {
@@ -122,7 +122,7 @@ export const MOVES: Record<AvatarAction, Action> = {
     end: 2.9,
     poses: [
       [0, { hands: ['rest', 'out'], squash: 0.05, nod: 0.08 }],
-      [0.22, { hands: ['rest', 'chin'], elbows: 1, shrug: 0.4, nod: 0.12, lean: 0.05, tilt: 0.06, turn: -0.2, shut: 0.35, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.03, 2.4]] }],
+      [0.22, { hands: ['rest', 'chin'], elbows: 1, shrug: 0.4, nod: 0.12, lean: 0.05, tilt: 0.06, turn: -0.2, shut: 0.12, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.03, 2.4]] }],
       // Round the outside, so that the hand never passes the brow.
       [1.3, { hands: ['rest', 'out'], nod: -0.05, flat: 1, speed: 17 }],
       [1.48, { hands: ['rest', 'side'], elbows: 1, shrug: 0.5, nod: 0.1, tilt: 0.32, turn: 0.05, flat: 1, speed: 20, shake: [['lift', 0.08, 2.7], ['tilt', 0.05, 2.7]] }],
@@ -145,7 +145,7 @@ const NEARLY: Action = {
   end: 3,
   poses: [
     MOVES.nope.poses[0]!,
-    [0.2, { ...AKIMBO, nod: 0.36, lean: 0.06, shut: 0.3, speed: 15, shake: [['tilt', 0.13, 3.4], ['twist', 0.2, 3.4]] }],
+    [0.2, { ...AKIMBO, nod: 0.36, lean: 0.06, shut: 0.1, speed: 15, shake: [['tilt', 0.13, 3.4], ['twist', 0.2, 3.4]] }],
     [0.95, MOVES.nope.poses[1]![1]],
     [2.45, MOVES.nope.poses[2]![1]],
   ],
@@ -161,7 +161,7 @@ const STRAIN: Action = {
     [0.95, { hands: ['rest', 'side'], elbows: 1, squash: -0.07, nod: -0.1, tilt: 0.22, turn: 0.2, shut: 0.7, flat: 1, speed: 16, shake: [['tilt', 0.035, 9]] }],
     [1.45, { hands: ['rest', 'low'], squash: 0.08, nod: 0.1, flat: 1 }],
     [1.65, { hands: ['rest', 'side'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
-    [2.25, { hands: ['rest', 'side'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
+    [2.25, { hands: ['rest', 'side'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.1, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
     [2.95, { hands: 'low', squash: 0.13, nod: 0.3, shut: 0.55, flat: 1, speed: 8 }],
   ],
 };

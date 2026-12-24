@@ -3,7 +3,7 @@ import { bent, foot, leg, type Parts } from './rig';
 
 export function bunny(): Parts {
   const fur: Paint = { color: '#f7e3ea' };
-  const pink = '#ff8fa6';
+  const pink = '#ffbccb';
   const white = '#ffffff';
   const body = new Clay(
     fur,
@@ -26,8 +26,8 @@ export function bunny(): Parts {
   const upright = limb(fur, [[-0.19, 1.72, -0.05], [-0.26, 2.15, -0.06], [-0.32, 2.62, -0.04]], [0.11, 0.17, 0.1], 0.5);
   const folded = limb(
     fur,
-    [[0.19, 1.72, -0.05], [0.27, 2.08, -0.06], [0.42, 2.33, -0.02], [0.62, 2.31, 0.05], [0.74, 2.05, 0.1]],
-    [0.11, 0.16, 0.17, 0.155, 0.1],
+    [[0.19, 1.72, -0.05], [0.25, 2.07, -0.06], [0.44, 2.36, -0.02], [0.72, 2.32, 0.05], [0.84, 2.04, 0.1]],
+    [0.11, 0.155, 0.155, 0.15, 0.1],
     0.5,
   );
   return {
@@ -40,9 +40,9 @@ export function bunny(): Parts {
     ],
     head: [
       head.mesh(42),
-      head.dot({ color: pink, roughness: 0.4 }, 0, 1.325, [0.06, 0.042, 0.04]),
-      ...both(head.line(TOOTH, [0.026, 0.026], [0.027, 1.22], [0.027, 1.145])),
-      ...head.blush(0, 1.27, 0.68, 0.15),
+      head.dot({ color: '#ff8fa6', roughness: 0.4 }, 0, 1.325, [0.06, 0.042, 0.04]),
+      ...both(head.line(TOOTH, [0.034, 0.032], [0.031, 1.215], [0.031, 1.17])),
+      ...both(head.blush(0, 1.27, 0.68)),
     ],
     eye: [0.24, 1.46, 0.118],
     face: [...head.smile(1.265, 0.09, 0.04)],

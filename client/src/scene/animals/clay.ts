@@ -11,6 +11,7 @@ import {
   Quaternion,
   RingGeometry,
   SphereGeometry,
+  SRGBColorSpace,
   TorusGeometry,
   TubeGeometry,
   Vector3,
@@ -36,7 +37,7 @@ export const LINE: Paint = { color: '#3a1d1a', roughness: 0.7 };
 export const TOOTH: Paint = { color: '#fffaf0', roughness: 0.35, glow: 0.15 };
 const INK: Paint = { color: '#120b10', roughness: 0.12 };
 const SPARKLE: Paint = { color: '#ffffff', glow: 0.95 };
-const MOUTH: Paint = { color: '#7c1f2c', roughness: 0.6 };
+const MOUTH: Paint = { color: '#a63a48', roughness: 0.6 };
 const BLUSH = '#ff8d8a';
 
 const FRONT = new Vector3(0, 0, 1);
@@ -90,7 +91,10 @@ export const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh'] as const;
 
 /** Gives part of a face other shapes, with as many vertices, for some expressions. */
 export function express(part: BufferGeometry, shapes: Partial<Record<(typeof EXPRESSIONS)[number], BufferGeometry>>): BufferGeometry {
-  part.morphAttributes.position = EXPRESSIONS.map((name) => (shapes[name] ?? part).getAttribute('position').clone());
+  // Normals too, or a mouth would be lit as if it still smiled.
+  for (const each of ['position', 'normal'] as const) {
+    part.morphAttributes[each] = EXPRESSIONS.map((name) => (shapes[name] ?? part).getAttribute(each).clone());
+  }
   return part;
 }
 
@@ -119,7 +123,7 @@ export function limb(coat: Paint, points: Point[], radii: number[], flat = 1): B
   curve.getUtoTmapping = (u, distance) => even(ease(u), distance);
   const thickest = Math.max(...radii);
   const rings = points.length * (thickest > 0.1 ? 6 : 4);
-  const corners = thickest > 0.1 ? 14 : thickest > 0.03 ? 9 : 6;
+  const corners = thickest > 0.1 ? 16 : thickest > 0.03 ? 9 : 6;
   const cap = Math.max(radii[0]!, radii.at(-1)!) / length;
   const radius = (t: number): number => {
     const at = t * (radii.length - 1);
@@ -143,7 +147,7 @@ export function mirror(geometry: BufferGeometry): BufferGeometry {
   const copy = geometry.clone().scale(-1, 1, 1);
   // Mirroring turns the triangles inside out.
   copy.setIndex([...copy.getIndex()!.array].reverse());
-  for (const shape of copy.morphAttributes.position ?? []) shape.applyMatrix4(new Matrix4().makeScale(-1, 1, 1));
+  for (const shape of Object.values(copy.morphAttributes).flat()) shape!.applyMatrix4(new Matrix4().makeScale(-1, 1, 1));
   return copy;
 }
 export const both = (geometry: BufferGeometry): BufferGeometry[] => [geometry, mirror(geometry)];
@@ -154,7 +158,7 @@ export const sides = ([x, y, z]: Point, size: Point): Lump[] => [[[x, y, z], siz
 export class Clay {
   readonly coat: Paint;
   readonly lumps: Lump[];
-  /** Soft-edged areas of other colors. */
+  /** Areas of other colors. */
   readonly dabs: [color: string, ...Lump][];
 
   constructor(coat: Paint, lumps: Lump[], dabs: [color: string, ...Lump][] = []) {
@@ -205,7 +209,7 @@ export class Clay {
   private dabAt({ x, y, z }: Vector3): [color: string, amount: number] {
     let most: [string, number] = [this.coat.color, -9];
     for (const [dab, at, size] of this.dabs) {
-      const amount = (1.15 - Math.hypot((x - at[0]) / size[0], (y - at[1]) / size[1], (z - at[2]) / size[2])) / 0.43;
+      const amount = (1.035 - Math.hypot((x - at[0]) / size[0], (y - at[1]) / size[1], (z - at[2]) / size[2])) / 0.27;
       if (amount > most[1]) most = [dab, amount];
     }
     return most;
@@ -227,10 +231,15 @@ export class Clay {
     return repaint(paint(geometry, this.coat), (point) => this.dabAt(point));
   }
 
-  /** Smooths the shading where another part comes out of this shape, so that it looks grown, not stuck on. */
-  join(part: BufferGeometry): BufferGeometry {
+  /**
+   * Smooths the shading where another part comes out of this shape, so that it looks grown, not stuck on. For a part that
+   * moves away from the shape, that is only near its `root`, or the rest of it would still be lit as if it lay there.
+   */
+  join(part: BufferGeometry, root?: Point): BufferGeometry {
+    const from = root && new Vector3(...root);
     return reshape(part, (point, normal) => {
-      normal.copy(this.normal(point).lerp(normal, smoothstep(this.distance(point), 0, 0.12)).normalize());
+      const free = Math.max(smoothstep(this.distance(point), 0, 0.12), from ? smoothstep(point.distanceTo(from), 0.05, 0.16) : 0);
+      normal.copy(this.normal(point).lerp(normal, free).normalize());
     });
   }
 
@@ -253,9 +262,13 @@ export class Clay {
     });
   }
 
-  /** Rosy cheeks. */
-  blush(x: number, y: number, turn: number, size = 0.13): BufferGeometry[] {
-    return both(this.patch(BLUSH, x, y, size, size * 0.75, { turn, fade: 0.9 }));
+  /** A rosy cheek, only a little pinker than the fur around it. */
+  blush(x: number, y: number, turn: number, size = 0.16): BufferGeometry {
+    const [dab, amount] = this.dabAt(this.touch(x, y, turn));
+    const fur = new Color(this.coat.color).lerp(new Color(dab), smoothstep(amount, 0, 1));
+    // Less on dark fur, where it would look sore.
+    const pink = 0.1 + 0.5 * fur.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l;
+    return this.patch(`#${fur.lerp(new Color(BLUSH), pink).getHexString()}`, x, y, size, size * 0.75, { turn, fade: 0.7 });
   }
 
   /** An ellipsoid half sunk into the shape, lying along its surface. */
@@ -267,17 +280,30 @@ export class Clay {
 
   /** A line or a tooth, along the surface. */
   line(coat: Paint, radii: number[], ...points: Spot[]): BufferGeometry {
-    return limb(coat, points.map((point) => this.touch(...point).toArray()), radii);
+    return limb(coat, points.map((spot) => {
+      const point = this.touch(...spot);
+      return point.addScaledVector(this.normal(point), 0.006).toArray();
+    }), radii);
   }
 
-  /** A smile from two curves under the nose, which goes flat, or opens in a wail. */
+  /** A smile of two curves under the nose, which goes flat, arches in a wail, or lies along the top of a laugh at `laughAt`. */
+  lips(y: number, width: number, drop: number, laughAt = y - 0.09): BufferGeometry {
+    /** One line from corner to corner. `height` is how far below `y` it is, from the middle, 0, to a corner, 1. */
+    const curve = (wide: number, height: (out: number) => number): BufferGeometry =>
+      this.line(LINE, [0.012, 0.017, 0.017, 0.017, 0.012], ...Array.from({ length: 13 }, (_, i): Spot => {
+        const across = (i - 6) / 6;
+        return [across * width * wide, y - height(Math.abs(across))];
+      }));
+    return express(curve(1, (out) => drop * (0.35 - 0.35 * out + 0.85 * Math.sin(out * Math.PI) ** 0.75)), {
+      flat: curve(0.7, (out) => drop * 0.7 + 0.012 * out ** 2),
+      wail: curve(0.8, (out) => 0.075 * out ** 2),
+      laugh: curve(1, (out) => y - laughAt - 0.02 - 0.25 * width * out),
+    });
+  }
+
+  /** Lips, and the mouth that opens under them. */
   smile(y: number, width: number, drop: number): BufferGeometry[] {
-    const curve = (...points: Spot[]) => this.line(LINE, [0.013, 0.014, 0.01], ...points);
-    const smile = curve([0, y], [width * 0.25, y - drop * 0.8], [width * 0.65, y - drop], [width, y - drop * 0.3]);
-    const low = y - drop * 0.7;
-    const flat = curve([0, low], [width * 0.25, low], [width * 0.55, low - 0.003], [width * 0.8, low - 0.02]);
-    const wail = curve([0, y], [width * 0.3, y - 0.005], [width * 0.65, y - 0.03], [width * 0.85, y - 0.08]);
-    return [...both(express(smile, { flat, wail })), this.open(y - 0.09, width * 0.72, 0.09, y - drop - 0.02)];
+    return [this.lips(y, width, drop), this.open(y - 0.09, width * 0.72, 0.09)];
   }
 
   /** An open mouth, a speck just under the surface until it wails, or laughs with a flat top. */
@@ -298,7 +324,7 @@ export class Clay {
 
   /**
    * Two shiny eyes, with highlights on the same side of both, as from one lantern. Shut or in joy they
-   * become curved lines, with the highlights hidden inside.
+   * become curved lines, without the highlights.
    */
   eyes(x: number, y: number, size: number): BufferGeometry[] {
     return [-x, x].flatMap((side) => {
@@ -310,17 +336,21 @@ export class Clay {
       const place = new Matrix4().compose(point, facing, new Vector3(size, size, size));
       const eye = (detail: number, coat: Paint, at: Point, half: Point) =>
         paint(new SphereGeometry(1, detail, Math.round(detail * 0.6)).scale(...half).translate(...at), coat);
+      /** The highlights lie on the ink. */
+      const spots: Point[] = [[-0.27, 0.38, 0.55], [0.24, -0.4, 0.55]];
       return [
         // Brown light gathers at the bottom, opposite the highlight.
-        repaint(eye(18, INK, [0, 0, 0.16], [0.88, 1.06, 0.55]), ({ x, y }) => ['#8a4a22', 0.75 * smoothstep(-y - Math.abs(x) * 0.4, 0.25, 1)]),
-        eye(16, SPARKLE, [-0.27, 0.38, 0.62], [0.28, 0.3, 0.1]),
-        eye(10, SPARKLE, [0.3, -0.36, 0.64], [0.13, 0.13, 0.06]),
+        repaint(eye(18, INK, [0, 0, 0.2], [0.88, 1.06, 0.38]), ({ x, y }) => ['#b5662e', 0.8 * smoothstep(-y - Math.abs(x) * 0.4, 0.1, 1)]),
+        eye(16, SPARKLE, spots[0]!, [0.29, 0.31, 0.06]),
+        eye(10, SPARKLE, spots[1]!, [0.14, 0.14, 0.04]),
       ].map((part, i) => {
         const closed = (height: number, bend: number) =>
           reshape(part.clone(), (point) => {
+            // A highlight shrinks to a point on the ink, so that it still shows while the eye is half shut.
+            if (i) point.set(...spots[i - 1]!);
             const { x, y, z } = point;
-            if (i) point.set(0, height, 0);
-            else point.set(x, y * 0.11 + height + x * x * bend - x * Math.sign(side) * 0.18, z);
+            // The brown at the bottom goes under, or it would be a red rim.
+            point.set(x, Math.max(y, i ? y : -0.15) * 0.11 + height + x * x * bend - x * Math.sign(side) * 0.18, z);
           }).applyMatrix4(place);
         const [shut, joy] = [closed(-0.35, 0.4), closed(0.3, -0.6)];
         return express(part.applyMatrix4(place), { shut, joy });
