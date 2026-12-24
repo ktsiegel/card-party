@@ -26,6 +26,9 @@ const { values: options, positionals: asked } = parseArgs({
   allowPositionals: true,
 });
 const NAMES = ['Ann', 'Ben', 'Cat', 'Dan', 'Eve'].slice(0, Number(options.players));
+if (NAMES.length < 2 || NAMES.length !== Number(options.players)) throw new Error('--players takes 2 to 5');
+/** For the names of the pictures. */
+const KIND = `${NAMES.length}-players-${options.size}`;
 const [width, height] = options.size.split('x').map(Number);
 /** Games at the same time, for a computer with four processors. */
 const AT_ONCE = Math.floor(8 / NAMES.length);
@@ -96,7 +99,7 @@ async function playSome(address) {
       await playGame(pages, next, problems, log, restart);
     } catch (error) {
       problems.push(`stopped: ${error.stack.split('\n').slice(0, 6).join('\n    ')}`);
-      await pages?.[0].page.screenshot({ path: join(pictures, `${next.recipe}-failed.png`) }).catch(() => {});
+      await pages?.[0].page.screenshot({ path: join(pictures, `${next.recipe}-${KIND}-failed.png`) }).catch(() => {});
       for (const { page } of pages ?? []) await page.context().close();
       pages = undefined;
     }
@@ -218,10 +221,10 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     // On the page of someone who just got a clue.
     if (!pictured && move.type === 'clue' && game.score >= game.variant.maxScore * 0.4) {
       pictured = true;
-      await picture(bySeat[move.receiver].page, `${recipe}-${NAMES.length}-middle`);
+      await picture(bySeat[move.receiver].page, `${recipe}-${KIND}-middle`);
     }
   }
-  log.summary = `${game.turns} turns, ${game.strikes} strikes, ${game.score} of ${game.variant.maxScore}, ${game.ending}, clues never given: ${player.missing().join(' ') || 'none'}`;
+  log.summary = `${game.turns} turns, ${game.strikes} strikes, ${game.score} of ${game.variant.maxScore}, ${game.ending}, clues never given: ${player.missing().join(' ') || 'none'}${pictured ? '' : ', no picture of the middle'}`;
   for (const { page } of bySeat) {
     const blown = game.strikes === 3;
     expect('a bomb that blew up', blown, player.reckless);
@@ -238,7 +241,7 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     const discards = await page.getAttribute('#discards', 'aria-label');
     expect('the number of discards', discards.replace(/^Discards: |none/g, '').split(', ').filter(Boolean).length, blown && !game.variant.throwItInAHole ? game.discarded - 1 : game.discarded);
   }
-  await picture(bySeat[0].page, `${recipe}-${NAMES.length}-end`);
+  await picture(bySeat[0].page, `${recipe}-${KIND}-end`);
   for (const { page } of bySeat) {
     await page.click(game.strikes === 3 ? '#leave' : '#ending button', { force: true });
     await page.waitForSelector('#start:not([hidden]) #enter:not([hidden])');
@@ -406,7 +409,7 @@ function makePlayer(game, i) {
         const others = NAMES.map((_, seat) => seat).filter((seat) => seat !== game.current);
         const allowed = others.flatMap((receiver) => game.choices(receiver).flatMap(({ allowed }, choice) => (allowed ? { receiver, choice } : [])));
         const fresh = allowed.find(({ choice }) => !given.has(choice));
-        return { ...(fresh ?? allowed[(game.turns * 7) % allowed.length]), new: !!fresh };
+        return { ...(fresh ?? allowed[game.turns % allowed.length]), new: !!fresh };
       };
       const possible = clue();
       const give = () => {

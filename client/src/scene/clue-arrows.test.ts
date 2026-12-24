@@ -87,7 +87,7 @@ test('an arrow makes room for the one of the pointer', () => {
   expect(marked()).toEqual([1, 2]);
 });
 
-test('arrows at your own cards stay clear of the stacks, and of the signs in front of them', () => {
+test('arrows at your own cards are low, and lower still if the stacks have signs', () => {
   const top = (recipe: string) => {
     const { cards, say } = setUp(recipe);
     say([clue(three, 1)]);
