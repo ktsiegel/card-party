@@ -1,12 +1,15 @@
 // A game: puts its state on the table, and its panels and buttons over the picture. index.html has their elements.
 
 import { showCardActions } from './card-actions.ts';
+import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
 import { showEnding } from './ending.ts';
 import { showGiving } from './giving.ts';
+import type { Avatar } from './messages.ts';
 import { showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { showRestart } from './restart.ts';
+import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeFireworks } from './scene/fireworks.ts';
@@ -53,6 +56,12 @@ function strikesIn({ state }: Game): number {
   return blown ? STRIKES : state.strikes.length;
 }
 
+/** Everyone's animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
+function animalsOf({ players, seat }: Game, room: View['room']): Avatar[] {
+  const names = [...players.slice(seat), ...players.slice(0, seat)];
+  return names.flatMap((name) => room?.players.find((player) => player.name === name)?.avatar ?? []);
+}
+
 /** The suit whose stack a card completed, or -1. */
 const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
   state.playStacks.findIndex((stack) => stack.length === variant.stackSize && stack.at(-1) === order);
@@ -62,13 +71,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
   const [discards, trouble] = [find('discards'), find('trouble')];
 
-  // Each adds a step to the frame, in this order: the camera, what moves, then the bomb below.
+  // Each adds a step to the frame, in this order: the camera, the animals, what moves, then the bomb below.
   const table = makeTableView(scene);
+  const seats = makeSeats(scene, table);
   const fireworks = makeFireworks(scene);
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
-  // Animals for the wreckage to go round come with C43.
-  const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: () => [] });
+  const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
 
   /** At once, for your own moves. */
@@ -80,6 +89,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const unfinished: View = { status: 'connected' };
 
   let game: Game | undefined;
+  let animals: Avatar[] = [];
   /** Kept for the next game of the same variant. */
   let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
   /** The layout that the bomb and the pieces have their places in. */
@@ -167,6 +177,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       hands.show(game && { game, cards: cardsFor(game) });
       showPieces();
     }
+    const nextAnimals = game ? animalsOf(game, view.room) : [];
+    if (nextAnimals.join() !== animals.join()) seats.show((animals = nextAnimals));
     report();
     now.show({ ...view, game });
   }
@@ -194,6 +206,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(settled, discards, find<HTMLDetailsElement>('turns'), find('clues-left'));
+  showClues(settled, find<HTMLDetailsElement>('clues'), discards, canvas, pointer);
   showGiving(player, find('giving'), pointer.point);
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Not while the start screen is there instead: this tab could take the seat from the one in use.

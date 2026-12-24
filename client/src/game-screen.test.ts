@@ -14,12 +14,14 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { bomb, launch, parts } = vi.hoisted(() => ({
+const { bomb, launch, seat, parts } = vi.hoisted(() => ({
   bomb: { strikes: 0, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
+  seat: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange() {} }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
@@ -27,6 +29,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
+vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./giving.ts', () => ({ showGiving() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
@@ -155,6 +158,15 @@ test('a tab whose seat is in use elsewhere shows no game and can’t give up the
   expect([parts.actions, parts.panels].map((part) => part.view().game)).toEqual([undefined, undefined]);
   parts.leave();
   expect(forget).not.toHaveBeenCalled();
+});
+
+test('seats everyone’s own animal clockwise from you, whatever order the room has', () => {
+  const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
+  const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
+  say({ type: 'room', seat: 2, players, host: 1, variant: 'r' }, startAt(0));
+  expect(seat).toHaveBeenLastCalledWith(['bear', 'dog', 'fox']);
+  say(goOn(moves[1]));
+  expect(seat).toHaveBeenCalledOnce();
 });
 
 test('says when a move was refused, and when the connection is lost', () => {
