@@ -1,5 +1,5 @@
-import { type Object3D, PointLight } from 'three/webgpu';
-import { expect, test } from 'vitest';
+import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
 import { makeBomb, STRIKES } from './bomb';
@@ -7,8 +7,20 @@ import { makeBomb, STRIKES } from './bomb';
 const SPOT = { x: 3.3, z: 1.6, size: 0.36 };
 
 function setUp(still = false) {
-  const bomb = makeBomb();
+  const wood = new MeshStandardNodeMaterial();
+  const disc = new CylinderGeometry(4, 4, 0.2).translate(0, 0.76, 0);
+  disc.setAttribute('aPlank', new BufferAttribute(new Float32Array(disc.getAttribute('position').count * 4), 4));
+  const legs = new InstancedMesh(new BoxGeometry(0.2, 0.6, 0.2), wood, 4);
+  for (let i = 0; i < 4; i++) legs.setMatrixAt(i, new Matrix4().makeTranslation(i - 1.5, 0.3, 0));
+  const table = [new Mesh(disc, wood), new Mesh(new BoxGeometry(2, 0.6, 1).translate(0, 0.3, 0), wood), legs];
+  const card = new Mesh(new BoxGeometry(0.6, 0.8, 0.01), wood);
+  card.position.set(1, 1.5, 0.5);
+  const cards = new Group().add(card);
+  const unused = new Group();
+  unused.visible = false;
+  const bomb = makeBomb({ table, landing: { water: -0.6, deck: { left: -8, right: 8, back: -6, front: 11 }, posts: [] } }, { loose: [cards, unused], animals: () => [] });
   bomb.place(SPOT);
+  const wreck = bomb.group.children.find((child) => child instanceof Group && !child.visible)!;
   const light = bomb.group.children.find((child) => child instanceof PointLight)!;
   /** Draws frames for a while, and says how bright the flame was in each. */
   const run = (duration: number): number[] =>
@@ -23,13 +35,36 @@ function setUp(still = false) {
   /** All that shows, but for the smoke. */
   const picture = (): unknown[] => {
     const seen: unknown[] = [];
-    bomb.group.traverse((object: Object3D) => {
+    bomb.group.traverseVisible((object: Object3D) => {
       const { drawRange } = (object as { geometry?: { drawRange?: object } }).geometry ?? {};
       seen.push([object.visible, object.position.toArray(), object.scale.toArray(), { ...drawRange }]);
     });
     return JSON.parse(JSON.stringify([...seen, light.intensity], (_, value) => (typeof value === 'number' ? +value.toFixed(6) : value)));
   };
-  return { bomb, light, run, reach, picture };
+  /** Where the pieces are, or nothing while the table is whole. */
+  const pieces = (): Vector3[] => {
+    const found: Vector3[] = [];
+    if (wreck.visible) wreck.traverse((object) => object instanceof SkinnedMesh && found.push(...object.skeleton.bones.map(({ position }) => position.clone())));
+    return found;
+  };
+  const gone = (): boolean => {
+    const shown = new Set([...table, cards].map(({ visible }) => visible));
+    expect(shown.size).toBe(1);
+    return shown.has(false);
+  };
+  /** Whether the table and the cards on it stand as they were. */
+  const whole = (): boolean => {
+    expect(gone()).toBe(pieces().length > 0);
+    return !gone();
+  };
+  /** The copies of loose things that are drawn. */
+  const strewn = (): Object3D[] => wreck.children.find((child) => child instanceof Group)!.children;
+  /** How dark the picture is, from 0 to 1. */
+  const dark = (): number => {
+    const veil = bomb.group.children.find(({ renderOrder }) => renderOrder === 100)!;
+    return veil.visible ? (veil.userData.dark as { value: number }).value : 0;
+  };
+  return { bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
 test('each wrong card burns the fuse clearly shorter, and the third puts it out', () => {
@@ -41,7 +76,8 @@ test('each wrong card burns the fuse clearly shorter, and the third puts it out'
     run(0.1);
     // It takes a moment to burn down.
     expect(last - reach()).toBeLessThan(0.3);
-    run(2);
+    // Until just before the blast, for the third.
+    run(1.2);
     expect(bomb.strikes).toBe(strikes);
     expect(last - reach()).toBeGreaterThan(0.4);
     last = reach();
@@ -76,7 +112,7 @@ test('a count that makes no sense shows the nearest that does', () => {
 });
 
 test('after a reconnect or a restart, the bomb looks as it did to those who watched', () => {
-  for (let strikes = 0; strikes <= STRIKES; strikes++) {
+  for (let strikes = 0; strikes < STRIKES; strikes++) {
     const [watched, back] = [setUp(), setUp()];
     for (let i = 0; i < strikes; i++) {
       watched.bomb.strike();
@@ -84,10 +120,11 @@ test('after a reconnect or a restart, the bomb looks as it did to those who watc
     }
     watched.run(1);
     back.bomb.show(strikes);
-    back.run(1 / 30);
+    back.run(0.1);
     expect(back.picture()).toEqual(watched.picture());
 
-    // Even while the fuse is burning.
+    // Even while the fuse is burning, unless that is for this very number.
+    if (strikes === 2) continue;
     watched.bomb.show(1);
     watched.bomb.strike();
     watched.run(0.5);
@@ -108,4 +145,194 @@ test('the flame leaps up and smokes as the fuse burns, but not with reduced moti
   expect(normal!.leap).toBeGreaterThan(1.5);
   expect(calm!.leap).toBeCloseTo(1);
   expect(calm!.shown).toBe(normal!.shown - 1);
+});
+
+test('the third wrong card blows up the table, and starting again brings it back', () => {
+  const { bomb, run, whole, pieces, card } = setUp();
+  run(1);
+  const before = card.matrixWorld.clone();
+  for (let round = 0; round < 2; round++) {
+    bomb.strike();
+    bomb.strike();
+    run(3);
+    expect([bomb.exploded, whole(), bomb.shake.length()]).toEqual([false, true, 0]);
+    bomb.strike();
+    run(1.5);
+    // It swells first.
+    expect([bomb.exploded, whole()]).toEqual([false, true]);
+    run(1);
+    expect([bomb.exploded, whole()]).toEqual([true, false]);
+    // In the air by now, and later down on the dock or in the water.
+    expect(Math.max(...pieces().map(({ y }) => y))).toBeGreaterThan(2);
+    run(6);
+    expect(pieces().length).toBeGreaterThan(5);
+    expect(pieces().every(({ y }) => y < 1.5 && y > -1.5)).toBe(true);
+
+    bomb.show(0);
+    run(1);
+    expect([bomb.exploded, whole()]).toEqual([false, true]);
+    expect(card.parent?.visible).toBe(true);
+    card.updateMatrixWorld();
+    expect(card.matrixWorld.equals(before)).toBe(true);
+  }
+});
+
+test('the pieces are as far on a slow device, and fly from where the bomb last stood', () => {
+  const blow = (slow: boolean, moved = false): Vector3[] => {
+    const { bomb, run, pieces } = setUp();
+    let now = 0;
+    // There is time for only one step of the physics in each frame.
+    const clock = slow ? vi.spyOn(performance, 'now').mockImplementation(() => (now += 20)) : undefined;
+    for (let i = 0; i < STRIKES; i++) bomb.strike();
+    run(1);
+    if (moved) bomb.place({ ...SPOT, x: -SPOT.x });
+    run(2.5);
+    clock?.mockRestore();
+    return pieces();
+  };
+  const usual = blow(false);
+  expect(usual.length).toBeGreaterThan(5);
+  expect(blow(true)).toEqual(usual);
+  expect(blow(false, true)).not.toEqual(usual);
+});
+
+test('showing the same number again changes nothing', () => {
+  const [once, often] = [setUp(), setUp()];
+  for (let strikes = 1; strikes <= STRIKES; strikes++) {
+    for (const { bomb } of [once, often]) bomb.strike();
+    for (let i = 0; i < 90; i++) {
+      once.run(1 / 30);
+      often.bomb.show(strikes);
+      often.run(1 / 30);
+      expect(often.reach()).toBe(once.reach());
+    }
+  }
+  expect(once.pieces().length).toBeGreaterThan(5);
+  expect(often.pieces()).toEqual(once.pieces());
+});
+
+test('a second wreck is made of what is there then, and nothing is left of the first', () => {
+  const { bomb, run, pieces, table, card, cards, unused, wreck, strewn } = setUp();
+  cards.scale.setScalar(0.5);
+  unused.add(new Mesh(card.geometry, card.material));
+  const freed = vi.fn();
+  /** Half the width of the tabletop that the pieces are made of. */
+  const madeOf = (): number => {
+    const top = wreck.children.find((child) => child instanceof SkinnedMesh)!;
+    top.geometry.computeBoundingBox();
+    return top.geometry.boundingBox!.max.x;
+  };
+  for (let round = 0; round < 2; round++) {
+    bomb.show(STRIKES);
+    for (let i = 0; i < 1000 && !pieces().length; i++) run(1 / 30);
+    // The card and the bomb's collar.
+    expect(strewn().length).toBe(2);
+    expect(strewn().some(({ scale }) => scale.x === 0.5)).toBe(true);
+    expect(bomb.group.children[0]!.visible).toBe(false);
+    for (const copy of strewn()) copy.addEventListener('dispose' as never, freed);
+    expect(madeOf()).toBeCloseTo(round ? 8 : 4);
+    const lying = pieces();
+    bomb.place({ ...SPOT, x: 0 });
+    run(0.2);
+    expect(pieces()).toEqual(lying);
+
+    bomb.show(0);
+    run(0.2);
+    expect(freed).toHaveBeenCalledTimes((round + 1) * 2);
+    expect(unused.visible).toBe(false);
+    // The table grows.
+    table[0]!.scale.x = 2;
+    bomb.place(SPOT);
+    run(0.2);
+    // It is broken anew right away, and not at the third wrong card, when there is much else to do.
+    expect(madeOf()).toBeCloseTo(8);
+  }
+});
+
+test('after a reconnect, the table is gone at once, and the same wreck follows', () => {
+  const [watched, back] = [setUp(), setUp()];
+  for (let i = 0; i < STRIKES; i++) watched.bomb.strike();
+  watched.run(12);
+  back.bomb.show(STRIKES);
+  for (let i = 0; i < 1000 && !back.pieces().length; i++) {
+    back.run(1 / 30);
+    expect(back.bomb.exploded).toBe(true);
+    expect([back.gone(), back.dark(), back.bomb.shake.length()]).toEqual([true, 0, 0]);
+  }
+  expect(back.pieces()).toEqual(watched.pieces());
+  back.run(1);
+  expect(back.pieces()).toEqual(watched.pieces());
+
+  // Starting again before the wreck is ready brings everything back too.
+  back.bomb.show(0);
+  back.run(0.1);
+  let now = 0;
+  const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 20));
+  back.bomb.show(STRIKES);
+  back.run(1 / 30);
+  expect([back.gone(), back.pieces().length]).toEqual([true, 0]);
+  clock.mockRestore();
+  back.bomb.show(0);
+  back.run(0.1);
+  expect(back.whole()).toBe(true);
+});
+
+test('with reduced motion, nothing shakes or flies: the wreck is just there when the picture comes back', () => {
+  const [normal, calm] = [setUp(), setUp(true)];
+  for (const { bomb } of [normal, calm]) for (let i = 0; i < STRIKES; i++) bomb.strike();
+  let shaken = 0;
+  let wreck: Vector3[] = [];
+  for (let i = 0; i < 1000 && (!wreck.length || calm.dark()); i++) {
+    normal.run(1 / 30);
+    calm.run(1 / 30);
+    shaken = Math.max(shaken, normal.bomb.shake.length());
+    expect(normal.dark()).toBe(0);
+    expect(calm.bomb.shake.length()).toBe(0);
+    if (!calm.pieces().length) {
+      // The change happens in the dark.
+      if (calm.gone()) expect(calm.dark()).toBeGreaterThan(0.9);
+      continue;
+    }
+    if (!wreck.length) {
+      wreck = calm.pieces();
+      expect(calm.dark()).toBeGreaterThan(0.9);
+    }
+    expect(calm.pieces()).toEqual(wreck);
+  }
+  expect(shaken).toBeGreaterThan(0.05);
+  expect(wreck.length).toBeGreaterThan(5);
+});
+
+test('only so many loose things fly, and flat or hidden ones do no harm', () => {
+  const { bomb, run, cards, card, strewn } = setUp();
+  cards.add(new Mesh(new PlaneGeometry(1, 1), card.material));
+  const hidden = card.clone();
+  hidden.scale.setScalar(0);
+  cards.add(hidden);
+  const pile = new InstancedMesh(card.geometry, card.material as MeshStandardNodeMaterial, 500);
+  for (let i = 0; i < 500; i++) pile.setMatrixAt(i, new Matrix4().makeTranslation(-3, 0.9 + i * 0.01, 0));
+  // Even if the pile comes first, single cards go before it.
+  cards.add(pile);
+  cards.children.reverse();
+  for (let i = 0; i < STRIKES; i++) bomb.strike();
+  run(2);
+  expect(strewn().filter((copy) => !(copy instanceof InstancedMesh) && copy.visible).length).toBe(2);
+  let flying = 0;
+  bomb.group.traverseVisible((object) => {
+    if (!(object instanceof InstancedMesh) || object.count !== 500) return;
+    for (let i = 0; i < 500; i++) {
+      const matrix = new Matrix4();
+      object.getMatrixAt(i, matrix);
+      expect(matrix.elements.every(Number.isFinite)).toBe(true);
+      if (matrix.elements[0] || matrix.elements[1] || matrix.elements[2]) flying++;
+    }
+  });
+  expect(flying).toBeGreaterThan(40);
+  expect(flying).toBeLessThan(60);
+
+  const freed = vi.fn();
+  const flown = strewn().find((copy) => copy instanceof InstancedMesh) as InstancedMesh;
+  flown.instanceMatrix.addEventListener('dispose' as never, freed);
+  bomb.show(0);
+  expect(freed).toHaveBeenCalled();
 });
