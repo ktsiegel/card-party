@@ -5,6 +5,7 @@ import {
   Group,
   InstancedMesh,
   Matrix4,
+  type Mesh,
   MeshBasicNodeMaterial,
   MeshStandardNodeMaterial,
   PlaneGeometry,
@@ -27,6 +28,8 @@ export interface TablePieces {
   group: Group;
   /** Draws everything anew. Call it whenever the game or the layout has changed. */
   show(game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] }, layout: Layout): void;
+  /** The top card of the stack that a played card is on, by the played card's order in the deck. */
+  find(order: number): Mesh | undefined;
   /** Frees its graphics memory, but not that of `cards`. Take the group out of the scene first. */
   dispose(): void;
 }
@@ -131,9 +134,11 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   const number = makeNumber();
   const group = new Group();
   group.add(...tops, covered, empty, shadows, number.sprite);
+  let stacks: readonly (readonly number[])[] = [];
   return {
     group,
     show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout) {
+      stacks = playStacks;
       const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
       const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
       const mark = (used: boolean, x: number, z: number, size: number) => flat[used ? 'used' : 'empty'].push(lie(x, 0.004, z, size));
@@ -155,6 +160,7 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
       // The digits are 72 of the picture's 160 pixels tall.
       number.sprite.scale.set((DIGITS * layout.card * 192) / 72, (DIGITS * layout.card * 160) / 72, 1);
     },
+    find: (order) => tops[stacks.findIndex((stack) => stack.includes(order))],
     dispose() {
       for (const part of [covered, empty, outline, pale, shadows, shadows.geometry, dark, number.sprite.material.map!, number.sprite.material]) part.dispose();
     },
