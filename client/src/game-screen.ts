@@ -73,7 +73,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const [turns, clues] = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')];
   const panels = [discards, clues, turns, giving];
   /** Where the panel for giving a clue was on your last turn. */
-  let asked: DOMRect | undefined;
+  let asked: { left: number; top: number; right: number; bottom: number } | undefined;
 
   // Each adds a step to the frame, in this order: the camera, the animals, what moves, then the bomb below.
   const table = makeTableView(scene);
@@ -175,7 +175,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky });
     // The panels change with every turn, but the moon stays: it keeps clear of the most room
     // that the sides take, and of giving a clue.
-    if (!giving.hidden && !giving.querySelector('details')!.hidden) asked = giving.getBoundingClientRect();
+    if (!giving.hidden && !giving.querySelector('details')!.hidden) {
+      // Also what is above it, where the turns are when someone opens them on a phone.
+      const { left, right, bottom } = giving.getBoundingClientRect();
+      asked = { left, right, bottom, top: discards.getBoundingClientRect().top };
+    }
     const height = parseFloat(getComputedStyle(discards).maxHeight);
     const sides = [discards, clues].map((panel) => {
       const { left, top, right } = panel.getBoundingClientRect();

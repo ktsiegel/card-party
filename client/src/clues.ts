@@ -65,6 +65,8 @@ export function showClues(
       if (listed === undefined) {
         whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
       }
+      // What is below the list stays where it is while someone passes over the cards.
+      if (listed === undefined) panel.style.minHeight = `${panel.offsetHeight}px`;
       panel.open = true;
     }
     let [touching, count] = [0, 0];
@@ -86,6 +88,7 @@ export function showClues(
     if (card !== listed) {
       if (card === undefined) {
         panel.open = whole.open;
+        panel.style.minHeight = '';
       }
       panel.scrollTop = card !== undefined ? 0 : whole.atNewest ? panel.scrollHeight : whole.top;
       listed = card;
@@ -162,7 +165,10 @@ export function showClues(
       change(target);
     }
   }
-  const hold = (target: Target) => change(undefined, target);
+  const hold = (target: Target) => {
+    change(undefined, target);
+    discards.querySelector('.clued, .picked')?.scrollIntoView({ block: 'nearest' });
+  };
 
   addEventListener('pointermove', (event) => {
     if (event.pointerType === 'mouse') {

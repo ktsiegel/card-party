@@ -21,7 +21,9 @@ class FakeElement {
   clientHeight = 100;
   value = '';
   readonly dataset: Record<string, string> = {};
-  readonly style = {};
+  offsetHeight = 90;
+  readonly style = { minHeight: '' };
+  readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
   readonly classList = { toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)) };
   readonly attributes = new Map<string, string>();
@@ -61,7 +63,7 @@ class FakeElement {
     this.listeners.set(name, listener);
   }
   matches(selector: string): boolean {
-    return selector === this.tag || selector === ':focus-visible';
+    return selector === this.tag || selector === ':focus-visible' || selector.split(', ').some((name) => this.classes.has(name.slice(1)));
   }
   closest(selector: string): FakeElement | undefined {
     return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.order)) ? this : this.parent?.closest(selector);
@@ -190,6 +192,8 @@ function check(list: unknown, { row, mouse, pointed, marked, pick, inSight, stat
     pick(order);
     expect(pointed()).toEqual([[order], 'picked']);
     expect(marked('picked')).toEqual(discarded.filter((other) => other === order));
+    // A discard that is marked is in sight.
+    for (const face of discards.querySelectorAll('.picked')) expect(face.scrollIntoView).toHaveBeenCalled();
     expect([inSight(), inSight('touches')]).toEqual([inHand, own]);
     expect(status()).toBe(inHand.length ? `Clues that touched this card: ${own.length} of ${inHand.length}` : 'No clues while this card was in hand');
   }
@@ -325,7 +329,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
-    expect([panel.open, panel.scrollTop]).toEqual([true, 0]);
+    expect([panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([true, 0, '90px']); // The turns below it stay in place.
     panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
     vi.advanceTimersByTime(200);
     expect(inSight().length).toBeLessThan(all.length);
@@ -334,7 +338,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     vi.advanceTimersByTime(100);
     mouse('pointermove', canvas); // Still moving, off the cards.
     vi.advanceTimersByTime(60);
-    expect([inSight(), panel.open, panel.scrollTop]).toEqual([all, wasOpen, 120]);
+    expect([inSight(), panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([all, wasOpen, 120, '']);
   }
   // The heading does the same for a card that was tapped.
   pointer.at.mockReturnValueOnce(3);

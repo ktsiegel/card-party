@@ -1300,6 +1300,9 @@ body {
     --card: 1.4rem;
     padding: 0.3rem 0.5rem;
   }
+  #discards.many {
+    --card: 1.2rem;
+  }
   /* Clear of the end of the game, on a phone held sideways. */
   #clues-left div {
     gap: 0.15rem;
@@ -1308,8 +1311,24 @@ body {
     width: 0.45rem;
   }
   /* Leaves room for a card's clues, until another tap brings the whole list back. */
-  #clues[open]:has(.one) summary {
+  #clues[open]:has(.one) {
+    max-height: var(--side);
+  }
+  #clues[open]:has(.one) summary,
+  #clues[open]:has(.one) + #turns {
     display: none;
+  }
+  /* A finger may land up to 44 pixels from the top. */
+  #turns:not([open]) {
+    overflow: visible;
+  }
+  #turns:not([open]) summary {
+    border-radius: inherit;
+  }
+  #turns:not([open]) summary::before {
+    position: absolute;
+    inset: 0 0 -1.05rem;
+    content: '';
   }
 }
 /* In small windows, rows this high would leave room for only one or two. */
@@ -1343,7 +1362,7 @@ body {
   }
 }
 /* The discards and the clue history side by side, above giving a clue. */
-@media (max-width: 780px) and (min-height: 501px) {
+@media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
   /* Above the clues left. */
   #moves {
     right: 0.75rem;
@@ -1384,7 +1403,7 @@ body {
   }
 }
 /* A phone held sideways, or as low. */
-@media (max-height: 500px), (max-width: 1150px) and (orientation: landscape) {
+@media (min-width: 461px) and (max-height: 500px), (min-width: 461px) and (max-width: 1150px) and (orientation: landscape) {
   #giving:has(details[open]:not([hidden])) {
     padding: 0.2rem 0.4rem;
   }
@@ -1617,7 +1636,7 @@ body {
   pointer-events: none;
 }
 /* Above the moves. */
-@media (max-width: 780px) and (min-height: 501px) {
+@media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
   #whole-table,
   #pinch-hint {
     bottom: 7.5rem;
@@ -1629,7 +1648,7 @@ body {
   }
 }
 /* A phone held sideways. */
-@media (max-height: 500px) {
+@media (min-width: 461px) and (max-height: 500px) {
   #panels {
     top: 0.5rem;
   }

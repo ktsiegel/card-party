@@ -71,8 +71,10 @@ const panels: Record<string, Pick<HTMLElement, 'hidden'> & { querySelector?: () 
   '#discards': Object.assign(discards, { getBoundingClientRect: () => at(0, 60) }),
   '#clues': Object.assign(clues, { getBoundingClientRect: () => at(800, 60) }),
   '#turns': Object.assign(turns, { getBoundingClientRect: () => at(800, 90) }),
-  '#giving': { hidden: true, querySelector: () => details, getBoundingClientRect: () => at(400, details.hidden ? 50 : 150) },
+  '#giving': { hidden: true, querySelector: () => details, getBoundingClientRect: () => ({ ...at(400, details.hidden ? 50 : 150), top }) },
 };
+/** Of giving a clue. The turns push it down on a phone. */
+let top = 16;
 const settle = vi.fn();
 /** Says that a panel has another size. */
 let resize: () => void;
@@ -278,6 +280,9 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
   expect(seen(true)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 50)], expect.objectContaining({ panels: longest })]);
   const moon = expect.objectContaining({ panels: [...longest, at(400, 150)] });
   expect(seen(false)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 150)], moon]);
+  top = 90;
+  expect(seen(false)[1]).toEqual(moon); // What is above it is covered as well.
+  top = 16;
   expect(seen(true)[1]).toEqual(moon); // It doesn't move with the turns.
   window.dispatchEvent(new Event('resize'));
   step(0);
