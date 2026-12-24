@@ -20,6 +20,12 @@
         <ol></ol>
       </details>
     </div>
+    <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
+    <div id="card-actions" role="group" hidden>
+      <p id="swapped"></p>
+      <button type="button" aria-describedby="swapped">Play</button>
+      <button type="button" aria-describedby="swapped">Discard <small></small></button>
+    </div>
     <dialog id="ending" aria-labelledby="ending-how" aria-describedby="ending-score ending-note">
       <h2 id="ending-how" tabindex="-1" autofocus></h2>
       <p id="ending-score"><b></b><span></span></p>

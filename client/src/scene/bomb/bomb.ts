@@ -30,7 +30,7 @@ export interface Bomb {
   /** Stands it on the table. Call it before the first frame, and once after the table or this spot has changed. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
   place(spot: { x: number; z: number; size: number }): void;
   /**
-   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once the card has come
+   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once all cards have come
    * to rest, as everything flies from where it lies then.
    */
   strike(): void;
