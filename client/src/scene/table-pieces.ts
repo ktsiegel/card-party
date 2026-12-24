@@ -25,8 +25,15 @@ import { ON_TABLE, seededRandom, UNREFLECTED } from './shared';
 /** The stacks and the draw pile of one game. */
 export interface TablePieces {
   group: Group;
-  /** Draws everything anew. Call it whenever the game or the layout has changed. */
-  show(game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] }, layout: Layout): void;
+  /**
+   * Draws everything anew. Call it whenever the game or the layout has changed. Cards in `leaving`, which are still on
+   * their way from a hand, aren't on their stacks yet. So call it after `show` of the hands, and when a card has landed.
+   */
+  show(
+    game: { state: Pick<Game['state'], 'playStacks' | 'cardsRemainingInTheDeck'>; shown: Game['shown'] },
+    layout: Layout,
+    leaving?: Pick<ReadonlySet<number>, 'has'>,
+  ): void;
   /** Frees its graphics memory, but not that of `cards`. Take the group out of the scene first. */
   dispose(): void;
 }
@@ -133,14 +140,14 @@ export function makeTablePieces(variant: Variant, cards: Cards): TablePieces {
   group.add(...tops, covered, empty, shadows, number.sprite);
   return {
     group,
-    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout) {
+    show({ state: { playStacks, cardsRemainingInTheDeck: left }, shown }, layout, leaving) {
       const under = Array.from({ length: left }, (_, i) => onPile(layout, i + 1));
       const flat: Record<'empty' | 'used', Matrix4[]> = { empty: [], used: [] };
       const mark = (used: boolean, x: number, z: number, size: number) => flat[used ? 'used' : 'empty'].push(lie(x, 0.004, z, size));
       const { x, z } = layout.pile;
       mark(left > 0, x, z, layout.card);
       tops.forEach((top, suit) => {
-        const stack = playStacks[suit]!;
+        const stack = playStacks[suit]!.filter((order) => !leaving?.has(order));
         for (let i = 1; i < stack.length; i++) under.push(onStack(layout, variant, suit, i));
         onStack(layout, variant, suit, Math.max(1, stack.length)).decompose(top.position, top.quaternion, top.scale);
         mark(stack.length > 0, top.position.x, top.position.z, top.scale.x);
