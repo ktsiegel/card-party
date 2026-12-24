@@ -1,9 +1,9 @@
-import { getVariantByRecipe, isCardTouchedByClueRank, type KnownCardIdentity, START_CARD_RANK, type SuitIndex } from '@hanabi-live/game';
-import { expect, test } from 'vitest';
+import { getVariantByRecipe, isCardTouchedByClueColor, isCardTouchedByClueRank, type KnownCardIdentity, START_CARD_RANK, type SuitIndex } from '@hanabi-live/game';
+import { expect, test, vi } from 'vitest';
 import curated from '../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
 import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
-import { marksOf } from './card-marks.ts';
-import { CLUE_COLORS } from './suits.ts';
+import { drawMarks, marksOf } from './card-marks.ts';
+import { CLUE_COLORS, suitLook } from './suits.ts';
 
 /** What the marks on a card say, in short. */
 function read(recipe: string, suitIndex: number, rank: number): string {
@@ -58,19 +58,46 @@ test('the marks of the other variants', () => {
   expect(row('peach-gold-magenta-lime-jade-cyan', 4)).toEqual(Array(5).fill('[Yellow,Blue]'));
 });
 
-test('no card of any variant leaves out that a clue touches it in an unusual way', () => {
+test('the marks agree with the rules on every clue and every card of every variant', () => {
+  const plain = getVariantByRecipe('r-y-g-b-p');
+  expect(CLUE_COLORS).toEqual(Object.fromEntries(plain.suits.map(({ name }, i) => [name, suitLook(plain, i)])));
   for (const recipe of curated.flatMap((group) => group.recipes)) {
     const variant = getVariantByRecipe(recipe);
     variant.suits.forEach((suit, suitIndex) => {
       for (const rank of variant.ranks) {
         const { colors, numbers } = marksOf(variant, { suitIndex: suitIndex as SuitIndex, rank });
-        for (const color of colors ?? []) expect(CLUE_COLORS[color], `${recipe} ${color}`).toBeDefined();
+        const card = `${recipe} ${suit.name} ${rank}`;
+        for (const color of colors ?? []) expect(CLUE_COLORS[color], card).toBeDefined();
+        for (const said of variant.colorCluesTouchNothing ? [] : variant.clueColors) {
+          const touched = isCardTouchedByClueColor(variant, said, suit, rank);
+          expect((colors ?? suit.clueColors.map(({ name }) => name)).includes(said.name), card).toBe(touched);
+        }
         if (variant.oddsAndEvens || variant.rankCluesTouchNothing) continue;
         for (const said of variant.clueRanks) {
           const touched = isCardTouchedByClueRank(variant, said, suitIndex as SuitIndex, suit, rank);
-          expect((numbers ?? [rank]).includes(said), `${recipe} ${suit.name} ${rank}`).toBe(touched);
+          expect((numbers ?? [rank]).includes(said), card).toBe(touched);
         }
       }
     });
   }
+});
+
+test('the marks are drawn as they read', () => {
+  vi.stubGlobal('Path2D', class { constructor(readonly path?: string) {} roundRect() {} });
+  /** The texts on a card, and the paths of its symbols. */
+  const draw = (recipe: string, suitIndex: number, rank: number) => {
+    const [texts, paths]: [string[], string[]] = [[], []];
+    const calls = { fillText: (text: string) => texts.push(text), fill: (shape?: { path?: string }) => shape?.path && paths.push(shape.path) };
+    const context = new Proxy(calls, { get: (_, name) => calls[name as 'fill'] ?? (() => {}), set: () => true });
+    drawMarks(context as unknown as CanvasRenderingContext2D, marksOf(getVariantByRecipe(recipe), { suitIndex, rank } as KnownCardIdentity));
+    return { texts, paths };
+  };
+  expect(draw('r-y-g-b-pi', 4, 2).texts).toEqual(['1-5']);
+  expect(draw('r-y-g-b-p_1pi', 0, 1).texts).toEqual(['2-5']);
+  expect(draw('r-y-g-b-p_1de', 0, 1).texts).toEqual(['“2”']);
+  expect(draw('r-y-g-b-br', 4, 2).texts).toEqual(['#']);
+  expect(draw('r-y-g-b-p-bk', 5, 2).texts).toEqual(['×1']);
+  // An arrow each way, and one down.
+  expect(new Set(draw('r-y-g-b-or', 4, 2).paths).size).toBe(2);
+  expect(draw('r-y-g-b-p.rev', 4, 2).paths).toHaveLength(1);
 });

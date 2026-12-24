@@ -1,6 +1,6 @@
 // How each suit looks. Its symbol tells it apart from the others of its variant without its color.
 
-import type { Variant } from '@hanabi-live/game';
+import type { Suit, Variant } from '@hanabi-live/game';
 
 /**
  * SVG paths centered on 0, about 125 units across, with holes by the even-odd rule. The first five are
@@ -213,15 +213,10 @@ const green = look('green', PALM, [GREEN]);
 const blue = look('blue', RINGS, [BLUE]);
 const purple = look('purple', PEONY, [PURPLE]);
 
-function dual(a: SuitLook, b: SuitLook, more?: More): SuitLook {
-  const both = (of: 'symbols' | 'colors' | 'hearts') => [...a[of], ...b[of]];
-  return { symbols: both('symbols'), colors: both('colors'), hearts: both('hearts'), firework: DOUBLE, sky: NIGHT, ...more };
-}
-
 /** By the name of a color that players can clue. */
 export const CLUE_COLORS: Record<string, SuitLook> = { Red: red, Yellow: yellow, Green: green, Blue: blue, Purple: purple };
 
-/** Every suit of the curated variants, by hanabi-live's ID for it. */
+/** Every suit of the curated variants, by hanabi-live's ID for it, except those of two colors. */
 const LOOKS: Record<string, SuitLook> = {
   r: red,
   y: yellow,
@@ -256,30 +251,26 @@ const LOOKS: Record<string, SuitLook> = {
   iceea: shared('snowflake', ['#dcefff', '#ffffff'], { sky: BRIGHT }),
   aquaea: shared('drop', ['#5aa8ff', '#e6f8ff']),
   oceanea: shared('wave', ['#1d3f9a', '#7fa4ff'], { sky: DEEP, ink: PALE_BLUE }),
-
-  peach: dual(red, yellow),
-  tangerine: dual(red, yellow),
-  gold: dual(red, green),
-  // Pink, as its name says. The rest shows the two colors that touch it.
-  magenta: dual(red, blue, { sky: ['#ff7fdc', '#c03aa4', '#74207c', '#2c0f4c', '#12062e'], ink: ['#ff9be8', '#ff35d0'] }),
-  violet: dual(red, blue),
-  cardinal: dual(red, purple),
-  lime: dual(yellow, green),
-  jungle: dual(yellow, green),
-  jade: dual(yellow, blue),
-  cyan: dual(green, blue),
-  indigo: dual(blue, purple),
 };
 
-export function suitLook({ suits }: Variant, suitIndex: number): SuitLook {
-  // The dark version of a suit has ".dark" after its ID.
-  const [id, dark] = suits[suitIndex]!.id.split('.') as [string, string?];
-  const found = LOOKS[id]!;
-  if (dark) return { ...found, sky: DARKEST };
-  if (found.symbols.length === 1) return found;
-  const [first, second] = suits.filter((suit) => LOOKS[suit.id]!.symbols.join() === found.symbols.join());
+/** Pink, as its name says. The rest of its look shows the two colors that touch it. */
+const MAGENTA = { sky: ['#ff7fdc', '#c03aa4', '#74207c', '#2c0f4c', '#12062e'], ink: ['#ff9be8', '#ff35d0'] };
+
+function dualLook(suits: Variant['suits'], { id, clueColors }: Suit): SuitLook {
+  const both = (of: 'symbols' | 'colors' | 'hearts') => clueColors.flatMap(({ name }) => CLUE_COLORS[name]![of]);
+  const found = { symbols: both('symbols'), colors: both('colors'), hearts: both('hearts'), firework: DOUBLE, sky: NIGHT, ...(id === 'magenta' && MAGENTA) };
+  const names = (colors: Suit['clueColors']) => colors.map(({ name }) => name).join();
+  const [first, second] = suits.filter((suit) => names(suit.clueColors) === names(clueColors));
   if (!second) return found;
   // Of two suits with the same colors, the first is by day and the second by night.
   const twin = first!.id === id ? 'sun' : 'moon';
   return { ...found, twin, symbols: [...found.symbols, SYMBOLS[twin]], sky: twin === 'moon' ? DEEP : id === 'magenta' ? PINK_DAY : DAY };
+}
+
+export function suitLook({ suits }: Variant, suitIndex: number): SuitLook {
+  const suit = suits[suitIndex]!;
+  if (suit.clueColors.length === 2) return dualLook(suits, suit);
+  // The dark version of a suit has ".dark" after its ID.
+  const [id, dark] = suit.id.split('.') as [string, string?];
+  return dark ? { ...LOOKS[id]!, sky: DARKEST } : LOOKS[id]!;
 }
