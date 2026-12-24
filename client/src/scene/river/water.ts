@@ -1,5 +1,5 @@
-import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry } from 'three/webgpu';
-import { cameraPosition, exp, mix, normalize, positionWorld, screenUV, smoothstep, vec2, vec3 } from 'three/tsl';
+import { Mesh, MeshBasicNodeMaterial, type PerspectiveCamera, PlaneGeometry, Vector3 } from 'three/webgpu';
+import { cameraPosition, exp, mix, normalize, positionWorld, screenUV, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { makeMirror, makeOutlook } from '../mirror';
 import type { Quality } from '../quality';
 import { flash, type Float, noise, time, tint, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
@@ -18,18 +18,22 @@ const TAPS = [
 
 export interface Water {
   mesh: Mesh;
+  /** What floats in it: x, z and radius. What isn't there is far off. */
+  floats: { value: Vector3 }[];
   setQuality(quality: Quality): void;
   /** Call before rendering, after the camera moves. */
   follow(camera: PerspectiveCamera): void;
 }
 
 /** The river, which mirrors the sky, the banks and all that floats on it. */
-export function makeWater(camera: PerspectiveCamera): Water {
+export function makeWater(camera: PerspectiveCamera, most: number): Water {
   const mirror = makeMirror(camera, RIVER, 0);
-  // The animals and cards are left out: the raft hides what the river would show of them.
+  // The animals and cards are left out: the raft and the tubes hide what the river would show of them.
   mirror.camera.layers.disable(UNREFLECTED);
 
   const { horizon, perRadian, aspect, follow } = makeOutlook(mirror);
+
+  const floats = Array.from({ length: most }, () => uniform(new Vector3()));
 
   const at = positionWorld.xz;
   const toCamera = cameraPosition.sub(positionWorld);
@@ -46,12 +50,18 @@ export function makeWater(camera: PerspectiveCamera): Water {
   const strands = noise(vec2(stream.x.mul(0.085), stream.y.mul(0.017)).add(swell.mul(0.08))).a;
   const lively = smoothstep(0.34, 0.64, strands).mul(0.75).add(0.35);
 
-  // Rings spread from the raft, which rocks on the water.
+  // Rings spread from the raft and the tubes, which rock on the water.
   const ringsOf = (away: Float): Float => away.mul(8.5).sub(time.mul(2.6)).sin().mul(exp(away.mul(-1.9))).mul(smoothstep(0, 0.12, away));
   const raftAway = fromRaft(at).add(ripples.x.add(swell.y.mul(2)).mul(0.2));
-  const rings = ringsOf(fromLogs(at).add(ripples.x.add(swell.y).mul(0.1)).max(0)).mul(whole);
-  const contact = mix(1, smoothstep(-0.6, 1.3, raftAway).mul(0.45).add(0.55), whole);
-  const lap = smoothstep(0.09, 0.01, fromLogs(at).add(chop.x.mul(0.04))).mul(whole);
+  let rings = ringsOf(fromLogs(at).add(ripples.x.add(swell.y).mul(0.1)).max(0)).mul(whole);
+  let contact = mix(1, smoothstep(-0.6, 1.3, raftAway).mul(0.45).add(0.55), whole);
+  let lap = smoothstep(0.09, 0.01, fromLogs(at).add(chop.x.mul(0.04))).mul(whole);
+  for (const each of floats) {
+    const away = at.sub(each.xy).length().sub(each.z);
+    rings = rings.add(ringsOf(away.max(0)).mul(1.1));
+    contact = contact.mul(smoothstep(-0.05, 0.5, away).mul(0.5).add(0.5));
+    lap = lap.max(smoothstep(0.12, 0, away.abs().add(ripples.x.mul(0.05))));
+  }
 
   const slope = swell.mul(0.26).add(ripples.mul(0.55)).add(chop.mul(0.3)).mul(0.08).mul(lively).add(vec2(rings.mul(0.015), rings.mul(0.05)));
   // At a shallow angle a wave moves a reflection far up or down but only slightly sideways.
@@ -104,6 +114,7 @@ export function makeWater(camera: PerspectiveCamera): Water {
 
   return {
     mesh,
+    floats,
     setQuality: mirror.setQuality,
     follow,
   };
