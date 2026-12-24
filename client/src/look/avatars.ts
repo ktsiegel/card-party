@@ -432,6 +432,8 @@ interface Animal {
   manner: Manner;
   /** How far round its head it scratches, if its ears are in the way of the usual place. */
   itch?: number;
+  /** How far above its eyes it clasps its hooves in a sob, with its arms over them. Dark and round, hooves on them would look like empty eyes. */
+  brow?: number;
   /** Its own way to do some of the actions. */
   moves?: Partial<Record<ActionId, Action>>;
 }
@@ -769,6 +771,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         { part: limb({ color: cream }, [[0, 0.22, -0.34], [0, 0.32, -0.48], [0, 0.42, -0.5]], [0.08, 0.09, 0.04]), on: 'hips', pivot: [0, 0.22, -0.34], tip: [0, 0.42, -0.5], twitch: 0.5 },
       ],
       itch: 1.2,
+      brow: 0.08,
       // Light on its hooves, prancing.
       manner: { pace: 1.05, bounce: 1, hop: 0.8, weight: 0.7, step: 0.09 },
     };
@@ -983,6 +986,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         ...ears(ear, [0.48, 1.54, -0.12], [0.9, 1.4, -0.25], -0.25),
         { part: tail, on: 'hips', pivot: [0, 0.16, -0.42], tip: [0, 0.14, -0.66], twitch: 0.5 },
       ],
+      brow: 0.1,
       // Springy, and soft all through.
       manner: { pace: 1.05, bounce: 1.25, hop: 0.9, weight: 1.1, waddle: 0.04, jiggle: 0.8 },
     };
@@ -1341,7 +1345,7 @@ function makeTear(): BufferGeometry {
 
 export function makeAvatar(name: AvatarName): Avatar {
   const animal = ANIMALS[name]();
-  const { bodyClay, headClay, eye, manner } = animal;
+  const { bodyClay, headClay, eye, manner, brow } = animal;
   const moves = { ...MOVES, ...animal.moves };
   const shoulder = new Vector3(...animal.arm.shoulder);
   const hand = new Vector3(...animal.arm.hand);
@@ -1472,7 +1476,7 @@ export function makeAvatar(name: AvatarName): Avatar {
   /** Where hands touch the resting head, for the one at +x. They stroke it as they `lift`. */
   const stroke = (): number => MathUtils.clamp(now('lift'), -0.2, 0.08);
   const spots = {
-    face: () => headClay.touch(eye[0] * 0.78, eye[1] + 0.065 + stroke()),
+    face: () => headClay.touch(brow ? 0.03 : eye[0] * 0.78, eye[1] + (brow ?? 0.065) + stroke()),
     chin: () => headClay.hit(new Vector3(0.1, 0.55 + stroke(), 1.1), new Vector3(0, 0.62, -0.78)),
     // Beside the eyes, where a hand gets to without a longer arm, and shows from both the front and behind.
     side: () => headClay.touch(0, Math.min(eye[1], 1.6) + stroke(), animal.itch ?? 1.42),
@@ -1536,8 +1540,10 @@ export function makeAvatar(name: AvatarName): Avatar {
     }
   }
   const middleOfPaw = paw.reduce((sum, each) => sum.add(each), new Vector3()).divideScalar(paw.length);
+  /** How far the elbows are tucked in, for a sob. */
+  const tucked = (): number => MathUtils.clamp(-now('elbows'), 0, 1);
   /** Paws over eyes are a little larger, to cover them. */
-  const larger = (): number => 1 + 0.15 * MathUtils.clamp(-now('elbows'), 0, 1);
+  const larger = (): number => 1 + (brow ? 0 : 0.15) * tucked();
   /** Where an arm's bone has to be for the middle of its paw, as it lies now, to rest on a spot. */
   const against = (spot: Spot, { side, lying }: (typeof arms)[number]): Vector3 => {
     const point = spots[spot]();
@@ -1769,9 +1775,9 @@ export function makeAvatar(name: AvatarName): Avatar {
       hips.scale.set(jiggle, 1, jiggle);
       chest.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.014);
       const shrug = now('shrug');
-      head.position.set(-swing * 0.5, NECK[1] - CHEST[1] - 0.14 * shrug, 0.04 * shrug);
+      head.position.set(-swing * 0.5, NECK[1] - CHEST[1] - 0.14 * shrug - (brow ? 0.08 * tucked() : 0), 0.04 * shrug);
       head.rotation.set(
-        now('nod') + Math.sin(t * 0.6) * 0.015 * moving,
+        now('nod') + (brow ? 0.24 * tucked() : 0) + Math.sin(t * 0.6) * 0.015 * moving,
         now('turn') + Math.sin(t * 0.43) * 0.05 * moving,
         now('tilt') + tilt * 0.13 - now('turn') * 0.12 + swing * 0.6 - roll * 0.6,
       );
