@@ -159,6 +159,10 @@ impl Live {
     ) -> Result<(), Refused> {
         let code = seat.code();
         match message {
+            ClientMessage::LeaveRoom {} => {
+                self.rooms.leave(seat, now);
+                self.send_room(code, now);
+            }
             ClientMessage::ChooseAvatar { avatar } => {
                 self.rooms.choose_avatar(seat, avatar, now)?;
                 self.send_room(code, now);
@@ -346,7 +350,11 @@ mod tests {
         live.receive(&mut ben, &join, now);
 
         for _ in 0..QUEUE {
-            live.receive(&mut ana, r#"{"type":"chooseAvatar","avatar":"fox"}"#, now);
+            live.receive(
+                &mut ana,
+                r#"{"type":"chooseVariant","variant":"r-y-g-b-p"}"#,
+                now,
+            );
             while to_ana.try_recv().is_ok() {}
         }
         // Ben gets what was waiting, and then the end.

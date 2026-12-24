@@ -4,9 +4,9 @@
 //! one, so a code or a name alone never gives access to a seat.
 //!
 //! In the lobby, a player who disconnects still holds their seat for `HOLD`, for example while their
-//! phone reconnects. After that they can come back with their token, but a new player can take their
-//! name or, if the room is full, their place, anyone can take their avatar, and the game starts
-//! without them. After the start, every player is kept.
+//! phone reconnects. After that, their place looks open to the others. They can come back with their
+//! token, but a new player can take their name or, if the room is full, their place, anyone can swap
+//! avatars with them, and the game starts without them. After the start, every player is kept.
 //!
 //! Every start and restart shuffles the seats, because seat 0 always starts. So a seat number is only
 //! good until the next one: look it up from the `Connection` each time.
@@ -146,7 +146,8 @@ pub struct NewGame {
 #[derive(Clone)]
 struct Player {
     name: Name,
-    avatar: Option<Avatar>,
+    /// No two players in a room have the same one.
+    avatar: Avatar,
     token: TokenHash,
     /// `None` while they are disconnected.
     connection: Option<ConnectionId>,
@@ -191,6 +192,7 @@ impl<G> Room<G> {
             name: player.name.clone(),
             avatar: player.avatar,
             connected: player.connection.is_some(),
+            holds_seat: self.game.is_some() || player.holds_seat(now),
         };
         let recipe = self.variant.engine_variant().recipe.clone();
         ServerMessage::Room {
@@ -247,7 +249,7 @@ impl<G> Room<G> {
         players.sort_by_cached_key(|_| random_bytes::<8>());
         let seat = |player: &Player| SavedSeat {
             name: player.name.clone(),
-            avatar: player.avatar.expect("a start gives everyone an animal"),
+            avatar: player.avatar,
             token: player.token.clone(),
         };
         let state = deal(NewGame {
@@ -361,11 +363,15 @@ impl<G> Rooms<G> {
             room.players.remove(replaced.ok_or(ErrorCode::RoomFull)?);
         }
 
+        let mut avatars = AVATARS;
+        avatars.sort_by_cached_key(|_| random_bytes::<8>());
+        let is_free = |avatar: &Avatar| room.players.iter().all(|p| p.avatar != *avatar);
+        let avatar = avatars.into_iter().find(is_free);
         let token = random_token();
         self.last_connection += 1;
         room.players.push(Player {
             name,
-            avatar: None,
+            avatar: avatar.expect("there are more animals than seats"),
             token: TokenHash::new(&token),
             connection: Some(self.last_connection),
             left: now,
@@ -417,15 +423,14 @@ impl<G> Rooms<G> {
     ) -> Result<()> {
         let (room, seat) = self.seat_mut(connection)?;
         room.check_lobby()?;
-        let mut others = room.players.iter_mut().enumerate();
-        let holder = others.find(|(other, p)| *other != seat && p.avatar == Some(avatar));
-        if let Some((_, holder)) = holder {
-            if holder.holds_seat(now) {
+        let old = room.players[seat].avatar;
+        if let Some(holder) = room.players.iter_mut().find(|p| p.avatar == avatar) {
+            if avatar != old && holder.holds_seat(now) {
                 return Err(ErrorCode::AvatarTaken.into());
             }
-            holder.avatar = None;
+            holder.avatar = old;
         }
-        room.players[seat].avatar = Some(avatar);
+        room.players[seat].avatar = avatar;
         Ok(())
     }
 
@@ -454,13 +459,6 @@ impl<G> Rooms<G> {
         players.retain(|player| player.holds_seat(now));
         if players.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers.into());
-        }
-        let mut avatars = AVATARS;
-        avatars.sort_by_cached_key(|_| random_bytes::<8>());
-        for seat in 0..players.len() {
-            let free = |avatar: &Avatar| players.iter().all(|p| p.avatar != Some(*avatar));
-            let free = avatars.into_iter().find(free);
-            players[seat].avatar = players[seat].avatar.or(free);
         }
         room.deal(players, now, deal)?;
         Ok(())
@@ -553,7 +551,7 @@ impl<G> Rooms<G> {
                 let variant = CuratedVariant::find(&saved.variant).ok_or(damaged)?;
                 let players = saved.seats.iter().cloned().map(|seat| Player {
                     name: seat.name,
-                    avatar: Some(seat.avatar),
+                    avatar: seat.avatar,
                     token: seat.token,
                     connection: None,
                     left: now,
@@ -682,19 +680,21 @@ mod tests {
         Ok(names.collect())
     }
 
-    /// The players' names, with * after the connected ones, and the host's seat.
+    /// The players' names, with * after the connected ones, or "open", and the host's seat.
     fn lobby(rooms: &Test, connection: &Connection, now: Instant) -> (Vec<String>, usize) {
         let (room, seat) = rooms.room(connection).ok().unwrap();
         let message = room.message(seat, now);
         let ServerMessage::Room { players, host, .. } = message else {
             panic!("not a room message");
         };
-        let show =
-            |p: &RoomPlayer| format!("{}{}", p.name.as_str(), ["", "*"][p.connected as usize]);
+        let show = |p: &RoomPlayer| match p.holds_seat {
+            true => format!("{}{}", p.name.as_str(), ["", "*"][p.connected as usize]),
+            false => "open".to_owned(),
+        };
         (players.iter().map(show).collect(), host.index())
     }
 
-    fn avatars(rooms: &Test, connection: &Connection) -> Vec<Option<Avatar>> {
+    fn avatars(rooms: &Test, connection: &Connection) -> Vec<Avatar> {
         let players = &rooms.room(connection).ok().unwrap().0.players;
         players.iter().map(|player| player.avatar).collect()
     }
@@ -736,6 +736,13 @@ mod tests {
         }
     }
 
+    /// One that nobody in the room has.
+    fn free_avatar(rooms: &Test, connection: &Connection) -> Avatar {
+        let taken = avatars(rooms, connection);
+        let free = AVATARS.into_iter().find(|avatar| !taken.contains(avatar));
+        free.unwrap()
+    }
+
     #[test]
     fn players_who_left_the_lobby_hold_their_seat_for_a_minute() {
         let (mut rooms, now) = setup();
@@ -751,11 +758,18 @@ mod tests {
             error(join(&mut rooms, host.code(), "E", now)),
             Some(RoomFull.into())
         );
-        rooms.choose_avatar(&host, Avatar::Fox, now).unwrap();
+        // Everyone has their own animal from the start, and can change it.
         assert_eq!(
-            error(rooms.choose_avatar(&ana, Avatar::Fox, now)),
-            Some(AvatarTaken.into())
+            avatars(&rooms, &host).iter().collect::<HashSet<_>>().len(),
+            5
         );
+        let free = free_avatar(&rooms, &host);
+        for _ in 0..2 {
+            rooms.choose_avatar(&host, free, now).unwrap();
+            assert_eq!(avatars(&rooms, &host)[0], free);
+        }
+        let taken = rooms.choose_avatar(&ana, free, now);
+        assert_eq!(error(taken), Some(AvatarTaken.into()));
 
         // For a minute from when they drop, the host still holds everything.
         let now = now + HOLD;
@@ -764,23 +778,26 @@ mod tests {
         assert_eq!(lobby(&rooms, &ana, still_held).1, 0);
         let start = rooms.start(&ana, still_held, deal);
         assert_eq!(error(start), Some(HostOnly.into()));
-        let fox = rooms.choose_avatar(&ana, Avatar::Fox, still_held);
-        assert_eq!(error(fox), Some(AvatarTaken.into()));
+        let taken = rooms.choose_avatar(&ana, free, still_held);
+        assert_eq!(error(taken), Some(AvatarTaken.into()));
         for (player, expected) in [("Host", NameTaken), ("E", RoomFull)] {
             let joined = join(&mut rooms, host.code(), player, still_held);
             assert_eq!(error(joined), Some(expected.into()));
         }
 
-        // Then Ana is the host until they come back, and may take their animal.
+        // Then their place looks open. Until they come back, Ana is the host, and may take their animal.
         let now = now + HOLD;
         assert_eq!(
             lobby(&rooms, &ana, now),
-            (["Host", "Ana*", "B*", "C*", "D*"].map(Into::into).into(), 1)
+            (["open", "Ana*", "B*", "C*", "D*"].map(Into::into).into(), 1)
         );
-        rooms.choose_avatar(&ana, Avatar::Fox, now).unwrap();
-        assert_eq!(avatars(&rooms, &ana)[..2], [None, Some(Avatar::Fox)]);
+        let old = avatars(&rooms, &ana)[1];
+        rooms.choose_avatar(&ana, free, now).unwrap();
+        assert_eq!(avatars(&rooms, &ana)[..2], [old, free]);
         let (host, replaced) = rooms.reconnect(&host_token).ok().unwrap();
-        assert_eq!((lobby(&rooms, &ana, now).1, replaced), (0, None));
+        let everyone = ["Host*", "Ana*", "B*", "C*", "D*"].map(Into::into).into();
+        assert_eq!(lobby(&rooms, &ana, now), (everyone, 0));
+        assert_eq!(replaced, None);
 
         // A new player takes the place of one who is away, but not with that player's token.
         rooms.disconnect(&host, now);
@@ -796,7 +813,6 @@ mod tests {
             lobby(&rooms, &new_ana, now),
             (["B*", "C*", "D*", "E*", "ana*"].map(Into::into).into(), 0)
         );
-        assert_eq!(avatars(&rooms, &new_ana)[4], None);
         assert_eq!(
             error(rooms.reconnect(&ana_token)),
             Some(SeatNotFound.into())
@@ -884,7 +900,6 @@ mod tests {
             let (mut rooms, now) = setup();
             let (host, _) = create(&mut rooms, now);
             let away = join(&mut rooms, host.code(), "Away", now).ok().unwrap();
-            rooms.choose_avatar(&away, Avatar::Bear, now).unwrap();
             rooms.disconnect(&away, now);
             let now = now + HOLD;
             assert_eq!(
@@ -892,11 +907,12 @@ mod tests {
                 Some(NotEnoughPlayers.into())
             );
             let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
-            rooms.choose_avatar(&ana, Avatar::Penguin, now).unwrap();
+            let chosen = free_avatar(&rooms, &ana);
+            rooms.choose_avatar(&ana, chosen, now).unwrap();
             assert_eq!(error(rooms.start(&ana, now, deal)), Some(HostOnly.into()));
             let failed = rooms.start(&host, now, |_| Err(ServerError));
             assert_eq!(error(failed), Some(ServerError.into()));
-            assert_eq!(lobby(&rooms, &host, now).0, ["Host*", "Away", "Ana*"]);
+            assert_eq!(lobby(&rooms, &host, now).0, ["Host*", "open", "Ana*"]);
 
             // Ana's phone has just disconnected.
             rooms.disconnect(&ana, now);
@@ -905,9 +921,9 @@ mod tests {
             let seat = seat(&rooms, &host).unwrap().index();
             assert_eq!((names.len(), names[seat].as_str()), (2, "Host"));
             let avatars = avatars(&rooms, &host);
-            assert_eq!(avatars[1 - seat], Some(Avatar::Penguin));
+            assert_eq!(avatars[1 - seat], chosen);
             assert!(avatars[seat] != avatars[1 - seat]);
-            free_avatars.insert(avatars[seat].unwrap());
+            free_avatars.insert(avatars[seat]);
             assert_eq!(
                 error(rooms.start(&host, now, deal)),
                 Some(GameAlreadyStarted.into())
@@ -1092,11 +1108,9 @@ mod tests {
         let created = rooms.create(name("Host"), address(0), now, &store);
         let (host, token) = created.ok().unwrap();
         let mut tokens = vec![token];
-        for (player, avatar) in [("Ana", Avatar::Sheep), ("Ben", Avatar::Fox)] {
+        for player in ["Ana", "Ben"] {
             let joined = rooms.join(host.code.clone(), name(player), address(1), now);
-            let (connection, token) = joined.ok().unwrap();
-            rooms.choose_avatar(&connection, avatar, now).unwrap();
-            tokens.push(token);
+            tokens.push(joined.ok().unwrap().1);
         }
         let rainbow = Recipe::try_from("r-y-g-b-ra".to_owned()).unwrap();
         rooms.choose_variant(&host, &rainbow, now).unwrap();

@@ -1,5 +1,6 @@
 import './zod-setup';
 import { connect } from './connection';
+import { showLobby } from './lobby';
 import { makeNightWater } from './scene/night-water/night-water';
 import { startScene } from './scene/scene';
 import { makeTableView } from './scene/table-view';
@@ -7,7 +8,9 @@ import { startStage } from './stage';
 import { showStartScreen } from './start-screen';
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
-showStartScreen(connect(), document.querySelector<HTMLElement>('#start')!);
+const connection = connect();
+const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
+showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
 
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!);
 if (stage) {
