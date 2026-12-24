@@ -1,7 +1,7 @@
 import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
-import type { Frame } from '../setting';
+import type { Frame, Setting } from '../setting';
 import { flash } from '../shared';
 import { makeBomb, STRIKES } from './bomb';
 
@@ -19,7 +19,8 @@ function setUp(still = false) {
   const cards = new Group().add(card);
   const unused = new Group();
   unused.visible = false;
-  const bomb = makeBomb({ table, landing: { water: -0.6, deck: { left: -8, right: 8, back: -6, front: 11 }, posts: [] } }, { loose: [cards, unused], animals: () => [] });
+  const setting: Pick<Setting, 'table' | 'landing'> = { table, landing: { water: -0.6, deck: { left: -8, right: 8, back: -6, front: 11 }, posts: [] } };
+  const bomb = makeBomb(setting, { loose: [cards, unused], animals: () => [] });
   bomb.place(SPOT);
   const wreck = bomb.group.children.find((child) => child instanceof Group && !child.visible)!;
   const light = bomb.group.children.find((child) => child instanceof PointLight)!;
@@ -65,7 +66,7 @@ function setUp(still = false) {
     const veil = bomb.group.children.find(({ renderOrder }) => renderOrder === 100)!;
     return veil.visible ? (veil.userData.dark as { value: number }).value : 0;
   };
-  return { bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
+  return { setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
 test('each wrong card burns the fuse clearly shorter, and the third puts it out', () => {
@@ -385,4 +386,31 @@ test('the fire burns with the blast, with dust and splashes from what lands, and
   // It goes out, though everything has long come to rest.
   run(6);
   expect(swarms()).toEqual([]);
+});
+
+test('in another setting, it blows up the table there', () => {
+  const { setting, bomb, run, table, pieces, wreck } = setUp();
+  run(1);
+  const old = table[0]!;
+  const other = new Mesh(old.geometry, old.material);
+  setting.table = [other];
+  run(1);
+  expect([old.visible, other.visible]).toEqual([true, true]);
+  for (let i = 0; i < STRIKES; i++) bomb.strike();
+  run(3);
+  expect([bomb.exploded, old.visible, other.visible]).toEqual([true, true, false]);
+  const wrecks = () => bomb.group.children.filter((child) => child.getObjectByProperty('isSkinnedMesh', true));
+  const [there, ...rest] = wrecks();
+  expect([there!.visible, there === wreck, rest.length]).toEqual([true, false, 0]);
+
+  // Back to the first, for a new game.
+  setting.table = table;
+  bomb.show(0);
+  run(0.2);
+  expect([old.visible, other.visible, pieces().length]).toEqual([true, true, 0]);
+  expect(wrecks()).toEqual([wreck]);
+  for (let i = 0; i < STRIKES; i++) bomb.strike();
+  run(3);
+  expect([old.visible, other.visible]).toEqual([false, true]);
+  expect(pieces().length).toBeGreaterThan(5);
 });

@@ -64,7 +64,7 @@ class FakeElement {
     this.listeners.set(name, listener);
   }
   matches(selector: string): boolean {
-    return selector === this.tag || selector === ':focus-visible' || (selector === 'details[open]' && this.tag === 'details' && this.open);
+    return selector === this.tag || selector === ':focus-visible';
   }
   closest(selector: string): FakeElement | undefined {
     return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.order)) ? this : this.parent?.closest(selector);
@@ -140,7 +140,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   page = new Map();
   vi.stubGlobal('addEventListener', (name: string, listener: () => void) => page.set(name, listener));
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('devicePixelRatio', 2);
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
@@ -344,30 +343,6 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
   mouse('click', canvas, 'touch');
   mouse('click', summary, 'touch');
   expect([inSight(), panel.open]).toEqual([all, false]);
-});
-
-test('a card that was looked up gives way to another panel, and brings back the one it closed', () => {
-  const { panel, pick } = open();
-  const giving = new FakeElement('details');
-  new FakeElement('div', giving, panel);
-  say(start(moves.slice(0, 43).flat()));
-  [giving.open, panel.open] = [true, false];
-  pick(3);
-  giving.open = false; // As the browser does in small windows.
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
-  // Your turn starts during a lookup, while the whole list was open before.
-  [giving.open, panel.open] = [false, true];
-  pick(3);
-  [giving.open, panel.open] = [true, false];
-  pick(4); // Another card, without letting go first.
-  giving.open = false;
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
-  pick(3);
-  [giving.open, panel.open] = [true, false];
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
 });
 
 test('a clue in the list of a card points to all its cards, without losing the card', () => {

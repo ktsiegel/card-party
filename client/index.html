@@ -30,7 +30,7 @@
       </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
-        <details>
+        <details open>
           <summary>Give a clue</summary>
           <form>
             <fieldset class="people" aria-label="Player"></fieldset>
@@ -39,7 +39,7 @@
           </form>
         </details>
       </section>
-      <details id="clues" hidden>
+      <details id="clues" open hidden>
         <summary>Clues</summary>
         <div role="group" aria-label="Clues for one card">
           <button type="button" aria-label="Previous card">‹</button>
@@ -51,7 +51,7 @@
         <p role="status"></p>
         <ol></ol>
       </details>
-      <details id="turns" hidden>
+      <details id="turns" open hidden>
         <summary>Turns</summary>
         <ol></ol>
       </details>
@@ -109,7 +109,10 @@
             <h2 id="animals-title">Pick your animal</h2>
             <div></div>
           </div>
-          <!-- The scenery (C45) goes here, on the left of the variant. -->
+          <div id="settings" role="group" aria-labelledby="settings-title">
+            <h2 id="settings-title"></h2>
+            <div></div>
+          </div>
           <div id="rules">
             <h2 id="rules-title"></h2>
             <button id="variant" type="button" aria-describedby="rules-title"><b></b><small></small></button>

@@ -2,6 +2,7 @@ import { Box3, Group, MeshStandardNodeMaterial, QuadMesh, RenderPipeline, SpotLi
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Stage } from '../stage';
 import type { Limits, Viewport } from '../viewport';
+import { LAMPS } from './animal-light';
 import { makeNightWater } from './night-water/night-water';
 import { MOON } from './night-water/sky';
 import { LEVELS, type Quality } from './quality';
@@ -58,6 +59,33 @@ test('a frame runs the steps in order, then the setting, then draws', () => {
   frame(0);
   expect(calls).toEqual([`quality ${LEVELS.high.reflections}`, 'first', 'second', 'setting sees camera at 3', 'render']);
   expect(view.camera.aspect).toBe(2);
+});
+
+test('a setting can be swapped, and comes back as it was', () => {
+  const view = startScene(stage, makeNightWater);
+  const night = view.setting.group;
+  const lamps = () => LAMPS.map(({ position, color }) => [position.value.toArray(), color.value.toArray()]);
+  const lanterns = lamps();
+  view.setQuality(LEVELS.low);
+  view.useSetting((...args) => {
+    LAMPS[0]!.color.value.set(5, 5, 5);
+    LAMPS[1]!.position.value.set(5, 5, 5);
+    return makeSetting(...args);
+  });
+  const other = view.setting.group;
+  expect([night.parent, other.parent]).toEqual([null, view.cards.parent]);
+  expect(lamps()).not.toEqual(lanterns);
+  view.useSetting(makeNightWater);
+  expect(view.setting.group).toBe(night);
+  expect([night.parent, other.parent]).toEqual([view.cards.parent, null]);
+  expect(lamps()).toEqual(lanterns);
+
+  calls = [];
+  view.useSetting(makeSetting);
+  expect(calls).toEqual([`quality ${LEVELS.low.reflections}`]);
+  view.useSetting(makeSetting); // Already in use.
+  frame(0);
+  expect(calls.slice(1).map((call) => call.split(' ')[0])).toEqual(['setting', 'render']);
 });
 
 test('the clock skips long pauses, and stands still with reduced motion', () => {

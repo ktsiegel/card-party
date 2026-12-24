@@ -1,13 +1,20 @@
-import { Group, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline, Scene } from 'three/webgpu';
+import { type Color, Group, NeutralToneMapping, PCFShadowMap, PerspectiveCamera, RenderPipeline, Scene, type Vector3 } from 'three/webgpu';
 import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenUV, smoothstep, vec3, vec4 } from 'three/tsl';
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Stage } from '../stage';
+import { LAMPS } from './animal-light';
 import { firstLevel, LEVELS, type Quality, watchFrames } from './quality';
 import type { Frame, MakeSetting, Setting } from './setting';
 import { time, UNREFLECTED } from './shared';
 
 export interface GameScene {
+  /** Always the one in use, so read its parts when they are needed instead of keeping them. */
   setting: Setting;
+  /**
+   * Swaps the surroundings and the table. The table's view and the bomb follow by themselves in the next frame. The rails
+   * of the hands keep their old wood until the next game, so do it only between games.
+   */
+  useSetting(makeSetting: MakeSetting): void;
   /** Its owner places it and sets its `fov` in a step. The scene does the rest. */
   camera: PerspectiveCamera;
   /** Where the other parts of the game add what they draw. */
@@ -42,7 +49,7 @@ function makePipeline(renderer: Stage['renderer'], scene: Scene, camera: Perspec
 
 /**
  * Sets up the scene and runs the game's only animation loop. Call it once per page: nothing it makes is
- * ever freed, so changing the setting means loading the page again.
+ * ever freed. A setting is kept for when it is used again.
  */
 export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
   const { renderer } = stage;
@@ -52,11 +59,29 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
 
   const camera = new PerspectiveCamera(60, 1, 0.3, 700);
   camera.layers.enable(UNREFLECTED);
-  const setting = makeSetting(camera, renderer);
   const [cards, animals, effects] = [new Group(), new Group(), new Group()];
   const scene = new Scene();
-  scene.add(setting.group, cards, animals, effects);
+  scene.add(cards, animals, effects);
   const pipeline = makePipeline(renderer, scene, camera);
+
+  /** Those used so far, and how each lights the animals. */
+  const made = new Map<MakeSetting, { setting: Setting; lamps: { position: Vector3; color: Color }[] }>();
+  function change(make: MakeSetting): Setting {
+    let next = made.get(make);
+    if (!next) {
+      const setting = make(camera, renderer);
+      const lamps = LAMPS.map(({ position, color }) => ({ position: position.value.clone(), color: color.value.clone() }));
+      made.set(make, (next = { setting, lamps }));
+    }
+    next.lamps.forEach(({ position, color }, i) => {
+      LAMPS[i]!.position.value.copy(position);
+      LAMPS[i]!.color.value.copy(color);
+    });
+    scene.add(next.setting.group);
+    return next.setting;
+  }
+  let current = change(makeSetting);
+  const setting = { ...current };
 
   let quality: Quality;
   function setQuality(next: Quality): void {
@@ -93,6 +118,14 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
 
   return {
     setting,
+    useSetting(make) {
+      const old = current;
+      current = change(make);
+      if (current === old) return;
+      scene.remove(old.group);
+      Object.assign(setting, current);
+      setting.setQuality(quality);
+    },
     camera,
     cards,
     animals,

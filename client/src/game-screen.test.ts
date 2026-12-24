@@ -85,7 +85,7 @@ beforeEach(() => {
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('ResizeObserver', class { observe() {} });
   vi.stubGlobal('requestAnimationFrame', () => 0);
-  const element = { hidden: true, getBoundingClientRect: () => ({}) };
+  const element = { hidden: true, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : element) });
 
   const steps: ((frame: Frame) => void)[] = [];
@@ -211,7 +211,7 @@ test('a tab whose seat is in use elsewhere shows no game and can’t give up the
 test('seats everyone’s own animal clockwise from you, whatever order the room has', () => {
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
-  say({ type: 'room', seat: 2, players, host: 1, variant: 'r' }, startAt(0));
+  say({ type: 'room', seat: 2, players, host: 1, variant: 'r', setting: 'river' }, startAt(0));
   expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'You' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
   expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));

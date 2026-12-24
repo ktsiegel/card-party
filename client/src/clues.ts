@@ -5,8 +5,6 @@ import type { Connection, Game } from './connection.ts';
 import { clueIcon, element, player, sortedDiscards } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
-/** Where the panel starts closed. style.css has the same windows. */
-const SMALL = '(max-width: 780px), (max-height: 500px)';
 /** How far from a card a finger may land, in CSS pixels. */
 const REACH = 24;
 /** Crossing the gap between two cards takes less than this, in milliseconds. */
@@ -44,7 +42,7 @@ export function showClues(
   let held: Target = {};
   /** The card whose clues are listed, and how the whole list was before. */
   let listed: number | undefined;
-  let whole: { open: boolean; top: number; atNewest: boolean; other?: HTMLDetailsElement | undefined } = { open: false, top: 0, atNewest: false };
+  let whole: { open: boolean; top: number; atNewest: boolean } = { open: false, top: 0, atNewest: false };
   const isAtNewest = () => panel.scrollHeight - panel.scrollTop - panel.clientHeight < 10;
 
   function show(): void {
@@ -65,9 +63,7 @@ export function showClues(
 
     if (card !== undefined && card !== listed) {
       if (listed === undefined || !panel.open) {
-        // In small windows, opening this closes the panel that is open there.
-        const other = [...(panel.parentElement?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find((each) => each !== panel);
-        whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest(), other };
+        whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
       }
       panel.open = true;
     }
@@ -88,12 +84,8 @@ export function showClues(
       : count ? `Clues that touched this card: ${touching} of ${count}`
       : 'No clues while this card was in hand';
     if (card !== listed) {
-      // Unless another panel has closed this one meanwhile, such as at the start of your turn.
-      if (card === undefined && panel.open && !whole.open) {
-        panel.open = false;
-        if (whole.other) {
-          whole.other.open = true;
-        }
+      if (card === undefined) {
+        panel.open = whole.open;
       }
       panel.scrollTop = card !== undefined ? 0 : whole.atNewest ? panel.scrollHeight : whole.top;
       listed = card;
@@ -226,7 +218,6 @@ export function showClues(
   back.addEventListener('click', () => step(-1));
   next.addEventListener('click', () => step(1));
 
-  panel.open = !matchMedia(SMALL).matches;
   panel.addEventListener('toggle', scrollToNewest);
   connection.subscribe(update);
   update();

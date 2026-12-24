@@ -74,7 +74,10 @@ const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
 /** Shows the game whenever this browser is in one, and a table without cards otherwise. Call it once per page. */
 export function showGame(connection: Connection, scene: GameScene, canvas: HTMLCanvasElement): void {
   const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
-  const [discards, trouble] = [find('discards'), find('trouble')];
+  const [discards, giving, trouble] = [find('discards'), find('giving'), find('trouble')];
+  const lists = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')] as const;
+  /** Where the panel for giving a clue was on your last turn. */
+  let asked: DOMRect | undefined;
 
   // Each adds a step to the frame, in this order: the camera, the animals, what moves, then the bomb below.
   const table = makeTableView(scene);
@@ -170,9 +173,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     landed.show({ ...view, game: { ...game, state: { ...game.state, discardStacks } } });
   }
 
-  /** The moon and the fireworks keep clear of the discards, which grow. */
+  /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
-    const panels = game && !discards.hidden ? [discards.getBoundingClientRect()] : [];
+    // Only its height on your own turns, or the moon would move every turn.
+    if (!giving.hidden && !giving.querySelector('details')!.hidden) asked = giving.getBoundingClientRect();
+    const panels = game ? [...lists.filter(({ hidden }) => !hidden).map((list) => list.getBoundingClientRect()), ...(asked ? [asked] : [])] : [];
     fireworks.arrange(panels);
     if (game) table.show(game.players.length, { panels });
     else table.show(LOBBY.players, { sky: LOBBY.sky });
@@ -238,16 +243,17 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showPanels(landed, discards, find<HTMLDetailsElement>('turns'), find('clues-left'));
-  showClues(landed, find<HTMLDetailsElement>('clues'), discards, canvas, pointer);
-  showGiving(player, find('giving'), pointer.point);
+  showPanels(landed, discards, lists[0], find('clues-left'));
+  showClues(landed, lists[1], discards, canvas, pointer);
+  showGiving(player, giving, pointer.point);
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   showEnding(ended, find<HTMLDialogElement>('ending'), () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();
   });
 
-  new ResizeObserver(layTable).observe(discards);
+  const sizes = new ResizeObserver(layTable);
+  for (const panel of [...lists, giving]) sizes.observe(panel);
   window.addEventListener('hashchange', update);
   connection.subscribe(update);
   layTable();
