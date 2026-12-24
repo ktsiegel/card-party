@@ -114,7 +114,7 @@ test('your own cards show what is known about them, and pictures that no card ha
   const [first, second, gone] = [cards.make(), cards.make(), cards.make()] as const;
   const plain = first.material;
   const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1, 2], gone: [3] } });
-  for (const card of [first, second, gone]) cards.mark(card, 0, known(0, 1));
+  for (const card of [first, second, gone]) cards.mark(card, known(0, 1));
   await nextFrame();
   await nextFrame();
   const before = materialOf(first);
@@ -123,7 +123,7 @@ test('your own cards show what is known about them, and pictures that no card ha
   let freed = 0;
   for (const part of [before, ...texturesIn(before.colorNode)]) part.addEventListener('dispose', () => freed++);
 
-  cards.mark(first, 1, known(1));
+  cards.mark(first, known(1));
   const pictureOf = (card: Mesh) => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
   expect(pictureOf(first)).toEqual([{ picture: known(0, 1) }]); // Until its own is drawn.
   await nextFrame();
@@ -139,8 +139,8 @@ test('your own cards show what is known about them, and pictures that no card ha
   // Before the fronts of others, and not at all if it changes again first.
   cards.make(rainbow1);
   drawn.length = 0;
-  cards.mark(first, 2, known(2));
-  cards.mark(first, 3, known(3));
+  cards.mark(first, known(2));
+  cards.mark(first, known(3));
   await nextFrame();
   expect(drawn).toEqual([known(3)]);
   cards.show(first);

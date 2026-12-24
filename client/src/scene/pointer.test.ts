@@ -160,3 +160,17 @@ test('a mark follows its card from a hand to a stack, also under later cards, an
   expect(find(gone)).toBeUndefined();
   expect(markOn(find(0)!)).toBeUndefined();
 });
+
+test('covers only a picked card, but every card while it shows those of a clue', () => {
+  const { pointer, state } = table5([1280, 800]);
+  const [card, other] = state.hands[2]!;
+  const covered = () => [card!, other!].map((order) => pointer.covers(order));
+  expect(covered()).toEqual([false, false]);
+  pointer.look([card!], 'picked');
+  expect(covered()).toEqual([true, false]);
+  pointer.look([card!]);
+  expect(covered()).toEqual([true, true]);
+  pointer.look([]);
+  pointer.point([card!]);
+  expect(covered()).toEqual([true, true]);
+});

@@ -107,7 +107,7 @@ function open(change = (view: View) => view) {
   panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
   const canvas = new FakeElement('canvas');
-  const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn() };
+  const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);
