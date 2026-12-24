@@ -71,16 +71,18 @@ if (stage) {
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
   const failed = new Set<number>();
+  /** Wrong cards that have landed, and the bomb doesn't know of yet. */
+  let strikes = 0;
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex, rank } = deck[order]!;
-    if (game.state.playStacks[suitIndex]!.some((each) => each === order)) fireworks.launch(variant, suitIndex, rank);
-    if (failed.delete(order)) bomb.strike();
+    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex, rank);
+    if (failed.delete(order)) strikes++;
   });
   const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
   let turn = 0;
   function restart(): void {
-    turn = 0;
+    turn = strikes = 0;
     failed.clear();
     game = sampleGame(players, deck);
     bomb.show(0);
@@ -120,6 +122,10 @@ if (stage) {
       showPieces();
     }
     shown = table.layout;
+    if (strikes && !hands.moving) {
+      strikes--;
+      bomb.strike();
+    }
     bomb.update(frame);
     view.camera.position.add(bomb.shake);
   });

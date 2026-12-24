@@ -38,6 +38,11 @@ export interface Hands {
   show(now?: { game: Game; cards: Cards }): void;
   /** The cards that have left a hand and are still in the air, for `show` of the table's pieces. */
   readonly leaving: ReadonlyMap<number, Mesh>;
+  /**
+   * Some card isn't in its place yet. The bomb throws cards from where they are when it is struck, so strike it only
+   * when this is false: a drawn card arrives after the one before it has landed.
+   */
+  readonly moving: boolean;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -91,6 +96,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   const leaving = new Map<number, Mesh>();
   const flights = makeFlights();
   let rails: Mesh[] = [];
+  /** The layout that everything has its place in. */
+  let layout: Layout | undefined;
   const [lights, shadows] = [makePatches(25, 'light'), makePatches(10, 'shadow')];
   lights.count = shadows.count = 0;
   group.add(lights, shadows);
@@ -102,6 +109,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     rails = [];
     held.clear();
     leaving.clear();
+    layout = undefined;
     lights.count = shadows.count = 0;
   }
 
@@ -117,9 +125,6 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     });
     group.add(...rails);
   }
-
-  /** The layout that everything has its place in. */
-  let layout: Layout | undefined;
 
   /** Puts the rails in place, and sends the cards in hands to theirs. */
   function settle({ state, seat: you, metadata }: Game, drawn?: ReadonlySet<number>): void {
@@ -193,10 +198,10 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   return {
     show(now) {
       const next = now?.game;
-      // What was due while there were no frames lands first, so that it can't pile up.
-      move(false);
-      const another = next?.metadata !== game?.metadata;
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
+      const another = next?.metadata !== game?.metadata;
+      // What was due while there were no frames lands first, so that it can't pile up.
+      if (!another) move(false);
       if (another) {
         clear();
         if (next) setUp(next);
@@ -237,6 +242,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       if (another) move(true);
     },
     leaving,
+    get moving() {
+      return flights.moving;
+    },
     skip: () => move(true),
     find: (order) => held.get(order),
     at(x, y) {

@@ -278,6 +278,12 @@ test('waits for a table with as many players', () => {
   const game = store();
   say(started(0));
   table.show(2);
+  // After a game of 2.
+  const { state, players, metadata } = game();
+  show({ ...game(), metadata: { ...metadata }, players: players.slice(1), state: { ...state, hands: state.hands.slice(1) }, seat: 0 } as unknown as Game);
+  frame(1280, 800);
+  show(game());
+  move(1);
   show(game());
   frame(1280, 800);
   table.show(3);
@@ -409,6 +415,7 @@ test('all ends in place when moves come fast, in the background, after a drop, i
   // What was in the air when the connection dropped is forgotten.
   next(34, 36, 0);
   const before = landings.length;
+  vi.advanceTimersByTime(FLIGHT);
   say(started(36));
   scene.show(game());
   expectAllInPlace(game(), scene);
@@ -420,17 +427,19 @@ test('all ends in place when moves come fast, in the background, after a drop, i
   expectAllInPlace(game(), scene);
 });
 
-test('several moves at once land in the order they were played', () => {
+test.each(['at once', 'one by one'])('several moves shown %s land in the order they were played', (how) => {
   const landings: number[] = [];
   const scene = makeScene((order) => landings.push(order));
   const game = store();
   say(started(0));
   scene.show(game());
-  const before = game().state.hands.flat();
+  let shown = game().state.hands.flat();
   const played: number[] = [];
-  for (let i = 1; i < 12; i++) {
+  for (let i = 1; i < 41; i++) {
     move(i);
-    played.push(...before.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
+    if (how === 'one by one') scene.show(game());
+    played.push(...shown.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
+    if (how === 'one by one') shown = game().state.hands.flat();
   }
   expect(played).not.toEqual(played.toSorted((a, b) => a - b));
   scene.show(game());

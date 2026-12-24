@@ -13,6 +13,8 @@ export interface Motion {
 }
 
 export interface Flights {
+  /** Some card isn't in its place yet. */
+  readonly moving: boolean;
   /**
    * Moves a card from where it is now, instead of wherever it was going. One that is there or on its way already is
    * left alone. `landed` runs once it lies in its place, unless it is sent elsewhere before.
@@ -31,16 +33,20 @@ interface Flight extends Pick<Motion, 'lift' | 'turn'> {
   landed: (() => void) | undefined;
 }
 
-/** Moves cards by the time of day and not by frames, as a page in the background gets none. */
+/** Moves cards by the clock and not by frames, as a page in the background gets none. */
 export function makeFlights(): Flights {
   const flights = new Map<Mesh, Flight>();
   return {
+    get moving() {
+      return flights.size > 0;
+    },
     send(card, place, { lift, turn, wait = 0 }, landed) {
       const to = new Object3D();
       place.decompose(to.position, to.quaternion, to.scale);
       if ((flights.get(card)?.to ?? card).position.equals(to.position)) return;
       const from = new Object3D().copy(card, false);
       const far = from.position.distanceTo(to.position);
+      flights.delete(card); // Or it would keep its old turn to land.
       flights.set(card, { from, to, lift: MathUtils.clamp(far - 1, 0, lift), turn, start: performance.now() + wait, landed });
     },
     update(finish) {
