@@ -2,6 +2,7 @@ import { getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
 import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
 import { Box3, Group, type InstancedMesh, type Material, Matrix4, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { knownOf } from '../clue-marks';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
@@ -131,7 +132,8 @@ test.each([
     known += yours.filter((order) => state.deck[order]?.suitIndex != null && state.deck[order].rank != null).length;
     const versions: Game[] = [
       real,
-      { ...real, state: { ...state, deck: [] } },
+      // What the rules worked out a card to be must not show. What it can still be may, on its back.
+      { ...real, state: { ...state, deck: state.deck.map((card) => ({ ...card, suitIndex: undefined, rank: undefined })) } } as Game,
       { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
     ];
     scenes.forEach((scene, i) => scene.show(versions[i]!));
@@ -145,10 +147,10 @@ test.each([
       for (const other of others) expect(other).toEqual(seen);
     }
 
-    // And yours are all alike, and look away.
+    // And yours are alike if you know the same about them, and look away.
     const [{ hands, table }] = scenes as [(typeof scenes)[0]];
     const backs = new Set(yours.map((order) => hands.find(order)!.material));
-    expect(backs.size).toBe(1);
+    expect(backs.size).toBe(new Set(yours.map((order) => JSON.stringify(knownOf(state.deck[order]!)))).size);
     expect(table.layout.hands).toHaveLength(3);
     state.hands.forEach((hand, player) => {
       for (const order of hand) {
@@ -162,6 +164,37 @@ test.each([
   }
   // Otherwise this game shows nothing about a card that only the rules know.
   expect(known).toBeGreaterThan(0);
+});
+
+test('marks what the clues say, and the same after coming back', () => {
+  const game = store();
+  const marksAt = (scene: ReturnType<typeof makeScene>, set: Cards) => {
+    const mark = vi.spyOn(set, 'mark');
+    scene.hands.show({ game: game(), cards: set });
+    return new Map(game().state.hands.flat().map((order) => {
+      const [, clues, known] = mark.mock.calls.findLast(([card]) => card === scene.hands.find(order))!;
+      return [order, { clues, known }];
+    }));
+  };
+  say(started(0));
+  const [scene, set] = [makeScene(), makeCards(game().variant)];
+  const watched = recorded.moves.slice(1, 40).map(({ events }) => {
+    say({ type: 'gameEvents', events });
+    return marksAt(scene, set);
+  });
+  let touched = 0;
+  watched.forEach((marks, i) => {
+    say(started(i + 1));
+    expect(marksAt(makeScene(), makeCards(game().variant))).toEqual(marks);
+    const { hands: all, clues } = game().state;
+    for (const [order, { clues: count, known }] of marks) {
+      expect(count).toBe(clues.filter(({ list }) => list.some((each) => each === order)).length);
+      // Teammates' cards show their fronts.
+      expect(!!known).toBe(all[YOU]!.some((each) => each === order));
+      if (known && count) touched++;
+    }
+  });
+  expect(touched).toBeGreaterThan(0);
 });
 
 test('a card that stays in a hand is the same object, and one that leaves is gone', () => {
@@ -332,11 +365,10 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
   }
 });
 
-test('a played card lands on its stack, and any other out of the picture in the upper left', () => {
+test('a played card lands on its stack, and any other out of the picture in the upper left, but a wrong one waits first', () => {
   const landings: number[] = [];
   const scene = makeScene((order) => {
     expect(scene.hands.leaving.has(order)).toBe(false);
-    expect(scene.hands.moving).toBe(true); // The card that was drawn.
     landings.push(order);
   });
   const game = store();
@@ -344,6 +376,7 @@ test('a played card lands on its stack, and any other out of the picture in the 
   scene.show(game());
   scene.frame(1280, 800);
   const gone: number[] = [];
+  let strikes = 0;
   for (let i = 1; i < recorded.moves.length; i++) {
     const before = game().state.hands.flat();
     move(i);
@@ -352,6 +385,18 @@ test('a played card lands on its stack, and any other out of the picture in the 
     expect([...scene.hands.leaving.keys()]).toEqual(left);
     gone.push(...left);
     const flying = left.map((order) => scene.hands.leaving.get(order)!);
+    expect(scene.hands.moving).toBe(left.length > 0);
+    if (left[0] !== undefined && game().state.strikes[0]?.order === left[0]) {
+      strikes++;
+      vi.advanceTimersByTime(WAIT + FLIGHT);
+      scene.frame(1280, 800);
+      expect(scene.hands.moving).toBe(false);
+      expect([...scene.hands.leaving.keys()]).toEqual(left);
+      const stack = new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, game().shown[left[0]!]!.suitIndex, 1));
+      expect(Math.hypot(flying[0]!.position.x - stack.x, flying[0]!.position.z - stack.z)).toBeLessThan(1e-6);
+      expect(flying[0]!.position.y).toBeGreaterThan(stack.y + 0.5);
+      scene.hands.discardWrong();
+    }
     vi.advanceTimersByTime(FLIGHT - 1);
     scene.frame(1280, 800);
     expect(landings).toHaveLength(gone.length - left.length);
@@ -374,6 +419,7 @@ test('a played card lands on its stack, and any other out of the picture in the 
     });
   }
   expect(gone).toHaveLength(31);
+  expect(strikes).toBe(1);
 });
 
 test('all ends in place when moves come fast, in the background, after a drop, in a new layout and with reduced motion', () => {
@@ -440,6 +486,7 @@ test.each(['at once', 'one by one'])('several moves shown %s land in the order t
   for (let i = 1; i < 41; i++) {
     move(i);
     if (how === 'one by one') scene.show(game());
+    scene.hands.discardWrong();
     played.push(...shown.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
     if (how === 'one by one') shown = game().state.hands.flat();
   }
@@ -461,7 +508,8 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
     const card = scene.hands.find(order)!;
     const looks = card.material;
     const hands = before.state.hands.map((hand) => hand.filter((each) => each !== order));
-    scene.show({ ...before, state: { ...before.state, hands, hole: [order] } } as unknown as Game);
+    const strikes = order % 2 ? [{ segment: 1, order }] : []; // Some fail.
+    scene.show({ ...before, state: { ...before.state, hands, hole: [order], strikes } } as unknown as Game);
     expect(card.material).toBe(looks);
     scene.frame(1280, 800, true);
     expect(card.parent).toBeNull();

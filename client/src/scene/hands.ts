@@ -1,5 +1,6 @@
 import { getCardsPerHand, getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
 import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu';
+import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards } from './cards';
@@ -44,6 +45,11 @@ export interface Hands {
    * this is false. Check that in each frame and not in `landed`, as a drawn card arrives later than the one before it.
    */
   readonly moving: boolean;
+  /**
+   * Sends wrong cards to the discards. Until then each waits over the stack that it doesn't fit, in `leaving`. Call it
+   * once the bomb is no longer `burning`, but not after the last strike: then they blow up with the table.
+   */
+  discardWrong(): void;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -88,13 +94,15 @@ function lightOf(variant: Variant, suitIndex: number): Color {
  *
  * `landed` runs when a card that was played or discarded has come to rest, on its stack or out of the picture, and is
  * no longer in `leaving`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
- * in the air when another game started.
+ * in the air when another game started, and for a wrong card only after `discardWrong`.
  */
 export function makeHands({ cards: group, camera, setting, onFrame }: GameScene, table: TableView, landed?: (order: number) => void): Hands {
   let game: Game | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();
   const leaving = new Map<number, Mesh>();
+  /** Those in `leaving` that wait over a stack, or are on their way there. */
+  const wrong = new Set<number>();
   const flights = makeFlights();
   let rails: Mesh[] = [];
   /** The layout that everything has its place in. */
@@ -110,6 +118,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     rails = [];
     held.clear();
     leaving.clear();
+    wrong.clear();
     layout = undefined;
     lights.count = shadows.count = 0;
   }
@@ -128,7 +137,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
   }
 
   /** Puts the rails in place, and sends the cards in hands to theirs. */
-  function settle({ state, seat: you, metadata }: Game, drawn?: ReadonlySet<number>): void {
+  function settle({ state, seat: you, shown, variant, metadata }: Game, drawn?: ReadonlySet<number>): void {
     if (table.layout.hands.length !== state.hands.length) return;
     layout = table.layout;
     shadows.count = rails.length * 2;
@@ -149,6 +158,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       });
     });
     shadows.instanceMatrix.needsUpdate = true;
+    // Upright, and facing you.
+    const size = new Vector3().setScalar(layout.card);
+    for (const order of wrong) {
+      const place = new Vector3().setFromMatrixPosition(onStack(layout, variant, shown[order]!.suitIndex, 1));
+      place.y += layout.card * 0.75;
+      flights.send(leaving.get(order)!, new Matrix4().compose(place, camera.quaternion, size), PLAYED);
+    }
   }
 
   /** Moves the cards on, or puts them all in place. */
@@ -186,6 +202,15 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
     return new Matrix4().compose(towards.add(camera.position), camera.quaternion, new Vector3(size, size, size));
   }
 
+  /** Sends a card that has left a hand to where it goes. */
+  function letGo(order: number, card: Mesh, now: Game): void {
+    flights.send(card, wayOut(now, order), PLAYED, () => {
+      leaving.delete(order);
+      retire(card);
+      landed?.(order);
+    });
+  }
+
   let picture = { width: 1, height: 1 };
   onFrame(({ viewport, still }) => {
     picture = viewport;
@@ -218,13 +243,11 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       for (const [order, card] of gone) {
         held.delete(order);
         leaving.set(order, card);
-        // The first that anyone sees of one of yours.
-        now.cards.show(card, shown[order]);
-        flights.send(card, wayOut(next, order), PLAYED, () => {
-          leaving.delete(order);
-          retire(card);
-          landed?.(order);
-        });
+        // The first that anyone sees of one of yours. In "Throw It in a Hole", it keeps its back.
+        if (shown[order]) now.cards.show(card, shown[order]);
+        // Nothing may show there either that a card was wrong.
+        if (state.strikes.some((strike) => strike.order === order) && !state.hole.some((each) => each === order)) wrong.add(order);
+        else letGo(order, card, next);
       }
       const drawn = new Set<number>();
       // In the order of the deck, so that the scene is the same whether you watched or came back.
@@ -239,12 +262,20 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
         drawn.add(order);
         group.add(card);
       }
+      for (const [order, card] of held) {
+        const about = state.deck[order];
+        now.cards.mark(card, about?.numPositiveClues ?? 0, about && yours.has(order) ? knownOf(about) : undefined);
+      }
       settle(next, drawn);
       if (another) move(true);
     },
     leaving,
     get moving() {
       return flights.moving;
+    },
+    discardWrong() {
+      for (const order of wrong) letGo(order, leaving.get(order)!, game!);
+      wrong.clear();
     },
     skip: () => move(true),
     find: (order) => held.get(order),

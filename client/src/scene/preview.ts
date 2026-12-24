@@ -5,6 +5,7 @@ import {
 } from '@hanabi-live/game';
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
+import { showDiscards } from '../panels';
 import { avatarSchema } from '../messages';
 import { makePinchZoom } from '../pinch-zoom';
 import { startStage } from '../stage';
@@ -49,13 +50,17 @@ function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]
   return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
 }
 
-/** What you may see of a game. "Throw It in a Hole" hides what became of the cards that were played. */
-const seen = (game: Game): Game =>
-  game.variant.throwItInAHole ? { ...game, state: { ...game.state, playStacks: game.state.playStacks.map(() => []) as never } } : game;
+/** What you may see of a game. "Throw It in a Hole" hides what became of the cards that were played, until the third wrong one. */
+function seen(game: Game): Game {
+  const { variant, state } = game;
+  if (!variant.throwItInAHole) return game;
+  const strikes = state.strikes.length === STRIKES ? state.strikes : [];
+  return { ...game, state: { ...state, playStacks: state.playStacks.map(() => []) as never, strikes } };
+}
 
 /** The game after the next player plays a card that fits or doesn't, or discards their oldest, and draws. */
-function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): { game: Game; order: number } | undefined {
-  const { hands, playStacks, hole, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
+function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: 'play' | 'fail' | 'discard'): Game | undefined {
+  const { hands, playStacks, discardStacks, strikes, hole, playStackDirections, playStackStarts, cardsRemainingInTheDeck: left } = game.state;
   const { variant } = game;
   const fits = (order: number): boolean => {
     const { suitIndex, rank } = deck[order]!;
@@ -78,10 +83,13 @@ function takeTurn(game: Game, player: number, deck: KnownCardIdentity[], kind: '
     playStacks: change<readonly number[]>(playStacks, (stack) => [...stack, order]),
     playStackDirections: change(playStackDirections, () => after),
     playStackStarts: change(playStackStarts, () => start),
+    // Wrong cards too, as in the rules.
+    strikes: kind === 'fail' ? [...strikes, { segment: 0, order }] : strikes,
+    discardStacks: discardStacks.map((stack, i) => (kind !== 'play' && !thrown && i === suitIndex ? [...stack, order] : stack)),
     cardsRemainingInTheDeck: left - drawn.length,
   } as unknown as Game['state'];
   const shown = { ...game.shown, ...(!(thrown && !player) && { [order]: deck[order] }), ...(player && Object.fromEntries(drawn.map((each) => [each, deck[each]]))) };
-  return { game: { ...game, state, shown }, order };
+  return { ...game, state, shown };
 }
 
 const canvas = document.querySelector<HTMLCanvasElement>('#scene')!;
@@ -115,25 +123,21 @@ if (stage) {
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
-  const failed = new Set<number>();
-  /** Wrong cards that have landed, and the bomb doesn't know of yet. */
-  let strikes = 0;
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
     if (seen(game).state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
-    if (!failed.has(order)) return;
-    // "Throw It in a Hole" says nothing about wrong cards until the third ends the game.
-    if (!variant.throwItInAHole) strikes++;
-    else if (failed.size >= STRIKES) strikes = STRIKES;
-    else return;
-    failed.delete(order);
   });
-  const showPieces = (): void => pieces.show(seen(game), table.layout, hands.leaving);
+  const discards = document.querySelector<HTMLElement>('#discards')!;
+  function showPieces(): void {
+    pieces.show(seen(game), table.layout, hands.leaving);
+    // Those in the air join once they are out of the picture.
+    const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
+    showDiscards(discards, { ...game, state: { ...game.state, discardStacks: discardStacks as never } });
+  }
   let turn = 0;
   function restart(): void {
-    turn = strikes = 0;
-    failed.clear();
+    turn = 0;
     game = sampleGame(variant, players, deck);
     bomb.show(0);
     hands.show({ game: seen(game), cards });
@@ -141,12 +145,11 @@ if (stage) {
   }
   /** The next player who can makes this move, or the game starts again. */
   function next(kind: 'play' | 'fail' | 'discard'): void {
-    if (bomb.strikes === STRIKES) return restart();
+    if (game.state.strikes.length === STRIKES) return bomb.strikes === STRIKES ? restart() : undefined;
     for (let i = 0; i < players; i++) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
-      game = taken.game;
-      if (kind === 'fail') failed.add(taken.order);
+      game = taken;
       hands.show({ game: seen(game), cards });
       return showPieces();
     }
@@ -161,10 +164,6 @@ if (stage) {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
     if (key !== 'r') return;
-    if (!variant.throwItInAHole) {
-      strikes += failed.size; // Those in the air don't land any more.
-      failed.clear();
-    } else if (failed.size >= STRIKES) strikes = STRIKES;
     game = { ...game, metadata: { ...game.metadata } };
     hands.show({ game: seen(game), cards });
     showPieces();
@@ -176,9 +175,10 @@ if (stage) {
       showPieces();
     }
     shown = table.layout;
-    if (strikes && !hands.moving) {
-      strikes--;
-      bomb.strike();
+    // First the bomb, and then the wrong card goes to the discards, unless it blows up with the table.
+    if (!bomb.burning && !hands.moving) {
+      if (bomb.strikes < seen(game).state.strikes.length) bomb.strike();
+      else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
     bomb.update(frame);
     view.camera.position.add(bomb.shake);
