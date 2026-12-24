@@ -4,6 +4,7 @@ import { Mesh, Sprite } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
 import type { Game } from '../connection';
 import { CLUE_COLORS, suitLook } from '../suits';
+import { CARD } from './cards';
 import { arrowLook, makeClueArrows } from './clue-arrows';
 import type { GameScene } from './scene';
 
@@ -98,11 +99,13 @@ test('an arrow makes room for the one of the pointer', () => {
   expect(marked()).toEqual([1, 2]);
 });
 
-test('signs on the stacks don’t cover the arrows at your own cards, which come from below', () => {
-  for (const recipe of ['r-y-g-b-p-t_updown', 'r-y-g-b-p_sudoku', 'r-y-g-b-p.rev']) {
+test('arrows at your own cards are low, and lower still if the stacks have signs', () => {
+  const top = (recipe: string) => {
     const { cards, say } = setUp(recipe);
-    say([clue(three, 1, 3)]);
-    expect(cards.get(1)!.children[0]!.position.y).toBeLessThan(0);
-    expect(cards.get(3)!.children[0]!.position.y).toBeGreaterThan(0); // A teammate's.
-  }
+    say([clue(three, 1)]);
+    const { position, scale } = cards.get(1)!.children[0]!;
+    return position.y + scale.y / 2 - CARD.height / 2;
+  };
+  expect(top('r-y-g-b-p')).toBeLessThan(0.3);
+  for (const recipe of ['r-y-g-b-p-t_updown', 'r-y-g-b-p_sudoku', 'r-y-g-b-p.rev']) expect(top(recipe)).toBeLessThan(0.1);
 });
