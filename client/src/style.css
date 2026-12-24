@@ -546,7 +546,7 @@ body {
   cursor: pointer;
   font: inherit;
 }
-#confirm-restart button + button {
+#restart-yes {
   border-color: transparent;
   background: #ffcf87;
   color: #060b1a;
@@ -559,7 +559,8 @@ body {
 /* In the middle of the picture, for a few seconds. */
 #restart-note {
   position: fixed;
-  top: 40dvh;
+  /* Above the end of the game. */
+  bottom: 56dvh;
   left: 50%;
   translate: -50%;
   box-sizing: border-box;
@@ -574,9 +575,9 @@ body {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
-/* Stays in the page while empty, so that a screen reader notices the text. */
+/* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
 #restart-note:empty {
-  visibility: hidden;
+  opacity: 0;
 }
 #whole-table,
 #pinch-hint {

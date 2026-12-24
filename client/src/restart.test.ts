@@ -16,7 +16,7 @@ function open() {
     open: false,
     showModal: () => (dialog.open = true),
     close: () => (dialog.open = false),
-    querySelectorAll: () => [no, yes],
+    querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes })[id],
   };
   const game = (number: number, seat = 1) => ({ number, seat, players: ['<b>Ana</b>', 'Ben'] }) as unknown as NonNullable<View['game']>;
   let view: View = { status: 'connected' };
@@ -62,12 +62,15 @@ test('says who restarted, by their seat in the old game, and for a few seconds',
   expect(note.textContent).toBe('');
 });
 
-test('someone else’s restart takes the question away', () => {
+test('someone else’s restart takes the question away, and so does losing the connection', () => {
   const { button, dialog, game, change } = open();
   button.press();
   change({ game: game(7) }); // A move in the same game.
   expect(dialog.open).toBe(true);
   change({ game: game(8) });
+  expect(dialog.open).toBe(false);
+  button.press();
+  change({ status: 'connecting' });
   expect(dialog.open).toBe(false);
 });
 
@@ -80,11 +83,13 @@ test('says why it didn’t work, but only about a restart', () => {
   restart();
   latest({ type: 'gameEvents' });
   error({ retryAfterSeconds: 3 });
-  expect(note.textContent).toBe('This game has only just begun. Try again in 3 seconds.');
+  expect(note.textContent).toBe('It’s too soon to restart. Try again in 3 seconds.');
   restart();
   error();
   expect(note.textContent).toBe('The game couldn’t be restarted. Try again.');
+  restart();
   change({ status: 'connecting' });
+  expect(note.textContent).toBe('The connection dropped, so the restart may not have worked.');
   restart();
   expect(note.textContent).toBe('You’re not connected right now. Try again in a moment.');
 });

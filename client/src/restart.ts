@@ -12,7 +12,7 @@ export function showRestart(
   dialog: HTMLDialogElement,
   note: HTMLElement,
 ): void {
-  const [no, yes] = dialog.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
+  const [no, yes] = ['no', 'yes'].map((id) => dialog.querySelector<HTMLElement>(`#restart-${id}`)!) as [HTMLElement, HTMLElement];
   let game: Game | undefined;
   let handled: View['latest'] = connection.view().latest;
   /** Yes was pressed, and the server hasn't answered yet. */
@@ -35,13 +35,14 @@ export function showRestart(
     }
     if (news?.type === 'error' && waiting) {
       const seconds = news.retryAfterSeconds;
-      say(seconds ? `This game has only just begun. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : 'The game couldn’t be restarted. Try again.');
+      say(seconds ? `It’s too soon to restart. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : 'The game couldn’t be restarted. Try again.');
     }
+    if (waiting && status !== 'connected') say('The connection dropped, so the restart may not have worked.');
     // The others' moves, on their way before the answer, don't count as one.
     const answered = news && news.type !== 'gameEvents' && news.type !== 'avatarAction';
     if (answered || status !== 'connected') waiting = false;
-    // Someone else restarted, so a Yes would now end a game that this player hasn't seen.
-    if (now?.number !== game?.number) dialog.close();
+    // Someone else restarted, or may do so while this player is away. A Yes would end a game they haven't seen.
+    if (now?.number !== game?.number || status !== 'connected') dialog.close();
     game = now;
     button.hidden = !now;
   }
