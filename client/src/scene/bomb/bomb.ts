@@ -1,10 +1,10 @@
-import { AdditiveBlending, Group, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
+import { AdditiveBlending, Color, Group, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, PointLight, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
 import { exp, positionGeometry, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
 import { type Frame, type Setting, TABLE_TOP } from '../setting';
-import { seededRandom, time, UNREFLECTED } from '../shared';
+import { flash, seededRandom, time, UNREFLECTED } from '../shared';
 import { makeBody } from './body';
 import { type Around, makeExplosion } from './explosion';
-import { makeFountain, makeSmoke } from './particles';
+import { makeFountain, makePuffs } from './particles';
 
 /** How much of the fuse is left after 0, 1, 2 and 3 wrong cards. The last bit is inside the collar. */
 const FUSE = [1, 0.4, 0.15, 0.04] as const;
@@ -15,6 +15,8 @@ const BURN = 1;
 const BEAT = 0.75;
 /** Seconds after which nothing moves or glows any more. */
 const LONG_AGO = 99;
+/** The color of the blast's flash, at its brightest. */
+const BLAST = new Color(0.7, 0.3, 0.08);
 const SPARKS = 34;
 const PUFFS = 9;
 
@@ -28,7 +30,7 @@ export interface Bomb {
   /** Stands it on the table. Call it before the first frame, and once after the table or this spot has changed. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
   place(spot: { x: number; z: number; size: number }): void;
   /**
-   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once the card has come
+   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once all cards have come
    * to rest, as everything flies from where it lies then.
    */
   strike(): void;
@@ -37,7 +39,7 @@ export interface Bomb {
    * the number already, so it may be called as often as you like.
    */
   show(strikes: number): void;
-  /** Called every frame, after `place`. */
+  /** Called every frame, after `place` and after the fireworks' step, which sets anew the flash that this adds to. */
   update(frame: Frame): void;
 }
 
@@ -81,7 +83,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
   /** Seconds since the last wrong card. */
   const sinceStrike = uniform(LONG_AGO);
   // Always drawn, too small to see until there is some, so that its shader is ready for the first wrong card.
-  const smoke = makeSmoke(PUFFS, sinceStrike);
+  const smoke = makePuffs(PUFFS, sinceStrike);
 
   const group = new Group();
   group.add(body, fountain.mesh, glow, light, smoke.mesh, explosion.group, veil);
@@ -130,7 +132,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       const at = new Vector3();
       for (let i = 0; i < PUFFS; i++) {
         fuseEnd(before + (FUSE[strikes]! - before) * (i / (PUFFS - 1)), at);
-        smoke.set(i, [at.x, at.y + size * 0.15, at.z, i * 0.11], [random() - 0.5, 0.5 + random() * 0.6, 0, 0.9 + random() * 0.7], [size * (0.38 + random() * 0.3), 1.2, random()]);
+        smoke.set(i, [at.x, at.y + size * 0.15, at.z, i * 0.11], [random() - 0.5, 0.5 + random() * 0.6, 0, 0.9 + random() * 0.7], [size * (0.38 + random() * 0.3), 0, 1.2, random()]);
       }
     },
     show(next) {
@@ -142,10 +144,10 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       explosion.clear();
       sinceStrike.value = LONG_AGO;
     },
-    update({ seconds, delta, still }) {
+    update({ seconds, delta, still, quality }) {
       if (strikes < STRIKES && warmUp > 0) {
         if (warmUp === 2) {
-          explosion.prepare(collar, body.position);
+          explosion.prepare(collar, body.position, quality);
           explosion.show(-1);
         } else explosion.clear();
         warmUp--;
@@ -154,7 +156,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       /** Seconds since the blast, negative before it. */
       const age = strikes < STRIKES ? -LONG_AGO : sinceStrike.value - BURN - BEAT;
       if (strikes === STRIKES) {
-        if (!prepared) explosion.prepare(collar, body.position);
+        if (!prepared) explosion.prepare(collar, body.position, quality);
         prepared = true;
         explosion.workAhead(waiting ? 25 : 5);
       }
@@ -192,8 +194,17 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       sputter.value = size * 2.6 * (1 + leap * 1.3);
       glow.scale.setScalar(size * (2.1 + leap * 1.4) * flicker);
       glow.position.copy(tip.value);
-      light.position.copy(tip.value).y += size * 0.5;
-      light.intensity = lit ? size * size * (3 + leap * 3) * flicker : 0;
+      if (exploded) {
+        // One flash that only fades, which the lake and the mist catch too.
+        const fading = still ? 0 : Math.exp(-age * 3.2);
+        light.position.set(body.position.x * 0.45, 2.2, body.position.z);
+        light.intensity = still ? 0 : 60 * fading + 7 * Math.exp(-age * 0.9);
+        if (fading > flash.color.value.r) flash.position.value.copy(light.position);
+        flash.color.value.add(BLAST.clone().multiplyScalar(fading));
+      } else {
+        light.position.copy(tip.value).y += size * 0.5;
+        light.intensity = lit ? size * size * (3 + leap * 3) * flicker : 0;
+      }
     },
   };
 }
