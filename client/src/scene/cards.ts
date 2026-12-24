@@ -29,6 +29,8 @@ export interface Cards {
    * own cards, and says what is on their back.
    */
   mark(card: Mesh, clues: number, known?: Known): void;
+  /** Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. */
+  warn(card: Mesh, face: KnownCardIdentity, danger: boolean): void;
   /** Frees the graphics memory of all these cards. Take them out of the scene first. */
   dispose(): void;
 }
@@ -134,9 +136,10 @@ export function makeCards(variant: Variant): Cards {
   const back = print(() => drawBack(512), 0.25, 1);
   // These show mostly their own light, so the warm lanterns don't change which color a card reads as.
   const fronts = new Map<string, Print>();
-  function front(face: KnownCardIdentity): MeshStandardNodeMaterial {
-    const key = `${face.suitIndex} ${face.rank}`;
-    const known = fronts.get(key) ?? print(() => drawCard(variant, face, 384), 0.7, 0.3, back);
+  function front(face: KnownCardIdentity, danger = false): MeshStandardNodeMaterial {
+    const key = `${face.suitIndex} ${face.rank} ${danger}`;
+    // The usual picture shows until the one with the warning is drawn.
+    const known = fronts.get(key) ?? print(() => drawCard(variant, face, 384, danger), 0.7, 0.3, back, fronts.get(`${face.suitIndex} ${face.rank} false`));
     fronts.set(key, known);
     return known.material;
   }
@@ -172,6 +175,9 @@ export function makeCards(variant: Variant): Cards {
       card.material = next.print.material;
       leaveBack(card);
       next.cards.add(card);
+    },
+    warn(card, face, danger) {
+      card.material = front(face, danger);
     },
     dispose() {
       disposed = true;

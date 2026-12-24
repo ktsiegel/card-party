@@ -10,9 +10,9 @@ vi.mock('../card-face', () => ({
   WIDTH: 286,
   HEIGHT: 406,
   drawBack: () => drawn.push('back') && { picture: 'back' },
-  drawCard(_: unknown, face: { rank: number }) {
+  drawCard(_: unknown, face: { rank: number }, _width: number, danger: boolean) {
     if (face.rank === 3) throw new Error('No picture');
-    return drawn.push(face) && { picture: face };
+    return drawn.push(face) && { picture: danger ? 'warning' : face };
   },
 }));
 
@@ -134,6 +134,25 @@ test('your own cards show what is known about them, and pictures that no card ha
   expect(freed).toBe(2);
   cards.show(first);
   expect(first.material).toBe(plain);
+});
+
+test('a warning goes on and off one card, and off once the card is played', async () => {
+  const cards = makeCards(variant);
+  const [card, equal] = [cards.make(red1), cards.make(red1)] as const;
+  const plain = card.material;
+  const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  await nextFrame();
+  await nextFrame();
+  cards.warn(card, red1, true);
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: red1 }]); // Until its own is drawn.
+  await nextFrame();
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: 'warning' }]);
+  expect(equal.material).toBe(plain);
+  cards.warn(card, red1, false);
+  expect(card.material).toBe(plain);
+  cards.warn(card, red1, true);
+  cards.show(card, red1);
+  expect(card.material).toBe(plain);
 });
 
 test('disposing frees everything, and stops the drawing', async () => {
