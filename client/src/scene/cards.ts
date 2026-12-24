@@ -10,7 +10,12 @@ const CORNER = 0.063;
 /** Added to the level of detail of the pictures. */
 const SHARPEN = -0.7;
 
-/** A face must come from `game.shown`, never from `state.deck`, which can name your own cards. */
+/**
+ * One set is enough for the whole table. Keep it for the next game of the same variant, or its pictures and shaders are
+ * made again.
+ *
+ * A face must come from `game.shown`, never from `state.deck`, which can name your own cards.
+ */
 export interface Cards {
   /** A new card, centered on 0, with its front towards +z. Without a face, it shows its back on both sides. */
   make(face?: KnownCardIdentity): Mesh;

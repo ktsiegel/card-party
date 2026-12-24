@@ -4,6 +4,7 @@ import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
+import { type Cards, makeCards } from './cards';
 import { makeHands } from './hands';
 import type { GameScene } from './scene';
 import type { Frame } from './setting';
@@ -36,8 +37,10 @@ function makeScene() {
   const table = makeTableView(view);
   const hands = makeHands(view, table);
   table.show(3);
+  let set: Cards | undefined;
   return {
     camera, cards, table, hands,
+    show: (game: Game) => hands.show({ game, cards: (set ??= makeCards(game.variant)) }),
     frame(width: number, height: number) {
       camera.aspect = width / height;
       for (const step of steps) step({ viewport: { width, height, pixelRatio: 1 }, seconds: 0 } as Frame);
@@ -47,7 +50,7 @@ function makeScene() {
     },
   };
 }
-let { camera, cards, table, hands, frame } = {} as ReturnType<typeof makeScene>;
+let { camera, cards, table, hands, show, frame } = {} as ReturnType<typeof makeScene>;
 
 beforeEach(() => {
   class Socket {
@@ -62,7 +65,7 @@ beforeEach(() => {
   // Cards wait for this to draw their pictures, which needs a real page.
   vi.stubGlobal('requestAnimationFrame', () => 0);
 
-  ({ camera, cards, table, hands, frame } = makeScene());
+  ({ camera, cards, table, hands, show, frame } = makeScene());
 });
 
 /** Where a card is in the picture, in pixels. */
@@ -74,7 +77,7 @@ function seenAt(order: number, width: number, height: number): Vector3 {
 test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, your newest card is the rightmost and a teammate’s is the leftmost', (width, height) => {
   const game = store();
   say(started(20));
-  hands.show(game());
+  show(game());
   frame(width, height);
   game().state.hands.forEach((hand, player) => {
     // Hands run from oldest to newest.
@@ -127,7 +130,7 @@ test.each([
       { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
     ];
     const [seen, ...others] = scenes.map((scene, i) => {
-      scene.hands.show(versions[i]);
+      scene.show(versions[i]!);
       scene.frame(1280, 800);
       return everythingIn(scene.cards, scene.numbers);
     });
@@ -155,7 +158,7 @@ test.each([
 test('a card that stays in a hand is the same object, and one that leaves is gone', () => {
   const game = store();
   say(started(0));
-  hands.show(game());
+  show(game());
   const [played, kept] = [hands.find(0), hands.find(1)];
   const freed = vi.spyOn(played!, 'dispatchEvent');
   vi.useFakeTimers();
@@ -163,7 +166,7 @@ test('a card that stays in a hand is the same object, and one that leaves is gon
   expect(played!.parent).toBe(cards);
   const move = recorded.moves.findIndex(({ state }) => !state.hands[0]!.includes(0));
   for (let i = 1; i <= move; i++) say({ type: 'gameEvents', events: recorded.moves[i]!.events });
-  hands.show(game());
+  show(game());
   expect(hands.find(0)).toBeUndefined();
   expect(played!.parent).toBeNull();
   // Later, or a restart would take the shaders with the last card, and build them again.
@@ -178,7 +181,7 @@ test('a card that stays in a hand is the same object, and one that leaves is gon
 test('finds the card under the pointer', () => {
   const game = store();
   say(started(0));
-  hands.show(game());
+  show(game());
   for (const [width, height] of [[1280, 800], [393, 852]] as const) {
     frame(width, height);
     for (const order of game().state.hands.flat()) {
@@ -192,10 +195,10 @@ test('finds the card under the pointer', () => {
 test('the scene has the same cards in the same order, whether you watched or came back', () => {
   const game = store();
   say(started(0));
-  hands.show(game());
+  show(game());
   for (let move = 1; move < 30; move++) {
     say({ type: 'gameEvents', events: recorded.moves[move]!.events });
-    hands.show(game());
+    show(game());
   }
   const orders = () => {
     const inHand = game().state.hands.flat();
@@ -204,19 +207,19 @@ test('the scene has the same cards in the same order, whether you watched or cam
   const watched = orders();
   expect(watched).toEqual(game().state.hands.flat().sort((a, b) => a - b));
   say(started(29));
-  hands.show(game());
+  show(game());
   expect(orders()).toEqual(watched);
 });
 
 /** Its front first. */
 const picturesOf = (card: Mesh): Material[] => [card.material].flat();
 
-test('another game replaces every card, even with the same number, and keeps the pictures while the variant is the same', () => {
+test('another game replaces every card, even with the same number, and leaves their pictures alone', () => {
   vi.useFakeTimers();
   onTestFinished(() => void vi.useRealTimers());
   const game = store();
   say(started(3));
-  hands.show(game());
+  show(game());
   const order = game().state.hands[0]![0]!;
   const before = hands.find(order)!;
   const freed: unknown[] = [];
@@ -230,19 +233,19 @@ test('another game replaces every card, even with the same number, and keeps the
   const gone: unknown[] = [];
   for (const thing of cards.children.slice(2)) thing.addEventListener('dispose' as never, () => gone.push(thing));
   const old = cards.children.slice(2);
-  hands.show(other);
+  show(other);
   vi.advanceTimersByTime(2000);
   expect(new Set(gone)).toEqual(new Set(old)); // Three.js would keep them for as long as their materials.
   expect(hands.find(order)).not.toBe(before);
   expect(picturesOf(hands.find(order)!)[0]).not.toBe(picturesOf(before)[0]);
   expect(before.parent).toBeNull();
   say(started(3));
-  hands.show(game());
+  show(game());
   expect(picturesOf(hands.find(order)!)[0]).toBe(picturesOf(before)[0]);
   expect(freed).toEqual([]);
 
   hands.show();
-  expect(new Set(freed)).toEqual(new Set([before.geometry, ...picturesOf(before)]));
+  expect(freed).toEqual([]); // The stacks still use them.
   expect(cards.children).toHaveLength(2); // The lights and shadows, which every game uses.
   frame(1280, 800);
 });
@@ -251,7 +254,7 @@ test('a rail as long as a full hand stands under each, and none is left over fro
   const game = store();
   for (const number of [1, 2]) {
     say(started(0, number));
-    hands.show(game());
+    show(game());
     frame(1280, 800);
     const rails = (cards.children as Mesh[]).filter((child) => child.receiveShadow && !game().state.hands.flat().some((order) => hands.find(order) === child));
     expect(rails).toHaveLength(3);
@@ -268,7 +271,7 @@ test('waits for a table with as many players', () => {
   const game = store();
   say(started(0));
   table.show(2);
-  hands.show(game());
+  show(game());
   frame(1280, 800);
   table.show(3);
   frame(1280, 800);
