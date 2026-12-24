@@ -1,7 +1,19 @@
+import { MathUtils, Vector3 } from 'three/webgpu';
 import type { Viewport } from '../viewport';
 import { type Layout, layoutFor } from './layout';
 import type { GameScene } from './scene';
-import type { Panel } from './setting';
+import { type Panel, TABLE_TOP } from './setting';
+
+/** The most it zooms in. The smallest cards, with five players on a phone, are then at least 60 CSS pixels wide. */
+const CLOSEST = 4;
+/** The table and its cards take up at least this share of the screen. Any more, and cards at the edges would slip from under a pinch. */
+const IN_VIEW = { across: 0.6, down: 0.4 };
+
+/** A point of the page, in CSS pixels. */
+export interface Point {
+  x: number;
+  y: number;
+}
 
 export interface TableView {
   /** Where everything goes. Another object once it has changed, which not every new size of the picture does. */
@@ -11,6 +23,13 @@ export interface TableView {
    * above the lake. Call it again when the panels have moved, as the moon keeps clear of them.
    */
   show(players: number, options?: { sky?: number; panels?: readonly Panel[] }): void;
+  /** How far it is zoomed in. At 1, the whole table shows. Another layout, as after turning a phone, starts at 1 again. */
+  readonly zoom: number;
+  /**
+   * Zooms in by a factor, or out if that is below 1, and moves the picture so that what was at `from` is at `to`.
+   * It goes no further than the whole picture or `CLOSEST`, and never leaves the table.
+   */
+  look(factor: number, from: Point, to: Point): void;
 }
 
 /** Fits the table and the camera to the screen. Call this before adding steps that read the layout. */
@@ -19,6 +38,26 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
   let layout = layoutFor(1, players);
   /** The picture that the layout is for, unless something else has changed since. */
   let shown: Viewport | undefined;
+  /** The layout that `zoom` is for. */
+  let zoomed = layout;
+  let zoom = 1;
+  // As shares of the whole picture: its corner that is at the top left of the screen, and the edges of the table with its cards.
+  let [left, top] = [0, 0];
+  let edges = { left: 0, right: 1, top: 0, bottom: 1 };
+
+  function findEdges(): void {
+    const { table: { x, z }, card } = layout;
+    const seen = (x: number, up: number, z: number) => new Vector3(x, TABLE_TOP + up, z).project(camera);
+    const [side, back, front] = [(seen(x, 0, 0).x + 1) / 2, seen(0, card * 1.2, -z), seen(0, 0, z)];
+    edges = { left: 1 - side, right: side, top: (1 - back.y) / 2, bottom: (1 - front.y) / 2 };
+  }
+  function stayOnTable(): void {
+    const size = 1 / zoom;
+    const stay = (at: number, from: number, to: number, share: number) =>
+      MathUtils.clamp(MathUtils.clamp(at, from - size * (1 - share), to - size * share), 0, 1 - size);
+    left = stay(left, edges.left, edges.right, IN_VIEW.across);
+    top = stay(top, edges.top, edges.bottom, IN_VIEW.down);
+  }
   /** From -1 to 1 each way. It rests at 0. */
   function placeCamera(sideways: number, upwards: number): void {
     const { y, z, aim } = layout.camera;
@@ -29,16 +68,26 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     if (viewport !== shown) {
       shown = viewport;
       layout = layoutFor(camera.aspect, players);
+      if (layout !== zoomed) zoom = 1;
+      zoomed = layout;
+      // The table is fitted, and the moon placed, for the whole picture.
+      camera.clearViewOffset();
       const { up, across } = layout.camera;
       camera.fov = (Math.atan(Math.max(up, across / camera.aspect)) * 360) / Math.PI;
       placeCamera(0, 0);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       setting.arrange({ table: layout.table, viewport, panels });
+      findEdges();
+      stayOnTable();
     }
-    // Drifts a little, like someone sitting still.
+    // Enlarges a part of the same picture, so whatever shows in the whole of it is never hidden from close by.
+    const { width, height } = viewport;
+    if (zoom > 1) camera.setViewOffset(width, height, left * width, top * height, width / zoom, height / zoom);
+    else if (camera.view?.enabled) camera.clearViewOffset();
+    // Drifts a little, like someone sitting still. It is as little on the screen from close by.
     if (still) placeCamera(0, 0);
-    else placeCamera(Math.sin(seconds * 0.11), Math.sin(seconds * 0.083));
+    else placeCamera(Math.sin(seconds * 0.11) / zoom, Math.sin(seconds * 0.083) / zoom);
   });
   return {
     get layout() {
@@ -48,6 +97,17 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
       layout = layoutFor(camera.aspect, nextPlayers); // First, as it refuses other numbers.
       [players, sky, panels] = [nextPlayers, nextSky, nextPanels];
       shown = undefined; // The next frame fits the rest to it.
+    },
+    get zoom() {
+      return zoom;
+    },
+    look(factor, from, to) {
+      if (!shown) return;
+      const { width, height } = shown;
+      const [x, y] = [left + from.x / width / zoom, top + from.y / height / zoom];
+      zoom = MathUtils.clamp(zoom * factor, 1, CLOSEST);
+      [left, top] = [x - to.x / width / zoom, y - to.y / height / zoom];
+      stayOnTable();
     },
   };
 }

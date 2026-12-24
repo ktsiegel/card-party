@@ -217,3 +217,101 @@ test('the moon is placed for the camera at rest, whenever that is', () => {
   const [still] = at(0, true);
   for (const seconds of [0, 14, 20, 43]) expect(at(seconds)).toEqual([still]);
 });
+
+/** Where a point of the scene is on the page. */
+function onPage(camera: PerspectiveCamera, place: Vector3, [width, height]: readonly [number, number]) {
+  const { x, y } = place.clone().project(camera);
+  return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
+}
+
+for (const [name, screen] of Object.entries(SCREENS)) {
+  test.each(GAMES)(`${name}: with %i players, whatever is between two fingers stays there`, (players, cards) => {
+    const { camera, table, frame } = start(...screen);
+    table.show(players);
+    frame(0, true);
+    const { card, hands } = table.layout;
+    for (const hand of hands) {
+      for (const end of [-1, 0, 1]) {
+        const place = standing(hand).position.add(new Vector3(((end * (cards - 1) * 0.9 * card) / 2), 0.6 * card, 0).applyAxisAngle(new Vector3(0, 1, 0), hand.turn));
+        const at = onPage(camera, place, screen);
+        for (const zoom of [1.3, 2, 4]) {
+          table.look(zoom / table.zoom, at, at);
+          frame(0, true);
+          expect(table.zoom).toBeCloseTo(zoom);
+          const now = onPage(camera, place, screen);
+          expect(Math.hypot(now.x - at.x, now.y - at.y)).toBeLessThan(0.01);
+        }
+        table.look(0, at, at);
+        frame(0, true);
+      }
+    }
+  });
+
+  test(`${name}: zoomed in, the picture follows a finger, but never leaves the table`, () => {
+    const { camera, table, frame } = start(...screen);
+    const [width, height] = screen;
+    table.show(5);
+    frame(0, true);
+    const middle = { x: width / 2, y: height / 2 };
+    const place = new Vector3(0, TABLE_TOP, 0);
+    table.look(3, onPage(camera, place, screen), middle);
+    frame(0, true);
+    expect(onPage(camera, place, screen).x).toBeCloseTo(middle.x);
+    table.look(1, middle, { x: middle.x + 20, y: middle.y - 10 });
+    frame(0, true);
+    expect(onPage(camera, place, screen).x).toBeCloseTo(middle.x + 20);
+    // The tabletop, and the middle of each card.
+    const { table: half, hands, card } = table.layout;
+    const things = Array.from({ length: 400 }, (_, i) => new Vector3(Math.sin(i) * half.x, 0, Math.cos(i) * half.z).multiplyScalar(Math.sqrt(i / 400)).setY(TABLE_TOP));
+    for (const hand of hands) {
+      for (const i of [-1.5, -0.5, 0.5, 1.5]) things.push(new Vector3(i * 0.9 * card, 0.6 * card, 0).applyAxisAngle(new Vector3(0, 1, 0), hand.turn).add(standing(hand).position));
+    }
+    for (const right of [-1, 0, 1]) {
+      for (const down of [-1, 0, 1]) {
+        table.look(100, middle, middle);
+        for (let i = 0; i < 9; i++) table.look(1, middle, { x: middle.x + right * width, y: middle.y + down * height });
+        frame(0, true);
+        expect(table.zoom).toBe(4);
+        const seen = things.map((thing) => onPage(camera, thing, screen)).filter(({ x, y }) => x > 0 && x < width && y > 0 && y < height);
+        expect(seen.length, `moved ${right} right and ${down} down`).toBeGreaterThan(0);
+        table.look(0, middle, middle);
+      }
+    }
+  });
+}
+
+test('zooming changes neither the layout nor the setting, and leaves nothing behind', () => {
+  const { camera, table, arranged, views, resize, frame } = start(393, 852);
+  const middle = { x: 196, y: 500 };
+  table.show(5);
+  frame(3);
+  const { layout } = table;
+  const [place, whole] = [camera.position.clone(), camera.projectionMatrix.clone()];
+  table.look(2, middle, middle);
+  frame(3);
+  expect(table.layout).toBe(layout);
+  expect(arranged).toHaveLength(1);
+  // It drifts half as far, which looks the same from twice as close.
+  expect(camera.position.x).toBeCloseTo(place.x / 2);
+
+  // Safari's bars change the height, but the moon is placed for the whole picture.
+  resize(393, 700);
+  frame();
+  expect(table.zoom).toBe(2);
+  const fresh = start(393, 700);
+  fresh.table.show(5);
+  fresh.frame();
+  expect(views.at(-1)).toEqual(fresh.views[0]);
+
+  resize(393, 852);
+  frame();
+  table.look(0.1, middle, middle);
+  frame(3);
+  expect(table.zoom).toBe(1);
+  expect(camera.projectionMatrix).toEqual(whole);
+
+  table.look(3, middle, middle);
+  resize(852, 393);
+  frame();
+  expect(table.zoom).toBe(1);
+});
