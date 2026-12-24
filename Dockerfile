@@ -7,6 +7,7 @@ RUN gitleaks dir /source --redact --verbose
 
 FROM node:26-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e AS client
 COPY --from=scan /source/vendor /source/vendor
+COPY --from=scan /source/messages /source/messages
 COPY --from=scan /source/client /source/client
 WORKDIR /source/client
 RUN npm ci && npm run build

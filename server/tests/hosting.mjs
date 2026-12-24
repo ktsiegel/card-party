@@ -41,7 +41,10 @@ class Browser {
     const headers = { origin: ORIGIN, 'fly-client-ip': '192.0.2.1' };
     browser.socket = new WebSocket(`ws://${host}:8080/socket`, { headers });
     browser.socket.onmessage = ({ data }) => browser.messages.push(JSON.parse(data));
-    await once(browser.socket, 'open');
+    await new Promise((resolve, reject) => {
+      browser.socket.onopen = resolve;
+      browser.socket.onerror = ({ message }) => reject(new Error(message));
+    });
     browser.send(first);
     browser.joined = await browser.next('joined');
     return browser;
