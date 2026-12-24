@@ -39,7 +39,7 @@ export interface Bomb {
    * the number already, so it may be called as often as you like.
    */
   show(strikes: number): void;
-  /** Called every frame, after `place`. */
+  /** Called every frame, after `place` and after the fireworks' step, which sets anew the flash that this adds to. */
   update(frame: Frame): void;
 }
 

@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
@@ -361,4 +361,26 @@ test('the blast lights everything up once and fades, but not with reduced motion
     levels.slice(brightest + 1).forEach((level, i) => expect(level).toBeLessThan(levels[brightest + i]!));
     expect(Math.max(...calm.map((each) => each[which]))).toBe(0);
   }
+});
+
+test('the fire burns with the blast, with dust and splashes from what lands, and goes out', () => {
+  const { bomb, run, wreck } = setUp();
+  const swarms = (): Mesh<InstancedBufferGeometry>[] => {
+    const found: Mesh<InstancedBufferGeometry>[] = [];
+    wreck.traverseVisible((object) => object instanceof Mesh && object.geometry instanceof InstancedBufferGeometry && found.push(object as Mesh<InstancedBufferGeometry>));
+    return found;
+  };
+  for (let i = 0; i < STRIKES; i++) bomb.strike();
+  run(6);
+  // Dust is the palest smoke, and only what lands gives rise to it, to rings and to drops.
+  const [ripples, drops, puffs, sparks] = swarms().map(({ geometry }) => {
+    const [move, look] = [geometry.getAttribute('aMove'), geometry.getAttribute('aLook')];
+    const alive = Array.from({ length: geometry.instanceCount }, (_, i) => i).filter((i) => move.getW(i) > 0);
+    return { all: alive.length, dust: alive.filter((i) => look.getZ(i) > 1).length };
+  });
+  for (const count of [ripples!.all, drops!.all, puffs!.dust, sparks!.all]) expect(count).toBeGreaterThan(0);
+  expect(puffs!.all).toBeGreaterThan(puffs!.dust);
+  // It goes out, though everything has long come to rest.
+  run(6);
+  expect(swarms()).toEqual([]);
 });

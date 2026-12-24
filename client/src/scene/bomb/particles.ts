@@ -49,7 +49,10 @@ function makeParticles<Look extends number[]>(count: number, material: MeshBasic
       }),
     reset(drawn) {
       geometry.instanceCount = drawn;
-      for (const part of parts) part.set(new Float32Array(count * 4));
+      for (const part of parts) {
+        part.set(new Float32Array(count * 4));
+        part.needsUpdate = true;
+      }
     },
   };
 }

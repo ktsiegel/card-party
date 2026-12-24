@@ -5,7 +5,7 @@
  * work ahead. Each step finds where blocks touch, then settles the touches softly in several substeps, as
  * Box2D 3 does, which keeps piles calm.
  */
-import { Box3, type BufferGeometry, Matrix3, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
+import { Box3, type BufferGeometry, MathUtils, Matrix3, Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { Landing } from '../setting';
 import type { Solid } from '../shared';
 
@@ -25,6 +25,8 @@ const [APART, UNTANGLED] = [0.25, 0.6];
 const SLOW = { speed: 0.11, spin: 0.28, from: 1.5, sleep: 0.4 };
 /** A sleeping block wakes when something this fast touches it. */
 const WAKING = 0.4;
+/** Half the thickness under which water holds a block as gently as if it were this thick. A card would hop about on it otherwise. */
+const BUOYANT = 0.12;
 /** Seconds after which it ends in any case. */
 const LONGEST = 7;
 
@@ -469,7 +471,7 @@ export class Debris {
       // Air pushes against its flat side only, and rocks it.
       const against = v.dot(flat);
       v.addScaledVector(flat, -against * Math.min(1, flutter * (Math.abs(against) + 0.35) * H));
-      if (v.lengthSq() > 1) w.addScaledVector(lever.crossVectors(flat, v), 0.35 * H * Math.sin(time * 9 + block.delay * 90));
+      if (!block.wet && v.lengthSq() > 1) w.addScaledVector(lever.crossVectors(flat, v), 0.35 * H * Math.sin(time * 9 + block.delay * 90));
       w.multiplyScalar(1 - 1.4 * H);
     }
     const { water, deck } = this.landing;
@@ -478,11 +480,12 @@ export class Debris {
     if (depth > 0 && !(deck && p.x > deck.left && p.x < deck.right && p.z > deck.back && p.z < deck.front)) {
       if (!block.wet) this.splashes.push({ time, x: p.x, z: p.z, weight: Math.min(1, block.mass) });
       block.wet = true;
-      // Wood floats two thirds under, on its flat side.
-      v.y += GRAVITY * H * Math.min(3, (depth / thick) * 0.75);
-      v.multiplyScalar(1 - 3.5 * H);
-      w.multiplyScalar(1 - 3.5 * H);
-      w.addScaledVector(lever.crossVectors(flat.multiplyScalar(Math.sign(flat.y) || 1), UP), 14 * H);
+      // Wood floats two thirds under, on its flat side. The thinner it is, the more the water slows it.
+      const slowed = MathUtils.clamp(BUOYANT / thick, 1, 4);
+      v.y += GRAVITY * H * MathUtils.clamp(1 + ((water - thick / 3 - p.y) / Math.max(thick, BUOYANT)) * 0.75, 0, 3);
+      v.multiplyScalar(1 - 3.5 * slowed * H);
+      w.multiplyScalar(1 - 3.5 * slowed * H);
+      w.addScaledVector(lever.crossVectors(flat.multiplyScalar(Math.sign(flat.y) || 1), UP), 14 * slowed * H);
     }
     // Turns whatever stands on end towards lying flat, as real wreckage hardly ever stays standing.
     if (half.getComponent(block.long) > 0.35) {

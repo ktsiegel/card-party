@@ -1,4 +1,4 @@
-import { InstancedBufferGeometry, type Mesh, Vector3 } from 'three/webgpu';
+import { type InstancedBufferAttribute, InstancedBufferGeometry, type Mesh, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { LEVELS } from '../quality';
 import { makeFire } from './fire';
@@ -24,7 +24,9 @@ function setUp(share: number, landing = DOCK) {
     fire.group.traverseVisible((object) => (any ||= (object as Mesh).geometry instanceof InstancedBufferGeometry));
     return any;
   };
-  return { fire, at, showing, drawn: swarms.reduce((sum, { instanceCount }) => sum + instanceCount, 0) };
+  /** How often the graphics card has been told of a change to each kind of particle. */
+  const told = (): number[] => swarms.map((geometry) => (geometry.getAttribute('aMove') as InstancedBufferAttribute).version);
+  return { fire, at, showing, told, drawn: swarms.reduce((sum, { instanceCount }) => sum + instanceCount, 0) };
 }
 
 test('lower quality levels draw fewer particles', () => {
@@ -35,7 +37,7 @@ test('lower quality levels draw fewer particles', () => {
 });
 
 test('pieces raise dust on the deck and splash in the water, each once, and only when they are heavy enough', () => {
-  const { fire, at } = setUp(1);
+  const { fire, at, told } = setUp(1);
   const [beam, card, dropped] = [{ time: 1, x: -7, z: 9, weight: 0.8 }, { time: 1, x: 7, z: 9, weight: 0.01 }, { time: 1.2, x: 0, z: -9, weight: 0.5 }];
   expect([at(-7, 9), at(0, -9)]).toEqual([0, 0]);
   for (let i = 0; i < 3; i++) fire.show(1.3, [beam, card], [dropped]);
@@ -45,8 +47,10 @@ test('pieces raise dust on the deck and splash in the water, each once, and only
   expect(at(0, -9)).toBe(18);
 
   // Another blast starts without them, and far more hits than there is room for do no harm.
+  const before = told();
   fire.start(new Vector3(3, 0.86, 1.5), { x: 5, z: 2.8 }, [], 1);
   expect([at(-7, 9), at(0, -9)]).toEqual([0, 0]);
+  told().forEach((version, kind) => expect(version).toBeGreaterThan(before[kind]!));
   const many = Array.from({ length: 300 }, () => beam);
   fire.show(2, many, many);
   expect(at(-7, 9)).toBeLessThan(300);
