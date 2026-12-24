@@ -1,4 +1,4 @@
-import { Mesh, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { Mesh, SkinnedMesh, Triangle, Vector3 } from 'three/webgpu';
 import { afterEach, expect, test, vi } from 'vitest';
 import { ACTIONS, AVATARS, type AvatarName, makeAvatar } from './avatars';
 
@@ -14,7 +14,30 @@ function make(name: AvatarName, reducedMotion = false) {
     avatar.group.updateMatrixWorld(true);
     return chosen.map((i) => body.getVertexPosition(i, new Vector3()));
   };
-  return { ...avatar, points };
+  /** How far the paw at one side, 1 or -1, is from the head, below 0 if it is inside, and how far its arm is stretched. */
+  const paw = (side: number) => {
+    avatar.group.updateMatrixWorld(true);
+    const first = side > 0 ? 6 : 10;
+    const weights = body.geometry.getAttribute('skinWeight');
+    const index = body.geometry.index!;
+    const at = (i: number): Vector3 => body.getVertexPosition(i, new Vector3());
+    const center = new Vector3().setFromMatrixPosition(body.skeleton.bones[first + 3]!.matrixWorld);
+    const head = Array.from({ length: index.count / 3 }, (_, i) => i * 3)
+      .filter((i) => joints.getX(index.getX(i)) === 3)
+      .map((i) => new Triangle(at(index.getX(i)), at(index.getX(i + 1)), at(index.getX(i + 2))))
+      .filter((face) => face.a.distanceTo(center) < 0.45 && face.getArea() > 1e-9);
+    let gap = Infinity;
+    for (let i = 0; i < joints.count; i++) {
+      // The third weight of a point on an arm is its hand's.
+      if (joints.getZ(i) !== first + 3 || weights.getZ(i) < 0.5) continue;
+      const point = at(i);
+      const near = head.map((face) => ({ face, to: face.closestPointToPoint(point, new Vector3()) }));
+      const { face, to } = near.reduce((a, b) => (a.to.distanceTo(point) < b.to.distanceTo(point) ? a : b));
+      gap = Math.min(gap, to.distanceTo(point) * Math.sign(point.clone().sub(to).dot(face.getNormal(new Vector3()))));
+    }
+    return { gap, stretch: Math.max(...[0, 2].map((i) => body.skeleton.bones[first + i]!.scale.y)) };
+  };
+  return { ...avatar, points, paw };
 }
 /** The farthest that any point moved. */
 const change = (before: Vector3[], after: Vector3[]): number => Math.max(...before.map((point, i) => point.distanceTo(after[i]!)));
@@ -58,6 +81,22 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
   }
   for (let i = 0; i < 300; i++) update(++frame / 60);
   expect(change(rest, points())).toBeLessThan(0.3);
+});
+
+test.each(AVATARS)('%s thinks with its paw on its chin, then on its head, without a longer arm', (name) => {
+  const { update, play, paw } = make(name);
+  update(0);
+  play('hmm');
+  for (let frame = 1; frame <= 145; frame++) {
+    update(frame / 60);
+    const onChin = frame > 33 && frame < 54;
+    // The t-rex can't reach the top of its head, which is the joke.
+    const scratching = frame > 108 && name !== 't-rex';
+    if (frame % 3 || !(onChin || scratching)) continue;
+    const { gap, stretch } = paw(-1);
+    expect(Math.abs(gap)).toBeLessThan(0.035);
+    expect(stretch).toBeLessThan(1.21);
+  }
 });
 
 test('with reduced motion, an avatar is still until an action, which it eases into and holds', () => {
