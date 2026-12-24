@@ -16,7 +16,9 @@ function setUp(still = false) {
   const card = new Mesh(new BoxGeometry(0.6, 0.8, 0.01), wood);
   card.position.set(1, 1.5, 0.5);
   const cards = new Group().add(card);
-  const bomb = makeBomb({ table, landing: { water: -0.6, deck: { left: -8, right: 8, back: -6, front: 11 }, posts: [] } }, { loose: [cards], animals: () => [] });
+  const unused = new Group();
+  unused.visible = false;
+  const bomb = makeBomb({ table, landing: { water: -0.6, deck: { left: -8, right: 8, back: -6, front: 11 }, posts: [] } }, { loose: [cards, unused], animals: () => [] });
   bomb.place(SPOT);
   const wreck = bomb.group.children.find((child) => child instanceof Group && !child.visible)!;
   const light = bomb.group.children.find((child) => child instanceof PointLight)!;
@@ -55,12 +57,14 @@ function setUp(still = false) {
     expect(gone()).toBe(pieces().length > 0);
     return !gone();
   };
+  /** The copies of loose things that are drawn. */
+  const strewn = (): Object3D[] => wreck.children.find((child) => child instanceof Group)!.children;
   /** How dark the picture is, from 0 to 1. */
   const dark = (): number => {
     const veil = bomb.group.children.find(({ renderOrder }) => renderOrder === 100)!;
     return veil.visible ? (veil.userData.dark as { value: number }).value : 0;
   };
-  return { bomb, light, run, reach, picture, pieces, gone, whole, dark, card, cards };
+  return { bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
 test('each wrong card burns the fuse clearly shorter, and the third puts it out', () => {
@@ -119,7 +123,8 @@ test('after a reconnect or a restart, the bomb looks as it did to those who watc
     back.run(0.1);
     expect(back.picture()).toEqual(watched.picture());
 
-    // Even while the fuse is burning.
+    // Even while the fuse is burning, unless that is for this very number.
+    if (strikes === 2) continue;
     watched.bomb.show(1);
     watched.bomb.strike();
     watched.run(0.5);
@@ -189,6 +194,59 @@ test('the pieces are as far on a slow device, and fly from where the bomb last s
   expect(usual.length).toBeGreaterThan(5);
   expect(blow(true)).toEqual(usual);
   expect(blow(false, true)).not.toEqual(usual);
+});
+
+test('showing the same number again changes nothing', () => {
+  const [once, often] = [setUp(), setUp()];
+  for (let strikes = 1; strikes <= STRIKES; strikes++) {
+    for (const { bomb } of [once, often]) bomb.strike();
+    for (let i = 0; i < 90; i++) {
+      once.run(1 / 30);
+      often.bomb.show(strikes);
+      often.run(1 / 30);
+      expect(often.reach()).toBe(once.reach());
+    }
+  }
+  expect(once.pieces().length).toBeGreaterThan(5);
+  expect(often.pieces()).toEqual(once.pieces());
+});
+
+test('a second wreck is made of what is there then, and nothing is left of the first', () => {
+  const { bomb, run, pieces, table, card, cards, unused, wreck, strewn } = setUp();
+  cards.scale.setScalar(0.5);
+  unused.add(new Mesh(card.geometry, card.material));
+  const freed = vi.fn();
+  /** Half the width of the tabletop that the pieces are made of. */
+  const madeOf = (): number => {
+    const top = wreck.children.find((child) => child instanceof SkinnedMesh)!;
+    top.geometry.computeBoundingBox();
+    return top.geometry.boundingBox!.max.x;
+  };
+  for (let round = 0; round < 2; round++) {
+    bomb.show(STRIKES);
+    for (let i = 0; i < 1000 && !pieces().length; i++) run(1 / 30);
+    // The card and the bomb's collar.
+    expect(strewn().length).toBe(2);
+    expect(strewn().some(({ scale }) => scale.x === 0.5)).toBe(true);
+    expect(bomb.group.children[0]!.visible).toBe(false);
+    for (const copy of strewn()) copy.addEventListener('dispose' as never, freed);
+    expect(madeOf()).toBeCloseTo(round ? 8 : 4);
+    const lying = pieces();
+    bomb.place({ ...SPOT, x: 0 });
+    run(0.2);
+    expect(pieces()).toEqual(lying);
+
+    bomb.show(0);
+    run(0.2);
+    expect(freed).toHaveBeenCalledTimes((round + 1) * 2);
+    expect(unused.visible).toBe(false);
+    // The table grows.
+    table[0]!.scale.x = 2;
+    bomb.place(SPOT);
+    run(0.2);
+    // It is broken anew right away, and not at the third wrong card, when there is much else to do.
+    expect(madeOf()).toBeCloseTo(8);
+  }
 });
 
 test('after a reconnect, the table is gone at once, and the same wreck follows', () => {

@@ -157,4 +157,13 @@ test('the dock holds its table, whatever its size, and tells others what stands 
   frame(0);
   setting.setQuality(LEVELS.low);
   expect(calls).toEqual(['render']);
+
+  // The bomb breaks the table anew when its shape changes, which takes a while.
+  const shapes = (): string[] => setting.table.map(({ geometry }) => geometry.uuid);
+  const before = shapes();
+  const table = { x: 5.85, z: 2.97 };
+  setting.arrange({ table, viewport: { width: 400, height: 800, pixelRatio: 2 }, panels: [{ left: 0, right: 10, top: 0, bottom: 10 }] });
+  expect(shapes()).toEqual(before);
+  setting.arrange({ table: { ...table, x: 6 }, viewport: size, panels: [] });
+  expect(shapes()).not.toEqual(before);
 });

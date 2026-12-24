@@ -25,11 +25,17 @@ export interface Bomb {
   readonly exploded: boolean;
   /** How far the blast shakes the camera at the moment. */
   readonly shake: Vector3;
-  /** Stands it on the table, before the first frame and whenever anything there moves. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
+  /** Stands it on the table. Call it before the first frame, and once after the table or this spot has changed. `size` is its radius. The fuse reaches 2.4 times as far to the right. */
   place(spot: { x: number; z: number; size: number }): void;
-  /** Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. */
+  /**
+   * Plays a wrong card: the fuse burns down to its next length. After the third, the bomb blows up the table. Call it once the card has come
+   * to rest, as everything flies from where it lies then.
+   */
   strike(): void;
-  /** Shows a number of wrong cards at once, as after a reconnect. 0 starts again. Only for a new number, as the wreck takes a moment to work out. */
+  /**
+   * Shows a number of wrong cards at once, as after a reconnect. 0 starts again. Nothing happens if it is
+   * the number already, so it may be called as often as you like.
+   */
   show(strikes: number): void;
   /** Called every frame, after `place`. */
   update(frame: Frame): void;
@@ -88,7 +94,10 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
   let prepared = false;
   /** The wreck should show, but isn't ready. */
   let waiting = false;
-  /** The first frame draws the pieces, still in their places, so that the blast doesn't wait for shaders. The second clears them. */
+  /**
+   * When this is 2, the pieces are made and drawn once, still in their places, so that the blast doesn't have to
+   * wait for that. The next frame clears them.
+   */
   let warmUp = 2;
   /** The share of the fuse that was left at the last wrong card. */
   let before = 1;
@@ -109,6 +118,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       body.scale.setScalar(size);
       // Everything else may have moved too, so the pieces have to be worked out again.
       if (!exploded) prepared = false;
+      warmUp = 2;
     },
     strike() {
       if (strikes === STRIKES) return;
@@ -125,7 +135,9 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
     },
     show(next) {
       // Nothing here may fail, as that would stop the whole picture.
-      strikes = MathUtils.clamp(Math.trunc(next) || 0, 0, STRIKES);
+      const count = MathUtils.clamp(Math.trunc(next) || 0, 0, STRIKES);
+      if (count === strikes) return;
+      strikes = count;
       prepared = false;
       explosion.clear();
       sinceStrike.value = LONG_AGO;
@@ -144,7 +156,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       if (strikes === STRIKES) {
         if (!prepared) explosion.prepare(collar, body.position);
         prepared = true;
-        explosion.workAhead(waiting ? 14 : 5);
+        explosion.workAhead(waiting ? 25 : 5);
       }
       exploded = age >= 0;
       body.visible = !exploded;

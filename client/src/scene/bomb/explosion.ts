@@ -143,6 +143,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
 
   let wood: { mesh: SkinnedMesh; shapes: Shape[] }[] = [];
   let brokenAs = '';
+  /** Frees what the graphics keep for something that was drawn. Three.js would keep it for as long as its material. */
+  const free = (object: Object3D): void => object.traverse((each) => each.dispatchEvent({ type: 'dispose' } as never));
   /** Breaks the table where it stands, again only if its shape has changed. */
   function breakTable(): void {
     const now = [...table.map(({ geometry }) => geometry.uuid), ...top.matrixWorld.elements].join();
@@ -150,6 +152,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
     brokenAs = now;
     for (const { mesh } of wood) {
       mesh.removeFromParent();
+      free(mesh);
       mesh.geometry.dispose();
       mesh.skeleton.dispose();
     }
@@ -164,8 +167,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
   let debris: Debris | undefined;
   /** Every piece lies where it ends up. */
   let settled = false;
-  /** What the pieces take the place of, and whether they have. */
-  let gone = false;
+  /** What the pieces take the place of, and what of it is hidden while they do. */
+  let hidden: Object3D[] = [];
   const whole = [...table, ...loose];
   return {
     group,
@@ -197,7 +200,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
         const shape = fitShape(geometry, scale, false);
         const { x, y, z } = new Box3().setFromPoints(shape.flat()).getSize(new Vector3());
         const thinnest = Math.min(x, y, z);
-        if (thinnest < 0.001 || pieces.length === most) {
+        if (!(thinnest > 0.001 && Number.isFinite(x + y + z)) || pieces.length === most) {
           object.visible = false;
           copies?.setMatrixAt(copy!, new Matrix4().makeScale(0, 0, 0));
           return;
@@ -243,8 +246,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       while (debris && !debris.done && performance.now() - start < budget) debris.step();
     },
     vanish() {
-      gone = true;
-      for (const object of whole) object.visible = false;
+      hidden.push(...whole.filter(({ visible }) => visible));
+      for (const object of hidden) object.visible = false;
     },
     show(seconds) {
       age.value = seconds;
@@ -265,10 +268,10 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       });
     },
     clear() {
-      if (gone) for (const object of whole) object.visible = true;
-      gone = false;
+      for (const object of hidden) object.visible = true;
+      hidden = [];
       group.visible = false;
-      for (const object of strewn.children) if (object instanceof InstancedMesh) object.dispose();
+      free(strewn);
       strewn.clear();
       pieces = [];
       debris = undefined;
