@@ -1,5 +1,6 @@
 import { getCardsPerHand, getTotalCardsInDeck, type Variant } from '@hanabi-live/game';
 import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu';
+import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards } from './cards';
@@ -241,9 +242,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
       for (const [order, card] of gone) {
         held.delete(order);
         leaving.set(order, card);
-        // The first that anyone sees of one of yours.
-        now.cards.show(card, shown[order]);
-        // In "Throw It in a Hole", nothing may show that a card was wrong.
+        // The first that anyone sees of one of yours. In "Throw It in a Hole", it keeps its back.
+        if (shown[order]) now.cards.show(card, shown[order]);
+        // Nothing may show there either that a card was wrong.
         if (state.strikes.some((strike) => strike.order === order) && !state.hole.some((each) => each === order)) wrong.add(order);
         else letGo(order, card, next);
       }
@@ -259,6 +260,10 @@ export function makeHands({ cards: group, camera, setting, onFrame }: GameScene,
         held.set(order, card);
         drawn.add(order);
         group.add(card);
+      }
+      for (const [order, card] of held) {
+        const about = state.deck[order];
+        now.cards.mark(card, about?.numPositiveClues ?? 0, about && yours.has(order) ? knownOf(about) : undefined);
       }
       settle(next, drawn);
       if (another) move(true);

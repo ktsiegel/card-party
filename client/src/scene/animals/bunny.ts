@@ -1,0 +1,55 @@
+import { ball, both, Clay, limb, lined, type Paint, sides, TOOTH } from './clay';
+import { bent, foot, leg, type Parts } from './rig';
+
+export function bunny(): Parts {
+  const fur: Paint = { color: '#f7e3ea' };
+  const pink = '#ff8fa6';
+  const white = '#ffffff';
+  const body = new Clay(
+    fur,
+    [
+      [[0, 0.4, 0], [0.43, 0.44, 0.39]],
+      [[0, 0.86, 0], [0.31, 0.28, 0.28]],
+      ...sides([0.27, 0.78, 0.05], [0.13, 0.14, 0.14]),
+    ],
+    [[white, [0, 0.42, 0.44], [0.27, 0.36, 0.3]]],
+  );
+  const head = new Clay(
+    fur,
+    [
+      [[0, 1.42, 0], [0.53, 0.49, 0.47]],
+      ...sides([0.22, 1.22, 0.12], [0.31, 0.26, 0.34]),
+      ...sides([0.075, 1.24, 0.42], [0.11, 0.09, 0.1]),
+    ],
+    [[white, [0, 1.21, 0.56], [0.23, 0.13, 0.2]]],
+  );
+  const upright = limb(fur, [[-0.19, 1.72, -0.05], [-0.26, 2.15, -0.06], [-0.32, 2.62, -0.04]], [0.11, 0.17, 0.1], 0.5);
+  const folded = limb(
+    fur,
+    [[0.19, 1.72, -0.05], [0.27, 2.08, -0.06], [0.42, 2.33, -0.02], [0.62, 2.31, 0.05], [0.74, 2.05, 0.1]],
+    [0.11, 0.16, 0.17, 0.155, 0.1],
+    0.5,
+  );
+  return {
+    body: [
+      body.mesh(32),
+      ...both(leg(body, fur, 0.22, 0.15)),
+      // The longest feet of them all.
+      ...both(ball(fur, [0.24, foot(0.09), 0.17], [0.145, 0.09, 0.33], [0, 0.2, 0])),
+    ],
+    head: [
+      head.mesh(42),
+      head.dot({ color: pink, roughness: 0.4 }, 0, 1.325, [0.06, 0.042, 0.04]),
+      ...both(head.line(TOOTH, [0.026, 0.026], [0.027, 1.22], [0.027, 1.145])),
+      ...head.blush(0, 1.27, 0.68, 0.15),
+    ],
+    face: [...head.eyes(0.24, 1.46, 0.118), ...head.smile(1.265, 0.09, 0.04)],
+    // Paws held together at the chest.
+    arm: [bent(body, fur, [0.28, 0.8, 0.06], [0.42, 0.62, 0.22], [0.15, 0.6, 0.45], [0.105, 0.115, 0.1], { paw: white })],
+    loose: [
+      { part: lined(upright, pink), on: 'head', pivot: [-0.2, 1.75, -0.05], tip: [-0.32, 2.62, -0.04], twitch: 0.14 },
+      { part: lined(folded, pink), on: 'head', pivot: [0.2, 1.75, -0.05], tip: [0.5, 2.33, 0] },
+      { part: ball({ color: white }, [0, 0.2, -0.44], [0.17, 0.17, 0.15]), on: 'hips', pivot: [0, 0.2, -0.33], tip: [0, 0.2, -0.58], twitch: 0.5 },
+    ],
+  };
+}
