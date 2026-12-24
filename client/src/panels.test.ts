@@ -7,10 +7,11 @@ import recorded from './connection.game.json';
 import { connect } from './connection.ts';
 import type { ServerMessage } from './messages.ts';
 import { showPanels } from './panels.ts';
+import { yourCardWidth } from './scene/table-view.ts';
 import { suitLook } from './suits.ts';
 
 // Node has no canvas.
-vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }));
+vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas') }));
 
 /** The little of the DOM that the panels use. It has no way to read HTML, so using one fails. */
 class FakeElement {
@@ -19,9 +20,12 @@ class FakeElement {
   readonly scrollHeight = 500;
   clientHeight = 100;
   private at = 0;
-  readonly style = {};
+  readonly style = { setProperty: (name: string, value: string) => this.styles.set(name, value) };
+  readonly styles = new Map<string, string>();
   readonly dataset = {};
-  readonly classList = { toggle: vi.fn() };
+  readonly classes = new Set<string>();
+  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
+  readonly scrollIntoView = vi.fn();
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
   readonly listeners = new Map<string, () => void>();
@@ -38,8 +42,9 @@ class FakeElement {
   setAttribute(name: string, value: string) {
     this.attributes.set(name, value);
   }
-  querySelector() {
-    return this.children[0];
+  querySelector(selector: string): FakeElement | undefined {
+    const inside = this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.querySelector(selector)]));
+    return inside.find((child) => child?.tag === selector || child?.classes.has(selector.slice(1)));
   }
   addEventListener(name: string, listener: () => void) {
     this.listeners.set(name, listener);
@@ -55,6 +60,7 @@ class FakeElement {
   resize(height: number) {
     this.clientHeight = height;
     if (this.at !== this.scrollTop) this.scrollTop = this.at;
+    onSize.get(this)?.();
   }
   /** What a screen reader says. */
   get text(): string {
@@ -79,6 +85,9 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
+const onWindow = new Map<string, () => void>();
+const onSize = new Map<unknown, () => void>();
+
 function open() {
   const [discards, turns, list, clues] = [new FakeElement('div'), new FakeElement('details'), new FakeElement('ol'), new FakeElement('div')];
   discards.append(new FakeElement('div'));
@@ -92,6 +101,15 @@ function open() {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('innerWidth', 1280);
+  vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('addEventListener', (name: string, listener: () => void) => onWindow.set(name, listener));
+  vi.stubGlobal('ResizeObserver', class {
+    constructor(private readonly changed: () => void) {}
+    observe(element: unknown) {
+      onSize.set(element, this.changed);
+    }
+  });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
     hidden: false,
@@ -126,11 +144,12 @@ function expected(count: number) {
     ),
   );
   const { discarded, misplayed, clueTokens } = recorded.moves[count]!.state;
+  const newest = events.flatMap((event) => (event.type === 'discard' || event.type === 'misplay' ? event.order : [])).at(-1);
   const gone = [...discarded, ...misplayed]
-    .map((order) => cards.get(order)!)
+    .map((order) => ({ ...cards.get(order)!, note: order === newest ? ' (newest)' : '' }))
     .sort((a, b) => a.suitIndex - b.suitIndex || a.rank - b.rank);
   return {
-    discards: `Discards: ${gone.map(({ suitIndex, rank }) => `${SUITS[suitIndex]} ${rank}`).join(', ') || 'none'}`,
+    discards: `Discards: ${gone.map(({ suitIndex, rank, note }) => `${SUITS[suitIndex]} ${rank}${note}`).join(', ') || 'none'}`,
     turns: count,
     clues: `${clueTokens} of 8 clues left`,
   };
@@ -147,7 +166,7 @@ test('the panels are right after every move, and after a reconnect', () => {
     }
     expect({ discards: discards.text, turns: lines().length, clues: clues.text }).toEqual(expected(move));
   }
-  expect(discards.text).toMatch(/^Discards: (\w+ \d, ){5}\w+ \d$/);
+  expect(discards.text).toBe('Discards: Red 1 (newest), Red 2, Green 1, Green 2, Blue 1, Rainbow 2');
   const all = lines();
   expect(all).toMatchInlineSnapshot(`
     [
@@ -218,6 +237,26 @@ test('the panels are right after every move, and after a reconnect', () => {
   expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
 });
 
+test('the discards are as big as your own cards, also after the window changes', () => {
+  const { discards } = open();
+  say(start(moves));
+  expect(discards.styles.get('--card')).toBe(`${yourCardWidth(1280, 800, 3)}px`);
+  expect(discards.classes).toContain('many'); // They don't fit side by side.
+  // The newest stays in sight when there is less room, as when it is your turn on a phone.
+  const newest = discards.querySelector('.newest')!;
+  expect(newest.dataset).toEqual({ order: '38' });
+  newest.scrollIntoView.mockClear();
+  discards.resize(90);
+  expect(newest.scrollIntoView).toHaveBeenCalled();
+  discards.resize(500);
+  expect(discards.classes).not.toContain('many');
+  vi.stubGlobal('innerWidth', 390);
+  onWindow.get('resize')!();
+  expect(discards.styles.get('--card')).toBe(`${yourCardWidth(390, 800, 3)}px`);
+  // To their upper edges. In the middle, they are 68 and 34 pixels wide.
+  expect([yourCardWidth(1280, 800, 3), yourCardWidth(390, 800, 3)]).toEqual([70, 36]);
+});
+
 test('the clues left are a number and as many lit lanterns, with halves in "Clue Starved"', () => {
   const { clues } = open();
   const shown = () => {
@@ -250,12 +289,14 @@ test('new turns scroll into view, unless you are reading older ones', () => {
   expect(next()).toBe(400);
   // A lower window, and one that was higher in between, as when a phone turns.
   turns.resize(60);
-  expect(next()).toBe(440);
+  expect([turns.scrollTop, next()]).toEqual([440, 440]);
   turns.resize(150);
   turns.resize(60);
-  expect(next()).toBe(440);
+  expect([turns.scrollTop, next()]).toEqual([440, 440]);
   turns.scrollTop = 150;
   expect(next()).toBe(150);
+  turns.resize(100);
+  expect(turns.scrollTop).toBe(150);
 });
 
 test('a color clue shows a symbol only if one suit has just that color', () => {

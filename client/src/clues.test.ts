@@ -9,7 +9,7 @@ import type { ServerMessage } from './messages.ts';
 import { showPanels } from './panels.ts';
 
 // Node has no canvas.
-vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }));
+vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas') }));
 
 /** The little of the DOM that the panel uses. It has no way to read HTML. */
 class FakeElement {
@@ -22,10 +22,14 @@ class FakeElement {
   value = '';
   readonly dataset: Record<string, string> = {};
   offsetHeight = 90;
-  readonly style = { minHeight: '' };
+  readonly style = { minHeight: '', setProperty() {} };
   readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
-  readonly classList = { toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)) };
+  readonly classList = {
+    toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)),
+    add: (name: string) => this.classes.add(name),
+    remove: (name: string) => this.classes.delete(name),
+  };
   readonly attributes = new Map<string, string>();
   readonly listeners = new Map<string, (event: object) => void>();
   nodes: (FakeElement | string)[] = [];
@@ -140,6 +144,11 @@ beforeEach(() => {
   page = new Map();
   vi.stubGlobal('addEventListener', (name: string, listener: () => void) => page.set(name, listener));
   vi.stubGlobal('devicePixelRatio', 2);
+  vi.stubGlobal('innerWidth', 1280);
+  vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+  });
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
     hidden: false,

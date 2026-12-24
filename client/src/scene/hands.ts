@@ -3,7 +3,7 @@ import { Color, Matrix4, Mesh, Raycaster, Vector2, Vector3 } from 'three/webgpu'
 import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
-import { CARD, type Cards } from './cards';
+import { CARD, type Cards, RAISED } from './cards';
 import { makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
 import type { Layout } from './layout';
@@ -17,8 +17,6 @@ import { hewnBeam } from './wood';
 
 /** From the middle of one card to the next. */
 const SPACING = 0.9;
-/** How high cards stand in the rail, so that their bottom numbers show. */
-const RAISED = 0.1;
 /** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
 export const WAIT = 250;
 /** Into a hand and out of one, clear of the hands and of each other. */
