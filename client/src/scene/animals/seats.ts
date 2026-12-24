@@ -1,15 +1,16 @@
 import { Box3, Light, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
-import type { Avatar } from '../../messages';
+import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
 import { makeLabel } from '../label';
 import type { Layout } from '../layout';
 import type { GameScene } from '../scene';
 import type { Solid } from '../shared';
 import type { TableView } from '../table-view';
+import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { felt } from './material';
-import { type Animal, makeAnimal, type Parts } from './rig';
+import type { Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
@@ -36,6 +37,8 @@ export interface Seats {
   show(players: readonly Player[]): void;
   /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
+  /** Makes a player's animal act, clockwise from you. */
+  play(seat: number, action: AvatarAction): void;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
   solids(): Solid[];
 }
@@ -121,6 +124,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       current = seat;
       write();
     },
+    play: (seat, action) => seated[seat]?.play(action),
     solids: () =>
       seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };

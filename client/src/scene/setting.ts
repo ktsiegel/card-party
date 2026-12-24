@@ -1,4 +1,4 @@
-import type { Group, Mesh, MeshStandardNodeMaterial, Object3D, PerspectiveCamera, WebGPURenderer } from 'three/webgpu';
+import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, SkinnedMesh, WebGPURenderer } from 'three/webgpu';
 import type { Viewport } from '../viewport';
 import type { Parts } from './animals/rig';
 import type { Quality } from './quality';
@@ -66,7 +66,7 @@ export interface Setting {
    * Gives an animal that has its place something to sit in, and answers how far that reaches from its middle, in the
    * animal's own size. Without it the animals stand.
    */
-  sit?(player: number, body: Object3D, parts: Parts): number;
+  sit?(player: number, body: SkinnedMesh, parts: Parts): number;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
 }

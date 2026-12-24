@@ -25,7 +25,7 @@ function makeLamp(): SpotLight {
 }
 
 /** Each hanging lantern and its post, as wreckage meets them. */
-const HANGING: Solid[] = LANTERNS.flatMap((lantern) => {
+export const HANGING: Solid[] = LANTERNS.flatMap((lantern) => {
   const { position: { x, y, z }, radius } = lantern;
   return [
     { ...postOf(lantern), radius: 0.1, bottom: 0, top: 6 },

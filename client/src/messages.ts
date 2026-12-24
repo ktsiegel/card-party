@@ -51,6 +51,7 @@ export const avatarSchema = z.enum([
 export const settingSchema = z.enum(['nightLake', 'river']);
 export type Avatar = z.infer<typeof avatarSchema>;
 export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss']);
+export type AvatarAction = z.infer<typeof avatarActionSchema>;
 
 // The rules package doesn't export hanabi-live's own schema for this.
 const playerActionSchema = z.discriminatedUnion('type', [

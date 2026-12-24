@@ -1,0 +1,191 @@
+// What the animals act out: the poses of each action, and when to strike them.
+
+import type { AvatarAction } from '../../messages';
+
+/** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 unless given. */
+export interface Manner {
+  /** How quickly it moves. */
+  pace: number;
+  /** How far it overshoots. */
+  bounce: number;
+  hop: number;
+  /** How far it squashes when it lands. */
+  weight: number;
+  /** Rolls from side to side, steps from foot to foot, and jiggles, while it acts. */
+  waddle?: number;
+  step?: number;
+  jiggle?: number;
+}
+
+/**
+ * How far each part of a pose goes. Everything is 0 at rest. `shrug` brings the shoulders up and forward, with the head sunk between them,
+ * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
+ * `akimbo` holds them as wide as they go, for hands on hips,
+ * `swing` goes from -1 at the top of a golf swing through 0 at the ground to 1, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
+ */
+export const CHANNELS = [
+  'jump', 'squash', 'lean', 'twist', 'yaw', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'tap', 'back', 'pep',
+] as const;
+export type Channel = (typeof CHANNELS)[number];
+
+/** Places for a hand to go. */
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'side' | 'grip' | 'floss';
+
+export interface Pose extends Partial<Record<Channel, number>> {
+  /** Where both hands go, or the one at +x and then the other. */
+  hands?: Place | [Place, Place];
+  /** What goes to and fro around the pose: how far, and how often a second. */
+  shake?: [channel: Channel, reach: number, rate: number][];
+  /** How quickly the pose is taken up. */
+  speed?: number;
+}
+
+/**
+ * Each action is a few poses and when to strike them. Springs carry the avatar from one to the next,
+ * which overshoot a little and settle, and pick up from wherever an interrupted action had got to.
+ * With reduced motion, the pose at `still` is taken up slowly and held. Only the hips still sway, gently.
+ */
+export interface Action {
+  poses: [seconds: number, pose: Pose][];
+  still: number;
+  end: number;
+}
+
+/** A step back and turned away from the table, so that the club swings along it and never over it. */
+const ADDRESS: Pose = { hands: 'grip', grip: 1, yaw: 2.5, back: 0.5, lean: 0.12, nod: 0.34 };
+const FOLLOW: Pose = { hands: 'grip', grip: 1, yaw: 1.5, back: 0.5, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
+/** Hands on hips, chest out. */
+const AKIMBO: Pose = { hands: 'hip', akimbo: 1, flat: 1, squash: -0.05, lean: -0.08 };
+/** Bowed over, with its face in its paws. */
+const WEEP: Pose = {
+  hands: 'face', elbows: -1, shrug: 1, squash: -0.04, nod: 0.34, lean: 0.04, shut: 1, wail: 1, tears: 1, pep: 0.3, speed: 14,
+  shake: [['squash', 0.08, 2.8], ['shrug', 0.12, 2.8], ['nod', 0.07, 2.8], ['tilt', 0.1, 0.7]],
+};
+/** When the club comes down to the ground. */
+const IMPACT = 1.45;
+
+export const MOVES: Record<AvatarAction, Action> = {
+  nope: {
+    still: 1,
+    end: 2.5,
+    poses: [
+      [0, { hands: 'out', squash: 0.05, nod: 0.08, shut: 0.3, flat: 1 }],
+      [0.2, { ...AKIMBO, nod: 0.04, shut: 0.4, speed: 15, shake: [['turn', 0.95, 1.6], ['tap', 0.4, 3.2]] }],
+      [1.95, { ...AKIMBO, nod: -0.22, tilt: 0.12, shut: 1 }],
+    ],
+  },
+  yay: {
+    still: 1,
+    end: 2.4,
+    poses: [
+      [0, { hands: 'low', squash: 0.2, nod: 0.2, lean: 0.12, joy: 0.6 }],
+      [0.24, { hands: 'high', jump: 1, joy: 1, laugh: 1, nod: -0.14, speed: 17, shake: [['tilt', 0.16, 1.25]] }],
+      [2, { hands: 'high', squash: 0.12, joy: 1, laugh: 1, nod: -0.1 }],
+    ],
+  },
+  golf: {
+    still: 5,
+    end: 3,
+    poses: [
+      [0, { ...ADDRESS, speed: 9 }],
+      [0.5, { ...ADDRESS, shake: [['swing', 0.07, 2.4]] }],
+      [0.9, { ...ADDRESS, swing: -1, twist: -0.5, turn: 0.35, nod: 0.22, tilt: -0.08, squash: -0.04, speed: 10 }],
+      [IMPACT, { ...ADDRESS, squash: 0.05, speed: 22 }],
+      [IMPACT + 0.2, { ...FOLLOW, speed: 12 }],
+      [2.05, { ...FOLLOW, joy: 1, laugh: 1 }],
+      [2.75, { hands: 'low' }],
+    ],
+  },
+  sob: {
+    still: 1,
+    end: 3,
+    poses: [
+      [0, { hands: 'out', squash: -0.06, nod: -0.24, flat: 1 }],
+      [0.3, WEEP],
+      // Peeps over its paws, to see whether anyone minds.
+      [2.05, { ...WEEP, lift: -0.17, shut: 0, wail: 0.4, shake: [] }],
+      [2.6, { hands: 'low', squash: -0.03, nod: -0.1, tilt: 0.1, shut: 0.6, flat: 1 }],
+    ],
+  },
+  // Waves and scratches with the hand that the player's own seat shows best, the one away from the table.
+  wave: {
+    still: 1,
+    end: 2.4,
+    poses: [
+      [0, { hands: ['rest', 'low'], squash: 0.09, tilt: -0.1 }],
+      [0.18, { hands: ['rest', 'wave'], squash: -0.04, tilt: 0.2, nod: -0.06, joy: 1, laugh: 0.6, pep: 1, speed: 15, shake: [['sway', 0.24, 2.4], ['lift', 0.14, 2.4]] }],
+    ],
+  },
+  hmm: {
+    still: 1,
+    end: 2.9,
+    poses: [
+      [0, { hands: ['rest', 'out'], squash: 0.05, nod: 0.08 }],
+      [0.22, { hands: ['rest', 'chin'], elbows: 1, shrug: 0.4, nod: 0.12, lean: 0.05, tilt: 0.06, turn: -0.2, shut: 0.35, flat: 1, pep: 0.25, speed: 10, shake: [['lift', 0.03, 2.4]] }],
+      // Round the outside, so that the hand never passes the brow.
+      [1.3, { hands: ['rest', 'out'], nod: -0.05, flat: 1, speed: 17 }],
+      [1.48, { hands: ['rest', 'side'], elbows: 1, shrug: 0.5, nod: 0.1, tilt: 0.32, turn: 0.05, flat: 1, speed: 20, shake: [['lift', 0.08, 2.7], ['tilt', 0.05, 2.7]] }],
+      [2.66, { hands: ['rest', 'out'], tilt: 0.05, flat: 1, speed: 17 }],
+    ],
+  },
+  floss: {
+    still: 1,
+    end: 3.1,
+    poses: [
+      [0, { hands: 'out', flat: 1, speed: 20 }],
+      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
+    ],
+  },
+};
+
+/** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
+const NEARLY: Action = {
+  still: 2,
+  end: 3,
+  poses: [
+    MOVES.nope.poses[0]!,
+    [0.2, { ...AKIMBO, nod: 0.36, lean: 0.06, shut: 0.3, speed: 15, shake: [['tilt', 0.13, 3.4], ['twist', 0.2, 3.4]] }],
+    [0.95, MOVES.nope.poses[1]![1]],
+    [2.45, MOVES.nope.poses[2]![1]],
+  ],
+};
+
+/** Hmm for arms too short to scratch a head: two tries, then the head comes down to the claw, for nothing. */
+const STRAIN: Action = {
+  still: 1,
+  end: 3.7,
+  poses: [
+    [0, MOVES.hmm.poses[0]![1]],
+    [0.22, MOVES.hmm.poses[1]![1]],
+    [0.95, { hands: ['rest', 'side'], elbows: 1, squash: -0.07, nod: -0.1, tilt: 0.22, turn: 0.2, shut: 0.7, flat: 1, speed: 16, shake: [['tilt', 0.035, 9]] }],
+    [1.45, { hands: ['rest', 'low'], squash: 0.08, nod: 0.1, flat: 1 }],
+    [1.65, { hands: ['rest', 'side'], elbows: 1, squash: -0.12, lean: -0.1, nod: -0.16, tilt: 0.34, turn: 0.3, shut: 1, flat: 1, speed: 18, shake: [['tilt', 0.045, 10]] }],
+    [2.25, { hands: ['rest', 'side'], elbows: 1, squash: 0.1, lean: 0.16, nod: 0.42, tilt: 0.5, turn: 0.45, shut: 0.3, flat: 1, speed: 12, shake: [['tilt', 0.04, 7]] }],
+    [2.95, { hands: 'low', squash: 0.13, nod: 0.3, shut: 0.55, flat: 1, speed: 8 }],
+  ],
+};
+
+/** A sob for arms too short to cover any eyes: it wails at the sky, with its claws in the air. */
+const HOWL: Action = {
+  still: 1,
+  end: 3,
+  poses: [
+    MOVES.sob.poses[0]!,
+    [0.3, { ...WEEP, elbows: 1, shrug: 0.4, nod: -0.16, lean: -0.05 }],
+    MOVES.sob.poses[3]!,
+  ],
+};
+
+/** A wave from the feet up, for arms too short to show over anything. */
+const WHOLE_BODY_WAVE: Action = {
+  still: 1,
+  end: 2.4,
+  poses: [
+    MOVES.wave.poses[0]!,
+    [0.18, { hands: 'wave', squash: -0.1, nod: -0.1, joy: 1, laugh: 1, pep: 1, speed: 15, shake: [['tilt', 0.3, 1.9], ['twist', 0.25, 1.9], ['sway', 0.2, 3.8]] }],
+  ],
+};
+
+/** How an animal does these with arms that reach nothing. */
+export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE };

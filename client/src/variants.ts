@@ -1,4 +1,4 @@
-// The variants that the host can pick. hanabi-live has the list, which the server also uses.
+// The variants that the host can pick: hanabi-live's list, and one more. The server has the same ones.
 
 import { getRecipeName } from '@hanabi-live/game';
 import curated from '../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
@@ -7,6 +7,7 @@ import curated from '../../vendor/hanabi-live/packages/data/src/json/curatedVari
 const LINES: Record<string, string> = {
   'r-y-g-b-p': 'The standard game: five suits, each built from 1 up to 5.',
   'r-y-g-b-p-bk': 'A sixth suit, black, with only one copy of every card. Lose one and that suit can’t be finished.',
+  'r-y-g-b-p-ra': 'The sixth suit is rainbow, and every color clue touches it.',
   'r-y-g-b-ra': 'The fifth suit is rainbow, and every color clue touches it.',
   'r-y-g-b-pi': 'The fifth suit is pink, and every number clue touches it.',
   'r-y-g-b-wh': 'The fifth suit is white, and no color clue touches it.',
@@ -69,8 +70,14 @@ const LINES: Record<string, string> = {
   'peach-tangerine-magenta-violet-lime-jungle': 'Six suits in three pairs. Both suits of a pair are made of the same two colors, so color clues can’t tell them apart.',
 };
 
-export const VARIANT_GROUPS = curated.map(({ label = 'Standard', recipes }) => ({ label, variants: recipes.map(describe) }));
+/** In hanabi-live, "Rainbow" is the one with five suits. */
+const NAMES: Record<string, string> = { 'r-y-g-b-p-ra': 'Rainbow', 'r-y-g-b-ra': 'Rainbow (5 Suits)' };
+
+export const VARIANT_GROUPS = curated.map(({ label = 'Standard', recipes }) => ({
+  label,
+  variants: recipes.flatMap((recipe) => (recipe === 'r-y-g-b-ra' ? ['r-y-g-b-p-ra', recipe] : recipe)).map(describe),
+}));
 
 export function describe(recipe: string): { recipe: string; name: string; line: string } {
-  return { recipe, name: getRecipeName(recipe), line: LINES[recipe] ?? '' };
+  return { recipe, name: NAMES[recipe] ?? getRecipeName(recipe), line: LINES[recipe] ?? '' };
 }

@@ -32,6 +32,7 @@ export function hippo(): Parts {
   };
   const tooth = (y: number) => head.dot(TOOTH, 0.13, y, [0.042, 0.05, 0.03]);
   return {
+    clay: { body, head },
     body: [
       body.mesh(36),
       ...both(leg(body, skin, 0.33, 0.21)),
@@ -43,17 +44,19 @@ export function hippo(): Parts {
       ...both(head.dot({ color: '#6a4a86' }, 0.17, 1.42, [0.045, 0.06, 0.02], { spin: -0.3 })),
       ...head.blush(0, 1.33, 0.62),
     ],
+    eye: [0.225, 1.67, 0.1],
     face: [
-      ...head.eyes(0.225, 1.67, 0.1),
       express(lips([1.22, 1.16, 1.125, 1.115]), { flat: lips([1.15, 1.15, 1.15, 1.15]), wail: lips([1.06, 1.13, 1.17, 1.185]) }),
       ...both(express(tooth(1.073), { flat: tooth(1.108), wail: tooth(1.143) })),
       head.open(1.07, 0.2, 0.1, 1.08),
     ],
     // Paws resting on its belly.
-    arm: [bent(body, skin, [0.43, 0.8, 0.06], [0.68, 0.56, 0.18], [0.44, 0.42, 0.5], [0.14, 0.155, 0.135], { paw: dark })],
+    arm: bent(body, skin, [0.43, 0.8, 0.06], [0.68, 0.56, 0.18], [0.44, 0.42, 0.5], [0.14, 0.155, 0.135], { paw: dark }),
     loose: [
       ...ears(ear, [0.34, 1.75, -0.05], [0.43, 1.94, -0.05], -0.35),
       { part: body.join(limb(skin, [[0, 0.34, -0.48], [0.03, 0.26, -0.64], [0.1, 0.32, -0.74]], [0.05, 0.04, 0.05])), on: 'hips', pivot: [0, 0.34, -0.48], tip: [0.1, 0.32, -0.74], wag: 0.25 },
     ],
+    // Heavy: slow to start, and it shakes the dock when it lands.
+    manner: { pace: 0.78, bounce: 1, hop: 0.6, weight: 1.65, waddle: 0.05, jiggle: 1 },
   };
 }

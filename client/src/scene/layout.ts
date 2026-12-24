@@ -61,12 +61,9 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   far: number | undefined;
   /** How far teammates stand behind their hands, and how big they are. */
   atSide: { back: number; size: number };
-  opposite: { back: number; size: number };
+  opposite: { back: number; size: number; below?: number };
   /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
-  /** The limits for the first and the last teammate, who stand below the discards and the clue history. */
-  first?: Pick<Stand, 'below' | 'name'>;
-  last?: Pick<Stand, 'below' | 'name'>;
 }
 
 /** For windows wider than tall. */
@@ -83,9 +80,8 @@ const FOUR_WIDE: Plan = {
   bomb: { x: 3.55, z: 1.5, size: 0.36 },
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
   atSide: { back: 2.84, size: 1.41 },
-  opposite: { back: 2.93, size: 1.64 },
+  opposite: { back: 2.93, size: 1.64, below: 4.8 },
   inwards: 0,
-  last: { below: 4.16, name: { x: 1.9, y: 3.3 } },
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
 };
@@ -94,7 +90,6 @@ const WIDE: Record<number, Plan> = {
     ...FOUR_WIDE,
     sides: [],
     far: -2.1,
-    last: { below: 4.27, name: { x: 0, y: 4.25 } },
     yours: { x: 1.29, z: 2.05 },
     stacks: -1.13,
     pile: { x: -4.75, z: 0.2 },
@@ -119,7 +114,7 @@ const WIDE: Record<number, Plan> = {
     far: undefined,
     table: { x: 7.29, z: 2.77 },
     sides: [
-      { x: -5.4, z: -0.8, turn: 0.808 },
+      { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5 } },
       { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4 } },
     ],
     yours: { x: 1.11, z: 2.36 },
@@ -127,8 +122,6 @@ const WIDE: Record<number, Plan> = {
     pile: { x: -4.48, z: 0.42 },
     bomb: { x: 3.72, z: 1.7, size: 0.36 },
     you: { x: -1.78, z: 4.06, size: 0.95, below: 2.59 },
-    first: { name: { x: 2, y: 2.35 } },
-    last: { below: 3.3, name: { x: -2, y: 2.35 } },
     camera: { y: 5.81, z: 9.67, aim: 1.34, up: 0.444, across: 0.71 },
   },
 };
@@ -196,12 +189,12 @@ const NARROW: Record<number, Plan> = {
   },
 };
 
-function layout({ yours, you, sides, far, atSide, opposite, inwards, first, last, ...rest }: Plan): Layout {
+function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: Plan): Layout {
   const left = sides.map((side) => ({ usual: atSide, ...side }));
   const right = left.map((side) => ({ ...side, x: -side.x, turn: -side.turn })).reverse();
   const middle = far === undefined ? [] : [{ x: 0, z: far, turn: 0, usual: opposite, player: undefined }];
   const teammates = [...left, ...middle, ...right];
-  const stands = teammates.map(({ x, z, turn, usual, player }, i): Stand => {
+  const stands = teammates.map(({ x, z, turn, usual, player }): Stand => {
     const { back, size, below, highest } = { ...usual, ...player };
     return {
       x: x - Math.sin(turn) * back,
@@ -211,8 +204,6 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, first, last
       below,
       mirrored: x < 0,
       name: { x: Math.abs(turn) > 0.5 ? Math.sin(turn) * inwards : 0, y: highest },
-      ...(i === 0 && first),
-      ...(i === teammates.length - 1 && last),
     };
   });
   return {
