@@ -502,7 +502,8 @@ body {
   color: inherit;
 }
 #whole-table {
-  right: 1.25rem;
+  /* Beside the sound button. */
+  right: 4.5rem;
   bottom: 1.25rem;
   height: 2.75rem;
   padding: 0 1rem;
@@ -511,6 +512,35 @@ body {
   cursor: pointer;
 }
 #whole-table:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#sound {
+  position: fixed;
+  right: 1.25rem;
+  bottom: 1.25rem;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0.6rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.6);
+  color: inherit;
+  cursor: pointer;
+}
+#sound svg {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#sound[aria-pressed='true'] .off,
+#sound[aria-pressed='false'] .on {
+  display: none;
+}
+#sound:focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }

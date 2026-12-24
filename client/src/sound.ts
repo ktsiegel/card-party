@@ -1,0 +1,153 @@
+// Everything that can be heard. The recordings are in sounds/, one file for each name here.
+
+import { useStorage } from './connection';
+
+/** Heard once. The last seven are the animals' actions. */
+export const EFFECTS = [
+  'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse-shorter', 'explosion',
+  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
+] as const;
+export type Effect = (typeof EFFECTS)[number];
+
+/** Heard over and over until turned off: how many seconds one round takes, and how loud it is from 0 to 1. */
+export const LOOPS = {
+  fuse: { seconds: 5.4, volume: 0.25 },
+  lake: { seconds: 170, volume: 0.35 },
+  river: { seconds: 170, volume: 0.35 },
+} as const;
+export type Loop = keyof typeof LOOPS;
+
+/**
+ * Where a round starts in its file. Its files start before that and go on after it, as MP3 adds a little silence at both
+ * ends. The sound there is that of the other end of the round, so a loop has no gap even if a browser leaves some in.
+ */
+const LOOP_START = 0.2;
+/** Seconds for a loop to come and go. */
+const FADE = 1.5;
+/** The same sound again within this many seconds only makes it louder, as when a hidden tab catches up. */
+const TOO_SOON = 0.08;
+/** Loops are unpacked at the rate of their files. An iPhone's own rate would take twice the memory, some 65 MB each. */
+const LOOP_RATE = 24_000;
+/** How long after its start, in seconds, the firework's sound bursts. */
+export const FIREWORK_BURST = 0.95;
+const MUTED_KEY = 'hanabi-muted';
+
+const files = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
+
+export interface Sounds {
+  /**
+   * Plays a sound now, or some seconds from now. Nothing happens while the sound is off, or before the first tap or key,
+   * as browsers don't allow it.
+   */
+  play(effect: Effect, delay?: number): void;
+  /** Turns a loop on or off. It may be called as often as you like, and before the first tap: the loop starts with it. */
+  loop(name: Loop, on: boolean): void;
+}
+
+/** `button` turns all sound off and on, and this browser remembers which. */
+export function makeSounds(button: HTMLButtonElement): Sounds {
+  let muted = useStorage((storage) => storage.getItem(MUTED_KEY)) === 'yes';
+  /** Made by the first tap or key. */
+  let context: AudioContext | undefined;
+  const loaded = new Map<Effect | Loop, Promise<AudioBuffer | undefined>>();
+  const ready = new Map<Effect, AudioBuffer>();
+  const lastPlayed = new Map<Effect, number>();
+  const wanted = new Set<Loop>();
+  const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
+
+  /** Undefined if it can't be loaded or played. The game goes on without it, and the next use tries again. */
+  function load(name: Effect | Loop, decoder: BaseAudioContext): Promise<AudioBuffer | undefined> {
+    const known = loaded.get(name);
+    if (known) return known;
+    const loading = (async () => {
+      try {
+        const response = await fetch(files[`./sounds/${name}.mp3`]!);
+        if (!response.ok) throw new Error(`${response.status}`);
+        return await decoder.decodeAudioData(await response.arrayBuffer());
+      } catch {
+        loaded.delete(name);
+        return undefined;
+      }
+    })();
+    loaded.set(name, loading);
+    return loading;
+  }
+
+  async function startLoop(name: Loop, audio: AudioContext): Promise<void> {
+    const buffer = await load(name, new OfflineAudioContext(1, 1, LOOP_RATE));
+    // It may have been turned off, or started by another call, in the meantime.
+    if (!buffer || !wanted.has(name) || playing.has(name)) return;
+    const { seconds, volume } = LOOPS[name];
+    const [source, gain] = [audio.createBufferSource(), audio.createGain()];
+    Object.assign(source, { buffer, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + seconds });
+    gain.gain.setValueAtTime(0, audio.currentTime);
+    gain.gain.linearRampToValueAtTime(volume, audio.currentTime + FADE);
+    source.connect(gain).connect(audio.destination);
+    source.start(0, LOOP_START);
+    playing.set(name, { source, gain });
+  }
+
+  function stopLoop(name: Loop, audio: AudioContext): void {
+    const found = playing.get(name);
+    if (!found) return;
+    playing.delete(name);
+    const { gain } = found.gain;
+    gain.cancelScheduledValues(audio.currentTime);
+    gain.setTargetAtTime(0, audio.currentTime, FADE / 5);
+    found.source.stop(audio.currentTime + FADE);
+  }
+
+  /** Runs only while there is something to hear, which also saves a phone's battery. */
+  function update(): void {
+    if (!context) return;
+    if (muted || document.hidden) return void context.suspend().catch(() => {});
+    context.resume().catch(() => {}); // Not allowed yet. The next tap tries again.
+    const audio = context;
+    for (const name of EFFECTS) void load(name, audio).then((buffer) => buffer && ready.set(name, buffer));
+    for (const name of wanted) void startLoop(name, audio);
+  }
+
+  function show(): void {
+    button.setAttribute('aria-pressed', `${!muted}`);
+    button.title = muted ? 'Turn sound on' : 'Turn sound off';
+  }
+  show();
+  button.addEventListener('click', () => {
+    muted = !muted;
+    useStorage((storage) => (muted ? storage.setItem(MUTED_KEY, 'yes') : storage.removeItem(MUTED_KEY)));
+    show();
+    update();
+  });
+  // Browsers allow sound only from a tap or key on. An iPhone also stops it for a call, and then needs another.
+  for (const type of ['touchend', 'click', 'keydown']) {
+    addEventListener(type, () => {
+      if (muted || context?.state === 'running') return;
+      context ??= typeof AudioContext === 'undefined' ? undefined : new AudioContext();
+      update();
+    });
+  }
+  document.addEventListener('visibilitychange', update);
+
+  return {
+    play(effect, delay = 0) {
+      const buffer = ready.get(effect);
+      // A sound that has to wait would come long after what it belongs to.
+      if (!buffer || muted || context?.state !== 'running') return;
+      const now = context.currentTime;
+      if (now - (lastPlayed.get(effect) ?? -Infinity) < TOO_SOON) return;
+      lastPlayed.set(effect, now);
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(context.destination);
+      source.start(now + delay);
+    },
+    loop(name, on) {
+      if (on === wanted.has(name)) return;
+      if (on) wanted.add(name);
+      else wanted.delete(name);
+      if (!context) return;
+      if (!on) stopLoop(name, context);
+      else if (!muted) void startLoop(name, context);
+    },
+  };
+}

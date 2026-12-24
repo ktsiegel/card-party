@@ -3,11 +3,12 @@ import { addVariant, getDefaultMetadata, type KnownCardIdentity, type NumPlayers
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
 import { makePinchZoom } from '../pinch-zoom';
+import { type Effect, EFFECTS, FIREWORK_BURST, makeSounds } from '../sound';
 import { startStage } from '../stage';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
-import { makeFireworks } from './fireworks';
-import { makeHands } from './hands';
+import { makeFireworks, RISE } from './fireworks';
+import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
@@ -65,6 +66,8 @@ if (stage) {
   let game = sampleGame(players, deck);
   const { variant } = game;
   const cards = makeCards(variant);
+  const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
+  sounds.loop('lake', true);
   const fireworks = makeFireworks(view);
   // Animals for the wreckage to go round come with C43.
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });
@@ -77,7 +80,12 @@ if (stage) {
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
-    if (game.state.playStacks[suitIndex]![4] === order) fireworks.launch(variant, suitIndex);
+    const stack = game.state.playStacks[suitIndex]!;
+    sounds.play(stack.some((each) => each === order) ? 'card-play' : 'card-discard');
+    if (stack[4] === order) {
+      fireworks.launch(variant, suitIndex);
+      sounds.play('firework', RISE - FIREWORK_BURST);
+    }
     if (failed.delete(order)) strikes++;
   });
   const showPieces = (): void => pieces.show(game, table.layout, hands.leaving);
@@ -96,8 +104,10 @@ if (stage) {
     for (let i = 0; i < players; i++) {
       const taken = takeTurn(game, turn++ % players, deck, kind);
       if (!taken) continue;
+      const left = game.state.cardsRemainingInTheDeck;
       game = taken.game;
       if (kind === 'fail') failed.add(taken.order);
+      if (taken.game.state.cardsRemainingInTheDeck < left) sounds.play('card-draw', WAIT / 1000);
       hands.show({ game, cards });
       return showPieces();
     }
@@ -111,6 +121,9 @@ if (stage) {
   addEventListener('keydown', ({ key }) => {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
+    // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
+    const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
+    if (quiet) sounds.play(quiet);
     if (key !== 'r') return;
     strikes += failed.size; // Those in the air don't land any more.
     failed.clear();
@@ -128,8 +141,12 @@ if (stage) {
     if (strikes && !hands.moving) {
       strikes--;
       bomb.strike();
+      sounds.play('fuse-shorter');
     }
+    const whole = !bomb.exploded;
     bomb.update(frame);
+    if (whole && bomb.exploded) sounds.play('explosion');
+    sounds.loop('fuse', !bomb.exploded);
     view.camera.position.add(bomb.shake);
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;

@@ -1,0 +1,163 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { EFFECTS, LOOPS, makeSounds } from './sound';
+
+/** What was started: the file, when, and whether it loops. */
+let started: { file: string; at: number; loop: boolean; stopped?: number }[];
+let contexts: FakeContext[];
+let stored: Map<string, string>;
+let missing: Set<string>;
+let page: EventTarget & { hidden: boolean };
+
+class FakeContext {
+  state = 'suspended';
+  currentTime = 10;
+  destination = {};
+  constructor(...offline: unknown[]) {
+    if (!offline.length) contexts.push(this);
+  }
+  async resume() {
+    this.state = 'running';
+  }
+  async suspend() {
+    this.state = 'suspended';
+  }
+  async decodeAudioData(file: string) {
+    return { file };
+  }
+  createGain() {
+    const gain = { setValueAtTime() {}, linearRampToValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} };
+    return { gain, connect: (to: unknown) => to };
+  }
+  createBufferSource() {
+    let mine: (typeof started)[number] | undefined;
+    return {
+      buffer: undefined as unknown as { file: string },
+      loop: false,
+      connect: (to: unknown) => to,
+      start(at: number) {
+        mine = { file: this.buffer.file, at, loop: this.loop };
+        started.push(mine);
+      },
+      stop: (at: number) => (mine!.stopped = at),
+    };
+  }
+}
+
+class FakeButton extends EventTarget {
+  title = '';
+  pressed = '';
+  setAttribute(_: string, value: string) {
+    this.pressed = value;
+  }
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve));
+const nameOf = (url: string) => /([\w-]+)\.mp3/.exec(url)![1]!;
+
+beforeEach(() => {
+  [started, contexts, stored, missing] = [[], [], new Map(), new Set()];
+  page = Object.assign(new EventTarget(), { hidden: false });
+  const events = new EventTarget();
+  vi.stubGlobal('document', page);
+  vi.stubGlobal('addEventListener', events.addEventListener.bind(events));
+  vi.stubGlobal('dispatchEvent', events.dispatchEvent.bind(events));
+  vi.stubGlobal('AudioContext', FakeContext);
+  vi.stubGlobal('OfflineAudioContext', FakeContext);
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => stored.set(key, value),
+    removeItem: (key: string) => stored.delete(key),
+  });
+  vi.stubGlobal('fetch', async (url: string) => ({ ok: !missing.has(nameOf(url)), arrayBuffer: async () => nameOf(url) }));
+});
+afterEach(() => vi.unstubAllGlobals());
+
+function setUp() {
+  const button = new FakeButton();
+  return { button, sounds: makeSounds(button as unknown as HTMLButtonElement) };
+}
+async function tap(on?: EventTarget) {
+  on?.dispatchEvent(new Event('click'));
+  dispatchEvent(new Event('click'));
+  await settle();
+}
+
+test('every sound has a file, and there are no others', () => {
+  const names = [...EFFECTS, ...Object.keys(LOOPS)].map((name) => `./sounds/${name}.mp3`);
+  expect(Object.keys(import.meta.glob('./sounds/*.mp3')).sort()).toEqual(names.sort());
+});
+
+test('nothing plays before the first tap, and loops asked for earlier start with it', async () => {
+  const { sounds } = setUp();
+  sounds.loop('lake', true);
+  sounds.play('clue');
+  await settle();
+  expect([contexts, started]).toEqual([[], []]);
+  await tap();
+  expect(started).toEqual([{ file: 'lake', at: 0, loop: true }]);
+  sounds.play('clue');
+  sounds.play('firework', 0.4);
+  expect(started.slice(1)).toEqual([{ file: 'clue', at: 10, loop: false }, { file: 'firework', at: 10.4, loop: false }]);
+});
+
+test('a loop runs once however often it is asked for, and stops', async () => {
+  const { sounds } = setUp();
+  await tap();
+  for (let i = 0; i < 3; i++) sounds.loop('fuse', true);
+  await settle();
+  await tap();
+  sounds.loop('fuse', false);
+  expect(started).toEqual([{ file: 'fuse', at: 0, loop: true, stopped: 11.5 }]);
+  // Off again before it has loaded.
+  sounds.loop('river', true);
+  sounds.loop('river', false);
+  await settle();
+  expect(started).toHaveLength(1);
+});
+
+test('the same sound many times at once plays once', async () => {
+  const { sounds } = setUp();
+  await tap();
+  for (let i = 0; i < 5; i++) sounds.play('card-draw');
+  contexts[0]!.currentTime += 0.2;
+  sounds.play('card-draw');
+  expect(started.map(({ at }) => at)).toEqual([10, 10.2]);
+});
+
+test('the button turns everything off and on, and is remembered', async () => {
+  const { button, sounds } = setUp();
+  sounds.loop('lake', true);
+  await tap();
+  expect(button.pressed).toBe('true');
+  await tap(button);
+  sounds.play('clue');
+  expect([button.pressed, contexts[0]!.state, started.length]).toEqual(['false', 'suspended', 1]);
+
+  const again = setUp();
+  await tap();
+  expect([again.button.pressed, contexts.length]).toEqual(['false', 1]);
+  await tap(again.button);
+  again.sounds.play('clue');
+  expect([again.button.pressed, started.at(-1)!.file, stored.size]).toEqual(['true', 'clue', 0]);
+});
+
+test('a hidden tab is silent', async () => {
+  setUp();
+  await tap();
+  page.hidden = true;
+  page.dispatchEvent(new Event('visibilitychange'));
+  expect(contexts[0]!.state).toBe('suspended');
+  page.hidden = false;
+  page.dispatchEvent(new Event('visibilitychange'));
+  expect(contexts[0]!.state).toBe('running');
+});
+
+test('a sound that fails to load is only missing', async () => {
+  missing.add('clue').add('lake');
+  const { sounds } = setUp();
+  sounds.loop('lake', true);
+  await tap();
+  sounds.play('clue');
+  sounds.play('card-play');
+  expect(started.map(({ file }) => file)).toEqual(['card-play']);
+});
