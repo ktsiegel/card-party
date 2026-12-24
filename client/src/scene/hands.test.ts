@@ -1,13 +1,16 @@
-import { variantRulesSchema } from '@hanabi-live/game';
-import { Box3, Group, type InstancedMesh, type Material, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
-import { beforeEach, expect, onTestFinished, test, vi } from 'vitest';
+import { getVariantByRecipe, variantRulesSchema } from '@hanabi-live/game';
+import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
+import { Box3, Group, type InstancedMesh, type Material, Matrix4, type Mesh, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
 import { type Cards, makeCards } from './cards';
-import { makeHands } from './hands';
+import { FLIGHT } from './flights';
+import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import type { Frame } from './setting';
+import { onStack } from './table-pieces';
 import { makeTableView } from './table-view';
 
 const YOU = 1;
@@ -29,21 +32,21 @@ const started = (move: number, game = 7) => ({
   events: recorded.moves.slice(0, move + 1).flatMap(({ events }) => events as object[]),
 });
 
-function makeScene() {
+function makeScene(landed?: (order: number) => void) {
   const [camera, cards] = [new PerspectiveCamera(), new Group()];
   const steps: ((frame: Frame) => void)[] = [];
   const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
   const view = { camera, cards, setting, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
   const table = makeTableView(view);
-  const hands = makeHands(view, table);
+  const hands = makeHands(view, table, landed);
   table.show(3);
   let set: Cards | undefined;
   return {
     camera, cards, table, hands,
     show: (game: Game) => hands.show({ game, cards: (set ??= makeCards(game.variant)) }),
-    frame(width: number, height: number) {
+    frame(width: number, height: number, still = false) {
       camera.aspect = width / height;
-      for (const step of steps) step({ viewport: { width, height, pixelRatio: 1 }, seconds: 0 } as Frame);
+      for (const step of steps) step({ viewport: { width, height, pixelRatio: 1 }, seconds: 0, still } as Frame);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       cards.updateMatrixWorld();
@@ -52,7 +55,9 @@ function makeScene() {
 }
 let { camera, cards, table, hands, show, frame } = {} as ReturnType<typeof makeScene>;
 
+afterEach(() => void vi.useRealTimers());
 beforeEach(() => {
+  vi.useFakeTimers();
   class Socket {
     static readonly OPEN = 1;
     onmessage?: (event: { data: string }) => void;
@@ -129,12 +134,16 @@ test.each([
       { ...real, state: { ...state, deck: [] } },
       { ...real, shown: { ...shown, ...Object.fromEntries(yours.map((order, i) => [order, { suitIndex: i, rank: 1 }])) } } as Game,
     ];
-    const [seen, ...others] = scenes.map((scene, i) => {
-      scene.show(versions[i]!);
-      scene.frame(1280, 800);
-      return everythingIn(scene.cards, scene.numbers);
-    });
-    for (const other of others) expect(other).toEqual(seen);
+    scenes.forEach((scene, i) => scene.show(versions[i]!));
+    // On the pile, in mid-air, and in place.
+    for (const wait of [0, 200, 200, 200, FLIGHT]) {
+      vi.advanceTimersByTime(wait);
+      const [seen, ...others] = scenes.map((scene) => {
+        scene.frame(1280, 800);
+        return everythingIn(scene.cards, scene.numbers);
+      });
+      for (const other of others) expect(other).toEqual(seen);
+    }
 
     // And yours are all alike, and look away.
     const [{ hands, table }] = scenes as [(typeof scenes)[0]];
@@ -161,12 +170,12 @@ test('a card that stays in a hand is the same object, and one that leaves is gon
   show(game());
   const [played, kept] = [hands.find(0), hands.find(1)];
   const freed = vi.spyOn(played!, 'dispatchEvent');
-  vi.useFakeTimers();
-  onTestFinished(() => void vi.useRealTimers());
   expect(played!.parent).toBe(cards);
   const move = recorded.moves.findIndex(({ state }) => !state.hands[0]!.includes(0));
   for (let i = 1; i <= move; i++) say({ type: 'gameEvents', events: recorded.moves[i]!.events });
   show(game());
+  vi.advanceTimersByTime(FLIGHT);
+  frame(1280, 800);
   expect(hands.find(0)).toBeUndefined();
   expect(played!.parent).toBeNull();
   // Later, or a restart would take the shaders with the last card, and build them again.
@@ -215,8 +224,6 @@ test('the scene has the same cards in the same order, whether you watched or cam
 const picturesOf = (card: Mesh): Material[] => [card.material].flat();
 
 test('another game replaces every card, even with the same number, and leaves their pictures alone', () => {
-  vi.useFakeTimers();
-  onTestFinished(() => void vi.useRealTimers());
   const game = store();
   say(started(3));
   show(game());
@@ -271,6 +278,12 @@ test('waits for a table with as many players', () => {
   const game = store();
   say(started(0));
   table.show(2);
+  // After a game of 2.
+  const { state, players, metadata } = game();
+  show({ ...game(), metadata: { ...metadata }, players: players.slice(1), state: { ...state, hands: state.hands.slice(1) }, seat: 0 } as unknown as Game);
+  frame(1280, 800);
+  show(game());
+  move(1);
   show(game());
   frame(1280, 800);
   table.show(3);
@@ -278,4 +291,182 @@ test('waits for a table with as many players', () => {
   const { x, z } = table.layout.hands[0]!;
   const { position } = hands.find(game().state.hands[YOU]![2]!)!;
   expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
+});
+
+/** That every card is where it belongs, and none is left over. */
+function expectAllInPlace(game: Game, scene = { cards, hands, table }): void {
+  const { hands: all } = game.state;
+  all.forEach((hand, player) => hand.forEach((order, i) => {
+    const { position, quaternion, scale } = scene.hands.find(order)!;
+    const place = cardPlace(scene.table.layout, seatFrom(YOU, player, all.length), i, hand.length, order);
+    new Matrix4().compose(position, quaternion, scale).elements.forEach((value, at) => expect(value).toBeCloseTo(place.elements[at]!, 5));
+  }));
+  expect(scene.hands.leaving.size).toBe(0);
+  expect(scene.hands.moving).toBe(false);
+  expect(scene.cards.children).toHaveLength(2 + all.length + all.flat().length); // The light and shadows, and the rails.
+}
+const move = (i: number) => say({ type: 'gameEvents', events: recorded.moves[i]!.events });
+
+test('a drawn card flies from the pile to your right, and to the left of a teammate’s hand as you see it', () => {
+  const game = store();
+  say(started(0));
+  show(game());
+  frame(1280, 800);
+  // Ana draws card 15, and then you draw card 16.
+  for (const [i, order, player] of [[1, 15, 0], [2, 16, YOU]] as const) {
+    move(i);
+    show(game());
+    frame(1280, 800);
+    const { position } = hands.find(order)!;
+    const { x, z } = table.layout.pile;
+    expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
+    vi.advanceTimersByTime(WAIT + FLIGHT / 2);
+    frame(1280, 800);
+    expect(position.y).toBeGreaterThan(2);
+    show(game()); // As after a clue, which doesn't start it again.
+    vi.advanceTimersByTime(FLIGHT / 2);
+    frame(1280, 800);
+    expectAllInPlace(game());
+    const across = game().state.hands[player]!.map((each) => seenAt(each, 1280, 800).x);
+    expect(seenAt(order, 1280, 800).x).toBe(player === YOU ? Math.max(...across) : Math.min(...across));
+  }
+});
+
+test('a played card lands on its stack, and any other out of the picture in the upper left', () => {
+  const landings: number[] = [];
+  const scene = makeScene((order) => {
+    expect(scene.hands.leaving.has(order)).toBe(false);
+    expect(scene.hands.moving).toBe(true); // The card that was drawn.
+    landings.push(order);
+  });
+  const game = store();
+  say(started(0));
+  scene.show(game());
+  scene.frame(1280, 800);
+  const gone: number[] = [];
+  for (let i = 1; i < recorded.moves.length; i++) {
+    const before = game().state.hands.flat();
+    move(i);
+    scene.show(game());
+    const left = before.filter((order) => !game().state.hands.flat().includes(order));
+    expect([...scene.hands.leaving.keys()]).toEqual(left);
+    gone.push(...left);
+    const flying = left.map((order) => scene.hands.leaving.get(order)!);
+    vi.advanceTimersByTime(FLIGHT - 1);
+    scene.frame(1280, 800);
+    expect(landings).toHaveLength(gone.length - left.length);
+    vi.advanceTimersByTime(1);
+    scene.frame(1280, 800);
+    expect(landings).toEqual(gone);
+    vi.advanceTimersByTime(WAIT);
+    scene.frame(1280, 800);
+    expectAllInPlace(game(), scene);
+    left.forEach((order, at) => {
+      const { position } = flying[at]!;
+      const { suitIndex, rank } = game().shown[order]!;
+      if (game().state.playStacks[suitIndex]!.includes(order)) {
+        expect(position.distanceTo(new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, suitIndex, rank)))).toBeLessThan(1e-6);
+      } else {
+        const { x, y } = position.clone().project(scene.camera);
+        expect(x).toBeLessThan(-1);
+        expect(y).toBeGreaterThan(0.5);
+      }
+    });
+  }
+  expect(gone).toHaveLength(31);
+});
+
+test('all ends in place when moves come fast, in the background, after a drop, in a new layout and with reduced motion', () => {
+  const landings: number[] = [];
+  const scene = makeScene((order) => landings.push(order));
+  const game = store();
+  const next = (from: number, to: number, wait: number) => {
+    for (let i = from; i < to; i++) {
+      move(i);
+      scene.show(game());
+      vi.advanceTimersByTime(wait);
+    }
+  };
+  say(started(0));
+  scene.show(game());
+  scene.frame(1280, 800);
+  // Faster than cards fly, with a frame now and then.
+  for (let i = 1; i < 16; i += 3) {
+    next(i, i + 3, 60);
+    scene.frame(1280, 800);
+  }
+  vi.advanceTimersByTime(WAIT + FLIGHT);
+  scene.frame(1280, 800);
+  expectAllInPlace(game(), scene);
+
+  // Without frames, only the last move is still to land.
+  next(16, 30, 5000);
+  expect(scene.hands.leaving.size).toBeLessThan(2);
+  scene.frame(1280, 800);
+  expectAllInPlace(game(), scene);
+
+  // Turning a phone, and reduced motion.
+  next(30, 32, 0);
+  scene.frame(390, 844);
+  expectAllInPlace(game(), scene);
+  next(32, 34, 0);
+  scene.frame(390, 844, true);
+  expectAllInPlace(game(), scene);
+  expect(new Set(landings).size).toBe(landings.length);
+
+  // What was in the air when the connection dropped is forgotten.
+  next(34, 36, 0);
+  const before = landings.length;
+  vi.advanceTimersByTime(FLIGHT);
+  say(started(36));
+  scene.show(game());
+  expectAllInPlace(game(), scene);
+  vi.advanceTimersByTime(FLIGHT);
+  scene.frame(390, 844);
+  expect(landings).toHaveLength(before);
+  next(37, 39, 0);
+  scene.hands.skip();
+  expectAllInPlace(game(), scene);
+});
+
+test.each(['at once', 'one by one'])('several moves shown %s land in the order they were played', (how) => {
+  const landings: number[] = [];
+  const scene = makeScene((order) => landings.push(order));
+  const game = store();
+  say(started(0));
+  scene.show(game());
+  let shown = game().state.hands.flat();
+  const played: number[] = [];
+  for (let i = 1; i < 41; i++) {
+    move(i);
+    if (how === 'one by one') scene.show(game());
+    played.push(...shown.filter((order) => !played.includes(order) && !game().state.hands.flat().includes(order)));
+    if (how === 'one by one') shown = game().state.hands.flat();
+  }
+  expect(played).not.toEqual(played.toSorted((a, b) => a - b));
+  scene.show(game());
+  scene.hands.skip();
+  expect(landings).toEqual(played);
+});
+
+test('in "Throw It in a Hole", every play goes to the same place, and yours keeps its back', () => {
+  const game = store();
+  say(started(1));
+  const hidden = getVariantByRecipe('r-y-g-b-p-t_hole');
+  const before = { ...game(), variant: hidden };
+  const places = before.state.hands.flat().map((order) => {
+    const scene = makeScene();
+    scene.show(before);
+    scene.frame(1280, 800);
+    const card = scene.hands.find(order)!;
+    const looks = card.material;
+    const hands = before.state.hands.map((hand) => hand.filter((each) => each !== order));
+    scene.show({ ...before, state: { ...before.state, hands, hole: [order] } } as unknown as Game);
+    expect(card.material).toBe(looks);
+    scene.frame(1280, 800, true);
+    expect(card.parent).toBeNull();
+    return card.position.toArray();
+  });
+  expect(new Set(places.map(String)).size).toBe(1);
+  expect(places[0]![0]).toBeCloseTo(0, 1); // In the middle of the table, and not with the discards.
 });

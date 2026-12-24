@@ -152,6 +152,16 @@ test('bursts stay in the picture and clear of the panels', () => {
   expect(to.clone().project(camera).x).toBeGreaterThan(0.6);
 });
 
+test('it bursts in the same place while someone is zoomed in', () => {
+  launched();
+  const { to } = latest();
+  const place = to.clone();
+  for (let i = 0; i < 3; i++) launched(); // Every fourth one bursts in the same place.
+  camera.setViewOffset(1280, 800, 100, 500, 320, 200);
+  launched();
+  expect(latest().to.distanceTo(place)).toBeLessThan(0.001);
+});
+
 test('with reduced motion, nothing moves, and the light comes and goes slowly', () => {
   frame = { ...frame, still: true };
   launched();
