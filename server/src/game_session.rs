@@ -7,12 +7,12 @@
 //! // Send each seat `game.last_move(seat)`.
 //! ```
 //!
-//! For C15 (live server):
-//! - Hold the room's lock from its check of the game's number until `apply` returns. A restart must
-//!   save its new game under the same lock, or the old game's save could replace the new one's.
-//! - Don't let `apply` be cancelled halfway. In an async handler, run it inside one `spawn_blocking`.
-//! - Save what `saved` returns for a new game before showing it to anyone.
-//! - `apply` answers a failed save with `ServerError` only, so log the reason in `save`.
+//! What the caller, `live`, takes care of:
+//! - It holds the lock from the check of the game's number until `apply` returns. A restart saves its
+//!   new game under the same lock, or the old game's save could replace the new one's.
+//! - `apply` is never cancelled halfway: it runs inside one `spawn_blocking`.
+//! - It saves what `saved` returns for a new game before showing it to anyone.
+//! - `apply` answers a failed save with `ServerError` only, so `save` logs the reason.
 //!
 //! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
 //! so the room must put the players in a random order first.

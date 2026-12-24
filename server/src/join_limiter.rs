@@ -16,11 +16,11 @@
 //! }
 //! ```
 //!
-//! For C13 (rooms), because the limits below only work if codes are hard to guess:
+//! The limits below only work if codes are hard to guess:
 //! - Codes need at least 6 characters from about 31, chosen by a secure random source.
-//! - Cap the number of live rooms. Each one makes a guess more likely to be right.
+//! - The number of live rooms has a cap. Each one makes a guess more likely to be right.
 //!
-//! For C15 (live server):
+//! And only if there is no way around them:
 //! - Anything that reveals whether a code exists goes through here, invite links
 //!   included. A code is right if its room exists, even if it is full or has started.
 //! - A reconnecting player may skip this only if the answer reveals nothing about codes.
@@ -29,8 +29,7 @@
 //! - Behind Fly.io's proxy, the player's address is in the `Fly-Client-IP` header. Trust
 //!   it only from that proxy. If it is missing, repeated or not an address, refuse the
 //!   join: the connection's own address is the proxy's, which all players share.
-//! - It is unconfirmed that Fly.io overwrites a `Fly-Client-IP` sent by the player. Test
-//!   that on the deployed app with a forged header.
+//!   Fly.io ignores one that a player sends, as a test with a forged header on the live site showed.
 //! - `Rooms` has the limiter and uses it for every join. Read the clock while holding its lock.
 
 use std::collections::HashMap;
