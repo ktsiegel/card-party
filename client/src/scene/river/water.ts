@@ -76,7 +76,7 @@ export function makeWater(camera: PerspectiveCamera): Water {
 
   // The sun's path: warm glints where the ripples lean the right way.
   const beside = toCamera.x.div(toCamera.z.max(0.1)).sub(SUN.x / SUN.z);
-  const path = exp(beside.div(mix(0.2, 0.09, smoothstep(12, 60, distance))).pow(2).negate());
+  const path = exp(beside.div(mix(0.2, 0.09, smoothstep(12, 60, distance))).pow2().negate());
   const spark = smoothstep(0.2, 0.85, chop.y.add(ripples.y.mul(0.7)));
   const glints = vec3(1, 0.56, 0.2).mul(path.mul(spark.mul(0.75).add(0.06)).mul(lively).mul(smoothstep(11, 34, distance)));
 

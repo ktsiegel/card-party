@@ -6,8 +6,10 @@ import {
 import type { Game } from '../connection';
 import recorded from '../connection.game.json';
 import { showDiscards } from '../panels';
+import { avatarSchema } from '../messages';
 import { makePinchZoom } from '../pinch-zoom';
 import { startStage } from '../stage';
+import { makeSeats } from './animals/seats';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
 import { makeFireworks } from './fireworks';
@@ -104,8 +106,9 @@ if (stage) {
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const fireworks = makeFireworks(view);
-  // Animals for the wreckage to go round come with C43.
-  const bomb = makeBomb(view.setting, { loose: [view.cards], animals: () => [] });
+  const seats = makeSeats(view, table);
+  seats.show(avatarSchema.options.slice(0, players));
+  const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
@@ -172,5 +175,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, bomb, fireworks, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, next });
 }
