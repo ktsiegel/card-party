@@ -17,12 +17,17 @@ export interface Pointer {
    * as a finger is wider than a card on a phone.
    */
   at(orders: readonly number[], x: number, y: number, reach?: number): number | undefined;
+  /** Another arrow at this card would be in the way: it is pointed at, or the cards of a clue are. */
+  covers(order: number): boolean;
 }
 
 type How = 'clued' | 'picked';
 
 /** How far an outline sticks out. */
 const RIM = 0.045;
+
+/** Moves an arrow up and down, but the scene's clock stands still for someone who prefers reduced motion. */
+export const bobbing = vec3(0, time.mul(5).sin().mul(0.04), 0);
 
 /** Hollow arrows are for cards on a stack. */
 function arrowMaterial(up: boolean, color: string, hollow = false): SpriteNodeMaterial {
@@ -44,8 +49,7 @@ function arrowMaterial(up: boolean, color: string, hollow = false): SpriteNodeMa
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
   const material = new SpriteNodeMaterial({ map, transparent: true, depthTest: false, depthWrite: false });
-  // Bobs, but the scene's clock stands still for someone who prefers reduced motion.
-  material.positionNode = vec3(0, time.mul(5).sin().mul(0.04), 0);
+  material.positionNode = bobbing;
   return material;
 }
 
@@ -101,6 +105,7 @@ export function makePointer({ camera, onFrame }: GameScene, find: (order: number
   const raycaster = new Raycaster();
   raycaster.layers.enable(UNREFLECTED);
   return {
+    covers: (order) => shown.length > 0 && ((looked.length ? how : 'clued') === 'clued' || shown.includes(order)),
     point(orders) {
       pointed = orders;
       update();

@@ -4,7 +4,7 @@ import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type Lo
 import { drawCard } from './card-face.ts';
 import type { Connection, Game } from './connection.ts';
 import { element } from './element.ts';
-import { suitLook } from './suits.ts';
+import { suitLook, suitOfColor } from './suits.ts';
 
 /** Their width in CSS pixels, in the biggest windows. */
 const CARD_WIDTH = 36;
@@ -131,13 +131,9 @@ export function player(seat: number, { players, seat: yours }: Game, you: string
 
 /** The symbol of the clue's color, or its name if there is none. */
 export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['clue'], game: Game): Element {
-  const { clueColors, suits } = game.variant;
-  const color = clue.type === 'color' ? clueColors[clue.color] : undefined;
-  // The symbol of the only suit with just this color. Some variants have none, or several.
-  const matches = suits.flatMap(({ clueColors: [first, second] }, i) =>
-    color && first?.name === color.name && !second ? i : [],
-  );
-  return matches.length === 1 ? suitIcon(matches[0]!, game) : element('b', getClueName(clue, game.variant));
+  const color = clue.type === 'color' ? game.variant.clueColors[clue.color] : undefined;
+  const suit = color && suitOfColor(game.variant, color);
+  return suit !== undefined ? suitIcon(suit, game) : element('b', getClueName(clue, game.variant));
 }
 
 /** A suit's symbols on its color. */

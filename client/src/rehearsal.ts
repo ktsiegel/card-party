@@ -46,14 +46,17 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
   stage.position.y = TABLE_TOP - 0.05;
   let waiting: Avatar[] = [];
   let update: ((frame: Frame) => void) | undefined;
+  /** Frames since the last new thing. It is hidden after a few, as drawing it costs something. */
+  let drawn = 0;
+  let broken = false;
   // Later than the progress bar, which would otherwise wait for all this too.
   const quiet = makeQuiet(6);
 
   function setUp(): void {
     const game = dummyGame();
     const cards = makeCards(game.variant);
-    const own = { camera: scene.camera, cards: stage, setting: scene.setting, onFrame: (step: typeof update) => void (update = step) };
-    makeHands(own as unknown as GameScene, table).show({ game, cards });
+    const own = { camera: scene.camera, cards: stage, setting: scene.setting, onFrame: (step: NonNullable<typeof update>) => void (update = step) };
+    makeHands(own, table).show({ game, cards });
     const pieces = makeTablePieces(game.variant, cards);
     pieces.show(game, table.layout);
     const name = makeLabel(1, true);
@@ -64,15 +67,23 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
 
   scene.onFrame((frame) => {
     if (!stage.visible || !quiet()) return;
-    if (!update) return setUp();
-    update(frame);
-    // One in each frame, as each takes a moment to make.
-    const next = waiting.shift();
-    if (next) seats.prepare(next, stage);
+    try {
+      if (!update) return setUp();
+      update(frame);
+      // One in each frame, as each takes a moment to make.
+      const next = waiting.shift();
+      if (next) seats.prepare(next, stage);
+      drawn = next ? 0 : drawn + 1;
+    } catch (error) {
+      console.error(error); // The game works without this, so it must not stop the picture.
+      broken = true;
+    }
+    if (broken || drawn > 3) stage.visible = false;
   });
 
   return (avatars) => {
-    stage.visible = avatars.length > 0;
+    stage.visible = avatars.length > 0 && !broken;
+    drawn = 0;
     waiting = [...avatars];
   };
 }

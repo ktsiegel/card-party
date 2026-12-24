@@ -21,7 +21,7 @@ import {
 import { uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Quality } from '../quality';
-import type { Setting } from '../setting';
+import { type Setting, TABLE_TOP } from '../setting';
 import { seededRandom, type Solid, UNREFLECTED } from '../shared';
 import { breakBase, breakTop, brokenWood, openWood } from './break';
 import { makeFire } from './fire';
@@ -49,6 +49,8 @@ export interface Explosion {
   workAhead(budget: number): void;
   /** Takes away the table and what was on it, for when the wreck isn't ready yet. */
   vanish(): void;
+  /** Draws every piece once it is prepared, too small to see and with the table still there, so that the shaders get ready. */
+  warmUp(): void;
   /** Shows the wreck at an age in seconds. */
   show(age: number): void;
   /** Puts everything back as it was. */
@@ -259,7 +261,16 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       hidden.push(...whole.filter(({ visible }) => visible));
       for (const object of hidden) object.visible = false;
     },
+    warmUp() {
+      this.show(-1);
+      for (const object of hidden) object.visible = true;
+      hidden = [];
+      group.scale.setScalar(1e-4);
+      group.position.y = TABLE_TOP - 0.05;
+    },
     show(seconds) {
+      group.scale.setScalar(1);
+      group.position.y = 0;
       age.value = seconds;
       while (!debris!.done && debris!.steps * STEP < seconds) debris!.step();
       fire.show(seconds, debris!.thuds, debris!.splashes);

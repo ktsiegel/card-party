@@ -37,8 +37,8 @@ export async function showTable(connection: Connection, sounds: Sounds, message:
     // Whoever leaves keeps the one they see.
     if (connection.view().room && chosen() !== shown) {
       shown = chosen();
-      view.useSetting(SETTINGS[shown]);
       load();
+      view.useSetting(SETTINGS[shown]);
     }
     sounds.loop('lake', shown === 'nightLake');
     sounds.loop('river', shown === 'river');

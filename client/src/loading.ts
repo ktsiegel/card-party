@@ -9,13 +9,14 @@ const CODE = 30;
 const LONGEST = 20_000;
 
 /**
- * Fills the bar, and swaps it for the scene once all of that has its shaders. Call the result when much of the scene
- * is new, to do so again.
+ * Fills the bar, and swaps it for the scene once all of that has its shaders. Call the result just before much of
+ * the scene changes, to do so again.
  */
 export function showLoading(scene: Pick<GameScene, 'onFrame'>, loading: HTMLElement): () => void {
   const bar = loading.querySelector<HTMLElement>('i')!;
   let start = performance.now();
-  let before = { started: 0, finished: 0 };
+  /** Where the bar was, and how many shaders were ready, when this loading began. */
+  let [from, before] = [CODE, 0];
   let done = CODE;
   let quiet = makeQuiet(3); // The second frame still finds something new to compile.
 
@@ -29,15 +30,15 @@ export function showLoading(scene: Pick<GameScene, 'onFrame'>, loading: HTMLElem
   scene.onFrame(() => {
     if (loading.hidden) return;
     const now = shaders();
-    const share = (now.finished - before.finished) / (now.started - before.started || Infinity);
-    show(Math.max(done, CODE + share * (100 - CODE))); // It never goes back when more turns up.
+    const share = (now.finished - before) / (now.started - before || Infinity);
+    show(Math.max(done, from + share * (100 - from))); // It never goes back when more turns up.
     // style.css then shows the canvas.
     loading.hidden = quiet() || performance.now() - start > LONGEST;
   });
 
   return () => {
     start = performance.now();
-    before = shaders();
+    [from, before] = [0, shaders().finished];
     quiet = makeQuiet(3);
     show(0);
     loading.hidden = false;

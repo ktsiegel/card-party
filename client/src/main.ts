@@ -1,5 +1,4 @@
 import animals from './animals.webp';
-import './zod-setup';
 import { connect } from './connection';
 import { showLobby } from './lobby';
 import { stopPullToRefresh } from './pull-to-refresh';

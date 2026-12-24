@@ -28,6 +28,7 @@ vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, play, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
+vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
   ...(await original<object>()),
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
@@ -36,6 +37,7 @@ vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, show
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./giving.ts', () => ({ showGiving() {} }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
+vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
 vi.mock('./panels.ts', () => ({ showPanels: (feed: Connection) => (parts.panels = feed) }));

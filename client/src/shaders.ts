@@ -3,7 +3,10 @@
 
 import type { WebGPURenderer } from 'three/webgpu';
 
-type Compile = (object: unknown, promises: Promise<unknown>[] | null) => void;
+interface Backend {
+  createRenderPipeline(object: { pipeline: object }, promises: Promise<unknown>[] | null): void;
+  destroyPipeline(pipeline: object): void;
+}
 
 /** What is being compiled now. */
 const waiting = new Set<Promise<unknown>>();
@@ -33,13 +36,23 @@ function wait(promise: Promise<unknown>): void {
  * its shader is ready, Three.js leaves an object out of the picture.
  */
 export function compileInBackground({ backend }: WebGPURenderer): void {
-  const target = backend as unknown as { createRenderPipeline: Compile };
+  const target = backend as unknown as Backend;
   const compile = target.createRenderPipeline.bind(target);
+  const destroy = target.destroyPipeline.bind(target);
+  const compiling = new Map<object, Promise<unknown>>();
   target.createRenderPipeline = (object, promises) => {
     const own: Promise<unknown>[] = [];
     compile(object, own);
     own.forEach(wait);
     promises?.push(...own);
+    const { pipeline } = object;
+    if (own.length) compiling.set(pipeline, Promise.allSettled(own).then(() => compiling.delete(pipeline)));
+  };
+  // With WebGL, Three.js would wait forever for one that it destroyed too soon.
+  target.destroyPipeline = (pipeline) => {
+    const ready = compiling.get(pipeline);
+    if (ready) void ready.then(() => destroy(pipeline));
+    else destroy(pipeline);
   };
 }
 
