@@ -45,6 +45,9 @@ pub fn load(folder: &Path) -> io::Result<MethodRouter> {
         "/".to_owned(),
         index.ok_or_else(|| io::Error::other("no index.html"))?,
     );
+    if let Some(feedback) = files.remove("/feedback.html") {
+        files.insert("/feedback".to_owned(), feedback);
+    }
     let files = Arc::new(files);
     Ok(get(async move |request: Request| {
         answer(&files, request.uri().path())
@@ -73,7 +76,7 @@ fn answer(files: &HashMap<String, Bytes>, path: &str) -> Response {
         return StatusCode::NOT_FOUND.into_response();
     };
     let content_type = match path.rsplit('.').next() {
-        Some("/" | "html") => "text/html; charset=utf-8",
+        Some("/" | "/feedback" | "html") => "text/html; charset=utf-8",
         Some("js") => "text/javascript; charset=utf-8",
         Some("css") => "text/css; charset=utf-8",
         Some("webp") => "image/webp",
