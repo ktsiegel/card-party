@@ -360,6 +360,12 @@ test('a card that was looked up gives way to another panel, and brings back the 
   [giving.open, panel.open] = [false, true];
   pick(3);
   [giving.open, panel.open] = [true, false];
+  pick(4); // Another card, without letting go first.
+  giving.open = false;
+  pick();
+  expect([giving.open, panel.open]).toEqual([true, false]);
+  pick(3);
+  [giving.open, panel.open] = [true, false];
   pick();
   expect([giving.open, panel.open]).toEqual([true, false]);
 });

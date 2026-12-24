@@ -63,13 +63,13 @@ export function showClues(
       }
     }
 
-    if (listed === undefined) {
-      // In small windows, opening this closes the panel that was open there.
-      const other = [...(panel.parentElement?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find((each) => each !== panel);
-      whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest(), other };
-    }
     if (card !== undefined && card !== listed) {
-      panel.open = true; // Another panel can have closed it.
+      if (listed === undefined || !panel.open) {
+        // In small windows, opening this closes the panel that is open there.
+        const other = [...(panel.parentElement?.querySelectorAll<HTMLDetailsElement>('details[open]') ?? [])].find((each) => each !== panel);
+        whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest(), other };
+      }
+      panel.open = true;
     }
     let [touching, count] = [0, 0];
     clues.forEach(({ list: touched, negativeList: others }, i) => {
