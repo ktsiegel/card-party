@@ -218,13 +218,13 @@ async function playGame(pages, { recipe, name, i }, problems, log, restart) {
     // A wrong card waits for the bomb before it goes to the discards. A third strike in that time would take it along.
     await bySeat[0].page.waitForTimeout(game.strikes > strikes ? STILL : PACE);
     if (game.turns === 12) await comeBack(bySeat, restart, expect);
-    // On the page of someone who just got a clue.
-    if (!pictured && move.type === 'clue' && game.score >= game.variant.maxScore * 0.4) {
+    // If it can, on the page of someone who just got a clue.
+    if (!pictured && game.score >= game.variant.maxScore * (move.type === 'clue' ? 0.4 : 0.5)) {
       pictured = true;
-      await picture(bySeat[move.receiver].page, `${recipe}-${KIND}-middle`);
+      await picture(bySeat[move.receiver ?? 0].page, `${recipe}-${KIND}-middle`);
     }
   }
-  log.summary = `${game.turns} turns, ${game.strikes} strikes, ${game.score} of ${game.variant.maxScore}, ${game.ending}, clues never given: ${player.missing().join(' ') || 'none'}${pictured ? '' : ', no picture of the middle'}`;
+  log.summary = `${game.turns} turns, ${game.strikes} strikes, ${game.score} of ${game.variant.maxScore}, ${game.ending}, clues never given: ${player.missing().join(' ') || 'none'}`;
   for (const { page } of bySeat) {
     const blown = game.strikes === 3;
     expect('a bomb that blew up', blown, player.reckless);
