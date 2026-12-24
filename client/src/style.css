@@ -1,3 +1,7 @@
+/* Pulling the page down doesn't load it again. */
+html {
+  overscroll-behavior-y: none;
+}
 body {
   margin: 0;
   background: #060b1a;
