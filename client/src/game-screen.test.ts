@@ -14,8 +14,9 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
-  bomb: { strikes: 0, burning: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
+const { hear, bomb, launch, arrange, seat, setTurn, play, parts } = vi.hoisted(() => ({
+  hear: vi.fn(),
+  bomb: { strikes: 0, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
   seat: vi.fn(),
@@ -52,7 +53,7 @@ const start = (rules: unknown, before: unknown, players = 3): ServerMessage => (
   type: 'gameStarted',
   game: 7,
   variant: variantRulesSchema.parse(rules),
-  players: ['Ana', 'Ben', 'Cleo'].slice(0, players),
+  players: ['Ana', 'Ben', 'Cleo', 'Dan', 'Eve'].slice(0, players),
   seat: 1,
   events: events(before),
 });
@@ -84,7 +85,7 @@ let step: (seconds: number) => void;
 beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
-  Object.assign(bomb, { strikes: 0, burning: false, group: new Group(), shake: new Vector3() });
+  Object.assign(bomb, { strikes: 0, burning: false, exploded: false, update() {}, group: new Group(), shake: new Vector3() });
   bomb.strike.mockImplementation(() => bomb.strikes++);
   bomb.show.mockImplementation((strikes: number) => (bomb.strikes = strikes));
   trouble.textContent = '';
@@ -124,7 +125,7 @@ beforeEach(() => {
     for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
   };
   connection = connect('wss://hanabi.test/socket');
-  showGame(connection, scene, {} as HTMLCanvasElement);
+  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, hush() {}, loop() {} });
   enter();
 });
 afterEach(() => vi.useRealTimers());
@@ -210,6 +211,166 @@ test('the end waits for the last firework', () => {
   expect(parts.ending.view().game).toBeDefined();
 });
 
+/** The sounds since the last time. */
+const heard = () => hear.mock.calls.splice(0).map(([effect]) => effect as string);
+
+test('every move is heard, and a win has its own music', () => {
+  say(startAt(0));
+  step(ARRIVED);
+  expect(heard()).toEqual([]);
+  const sounds = moves.slice(1).map((move) => {
+    say(goOn(move));
+    const atOnce = heard();
+    step(ARRIVED);
+    // A wrong card lands after the bomb.
+    step(ARRIVED);
+    step(ARRIVED);
+    return [atOnce, heard()];
+  });
+  expect(sounds.slice(0, 45).map(([atOnce, later]) => [...atOnce!, '-', ...later!].join(' '))).toMatchInlineSnapshot(`
+    [
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play firework",
+      "card-draw - card-play",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-play firework",
+      "clue -",
+      "card-draw - card-discard",
+      "card-draw - card-play",
+      "clue -",
+      "clue -",
+      "card-draw - card-play firework",
+      "card-draw - card-discard",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-play",
+      "clue -",
+      "card-draw - fuse card-discard",
+      "clue -",
+      "clue -",
+      "clue -",
+      "card-draw - card-discard",
+      "clue -",
+      "card-draw - card-play firework",
+      "card-draw - card-discard",
+      "clue -",
+      "card-draw - card-play",
+      "card-draw - card-discard",
+      "card-draw - card-play win-fireworks win-music",
+    ]
+  `);
+});
+
+test('a game that ends without a blast or the highest score has sad music', () => {
+  const list = Object.entries(games).map(([name, { rules, players, before, last }]) => {
+    say(start(rules, before, players));
+    step(0);
+    heard();
+    say(goOn(last));
+    for (let i = 0; i < 12; i++) step(1);
+    const live = heard();
+    say(start(rules, [...before, ...last], players));
+    for (let i = 0; i < 12; i++) step(1);
+    return [name, live.join(' '), heard().join(' ')];
+  });
+  expect(list).toMatchInlineSnapshot(`
+    [
+      [
+        "deck",
+        "card-play firework imperfect-end",
+        "",
+      ],
+      [
+        "strikes",
+        "card-draw fuse",
+        "",
+      ],
+      [
+        "noPoints",
+        "card-draw card-play firework imperfect-end",
+        "",
+      ],
+      [
+        "hole",
+        "card-play",
+        "",
+      ],
+    ]
+  `);
+});
+
+test('a trumpet for each discard that lowers the best score still possible', () => {
+  const { rules, players, before, last } = games.noPoints;
+  const list = [...before, ...last];
+  const first = list.findIndex(({ type }) => type === 'turn');
+  say(start(rules, list.slice(0, first), players));
+  step(0);
+  const best = () => connection.view().game!.state.stats.maxScore;
+  let lost = 0;
+  for (let from = first; from < list.length; ) {
+    const next = list.findIndex(({ type }, i) => i > from && type === 'turn');
+    const to = next < 0 ? list.length : next;
+    const old = best();
+    say(goOn(list.slice(from, to)));
+    for (let i = 0; i < 3; i++) step(ARRIVED);
+    expect(heard().includes('danger-discard')).toBe(best() < old);
+    lost += Number(best() < old);
+    from = to;
+  }
+  expect(lost).toBe(1);
+});
+
+test('a win is heard as one even while a wrong card waits for the bomb', () => {
+  say(startAt(44));
+  step(0);
+  heard();
+  bomb.burning = true;
+  // Your own card, which isn't the one that wins.
+  const { state, seat: you } = connection.view().game!;
+  const winning = moves[45]!.find(({ type }) => type === 'play') as { order: number };
+  const [holder, order] = state.hands.flatMap((hand, player) => hand.map((each) => [player, each] as const)).find(([, each]) => each !== winning.order)!;
+  expect(you).toBe(1);
+  const identity = { suitIndex: 0, rank: 1 };
+  say(goOn([{ type: 'misplay', playerIndex: holder, order, identity }]));
+  say(goOn(moves[45]));
+  step(ARRIVED);
+  step(ARRIVED);
+  expect(heard().filter((effect) => effect.startsWith('win'))).toEqual(['win-fireworks', 'win-music']);
+});
+
+test('the bomb is heard once it blows up, but not on coming back later', () => {
+  const { rules, before, last } = games.strikes;
+  say(start(rules, before, 2));
+  step(0);
+  say(goOn(last));
+  bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
+  for (let i = 0; i < 9; i++) step(ARRIVED);
+  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion']);
+
+  bomb.exploded = false;
+  say(start(rules, [...before, ...last], 2));
+  for (let i = 0; i < 9; i++) step(ARRIVED);
+  expect(bomb.exploded).toBe(true);
+  expect(heard()).toEqual([]);
+});
+
 test('the start screen replaces the game after a link to another room', () => {
   say(startAt(5));
   step(0);
@@ -245,6 +406,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
   expect(play).toHaveBeenLastCalledWith(1, 'wave');
+  expect(hear).toHaveBeenLastCalledWith('wave');
 });
 
 test('says when a move was refused, and when the connection is lost', () => {
