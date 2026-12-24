@@ -37,6 +37,7 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: TableVi
     let animal = kept.get(avatar);
     if (!animal) {
       animal = { ...makeAnimal(ANIMALS[avatar](), Object.keys(ANIMALS).indexOf(avatar) * 7.3), top: 0, radius: 0 };
+      animal.body.updateMatrixWorld(true); // Or its legs would be left out.
       const { min, max } = new Box3().setFromObject(animal.body);
       animal.top = max.y;
       animal.radius = Math.max(max.x, -min.x, max.z, -min.z);
@@ -78,9 +79,9 @@ export function makeSeats({ animals: group, onFrame }: GameScene, table: TableVi
 
   return {
     show(avatars) {
-      group.remove(...seated.map(({ body }) => body));
+      for (const { body } of seated) group.remove(body);
       seated = avatars.map(keep);
-      group.add(...seated.map(({ body }) => body));
+      for (const { body } of seated) group.add(body);
       layout = undefined; // The next frame puts them in their places.
     },
     solids: () =>

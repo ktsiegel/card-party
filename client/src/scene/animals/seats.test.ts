@@ -29,10 +29,11 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
     frame();
     animals.updateMatrixWorld(true);
     expect(animals.children).toHaveLength(players);
-    table.layout.players.forEach(({ x, z, turn, size, below = Infinity }, i) => {
+    table.layout.players.forEach(({ x, z, turn, size, below = Infinity, mirrored = false }, i) => {
       const body = animals.children[i] as SkinnedMesh;
       expect(body.position.toArray()).toEqual([x, 0, z]);
       expect(body.rotation.y).toBe(turn);
+      expect(body.scale.x < 0).toBe(mirrored);
       expect(body.scale.y).toBeLessThanOrEqual(size);
       const { max } = new Box3().setFromObject(body);
       expect(max.y).toBeLessThan(below);
