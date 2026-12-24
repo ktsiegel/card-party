@@ -2,7 +2,7 @@
 // and style.css their style.
 
 import type { Connection, Game } from './connection.ts';
-import { element } from './panels.ts';
+import { element } from './element.ts';
 import { BASICS, rulesOf } from './variant-rules.ts';
 
 /** Lets any player read the rules at any time of a game. */

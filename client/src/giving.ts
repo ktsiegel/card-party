@@ -2,7 +2,8 @@
 
 import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueName, isCardTouchedByClue, type MsgClue, newColorClue, newRankClue, type PlayerIndex } from '@hanabi-live/game';
 import type { Connection, Game, View } from './connection.ts';
-import { clueIcon, element, player } from './panels.ts';
+import { element } from './element.ts';
+import { clueIcon, player } from './panels.ts';
 
 /** A clue that the variant has, for one player. */
 export interface Choice {
