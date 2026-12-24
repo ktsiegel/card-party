@@ -340,6 +340,28 @@ test('a rail as long as a full hand stands under each, and none is left over fro
   }
 });
 
+test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, an arrow on each rail starts under the newest card and points to the oldest', (width, height) => {
+  const game = store();
+  say(started(0));
+  show(game());
+  frame(width, height);
+  const { state, seat: you } = game();
+  state.hands.forEach((hand, player) => {
+    const rail = (cards.children as Mesh[]).filter((child) => child.receiveShadow && child.children.length)[seatFrom(you, player, 3)]!;
+    const arrow = rail.children[0] as Mesh;
+    const [position, uv] = [arrow.geometry.getAttribute('position'), arrow.geometry.getAttribute('uv')];
+    /** Where the drawing's start and tip are across the picture. */
+    const ends = [Math.min, Math.max].map((pick) => {
+      const at = pick(...Array.from({ length: uv.count }, (_, i) => uv.getX(i)));
+      const corner = Array.from({ length: uv.count }, (_, i) => i).find((i) => uv.getX(i) === at)!;
+      return arrow.localToWorld(new Vector3().fromBufferAttribute(position, corner)).project(camera).x;
+    });
+    const [oldest, newest] = [hand[0]!, hand.at(-1)!].map((order) => (seenAt(order, width, height).x / width) * 2 - 1);
+    expect(Math.sign(ends[1]! - ends[0]!)).toBe(Math.sign(oldest! - newest!));
+    expect(Math.abs(ends[0]! - newest!)).toBeLessThan(Math.abs(ends[0]! - oldest!));
+  });
+});
+
 test('waits for a table with as many players', () => {
   const game = store();
   say(started(0));

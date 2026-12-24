@@ -4,6 +4,7 @@ import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards, RAISED } from './cards';
+import { drawArrowMaterial, makeDrawArrow } from './draw-arrow';
 import { makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
 import type { Layout } from './layout';
@@ -110,6 +111,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   const wrong = new Set<number>();
   const flights = makeFlights();
   let rails: Mesh[] = [];
+  /** One on each rail. */
+  let arrows: Mesh[] = [];
+  const arrowMaterial = drawArrowMaterial();
   /** The layout that everything has its place in. */
   let layout: Layout | undefined;
   const [lights, shadows] = [makePatches(25, 'light'), makePatches(10, 'shadow')];
@@ -118,8 +122,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
 
   function clear(): void {
     flights.clear();
-    for (const mesh of [...rails, ...held.values(), ...leaving.values()]) retire(mesh);
-    for (const { geometry } of rails) geometry.dispose();
+    for (const mesh of [...arrows, ...rails, ...held.values(), ...leaving.values()]) retire(mesh);
+    for (const { geometry } of [...arrows, ...rails]) geometry.dispose();
+    arrows = [];
     rails = [];
     held.clear();
     leaving.clear();
@@ -138,6 +143,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       rail.layers.enable(ON_TABLE);
       return rail;
     });
+    // At the end where `offset` puts the newest card.
+    arrows = rails.map((_, seat) => makeDrawArrow(arrowMaterial, end.x, seat !== 0));
+    rails.forEach((rail, seat) => rail.add(arrows[seat]!));
     group.add(...rails);
   }
 
