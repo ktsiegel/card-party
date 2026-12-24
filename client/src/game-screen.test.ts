@@ -14,14 +14,15 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { bomb, launch, seat, parts } = vi.hoisted(() => ({
+const { bomb, launch, seat, setTurn, parts } = vi.hoisted(() => ({
   bomb: { strikes: 0, burning: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   seat: vi.fn(),
+  setTurn: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', () => ({ makeFireworks: () => ({ launch, arrange() {} }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/table-pieces.ts', async (original) => ({
@@ -211,8 +212,10 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
   say({ type: 'room', seat: 2, players, host: 1, variant: 'r' }, startAt(0));
-  expect(seat).toHaveBeenLastCalledWith(['bear', 'dog', 'fox']);
+  expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'You' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
+  expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));
+  expect(setTurn).toHaveBeenLastCalledWith(0);
   expect(seat).toHaveBeenCalledOnce();
 });
 

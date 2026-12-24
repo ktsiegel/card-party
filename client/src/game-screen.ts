@@ -13,7 +13,7 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeFireworks } from './scene/fireworks.ts';
-import { makeHands } from './scene/hands.ts';
+import { makeHands, seatFrom } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makePointer } from './scene/pointer.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -58,10 +58,13 @@ function strikesIn({ state }: Game): number {
   return blown ? STRIKES : state.strikes.length;
 }
 
-/** Everyone's animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
-function animalsOf({ players, seat }: Game, room: View['room']): Avatar[] {
+/** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
+function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avatar; name: string }[] {
   const names = [...players.slice(seat), ...players.slice(0, seat)];
-  return names.flatMap((name) => room?.players.find((player) => player.name === name)?.avatar ?? []);
+  return names.flatMap((name, i) => {
+    const avatar = room?.players.find((player) => player.name === name)?.avatar;
+    return avatar ? { avatar, name: i === 0 ? 'You' : name } : [];
+  });
 }
 
 /** The suit whose stack a card completed, or -1. */
@@ -91,7 +94,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const unfinished: View = { status: 'connected' };
 
   let game: Game | undefined;
-  let animals: Avatar[] = [];
+  /** What the seats show, as text to compare. */
+  let seated = '[]';
   /** Kept for the next game of the same variant. */
   let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
   /** The layout that the bomb and the pieces have their places in. */
@@ -200,8 +204,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       hands.show(game && { game, cards: cardsFor(game) });
       showPieces();
     }
-    const nextAnimals = game ? animalsOf(game, view.room) : [];
-    if (nextAnimals.join() !== animals.join()) seats.show((animals = nextAnimals));
+    const animals = game ? animalsOf(game, view.room) : [];
+    if (JSON.stringify(animals) !== seated) seats.show(animals);
+    seated = JSON.stringify(animals);
+    const current = game?.state.turn.currentPlayerIndex ?? undefined;
+    seats.setTurn(game && current !== undefined ? seatFrom(game.seat, current, game.players.length) : undefined);
     report();
     now.show({ ...view, game });
   }
