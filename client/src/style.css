@@ -1120,6 +1120,11 @@ body {
     min-height: 7.5rem;
     max-height: none;
   }
+  /* Leaves room for a card's clues, until another tap brings the whole list back. */
+  #clues:has(.one) summary,
+  #panels:has(.one) #giving {
+    display: none;
+  }
 }
 /* Beside that heading, as there is no room below the discards. */
 @media (max-height: 500px) {
@@ -1136,10 +1141,6 @@ body {
     min-height: 0;
     /* Ends where the cards begin. */
     max-height: calc(46dvh - 1rem);
-  }
-  /* Leaves room for two clues. Another tap brings the whole list back. */
-  #clues:has(.one) summary {
-    display: none;
   }
 }
 @media (pointer: coarse) {
