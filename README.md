@@ -42,6 +42,24 @@ Its settings are at the top of `server/src/main.rs`.
 
 The `-p` flags in the tests are needed because plain `cargo test` skips the engine's own tests.
 
+## Hosting
+
+The site and the server run on one small [Fly.io](https://fly.io) machine, with
+the saved games on its disk. The settings are in `fly.toml`. This puts the last
+commit online, without changes that aren't committed:
+
+```sh
+./deploy.sh <app name>    # https://<app name>.fly.dev
+```
+
+It needs `flyctl`, and an app made once with `flyctl apps create <app name>`. The
+name must be new to all of Fly.io, and everyone can see it. The build stops if
+[Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in the files. A
+deploy takes the site away for some seconds. Games go on afterwards.
+
+For another address, change `HANABI_ORIGIN` in `deploy.sh`. The server only takes
+players from that one.
+
 ## Rules agreement test
 
 The server uses hanabi-live's Rust engine, and the browser uses its TypeScript

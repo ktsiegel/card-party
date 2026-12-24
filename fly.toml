@@ -1,0 +1,29 @@
+# Settings for Fly.io. The app's name is not here: deploy.sh takes it.
+primary_region = "iad" # Virginia, one of the two cheapest
+
+[env]
+HANABI_BEHIND_FLY = "true"
+
+[http_service]
+internal_port = 8080
+force_https = true
+auto_stop_machines = "off"
+
+[http_service.concurrency]
+type = "connections" # WebSockets count too
+hard_limit = 250 # Fewer than the server's own 300 in http.rs, so that health checks always get in
+
+[[http_service.checks]]
+path = "/health"
+interval = "15s"
+timeout = "5s"
+grace_period = "5s"
+
+[[mounts]]
+source = "saves"
+destination = "/data"
+initial_size = "1gb"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "256mb"
