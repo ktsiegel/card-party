@@ -3,7 +3,7 @@
 import { type Connection, useStorage, type View } from './connection.ts';
 import { type ErrorCode, nameSchema, roomCodeSchema, type ServerMessage } from './messages.ts';
 
-const NAME_KEY = 'hanabi-name';
+export const NAME_KEY = 'hanabi-name';
 
 /** After these, only a reload helps. */
 const STOPPED: Partial<Record<View['status'], string>> = {

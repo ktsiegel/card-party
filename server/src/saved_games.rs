@@ -8,12 +8,15 @@
 //! A damaged row is an error for that row only. SQLite and the JSON parser catch most damage, but a
 //! change that leaves valid JSON, such as one digit for another, can load as a different game.
 //!
+//! The same file has the players' feedback, in a table of its own that nothing here ever deletes from.
+//!
 //! For later parts:
 //! - The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake,
 //!   and the errors here never quote a row.
 //! - C15: a damaged page can make saves fail, even of other games. If `open` fails, or a save fails
 //!   because the file is corrupt, log that clearly. The owner then moves the file aside and restarts.
 
+use crate::feedback::{Entry, Feedback};
 use crate::messages::{Avatar, Name, SeatToken, Setting};
 use hanabi_engine::{CompletionTiming, DeckCard, PlayerAction, Termination, TimeControl};
 use rusqlite::{Connection, OptionalExtension, Params, params};
@@ -31,6 +34,8 @@ const FORMAT: i64 = 3;
 /// 256 MB, in pages of 4 KB. If the file filled the disk, there would be no room for the journal, and
 /// even deleting expired games would fail.
 const MAX_PAGES: i64 = 65_536;
+/// So that feedback, at up to 10 KB each, can never take the space of the games.
+const MAX_FEEDBACK: i64 = 2000;
 
 /// What the engine needs to rebuild a game.
 #[derive(Clone, Serialize, Deserialize)]
@@ -152,6 +157,15 @@ impl SavedGames {
                 changed_at INTEGER NOT NULL, -- Unix time in seconds
                 format INTEGER NOT NULL,
                 game TEXT NOT NULL -- JSON
+            ) STRICT;
+            CREATE TABLE IF NOT EXISTS feedback (
+                id INTEGER PRIMARY KEY NOT NULL,
+                sent_at INTEGER NOT NULL, -- Unix time in seconds
+                text TEXT NOT NULL,
+                player TEXT NOT NULL,
+                variant TEXT NOT NULL,
+                device TEXT NOT NULL,
+                version TEXT NOT NULL
             ) STRICT"
         ))?;
         Ok(Self { db })
@@ -216,6 +230,46 @@ impl SavedGames {
             }
         }
         Ok(deleted)
+    }
+
+    /// Returns false if there is no room for more.
+    pub fn add_feedback(&self, new: &Feedback, version: &str, now: SystemTime) -> Result<bool> {
+        let added = self.db.execute(
+            "INSERT INTO feedback (sent_at, text, player, variant, device, version)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE (SELECT count(*) FROM feedback) < ?7",
+            params![
+                unix_seconds(now),
+                new.text,
+                new.player,
+                new.variant,
+                new.device,
+                version,
+                MAX_FEEDBACK
+            ],
+        )?;
+        Ok(added == 1)
+    }
+
+    /// All feedback, the newest first.
+    pub fn feedback(&self) -> Result<Vec<Entry>> {
+        let mut query = self.db.prepare(
+            "SELECT id, sent_at, text, player, variant, device, version FROM feedback
+             ORDER BY id DESC",
+        )?;
+        let entries = query.query_map([], |row| {
+            Ok(Entry {
+                id: row.get(0)?,
+                sent_at: row.get(1)?,
+                feedback: Feedback {
+                    text: row.get(2)?,
+                    player: row.get(3)?,
+                    variant: row.get(4)?,
+                    device: row.get(5)?,
+                },
+                version: row.get(6)?,
+            })
+        })?;
+        Ok(entries.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The row numbers and room codes that a statement returns. A damaged code is returned as well as
@@ -377,6 +431,30 @@ mod tests {
             .unwrap();
         assert_eq!(expired.len(), saved);
         save(0).unwrap();
+    }
+
+    #[test]
+    fn feedback_is_kept_up_to_a_limit() {
+        let store = store();
+        let feedback = |text: &str| Feedback {
+            text: text.to_owned(),
+            player: "Zoë".to_owned(),
+            variant: String::new(),
+            device: "Phone".to_owned(),
+        };
+        for n in 0..MAX_FEEDBACK.cast_unsigned() {
+            let new = feedback(&n.to_string());
+            assert!(store.add_feedback(&new, "abc", at(n)).unwrap());
+        }
+        assert!(!store.add_feedback(&feedback("more"), "abc", at(0)).unwrap());
+        store
+            .delete_expired(at(u32::MAX.into()), |_| false)
+            .unwrap();
+        let entries = store.feedback().unwrap();
+        assert_eq!(entries.len() as i64, MAX_FEEDBACK);
+        assert_eq!(entries[0].sent_at, MAX_FEEDBACK - 1);
+        assert_eq!(entries[1999].feedback, feedback("0"));
+        assert_eq!(entries[0].version, "abc");
     }
 
     #[test]

@@ -59,6 +59,7 @@ impl Server {
         let site = folder.join("site");
         std::fs::create_dir_all(site.join("assets")).unwrap();
         std::fs::write(site.join("index.html"), "<p>Hanabi</p>").unwrap();
+        std::fs::write(site.join("feedback.html"), "<p>Feedback</p>").unwrap();
         std::fs::write(site.join("assets/index-1a2b.js"), "start()").unwrap();
         std::fs::write(site.join("assets/index-3c4d.css"), "p {}").unwrap();
         std::fs::write(folder.join("private.txt"), "private").unwrap();
@@ -111,17 +112,18 @@ impl Server {
 
     /// The answer to a request for this path, which is sent exactly as it is.
     fn get(&self, path: &str) -> String {
-        self.get_with(path, "")
+        self.request("GET", path, "", "")
     }
 
-    /// `headers` are whole lines, each with its end.
-    fn get_with(&self, path: &str, headers: &str) -> String {
+    /// `headers` each end with a line break.
+    fn request(&self, method: &str, path: &str, headers: &str, body: &str) -> String {
         let mut connection = TcpStream::connect(&self.address).unwrap();
         connection.set_read_timeout(LIMIT).unwrap();
         let host = &self.address;
         write!(
             connection,
-            "GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{headers}\r\n"
+            "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n{headers}Content-Length: {}\r\n\r\n{body}",
+            body.len()
         )
         .unwrap();
         let mut answer = String::new();
@@ -687,6 +689,7 @@ fn serves_the_site_and_nothing_else() {
     let server = Server::start("site");
     for (path, content_type, cache, body) in [
         ("/", "text/html", "no-cache", "<p>Hanabi</p>"),
+        ("/feedback", "text/html", "no-cache", "<p>Feedback</p>"),
         (
             "/assets/index-1a2b.js",
             "text/javascript",
@@ -727,7 +730,7 @@ fn code_is_sent_compressed_to_browsers_that_can_read_it() {
     .unwrap();
     let path = "/assets/index-1a2b.js";
     for accepted in ["br", "gzip, deflate, br, zstd", "gzip;q=0.5, BR; q=0.8"] {
-        let answer = server.get_with(path, &format!("Accept-Encoding: {accepted}\r\n"));
+        let answer = server.request("GET", path, &format!("Accept-Encoding: {accepted}\r\n"), "");
         for part in [
             "content-type: text/javascript",
             "immutable",
@@ -744,16 +747,93 @@ fn code_is_sent_compressed_to_browsers_that_can_read_it() {
         "Accept-Encoding: gzip, zstd\r\n",
         "Accept-Encoding: br;q=0, gzip\r\n",
     ] {
-        let answer = server.get_with(path, refused);
+        let answer = server.request("GET", path, refused, "");
         assert!(answer.contains("vary: accept-encoding\r\n"), "{answer}");
         assert!(!answer.contains("content-encoding"), "{answer}");
         assert!(answer.ends_with("\r\n\r\nstart()"), "{answer}");
     }
     // The style sheet has no compressed copy here, and the copies have no address of their own.
-    let answer = server.get_with("/assets/index-3c4d.css", "Accept-Encoding: br\r\n");
+    let answer = server.request(
+        "GET",
+        "/assets/index-3c4d.css",
+        "Accept-Encoding: br\r\n",
+        "",
+    );
     assert!(answer.ends_with("\r\n\r\np {}"), "{answer}");
     let copy = server.get("/assets/index-1a2b.js.br");
     assert!(copy.starts_with("HTTP/1.1 404"), "{copy}");
+}
+
+#[test]
+fn only_the_key_opens_the_feedback() {
+    let key = "a made-up key that is long enough";
+    let settings = [("HANABI_FEEDBACK_KEY", key), ("HANABI_VERSION", "1a2b3c4")];
+    let mut server = Server::start_with("feedback", &settings);
+    let new = json!({
+        "text": "The <b>fox</b>\nis stuck 🦊",
+        "player": "Zoë",
+        "variant": "Rainbow",
+        "device": "iPhone",
+    });
+    let send = |server: &Server, origin: &str, body: &str| {
+        let headers = format!("Origin: {origin}\r\n");
+        let answer = server.request("POST", "/feedback/entries", &headers, body);
+        answer[9..12].parse::<u16>().unwrap()
+    };
+    let ours = format!("http://{}", server.address);
+    assert_eq!(send(&server, "http://example.com", &new.to_string()), 403);
+    for (field, value) in [
+        ("text", json!(" \n")),
+        ("text", json!("x".repeat(2001))),
+        ("player", json!("x".repeat(101))),
+        ("device", json!(null)),
+        ("other", json!("")),
+    ] {
+        let mut bad = new.clone();
+        bad[field] = value;
+        assert_eq!(send(&server, &ours, &bad.to_string()), 400, "{field}");
+    }
+    assert_eq!(send(&server, &ours, &"x".repeat(20_000)), 413);
+    let sent: Vec<_> = (0..6)
+        .map(|_| send(&server, &ours, &new.to_string()))
+        .collect();
+    assert_eq!(sent, [204, 204, 204, 204, 204, 429]);
+
+    server.kill_and_restart();
+    let list = |key: &str| {
+        let headers = format!("Authorization: Bearer {key}\r\n");
+        server.request("GET", "/feedback/entries", &headers, "")
+    };
+    for answer in [server.get("/feedback/entries"), list(""), list(&key[1..])] {
+        assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+        assert!(!answer.contains("fox"), "{answer}");
+    }
+    let answer = list(key);
+    assert!(answer.contains("cache-control: no-store"), "{answer}");
+    let (_, body) = answer.split_once("\r\n\r\n").unwrap();
+    let entries: Vec<Value> = serde_json::from_str(body).unwrap();
+    assert_eq!(entries.len(), 5);
+    for field in ["text", "player", "variant", "device"] {
+        assert_eq!(entries[0][field], new[field]);
+    }
+    assert_eq!(entries[0]["version"], "1a2b3c4");
+    assert!(entries[0]["sent_at"].as_i64().unwrap() > 1_700_000_000);
+}
+
+#[test]
+fn without_a_key_nobody_can_read_the_feedback() {
+    let server = Server::start("no-key");
+    let empty = "Authorization: Bearer \r\n";
+    let answer = server.request("GET", "/feedback/entries", empty, "");
+    assert!(answer.starts_with("HTTP/1.1 401"), "{answer}");
+    let short = [("HANABI_FEEDBACK_KEY", "short")];
+    let line = Server::try_start("short-key", &short, |_| {})
+        .err()
+        .unwrap();
+    assert!(
+        line.contains("too short") && !line.contains("\"short\""),
+        "{line}"
+    );
 }
 
 #[test]

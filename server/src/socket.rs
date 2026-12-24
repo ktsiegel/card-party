@@ -1,5 +1,6 @@
 //! The `/socket` connections: who may open one, and what goes in and out of it.
 
+use crate::feedback::Key;
 use crate::limits::{Allowance, Doors, Limit};
 use crate::live::{Live, Player};
 use crate::messages::{MAX_CLIENT_BYTES, RoomCode, ServerMessage};
@@ -33,12 +34,16 @@ pub struct Server {
     /// Only true if every request comes through Fly.io's proxy. Otherwise, players could choose
     /// their address.
     pub behind_fly: bool,
+    /// Without one, nobody can read the feedback.
+    pub feedback_key: Option<Key>,
+    /// The commit that is running, if known.
+    pub version: String,
 }
 
 impl Server {
     /// Does something with the rooms, on the thread for work that blocks. It is never cancelled
     /// halfway. A panic leaves the rooms usable, so the next one carries on.
-    async fn with_live<T: Send + 'static>(
+    pub(crate) async fn with_live<T: Send + 'static>(
         self: &Arc<Self>,
         work: impl FnOnce(&mut Live, std::time::Instant) -> T + Send + 'static,
     ) -> Result<T, tokio::task::JoinError> {
@@ -61,11 +66,11 @@ impl Server {
         }
     }
 
-    fn doors(&self) -> MutexGuard<'_, Doors> {
+    pub(crate) fn doors(&self) -> MutexGuard<'_, Doors> {
         self.doors.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    fn address(&self, connection: SocketAddr, headers: &HeaderMap) -> Option<IpAddr> {
+    pub(crate) fn address(&self, connection: SocketAddr, headers: &HeaderMap) -> Option<IpAddr> {
         if !self.behind_fly {
             return Some(connection.ip());
         }
@@ -74,7 +79,7 @@ impl Server {
 }
 
 /// The value of a header that is there exactly once.
-fn only<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+pub(crate) fn only<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     let mut values = headers.get_all(name).iter();
     match (values.next(), values.next()) {
         (Some(value), None) => value.to_str().ok(),
@@ -224,6 +229,8 @@ mod tests {
             doors: Mutex::default(),
             origin: String::new(),
             behind_fly: false,
+            feedback_key: None,
+            version: String::new(),
         })
     }
 

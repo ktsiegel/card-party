@@ -77,6 +77,22 @@ deploy takes the site away for some seconds. Games go on afterwards.
 For another address, change `HANABI_ORIGIN` in `deploy.sh`. The server only takes
 players from that one.
 
+## Feedback
+
+Players can send feedback from every screen. It is saved in the same file as the
+games, with the player's name, the variant, their browser and the version. Reading
+it takes a secret key, which is set once, on the computer that deploys:
+
+```sh
+key=$(openssl rand -hex 24)
+flyctl secrets set "HANABI_FEEDBACK_KEY=$key" --app <app name>
+echo "https://<app name>.fly.dev/feedback#$key"
+```
+
+The last line prints the link of the page with all feedback. Anyone with the link
+can read it. To make a new link, and stop the old one, run this again. Never commit
+the key.
+
 ## Rules agreement test
 
 The server uses hanabi-live's Rust engine, and the browser uses its TypeScript
