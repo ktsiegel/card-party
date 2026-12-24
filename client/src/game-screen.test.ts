@@ -124,7 +124,7 @@ beforeEach(() => {
     for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
   };
   connection = connect('wss://hanabi.test/socket');
-  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, loop() {} });
+  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, hush() {}, loop() {} });
   enter();
 });
 afterEach(() => vi.useRealTimers());
@@ -336,7 +336,25 @@ test('a trumpet for each discard that lowers the best score still possible', () 
   expect(lost).toBe(1);
 });
 
-test('the bomb is heard once it blows up', () => {
+test('a win is heard as one even while a wrong card waits for the bomb', () => {
+  say(startAt(44));
+  step(0);
+  heard();
+  bomb.burning = true;
+  // Your own card, which isn't the one that wins.
+  const { state, seat: you } = connection.view().game!;
+  const winning = moves[45]!.find(({ type }) => type === 'play') as { order: number };
+  const [holder, order] = state.hands.flatMap((hand, player) => hand.map((each) => [player, each] as const)).find(([, each]) => each !== winning.order)!;
+  expect(you).toBe(1);
+  const identity = { suitIndex: 0, rank: 1 };
+  say(goOn([{ type: 'misplay', playerIndex: holder, order, identity }]));
+  say(goOn(moves[45]));
+  step(ARRIVED);
+  step(ARRIVED);
+  expect(heard().filter((effect) => effect.startsWith('win'))).toEqual(['win-fireworks', 'win-music']);
+});
+
+test('the bomb is heard once it blows up, but not on coming back later', () => {
   const { rules, before, last } = games.strikes;
   say(start(rules, before, 2));
   step(0);
@@ -344,6 +362,12 @@ test('the bomb is heard once it blows up', () => {
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
   expect(heard()).toEqual(['card-draw', 'fuse', 'explosion']);
+
+  bomb.exploded = false;
+  say(start(rules, [...before, ...last], 2));
+  for (let i = 0; i < 9; i++) step(ARRIVED);
+  expect(bomb.exploded).toBe(true);
+  expect(heard()).toEqual([]);
 });
 
 test('the start screen replaces the game after a link to another room', () => {

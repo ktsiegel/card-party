@@ -30,6 +30,8 @@ const LOOP_START = 0.2;
 const FADE = 1.5;
 /** The same sound again within this many seconds only makes it louder, as when a hidden tab catches up. */
 const TOO_SOON = 0.08;
+/** Coming back to the tab, the sound takes a moment to go on. What plays within this many milliseconds waits for it. */
+const WAKING = 500;
 /** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
 const LOOP_RATE = 24_000;
 const MUTED_KEY = 'hanabi-muted';
@@ -42,6 +44,8 @@ export interface Sounds {
    * as browsers don't allow it.
    */
   play(effect: Effect, delay?: number): void;
+  /** Ends every sound but the loops, as for a new game. */
+  hush(): void;
   /** Turns a loop on or off. It may be called as often as you like, and before the first tap: the loop starts with it. */
   loop(name: Loop, on: boolean): void;
 }
@@ -54,6 +58,10 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   const loaded = new Map<Effect | Loop, Promise<AudioBuffer | undefined>>();
   const ready = new Map<Effect, AudioBuffer>();
   const lastPlayed = new Map<Effect, number>();
+  /** The effects that can be heard now. */
+  const sounding = new Set<AudioBufferSourceNode>();
+  /** Done once the sound goes on. */
+  let waking: Promise<void> | undefined;
   const wanted = new Set<Loop>();
   const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
 
@@ -78,7 +86,7 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   async function startLoop(name: Loop, audio: AudioContext): Promise<void> {
     const buffer = await load(name, new OfflineAudioContext(1, 1, LOOP_RATE));
     // It may have been turned off, or started by another call, in the meantime.
-    if (!buffer || !wanted.has(name) || playing.has(name)) return;
+    if (!buffer || !wanted.has(name) || playing.has(name) || muted || document.hidden) return;
     const { seconds, volume } = LOOPS[name];
     const [source, gain] = [audio.createBufferSource(), audio.createGain()];
     Object.assign(source, { buffer, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + seconds });
@@ -93,17 +101,39 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
     const found = playing.get(name);
     if (!found) return;
     playing.delete(name);
+    // While the clock stands still, nothing fades, and many of them could pile up.
+    if (audio.state !== 'running') return found.gain.disconnect();
     const { gain } = found.gain;
     gain.cancelScheduledValues(audio.currentTime);
     gain.setTargetAtTime(0, audio.currentTime, FADE / 5);
     found.source.stop(audio.currentTime + FADE);
   }
 
+  function hush(): void {
+    for (const source of sounding) source.disconnect();
+    sounding.clear();
+  }
+
+  function start(effect: Effect, buffer: AudioBuffer, audio: AudioContext, delay: number): void {
+    const now = audio.currentTime;
+    if (now - (lastPlayed.get(effect) ?? -Infinity) < TOO_SOON) return;
+    lastPlayed.set(effect, now);
+    const source = audio.createBufferSource();
+    source.buffer = buffer;
+    source.connect(audio.destination);
+    source.onended = () => sounding.delete(source);
+    source.start(now + delay);
+    sounding.add(source);
+  }
+
   /** Runs only while there is something to hear, which also saves a phone's battery. */
   function update(): void {
     if (!context) return;
-    if (muted || document.hidden) return void context.suspend().catch(() => {});
-    context.resume().catch(() => {}); // Not allowed yet. The next tap tries again.
+    if (muted || document.hidden) {
+      hush(); // Or the rest would come much later.
+      return void context.suspend().catch(() => {});
+    }
+    waking = context.resume().catch(() => {}); // Not allowed yet. The next tap tries again.
     const audio = context;
     for (const name of EFFECTS) void load(name, audio).then((buffer) => buffer && ready.set(name, buffer));
     for (const name of wanted) void startLoop(name, audio);
@@ -135,16 +165,16 @@ export function makeSounds(button: HTMLButtonElement): Sounds {
   return {
     play(effect, delay = 0) {
       const buffer = ready.get(effect);
-      // A sound that has to wait would come long after what it belongs to.
-      if (!buffer || muted || context?.state !== 'running') return;
-      const now = context.currentTime;
-      if (now - (lastPlayed.get(effect) ?? -Infinity) < TOO_SOON) return;
-      lastPlayed.set(effect, now);
-      const source = context.createBufferSource();
-      source.buffer = buffer;
-      source.connect(context.destination);
-      source.start(now + delay);
+      const audio = context;
+      if (!buffer || !audio || muted || document.hidden) return;
+      if (audio.state === 'running') return start(effect, buffer, audio, delay);
+      // A sound that has to wait longer would come long after what it belongs to.
+      const asked = performance.now();
+      void waking?.then(() => {
+        if (performance.now() - asked < WAKING && audio.state === 'running' && !muted && !document.hidden) start(effect, buffer, audio, delay);
+      });
     },
+    hush,
     loop(name, on) {
       if (on === wanted.has(name)) return;
       if (on) wanted.add(name);

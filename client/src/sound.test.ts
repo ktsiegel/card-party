@@ -26,14 +26,19 @@ class FakeContext {
   }
   createGain() {
     const gain = { setValueAtTime() {}, cancelScheduledValues() {}, setTargetAtTime() {} };
-    return { gain, connect: (to: unknown) => to };
+    const node = { gain, connect: (to: unknown) => to, ended() {}, disconnect: () => node.ended() };
+    return node;
   }
   createBufferSource() {
     let mine: (typeof started)[number] | undefined;
     return {
       buffer: undefined as unknown as { file: string },
       loop: false,
-      connect: (to: unknown) => to,
+      connect(to: { ended?: () => void }) {
+        if (to.ended) to.ended = () => (mine!.stopped = 0);
+        return to;
+      },
+      disconnect: () => (mine!.stopped = 0),
       start(at: number) {
         mine = { file: this.buffer.file, at, loop: this.loop };
         started.push(mine);
@@ -159,6 +164,44 @@ test('a hidden tab is silent', async () => {
   page.hidden = false;
   page.dispatchEvent(new Event('visibilitychange'));
   expect(contexts[0]!.state).toBe('running');
+});
+
+test('nothing piles up in a hidden tab, and what plays on coming back waits for the sound to go on', async () => {
+  const { sounds } = setUp();
+  sounds.loop('lake', true);
+  await tap();
+  sounds.play('win-music');
+  const show = (hidden: boolean) => {
+    page.hidden = hidden;
+    page.dispatchEvent(new Event('visibilitychange'));
+  };
+  show(true);
+  for (let i = 0; i < 9; i++) {
+    sounds.loop('river', i % 2 === 0);
+    sounds.loop('lake', i % 2 === 1);
+    sounds.play('clue');
+    await settle();
+  }
+  expect(started.map(({ file, stopped }) => [file, stopped])).toEqual([['lake', 0], ['win-music', 0]]);
+  vi.spyOn(contexts[0]!, 'resume').mockImplementation(async function (this: FakeContext) {
+    await settle();
+    contexts[0]!.state = 'running';
+  });
+  show(false);
+  sounds.play('explosion');
+  expect(started).toHaveLength(2);
+  await settle();
+  await settle();
+  expect(started.slice(2).map(({ file }) => file).sort()).toEqual(['explosion', 'river']);
+});
+
+test('a new game ends the effects of the last one, but not the ambience', async () => {
+  const { sounds } = setUp();
+  sounds.loop('lake', true);
+  await tap();
+  sounds.play('win-music');
+  sounds.hush();
+  expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0]);
 });
 
 test('a sound that fails to load is only missing', async () => {

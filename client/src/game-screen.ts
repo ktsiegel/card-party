@@ -119,6 +119,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let lost: number[] = [];
   /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
   let sad = false;
+  /** The bomb was struck for the last time, and hasn't blown up yet. */
+  let blast = false;
   let handled: View['latest'];
   /** A move is on its way to the server. */
   let moving = false;
@@ -180,7 +182,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (suit < 0) return;
     fireworks.launch(game.variant, suit);
     wait = FIREWORK;
-    if (isWon(game) && !hands.leaving.size) {
+    // Not while another stack is still to be completed. A wrong card may still wait for the bomb.
+    if (isWon(game) && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
       sounds.play('win-fireworks');
       sounds.play('win-music');
     } else sounds.play('firework');
@@ -244,7 +247,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (another) {
         wait = 0;
         lost = [];
-        sad = false;
+        sad = blast = false;
+        sounds.hush();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
         pinch.showWhole();
@@ -276,11 +280,14 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (calm && due) {
       bomb.strike();
       sounds.play('fuse');
-      if (bomb.strikes === STRIKES) wait = BLAST;
+      blast = bomb.strikes === STRIKES;
+      if (blast) wait = BLAST;
     } else if (calm && bomb.strikes < STRIKES) hands.discardWrong();
-    const whole = !bomb.exploded;
     bomb.update(frame);
-    if (whole && bomb.exploded) sounds.play('explosion');
+    if (blast && bomb.exploded) {
+      sounds.play('explosion');
+      blast = false;
+    }
     scene.camera.position.add(bomb.shake);
 
     showLanded();

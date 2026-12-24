@@ -1721,6 +1721,13 @@ body {
     bottom: 4rem;
   }
 }
+/* Too narrow for the moves between the buttons at the bottom. */
+@media (min-width: 461px) and (max-width: 567px) and (max-height: 500px) {
+  #moves {
+    right: 0.75rem;
+    bottom: 4.3rem;
+  }
+}
 /* Starts below the panels, which stay in use. */
 #ending {
   position: fixed;
