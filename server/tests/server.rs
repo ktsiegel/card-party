@@ -10,9 +10,12 @@ use std::net::TcpStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tungstenite::client::IntoClientRequest;
 use tungstenite::{Message, WebSocket};
+
+/// How long to wait for the server, so that a test fails instead of waiting forever.
+const LIMIT: Option<Duration> = Some(Duration::from_secs(15));
 
 /// A running server, with a folder of its own that is removed at the end.
 struct Server {
@@ -97,6 +100,7 @@ impl Server {
     /// The answer to a request for this path, which is sent exactly as it is.
     fn get(&self, path: &str) -> String {
         let mut connection = TcpStream::connect(&self.address).unwrap();
+        connection.set_read_timeout(LIMIT).unwrap();
         let host = &self.address;
         write!(
             connection,
@@ -117,12 +121,10 @@ impl Server {
             request.headers_mut().append(*name, value.parse().unwrap());
         }
         let stream = TcpStream::connect(&self.address).unwrap();
-        // So that a missing message fails the test instead of blocking it.
-        let limit = Some(Duration::from_secs(10));
-        stream.set_read_timeout(limit).unwrap();
+        stream.set_read_timeout(LIMIT).unwrap();
         match tungstenite::client(request, stream) {
             Ok((socket, _)) => {
-                let mut browser = Browser { socket };
+                let mut browser = Browser { socket, alive: 0 };
                 browser.expect("hello");
                 Ok(browser)
             }
@@ -158,6 +160,8 @@ impl Drop for Server {
 /// The other end of a connection.
 struct Browser {
     socket: WebSocket<TcpStream>,
+    /// How many `alive` messages came. The tests get only the others.
+    alive: u32,
 }
 
 impl Browser {
@@ -173,8 +177,15 @@ impl Browser {
     fn next(&mut self) -> Option<Value> {
         loop {
             match self.socket.read() {
-                Ok(Message::Text(text)) => return Some(serde_json::from_str(&text).unwrap()),
-                Ok(Message::Ping(_)) => {}
+                Ok(Message::Text(text)) => {
+                    let message: Value = serde_json::from_str(&text).unwrap();
+                    if message["type"] != "alive" {
+                        return Some(message);
+                    }
+                    self.alive += 1;
+                    assert!(self.alive < 5, "nothing else came");
+                }
+                Ok(Message::Ping(_) | Message::Pong(_)) => {}
                 Err(tungstenite::Error::Io(error)) if error.kind() == READ_TIMEOUT => {
                     panic!("no message came")
                 }
@@ -628,22 +639,25 @@ fn only_our_own_site_can_connect() {
     assert_eq!(refused(&[("origin", &ours)]), None);
 }
 
-/// Tries to join a room that doesn't exist, from a made-up address.
-fn guess(server: &Server, address: &str) -> Value {
+/// Uses up what one connection may guess, from an address that may be made up. Returns the answers.
+fn guess(server: &Server, address: &str) -> Vec<Value> {
     let origin = format!("http://{}", server.address);
     let headers = [("origin", origin.as_str()), ("fly-client-ip", address)];
     let mut browser = server.open(&headers).unwrap();
-    browser.send(join("222222", "Eve"));
-    browser.expect("error")["code"].clone()
+    let mut guess = || {
+        browser.send(join("222222", "Eve"));
+        browser.expect("error")["code"].clone()
+    };
+    (0..10).map(|_| guess()).collect()
 }
 
 #[test]
 fn a_made_up_address_is_ignored_and_so_are_guesses_after_the_limit() {
     let server = Server::start("forged");
-    for n in 0..30 {
-        assert_eq!(guess(&server, &format!("203.0.{n}.1")), "wrongCode");
+    for n in 0..3 {
+        assert_eq!(guess(&server, &format!("203.0.{n}.1")), ["wrongCode"; 10]);
     }
-    assert_eq!(guess(&server, "203.0.113.1"), "tooManyAttempts");
+    assert_eq!(guess(&server, "203.0.113.1"), ["tooManyAttempts"; 10]);
     // Neither does a made-up token tell anything about codes.
     let mut browser = server.browser();
     browser.send(reconnect(&"0".repeat(32)));
@@ -657,11 +671,11 @@ fn a_made_up_address_is_ignored_and_so_are_guesses_after_the_limit() {
 #[test]
 fn behind_fly_each_player_has_their_own_address() {
     let server = Server::start_with("fly", &[("HANABI_BEHIND_FLY", "true")]);
-    for _ in 0..30 {
-        assert_eq!(guess(&server, "203.0.113.1"), "wrongCode");
+    for _ in 0..3 {
+        assert_eq!(guess(&server, "203.0.113.1"), ["wrongCode"; 10]);
     }
-    assert_eq!(guess(&server, "203.0.113.1"), "tooManyAttempts");
-    assert_eq!(guess(&server, "2001:db8::1"), "wrongCode");
+    assert_eq!(guess(&server, "203.0.113.1"), ["tooManyAttempts"; 10]);
+    assert_eq!(guess(&server, "2001:db8::1"), ["wrongCode"; 10]);
     let ours = format!("http://{}", server.address);
     let ours = ("origin", ours.as_str());
     let refused = |headers: &[(&'static str, &str)]| server.open(headers).err();
@@ -669,4 +683,94 @@ fn behind_fly_each_player_has_their_own_address() {
     assert_eq!(refused(&[ours, ("fly-client-ip", "home")]), Some(400));
     let address = ("fly-client-ip", "203.0.113.2");
     assert_eq!(refused(&[ours, address, address]), Some(400));
+}
+
+#[test]
+fn one_players_wrong_codes_do_not_lock_out_the_others_at_home() {
+    let server = Server::start("typos");
+    let (mut ana, mut ben, mut eve) = (server.browser(), server.browser(), server.browser());
+    let (code, _) = ana.sit(create("Ana"));
+    for n in 0..40 {
+        eve.send(join("222222", "Eve"));
+        eve.expect_error(if n < 10 {
+            "wrongCode"
+        } else {
+            "tooManyAttempts"
+        });
+    }
+    ben.sit(join(&code, "Ben"));
+}
+
+#[test]
+fn floods_are_cut_off_and_harm_nobody() {
+    let server = Server::start("floods");
+    let (mut good, mut bad) = (server.browser(), server.browser());
+    let (code, _) = good.sit(create("Ana"));
+    bad.sit(join(&code, "Eve"));
+    good.expect("room");
+    // They count before they are read, so it doesn't matter what they are.
+    for _ in 0..100 {
+        let _ = bad.socket.send(Message::Ping(Default::default()));
+    }
+    assert!(bad.next().is_none());
+    assert_eq!(good.expect("room")["players"][1]["connected"], false);
+
+    let origin = format!("http://{}", server.address);
+    let opened = (0..60).filter_map(|_| server.open(&[("origin", &origin)]).err());
+    let refused: Vec<_> = opened.collect();
+    assert!(
+        (30..35).contains(&refused.len()),
+        "refused {}",
+        refused.len()
+    );
+    assert!(refused.iter().all(|&status| status == 429));
+    good.expect_nothing();
+}
+
+/// Takes 25 seconds, as it can't move the server's clock.
+#[test]
+fn a_connection_that_dies_silently_is_noticed_within_half_a_minute() {
+    let server = Server::start("silent");
+    let (mut ana, mut ben) = (server.browser(), server.browser());
+    let (code, _) = ana.sit(create("Ana"));
+    ben.sit(join(&code, "Ben"));
+    ana.expect("room");
+    // Ben's connection stays open, but nothing answers the pings. Ana's page only reads.
+    let start = Instant::now();
+    assert_eq!(ana.expect("room")["players"][1]["connected"], false);
+    assert!((20..30).contains(&start.elapsed().as_secs()));
+    assert_eq!(ana.alive, 2);
+    ana.expect_nothing();
+}
+
+/// Takes 10 seconds, as it can't move the server's clock.
+#[test]
+fn requests_that_never_end_do_not_block_the_others() {
+    let server = Server::start("half-sent");
+    let start = Instant::now();
+    let mut stuck: Vec<_> = (0..310)
+        .map(|n| {
+            let mut connection = TcpStream::connect(&server.address).unwrap();
+            // Some send nothing at all.
+            if n % 2 == 0 {
+                write!(connection, "GET / HTTP/1.1\r\nHost: ").unwrap();
+            }
+            connection
+        })
+        .collect();
+    // It waits for its turn, until the first ones are cut off.
+    assert!(server.get("/health").ends_with("ok"));
+    assert!(
+        (8..15).contains(&start.elapsed().as_secs()),
+        "{:?}",
+        start.elapsed()
+    );
+    for connection in &mut stuck[..300] {
+        connection
+            .set_read_timeout(Some(Duration::from_secs(5)))
+            .unwrap();
+        let _ = connection.read_to_end(&mut vec![]).unwrap();
+    }
+    let long = "x".repeat(20_000);
+    assert!(server.get(&format!("/{long}")).starts_with("HTTP/1.1 431"));
 }
