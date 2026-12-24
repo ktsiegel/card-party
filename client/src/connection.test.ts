@@ -19,7 +19,7 @@ const joined: ServerMessage = { type: 'joined', code: 'H7KM2X', token: TOKEN };
 const room: ServerMessage = {
   type: 'room',
   seat: SEAT,
-  players: ['Ana', 'Ben', 'Cleo'].map((name) => ({ name, connected: true })),
+  players: ['Ana', 'Ben', 'Cleo'].map((name) => ({ name, avatar: 'fox' as const, connected: true, holdsSeat: true })),
   host: 0,
   variant: variant.variant.recipe,
 };

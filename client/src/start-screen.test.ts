@@ -223,7 +223,7 @@ test('“that’s not me” asks for another name', () => {
 });
 
 test('a link to another room asks before giving up the seat', () => {
-  const room: ServerMessage = { type: 'room', seat: 0, players: [{ name: 'Ana', connected: true }], host: 0, variant: 'r-y-g-b-p' };
+  const room: ServerMessage = { type: 'room', seat: 0, players: [{ name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true }], host: 0, variant: 'r-y-g-b-p' };
   stored.set('hanabi-seat-token', TOKEN).set('hanabi-name', 'Ana');
   open('#ABCDEF');
   say(hello);

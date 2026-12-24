@@ -95,8 +95,9 @@ export type ErrorCode = z.infer<typeof errorCodeSchema>;
 /** Exported for the tests. */
 export const roomPlayerSchema = z.strictObject({
   name: receivedNameSchema,
-  avatar: avatarSchema.optional(),
+  avatar: avatarSchema,
   connected: z.boolean(),
+  holdsSeat: z.boolean(),
 });
 
 export const serverMessageSchema = z.discriminatedUnion('type', [

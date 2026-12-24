@@ -227,13 +227,14 @@ pub enum ServerMessage {
 }
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct RoomPlayer {
     pub name: Name,
-    /// Absent until they choose one, or the game starts and the server gives them a free one.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub avatar: Option<Avatar>,
+    pub avatar: Avatar,
     pub connected: bool,
+    /// False in the lobby for someone who has been away for a minute. Their place is open, but they
+    /// get it back if they return before someone else takes it, or the game starts.
+    pub holds_seat: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

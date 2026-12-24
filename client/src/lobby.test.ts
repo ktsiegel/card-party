@@ -49,9 +49,9 @@ class FakeElement {
 
 type Room = Extract<ServerMessage, { type: 'room' }>;
 const joined: ServerMessage = { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) };
-const ana = { name: 'Ana', avatar: 'fox', connected: true } as const;
-const ben = { name: '<b>Ben</b>', avatar: 'bear', connected: true } as const;
-const cleo = { name: 'Cleo', connected: false };
+const ana = { name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true } as const;
+const ben = { name: '<b>Ben</b>', avatar: 'bear', connected: true, holdsSeat: true } as const;
+const cleo = { name: 'Cleo', avatar: 'dog', connected: false, holdsSeat: true };
 const room = (seat: number, players: object[], host = 0) =>
   ({ type: 'room', seat, players, host, variant: 'r-y-g-b-p' }) as Room;
 
@@ -115,7 +115,7 @@ test('shows who is in, and changes as they come and go', () => {
   expect(seats()).toEqual(['Fox Ana You, Host', 'Open', 'Open', 'Open', 'Open']);
   const [first] = (part('#seats').children[0] as FakeElement).children;
   say(room(0, [ana, ben, cleo]));
-  expect(seats()).toEqual(['Fox Ana You, Host', 'Bear <b>Ben</b>', 'Cleo Away', 'Open', 'Open']);
+  expect(seats()).toEqual(['Fox Ana You, Host', 'Bear <b>Ben</b>', 'Dog Cleo Away', 'Open', 'Open']);
   // Otherwise a screen reader would read out everyone each time.
   expect((part('#seats').children[0] as FakeElement).children[0]).toBe(first);
   expect(part('h1').focus).toHaveBeenCalledOnce();
@@ -147,6 +147,16 @@ test('only the host can start, and not alone', () => {
   say(room(0, [ben, ana]));
   part('#begin').click();
   expect(sent).toEqual([{ type: 'startGame' }]);
+});
+
+test('the place of someone who stays away is open', () => {
+  open(room(1, [{ ...cleo, holdsSeat: false }, ana], 1));
+  expect(seats()).toEqual(['Open', 'Fox Ana You, Host', 'Open', 'Open', 'Open']);
+  expect(part('#waiting').textContent).toBe('You need at least one friend here.');
+  animal('Dog').click();
+  expect(sent).toEqual([{ type: 'chooseAvatar', avatar: 'dog' }]);
+  say(room(1, [cleo, ana]));
+  expect(seats().slice(0, 2)).toEqual(['Dog Cleo Host, Away', 'Fox Ana You']);
 });
 
 test('asks before starting without someone', () => {

@@ -9,7 +9,7 @@ import { linkedRoom } from './start-screen.ts';
 
 type Room = NonNullable<View['room']>;
 type Player = Room['players'][number];
-type Animal = NonNullable<Player['avatar']>;
+type Animal = Player['avatar'];
 
 const ANIMALS: Record<Animal, string> = {
   penguin: 'Penguin',
@@ -88,7 +88,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     welcome.textContent = `Welcome back, ${you.name}.`;
     seats.forEach((seat, i) => showSeat(seat, room, i));
     for (const { animal, button } of animals) {
-      const owner = room.players.find(({ avatar }) => avatar === animal);
+      const owner = room.players.find(({ avatar, holdsSeat }) => avatar === animal && holdsSeat);
       const taken = owner && owner !== you;
       button.setAttribute('aria-pressed', `${owner === you}`);
       button.setAttribute('aria-disabled', `${!!taken || !connected}`);
@@ -96,7 +96,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     }
 
     const isHost = room.seat === room.host;
-    const alone = room.players.length < MIN_PLAYERS;
+    const alone = room.players.filter(({ holdsSeat }) => holdsSeat).length < MIN_PLAYERS;
     const missing = awayFrom(room);
     begin.hidden = !isHost;
     begin.setAttribute('aria-disabled', `${alone || !connected}`);
@@ -166,7 +166,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
 /** Only changes what is new, so that a screen reader says just that. */
 function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: number): void {
-  const player = players[i];
+  // After a minute away, someone's place is open. They get it back if they return in time.
+  const player = players[i]?.holdsSeat ? players[i] : undefined;
   const tags = player ? [i === yours && 'You', i === host && 'Host', !player.connected && 'Away'].filter(Boolean) : [];
   const shown = JSON.stringify([player, tags]);
   if (seat.dataset.shown === shown) {
@@ -175,7 +176,7 @@ function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: nu
   seat.dataset.shown = shown;
   seat.className = !player ? 'open' : [i === yours && 'you', !player.connected && 'away'].filter(Boolean).join(' ');
   // The animal's own place, for C43.
-  const stand = element('div', player?.avatar ? ANIMALS[player.avatar] : '');
+  const stand = element('div', player ? ANIMALS[player.avatar] : '');
   // `bdi` keeps a right-to-left name from reordering the rest.
   const name = player ? element('p', element('bdi', player.name), element('small', tags.join(', '))) : element('p', 'Open');
   seat.replaceChildren(stand, name);
@@ -183,6 +184,6 @@ function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: nu
 
 /** Such as "Ben is" or "Ben and Cleo are". */
 function awayFrom({ players }: Room): string | undefined {
-  const names = players.filter(({ connected }) => !connected).map(({ name }) => name);
+  const names = players.filter(({ connected, holdsSeat }) => !connected && holdsSeat).map(({ name }) => name);
   return names.length === 0 ? undefined : `${new Intl.ListFormat('en').format(names)} ${names.length === 1 ? 'is' : 'are'}`;
 }
