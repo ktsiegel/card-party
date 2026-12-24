@@ -160,8 +160,11 @@ impl Live {
         let code = seat.code();
         match message {
             ClientMessage::LeaveRoom {} => {
-                self.rooms.leave(seat, now);
-                self.send_room(code, now);
+                // Otherwise, someone who has left could keep sending the room to everyone in it.
+                if self.rooms.room(seat).is_ok() {
+                    self.rooms.leave(seat, now);
+                    self.send_room(code, now);
+                }
             }
             ClientMessage::ChooseAvatar { avatar } => {
                 self.rooms.choose_avatar(seat, avatar, now)?;
