@@ -11,6 +11,10 @@ body {
   height: 100dvh;
   /* Fingers on the table move the camera. Elsewhere they scroll and zoom the page as usual. */
   touch-action: none;
+  /* Nor do long presses and quick taps select text or make it flash. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 /* Someone who zoomed the page itself in needs the table too, to zoom it out again. */
 #scene.page-zoomed {
@@ -419,8 +423,8 @@ body {
   color: inherit;
 }
 #whole-table {
-  right: max(1.25rem, env(safe-area-inset-right));
-  bottom: max(1.25rem, env(safe-area-inset-bottom));
+  right: 1.25rem;
+  bottom: 1.25rem;
   height: 2.75rem;
   padding: 0 1rem;
   font: inherit;

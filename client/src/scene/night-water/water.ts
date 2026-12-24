@@ -115,7 +115,8 @@ export function makeWater(camera: PerspectiveCamera): Water {
     follow(current) {
       current.getWorldDirection(point).setY(0).normalize().multiplyScalar(5000).add(current.position);
       horizon.value = (1 - point.project(current).y) / 2 + 0.002;
-      perRadian.value = 1 / ((current.fov * Math.PI) / 180);
+      const zoom = current.view?.enabled ? current.view.fullHeight / current.view.height : 1;
+      perRadian.value = zoom / ((current.fov * Math.PI) / 180);
       aspect.value = current.aspect;
       mirror.image.target.updateMatrixWorld();
     },

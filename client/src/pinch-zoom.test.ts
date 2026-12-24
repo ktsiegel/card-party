@@ -6,9 +6,14 @@ import type { Frame } from './scene/setting.ts';
 class FakeElement {
   hidden = true;
   readonly classList = { toggle: vi.fn() };
-  readonly listeners = new Map<string, (event: object) => void>();
-  addEventListener(type: string, listener: (event: object) => void) {
-    this.listeners.set(type, listener);
+  private readonly listeners: { type: string; listener: (event: object) => void }[] = [];
+  addEventListener(type: string, listener: (event: object) => void, { capture = false } = {}) {
+    this.listeners[capture ? 'unshift' : 'push']({ type, listener });
+  }
+  send(type: string, event = {}) {
+    let stopped = false;
+    const stopImmediatePropagation = () => (stopped = true);
+    for (const added of this.listeners) if (added.type === type && !stopped) added.listener({ ...event, stopImmediatePropagation });
   }
 }
 
@@ -18,9 +23,12 @@ let button: FakeElement;
 let hint: FakeElement;
 let page: FakeElement & { scale: number };
 let table: { zoom: number; look: ReturnType<typeof vi.fn> };
+/** Another part's listener, which was there first. */
+const onClick = vi.fn();
 let frame: (still?: boolean) => void;
 const make = () => {
   [canvas, button, hint] = [new FakeElement(), new FakeElement(), new FakeElement()];
+  canvas.addEventListener('click', onClick);
   table = { zoom: 1, look: vi.fn((factor: number) => (table.zoom = Math.min(4, Math.max(1, table.zoom * factor)))) };
   const onFrame = (step: (frame: Frame) => void) => {
     frame = (still = false) => step({ delta: 1 / 60, still, viewport: { width: 400, height: 800 } } as Frame);
@@ -28,12 +36,12 @@ const make = () => {
   return makePinchZoom({ onFrame }, table as never, canvas as never, button as never, hint as never);
 };
 const touch = (type: string, pointerId: number, clientX = 0, clientY = 0, pointerType = 'touch') =>
-  canvas.listeners.get(`pointer${type}`)!({ pointerId, clientX, clientY, pointerType, isPrimary: pointerId === 1 });
+  canvas.send(`pointer${type}`, { pointerId, clientX, clientY, pointerType, isPrimary: pointerId === 1 });
 /** Whether a click gets through to the rest of the page. */
 const clicks = () => {
-  const stopImmediatePropagation = vi.fn();
-  canvas.listeners.get('click')!({ stopImmediatePropagation });
-  return !stopImmediatePropagation.mock.calls.length;
+  onClick.mockClear();
+  canvas.send('click');
+  return onClick.mock.calls.length > 0;
 };
 
 beforeEach(() => {
@@ -82,17 +90,24 @@ test('a tap gets through at once, also from a finger that trembles, but a drag i
 test('a mouse does nothing, and nor do fingers while the page itself is zoomed in', () => {
   touch('down', 1, 100, 100, 'mouse');
   touch('move', 1, 200, 100, 'mouse');
+  touch('move', 1, 300, 100, 'mouse');
+  expect(table.look).not.toHaveBeenCalled();
+  // As it can be after a reload.
   page.scale = 2;
-  page.listeners.get('resize')!({});
+  make();
   expect(canvas.classList.toggle).toHaveBeenLastCalledWith('page-zoomed', true);
   touch('down', 1, 100, 100);
   touch('move', 1, 200, 100);
+  touch('move', 1, 300, 100);
   expect(table.look).not.toHaveBeenCalled();
+  page.scale = 1;
+  page.send('resize');
+  expect(canvas.classList.toggle).toHaveBeenLastCalledWith('page-zoomed', false);
 });
 
 test('the button glides back to the whole table, or goes at once with reduced motion', () => {
   table.zoom = 3;
-  button.listeners.get('click')!({});
+  button.send('click');
   frame();
   expect(table.zoom).toBeLessThan(3);
   expect(table.zoom).toBeGreaterThan(2);
@@ -104,14 +119,26 @@ test('the button glides back to the whole table, or goes at once with reduced mo
   expect(table.look).not.toHaveBeenCalled();
 });
 
-test('letting go near the whole table goes back to it', () => {
-  for (const [zoom, back] of [[1.05, true], [1.5, false]] as const) {
-    table.zoom = zoom;
-    touch('down', 1);
-    touch('up', 1);
+test('a tap does not stop the way back, but a drag or a second finger does', () => {
+  const stopsAfter = (touches: () => void) => {
+    table.zoom = 3;
+    button.send('click');
+    touches();
     frame(true);
-    expect(table.zoom === 1).toBe(back);
-  }
+    return table.zoom > 1;
+  };
+  expect(stopsAfter(() => (touch('down', 1), touch('up', 1)))).toBe(false);
+  expect(stopsAfter(() => (touch('down', 1), touch('move', 1, 50)))).toBe(true);
+  expect(stopsAfter(() => (touch('down', 1), touch('down', 2)))).toBe(true);
+});
+
+test('a finger that was never lifted is forgotten at the next first touch', () => {
+  touch('down', 1, 100, 100);
+  touch('down', 2, 200, 100);
+  touch('down', 1, 100, 100);
+  touch('move', 1, 120, 100);
+  touch('move', 1, 130, 100);
+  expect(table.look.mock.calls).toEqual([[1, { x: 120, y: 100 }, { x: 130, y: 100 }]]);
 });
 
 test('the hint shows once, only on a phone or tablet, until a pinch or for a while', () => {

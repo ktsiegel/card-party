@@ -9,8 +9,6 @@ const HINTED_KEY = 'hanabi-pinch-hinted';
 const HINT_TIME = 8000;
 /** A finger that moves less than this, in CSS pixels, is still tapping. */
 const TAP = 10;
-/** Letting go this near to the whole table goes back to it. */
-const NEARLY_WHOLE = 1.1;
 
 export interface PinchZoom {
   /** Says that you can pinch, once on each phone or tablet. Call it when a game starts. */
@@ -40,8 +38,10 @@ export function makePinchZoom({ onFrame }: Pick<GameScene, 'onFrame'>, table: Ta
     }
     if (pointerType !== 'touch' || pageZoomed()) return;
     fingers.set(pointerId, { x: clientX, y: clientY });
-    returning = false;
-    if (fingers.size > 1) moved = hint.hidden = true;
+    if (fingers.size > 1) {
+      moved = hint.hidden = true;
+      returning = false;
+    }
   });
   canvas.addEventListener('pointermove', ({ pointerId, clientX, clientY }) => {
     const from = fingers.get(pointerId);
@@ -51,22 +51,24 @@ export function makePinchZoom({ onFrame }: Pick<GameScene, 'onFrame'>, table: Ta
     const [a, b] = [...fingers.values()];
     fingers.set(pointerId, to);
     // The picture follows from here, without a jump.
-    if (!moved) moved = true;
-    else if (!b) table.look(1, from, to);
+    if (!moved) {
+      moved = true;
+      returning = false;
+    } else if (!b) table.look(1, from, to);
     else {
       const [c, d] = [...fingers.values()];
       const middle = (one: Point, other: Point) => ({ x: (one.x + other.x) / 2, y: (one.y + other.y) / 2 });
       table.look(Math.max(1, distance(c!, d!)) / Math.max(1, distance(a!, b)), middle(a!, b), middle(c!, d!));
     }
   });
-  const lift = ({ pointerId }: PointerEvent) => {
-    if (fingers.delete(pointerId) && !fingers.size && table.zoom < NEARLY_WHOLE) returning = true;
-  };
+  const lift = ({ pointerId }: PointerEvent) => fingers.delete(pointerId);
   canvas.addEventListener('pointerup', lift);
   canvas.addEventListener('pointercancel', lift);
   // Before anyone else's listener.
   canvas.addEventListener('click', (event) => moved && event.stopImmediatePropagation(), { capture: true });
-  visualViewport?.addEventListener('resize', () => canvas.classList.toggle('page-zoomed', pageZoomed()));
+  const letBrowserZoom = () => canvas.classList.toggle('page-zoomed', pageZoomed());
+  letBrowserZoom(); // The page can still be zoomed in after a reload.
+  visualViewport?.addEventListener('resize', letBrowserZoom);
 
   const showWhole = () => {
     returning = true;
