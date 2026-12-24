@@ -22,6 +22,9 @@ const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>
   seatNotFound: [undefined, 'You no longer have a seat in your last room. Create a room, or join one.'],
 };
 
+/** The page has stopped trying, and this screen says why. */
+export const isStopped = ({ status }: View): boolean => status in STOPPED;
+
 /**
  * Reads the code from what someone typed, a whole invite link, or `location.hash`. An invite link is
  * the site's address with `#` and the code: browsers never send that part to any server.
@@ -56,12 +59,19 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
   /** The connection dropped while waiting. */
   let unanswered = false;
 
+  /** Not on a phone: only a tap brings up the keyboard there, and may not if the field has the focus already. */
+  function focus(field: 'name' | 'code'): void {
+    if (!matchMedia('(pointer: coarse)').matches) {
+      fields[field].focus();
+    }
+  }
+
   function say(text: string, field?: 'name' | 'code'): void {
     note.textContent = text;
     fields.name.setAttribute('aria-invalid', `${field === 'name'}`);
     fields.code.setAttribute('aria-invalid', `${field === 'code'}`);
     if (field) {
-      fields[field].focus();
+      focus(field);
     }
     // Not `disabled`, which would lose the keyboard's place.
     const busy = waiting || connection.view().status !== 'connected';
@@ -102,7 +112,7 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
       say(problem ?? (dropped || (visiting ? `If you join or create a room, you give up your place in room ${code}.` : '')), field);
       unanswered = false;
       if (appears && !fields.name.value) {
-        fields.name.focus();
+        focus('name');
       }
     }
   }

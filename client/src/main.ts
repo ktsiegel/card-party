@@ -1,11 +1,11 @@
 import './zod-setup';
 import { connect, type View } from './connection';
+import { showGame } from './game-screen';
 import { showLobby } from './lobby';
 import { makeNightWater } from './scene/night-water/night-water';
 import { makeRiver } from './scene/river/river';
 import { startScene } from './scene/scene';
 import type { MakeSetting } from './scene/setting';
-import { makeTableView } from './scene/table-view';
 import { startStage } from './stage';
 import { showStartScreen } from './start-screen';
 
@@ -38,5 +38,5 @@ if (stage) {
   };
   connection.subscribe(showSetting);
   showSetting();
-  makeTableView(view).show(4, { sky: 4.2 });
+  showGame(connection, view, canvas);
 }

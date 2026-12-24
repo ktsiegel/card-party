@@ -21,7 +21,9 @@ class FakeElement {
   clientHeight = 100;
   value = '';
   readonly dataset: Record<string, string> = {};
-  readonly style = {};
+  offsetHeight = 90;
+  readonly style = { minHeight: '' };
+  readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
   readonly classList = { toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)) };
   readonly attributes = new Map<string, string>();
@@ -35,9 +37,6 @@ class FakeElement {
   }
   get firstElementChild() {
     return this.children[0];
-  }
-  get parentElement() {
-    return this.parent;
   }
   get options() {
     return this.children;
@@ -64,7 +63,7 @@ class FakeElement {
     this.listeners.set(name, listener);
   }
   matches(selector: string): boolean {
-    return selector === this.tag || selector === ':focus-visible' || (selector === 'details[open]' && this.tag === 'details' && this.open);
+    return selector === this.tag || selector === ':focus-visible' || selector.split(', ').some((name) => this.classes.has(name.slice(1)));
   }
   closest(selector: string): FakeElement | undefined {
     return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.order)) ? this : this.parent?.closest(selector);
@@ -140,7 +139,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   page = new Map();
   vi.stubGlobal('addEventListener', (name: string, listener: () => void) => page.set(name, listener));
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('devicePixelRatio', 2);
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
@@ -194,6 +192,8 @@ function check(list: unknown, { row, mouse, pointed, marked, pick, inSight, stat
     pick(order);
     expect(pointed()).toEqual([[order], 'picked']);
     expect(marked('picked')).toEqual(discarded.filter((other) => other === order));
+    // A discard that is marked is in sight.
+    for (const face of discards.querySelectorAll('.picked')) expect(face.scrollIntoView).toHaveBeenCalled();
     expect([inSight(), inSight('touches')]).toEqual([inHand, own]);
     expect(status()).toBe(inHand.length ? `Clues that touched this card: ${own.length} of ${inHand.length}` : 'No clues while this card was in hand');
   }
@@ -325,10 +325,11 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
   const all = inSight();
   for (const wasOpen of [true, false]) {
     [panel.open, panel.scrollTop] = [wasOpen, 120];
+    panel.listeners.get('scroll')!({});
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
-    expect([panel.open, panel.scrollTop]).toEqual([true, 0]);
+    expect([panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([true, 0, '90px']); // The turns below it stay in place.
     panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
     vi.advanceTimersByTime(200);
     expect(inSight().length).toBeLessThan(all.length);
@@ -337,37 +338,13 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     vi.advanceTimersByTime(100);
     mouse('pointermove', canvas); // Still moving, off the cards.
     vi.advanceTimersByTime(60);
-    expect([inSight(), panel.open, panel.scrollTop]).toEqual([all, wasOpen, 120]);
+    expect([inSight(), panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([all, wasOpen, 120, '']);
   }
   // The heading does the same for a card that was tapped.
   pointer.at.mockReturnValueOnce(3);
   mouse('click', canvas, 'touch');
   mouse('click', summary, 'touch');
   expect([inSight(), panel.open]).toEqual([all, false]);
-});
-
-test('a card that was looked up gives way to another panel, and brings back the one it closed', () => {
-  const { panel, pick } = open();
-  const giving = new FakeElement('details');
-  new FakeElement('div', giving, panel);
-  say(start(moves.slice(0, 43).flat()));
-  [giving.open, panel.open] = [true, false];
-  pick(3);
-  giving.open = false; // As the browser does in small windows.
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
-  // Your turn starts during a lookup, while the whole list was open before.
-  [giving.open, panel.open] = [false, true];
-  pick(3);
-  [giving.open, panel.open] = [true, false];
-  pick(4); // Another card, without letting go first.
-  giving.open = false;
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
-  pick(3);
-  [giving.open, panel.open] = [true, false];
-  pick();
-  expect([giving.open, panel.open]).toEqual([true, false]);
 });
 
 test('a clue in the list of a card points to all its cards, without losing the card', () => {

@@ -16,15 +16,15 @@ vi.mock('./card-face.ts', () => ({ drawCard: () => new FakeElement('canvas') }))
 class FakeElement {
   hidden = true; // As in index.html.
   className = '';
-  scrollTop = 0;
   readonly scrollHeight = 500;
   clientHeight = 100;
+  private at = 0;
   readonly style = {};
   readonly dataset = {};
   readonly classList = { toggle: vi.fn() };
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
-  onToggle = () => {};
+  readonly listeners = new Map<string, () => void>();
   constructor(readonly tag: string) {}
   set innerHTML(_: string) {
     throw new Error('Names must never be HTML.');
@@ -41,8 +41,20 @@ class FakeElement {
   querySelector() {
     return this.children[0];
   }
-  addEventListener(_: string, listener: () => void) {
-    this.onToggle = listener;
+  addEventListener(name: string, listener: () => void) {
+    this.listeners.set(name, listener);
+  }
+  get scrollTop() {
+    return Math.min(this.at, this.scrollHeight - this.clientHeight);
+  }
+  set scrollTop(to: number) {
+    this.at = Math.min(to, this.scrollHeight - this.clientHeight);
+    this.listeners.get('scroll')?.();
+  }
+  /** Like a browser, which scrolls only a list that would otherwise show space below its end. */
+  resize(height: number) {
+    this.clientHeight = height;
+    if (this.at !== this.scrollTop) this.scrollTop = this.at;
   }
   /** What a screen reader says. */
   get text(): string {
@@ -227,26 +239,23 @@ test('the clues left are a number and as many lit lanterns, with halves in "Clue
 });
 
 test('new turns scroll into view, unless you are reading older ones', () => {
-  const { discards, turns } = open();
-  say(start(moves.slice(0, 20)));
-  turns.onToggle();
-  expect(turns.scrollTop).toBe(500);
-  turns.scrollTop = 400; // The real end: the browser takes off the height.
-  say({ type: 'gameEvents', events: moves[20]! });
-  expect(turns.scrollTop).toBe(500);
+  const { turns } = open();
+  let turn = 20;
+  const next = () => {
+    say({ type: 'gameEvents', events: moves[turn++]! });
+    return turns.scrollTop;
+  };
+  say(start(moves.slice(0, turn)));
+  turns.listeners.get('toggle')!();
+  expect(next()).toBe(400);
+  // A lower window, and one that was higher in between, as when a phone turns.
+  turns.resize(60);
+  expect(next()).toBe(440);
+  turns.resize(150);
+  turns.resize(60);
+  expect(next()).toBe(440);
   turns.scrollTop = 150;
-  say({ type: 'gameEvents', events: moves[21]! });
-  expect(turns.scrollTop).toBe(150);
-
-  // A new row of discards leaves less room for the list.
-  say(start(moves.slice(0, 24)));
-  turns.scrollTop = 400;
-  discards.classList.toggle.mockImplementation(() => {
-    turns.clientHeight = 60;
-  });
-  say({ type: 'gameEvents', events: moves[24]! });
-  expect(turns.clientHeight).toBe(60);
-  expect(turns.scrollTop).toBe(500);
+  expect(next()).toBe(150);
 });
 
 test('a color clue shows a symbol only if one suit has just that color', () => {
