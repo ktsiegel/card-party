@@ -665,7 +665,6 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
     const ear = head.join(
       limb({ color: brown }, [[0.28, 1.84, -0.03], [0.5, 1.82, 0.02], [0.63, 1.52, 0.08], [0.6, 1.18, 0.14]], [0.09, 0.14, 0.19, 0.14], 0.5),
     );
-    const tongue = head.line({ color: '#ff8b9c', roughness: 0.5, glow: 0.15 }, [0.045, 0.055, 0.05], [0.085, 1.23], [0.09, 1.165], [0.095, 1.1]);
     const arm = bent(body, fur, [0.33, 0.8, 0.05], [0.52, 0.58, 0.1], [0.48, 0.34, 0.26], [0.12, 0.115, 0.12]);
     arm.parts.push(ball({ color: white }, [0.475, 0.31, 0.28], [0.13, 0.12, 0.13]));
     return {
@@ -686,10 +685,7 @@ const ANIMALS: Record<AvatarName, () => Animal> = {
         head.dot(NOSE, 0, 1.4, [0.095, 0.07, 0.065]),
         ...head.blush(0, 1.27, 0.85),
       ],
-      mouth: [
-        ...head.smile(1.29, 0.17, 0.07),
-        express(tongue, { flat: tongue.clone().translate(0, 0, -0.12), wail: tongue.clone().translate(-0.085, -0.02, -0.01), laugh: tongue.clone().translate(-0.085, -0.02, 0) }),
-      ],
+      mouth: head.smile(1.29, 0.17, 0.07),
       eye: [0.22, 1.54, 0.105],
       arm,
       loose: [
