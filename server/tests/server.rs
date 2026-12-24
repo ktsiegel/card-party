@@ -908,6 +908,9 @@ fn the_lobby_is_the_same_for_everyone() {
         let players = &ana.expect("room")["players"];
         assert_eq!(players.as_array().unwrap().len(), 1);
     }
+    // Leaving again tells nobody anything.
+    ben.send(json!({ "type": "leaveRoom" }));
+    ben.expect_nothing();
     ana.expect_nothing();
     drop(ana);
     ben.expect_nothing();
