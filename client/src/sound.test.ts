@@ -9,7 +9,15 @@ let missing: Set<string>;
 let page: EventTarget & { hidden: boolean };
 
 class FakeContext {
-  state = 'suspended';
+  onstatechange = () => {};
+  #state = 'suspended';
+  get state() {
+    return this.#state;
+  }
+  set state(state) {
+    this.#state = state;
+    this.onstatechange();
+  }
   currentTime = 10;
   destination = {};
   constructor(...offline: unknown[]) {
@@ -146,13 +154,20 @@ test('the button turns everything off and on, and is remembered', async () => {
   expect([again.button.pressed, started.at(-1)!.file, stored.size]).toEqual(['true', 'clue', 0]);
 });
 
-test('turning the sound off with the first touch loads nothing', async () => {
-  const { button } = setUp();
-  const touch = new Event('touchend');
-  Object.defineProperty(touch, 'target', { value: button });
-  dispatchEvent(touch);
-  await tap(button);
-  expect(contexts).toEqual([]);
+test.each(['touchend', 'keydown'])('the button shows no sound until there is some, and starts it if it is the first thing pressed (%s)', async (type) => {
+  const { button, sounds } = setUp();
+  sounds.loop('lake', true);
+  expect([button.pressed, button.title]).toEqual(['false', 'Turn sound on']);
+  const press = async () => {
+    // Before the click that it causes.
+    dispatchEvent(Object.defineProperty(new Event(type), 'target', { value: button }));
+    await settle();
+    await tap(button);
+  };
+  await press();
+  expect([button.pressed, button.title, started.map(({ file }) => file)]).toEqual(['true', 'Turn sound off', ['lake']]);
+  await press();
+  expect([button.pressed, contexts[0]!.state]).toEqual(['false', 'suspended']);
 });
 
 test('a hidden tab is silent', async () => {
