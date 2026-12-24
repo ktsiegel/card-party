@@ -4,9 +4,9 @@ import { MAX_STRIKES } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
 
 /**
- * Shows the end of the current game, and hides it when a new one starts or there is none. `leave`
- * runs when the player presses "Back to start". The owner wants nothing over the picture once the bomb has blown up, so
- * then there is only `button`, which does the same.
+ * Shows the end of the current game, and hides it when a new one starts or there is none, or when the player closes it.
+ * Its "Play again" is in restart.ts. The owner wants nothing over the picture once the bomb has blown up, so then there is
+ * only `button`, "Exit game", which runs `leave`.
  *
  * It only reads the view. To let an animation finish first, pass a view that changes later.
  */
@@ -19,6 +19,10 @@ export function showEnding(
   const find = (selector: string) => dialog.querySelector<HTMLElement>(selector)!;
   const [how, score, best, note] = [find('h2'), find('b'), find('span'), find('#ending-note')];
   let shown: Game | undefined;
+  /** The game whose end the player closed. It stays closed after a reconnect, which brings the same game as a new object. */
+  let closed: string | undefined;
+  /** Another room can have a game with the same number. */
+  const nameOf = ({ number }: Game) => `${connection.view().code} ${number}`;
   const update = () => {
     const { game } = connection.view();
     if (game === shown) {
@@ -30,7 +34,7 @@ export function showEnding(
     button.hidden = !game || !hasBlownUp(game);
     if (focused && !button.hidden) button.focus();
     const ending = game && describe(game);
-    if (!ending) {
+    if (!ending || nameOf(game) === closed) {
       dialog.close();
       return;
     }
@@ -45,7 +49,13 @@ export function showEnding(
     if (reading) reading.addEventListener('close', show, { once: true });
     else show();
   };
-  for (const each of [find('button'), button]) each.addEventListener('click', leave);
+  const dismiss = () => {
+    closed = shown && nameOf(shown);
+    dialog.close();
+  };
+  find('#ending-close').addEventListener('click', dismiss);
+  dialog.addEventListener('cancel', dismiss); // Escape.
+  button.addEventListener('click', leave);
   connection.subscribe(update);
   update();
 }

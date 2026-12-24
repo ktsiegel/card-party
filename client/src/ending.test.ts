@@ -31,7 +31,7 @@ const move = (last: unknown[]): ServerMessage => ({ type: 'gameEvents', events: 
 
 let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
-const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
+const enter = (code = 'H7KM2X') => say({ type: 'hello', version: 1 }, { type: 'joined', code, token: '0'.repeat(32) });
 
 let focused: { id: string } | undefined;
 /** The rules, while someone has them open. */
@@ -45,11 +45,12 @@ function open(game?: ServerMessage) {
     addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
   });
   const button = { hidden: true, focus: vi.fn(), addEventListener: (_: string, listener: () => void) => listeners.set('leave', listener) };
-  const parts = { h2: part(), b: part(), span: part(), '#ending-note': part(), button: part() };
+  const parts = { h2: part(), b: part(), span: part(), '#ending-note': part(), '#ending-close': part() };
   const dialog = {
     open: false,
     show: () => (dialog.open = true),
     close: () => (dialog.open = false),
+    addEventListener: (name: string, listener: () => void) => listeners.set(name, listener),
     querySelector: (selector: keyof typeof parts) => parts[selector],
   };
   const connection = connect('wss://hanabi.test/socket');
@@ -151,11 +152,28 @@ test('a new game clears it, and shows its own ending', () => {
   expect(text()).toEqual(['The deck ran out', '24 of 25', '']);
 });
 
-test('the button leaves, which here gives up the seat', () => {
+test.each(['click', 'cancel'])('%s closes it, also after a reconnect, but not the end of another game', (name) => {
   const { text, press } = open();
-  say(start(all.deck, all.deck.last));
-  press();
+  const over = start(all.deck, all.deck.last);
+  say(over);
+  press(name);
   expect(text()).toBeUndefined();
+
+  socket.onclose();
+  vi.advanceTimersToNextTimer();
+  enter();
+  say(over);
+  expect(text()).toBeUndefined();
+
+  say({ ...over, game: 2 } as ServerMessage);
+  expect(text()).toBeDefined();
+  press(name);
+  // The same number in another room.
+  socket.onclose();
+  vi.advanceTimersToNextTimer();
+  enter('ABCDEF');
+  say({ ...over, game: 2 } as ServerMessage);
+  expect(text()).toBeDefined();
 });
 
 test('after the bomb has blown up, there is only a button to leave', () => {
