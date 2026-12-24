@@ -61,7 +61,7 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   far: number | undefined;
   /** How far teammates stand behind their hands, and how big they are. */
   atSide: { back: number; size: number };
-  opposite: { back: number; size: number };
+  opposite: { back: number; size: number; below?: number };
   /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
 }
@@ -80,7 +80,7 @@ const FOUR_WIDE: Plan = {
   bomb: { x: 3.55, z: 1.5, size: 0.36 },
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
   atSide: { back: 2.84, size: 1.41 },
-  opposite: { back: 2.93, size: 1.64 },
+  opposite: { back: 2.93, size: 1.64, below: 4.8 },
   inwards: 0,
   letters: 14,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
@@ -114,7 +114,7 @@ const WIDE: Record<number, Plan> = {
     far: undefined,
     table: { x: 7.29, z: 2.77 },
     sides: [
-      { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.6 } },
+      { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5 } },
       { x: -1.92, z: -2.17, turn: 0.161, player: { below: 3.45, highest: 3.4 } },
     ],
     yours: { x: 1.11, z: 2.36 },
