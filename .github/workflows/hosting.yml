@@ -1,0 +1,33 @@
+name: Hosting
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/hosting.yml
+      - Dockerfile
+      - fly.toml
+      - server/**
+
+permissions:
+  contents: read
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+      - run: git archive HEAD | docker build --tag hanabi -
+      - run: node server/tests/hosting.mjs hanabi
+      - name: Check that a secret stops the build
+        run: |
+          mkdir ../planted
+          git archive HEAD | tar -x -C ../planted
+          echo "token = ghp_$(openssl rand -hex 18)" > ../planted/client/notes.txt
+          ! docker build ../planted 2> log
+          grep "leaks found: 1" log
