@@ -203,9 +203,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     const pace = still ? 4.4 : (pose.speed ?? 13) * manner.pace;
     const drag = still ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
-      // Turning back to the table takes a while, however lively the next action is.
-      const own = i === SLOTS.yaw && !goal[i] ? Math.min(pace, 8) : pace;
-      speed[i]! += ((goal[i]! - at[i]!) * own - speed[i]! * drag) * own * delta;
+      speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
       at[i]! += speed[i]! * delta;
     }
     elapsed += delta * tempo;
@@ -344,7 +342,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
       root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
       root.position.z = -now('back');
-      root.rotation.set(0, now('yaw'), roll);
+      root.rotation.z = roll;
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.

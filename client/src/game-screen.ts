@@ -7,7 +7,7 @@ import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
-import type { Avatar } from './messages.ts';
+import type { Avatar, AvatarAction } from './messages.ts';
 import { showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { showRestart } from './restart.ts';
@@ -27,8 +27,10 @@ import { isStopped, linkedRoom } from './start-screen.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
-/** How long the end of the game waits, in seconds, so that everyone sees the last firework or the bomb first. */
-const [FIREWORK, BLAST] = [4, 5];
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework first, or the bomb and the tears after it. */
+const [FIREWORK, BLAST] = [4, 6.5];
+/** Seconds from the blast until everyone sobs, once the fire is out of the way. */
+const SHOCK = 1.2;
 /** The trumpet for a lost card, so that the music of the end doesn't start over it. */
 const TRUMPET = 2.4;
 /** Without a game, the table is laid as in the lobby's design. `sky` makes room for the screens above it on a phone. */
@@ -122,6 +124,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let sad = false;
   /** The bomb was struck for the last time, and hasn't blown up yet. */
   let blast = false;
+  /** Seconds until everyone sobs over the bomb, if they are going to. */
+  let shock: number | undefined;
   let handled: View['latest'];
   /** A move is on its way to the server. */
   let moving = false;
@@ -249,6 +253,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         wait = 0;
         lost = [];
         sad = blast = false;
+        shock = undefined;
         sounds.hush();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
@@ -288,6 +293,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (blast && bomb.exploded) {
       sounds.play('explosion');
       blast = false;
+      shock = SHOCK;
+    } else if (shock !== undefined && (shock -= frame.delta) <= 0) {
+      shock = undefined;
+      act('sob', ...game!.players.keys());
     }
     scene.camera.position.add(bomb.shake);
 
@@ -300,16 +309,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
+  /** Makes the animals in some places act, with the sound once for all of them. */
+  function act(action: AvatarAction, ...places: number[]): void {
+    for (const place of places) seats.play(place, action);
+    sounds.play(action);
+  }
+
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
   showClues(landed, clues, discards, canvas, pointer);
   showGiving(player, giving, pointer.point);
-  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => {
-    seats.play(place, action);
-    sounds.play(action);
-  });
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.

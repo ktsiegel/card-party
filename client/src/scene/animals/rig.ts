@@ -124,8 +124,8 @@ function tie(part: BufferGeometry, weigh: (point: Vector3) => [bone: number, wei
   return part;
 }
 
-/** From the hands to the middle of the club's head. */
-export const CLUB_LENGTH = 1.32;
+/** From the hands to the middle of the club's head. Any longer, and it reaches the table. */
+export const CLUB_LENGTH = 0.85;
 
 /** A golf club, held at the origin and hanging down, with its toe turned up towards +z. */
 function makeClub(): BufferGeometry[] {

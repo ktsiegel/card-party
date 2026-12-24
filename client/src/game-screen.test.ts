@@ -355,20 +355,24 @@ test('a win is heard as one even while a wrong card waits for the bomb', () => {
   expect(heard().filter((effect) => effect.startsWith('win'))).toEqual(['win-fireworks', 'win-music']);
 });
 
-test('the bomb is heard once it blows up, but not on coming back later', () => {
+test('the bomb is heard once it blows up, and everyone sobs over it, but not on coming back later', () => {
   const { rules, before, last } = games.strikes;
   say(start(rules, before, 2));
   step(0);
   say(goOn(last));
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
-  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion']);
+  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob']);
+  const { players } = connection.view().game!;
+  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob']));
 
+  play.mockClear();
   bomb.exploded = false;
   say(start(rules, [...before, ...last], 2));
   for (let i = 0; i < 9; i++) step(ARRIVED);
   expect(bomb.exploded).toBe(true);
   expect(heard()).toEqual([]);
+  expect(play).not.toHaveBeenCalled();
 });
 
 test('the start screen replaces the game after a link to another room', () => {

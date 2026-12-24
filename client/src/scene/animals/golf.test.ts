@@ -8,6 +8,7 @@ import { roomAt, setEdges } from '../river/raft';
 import { TABLE_TOP } from '../setting';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
+import { CLUB_LENGTH } from './rig';
 
 const UP = new Vector3(0, 1, 0);
 const LAYOUTS = [0.5, 1.6].flatMap((aspect) => [2, 3, 4, 5].map((players) => layoutFor(aspect, players)));
@@ -25,8 +26,8 @@ function swing(avatar: Avatar, still: boolean, again = 0): { top: number; points
     animal.update({ seconds: still ? 0 : frame / 60, delta: 1 / 60, still });
     if (club.scale.x < 0.02) continue;
     animal.body.updateMatrixWorld(true);
-    const along = Array.from({ length: 10 }, (_, i) => new Vector3(0, 0.1 - i * 0.15, 0));
-    points.push(...[...along, new Vector3(0, -1.35, 0.08), new Vector3(0, -1.41, 0.19)].map((at) => at.applyMatrix4(club.matrixWorld)));
+    const along = Array.from({ length: 8 }, (_, i) => new Vector3(0, 0.1 - (i / 7) * (CLUB_LENGTH + 0.03), 0));
+    points.push(...[...along, new Vector3(0, -CLUB_LENGTH - 0.03, 0.08), new Vector3(0, -CLUB_LENGTH - 0.09, 0.19)].map((at) => at.applyMatrix4(club.matrixWorld)));
   }
   return { top, points };
 }
