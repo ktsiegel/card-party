@@ -190,16 +190,13 @@ test('on a narrow screen, there is room for something above the lake', () => {
   expect(wide.views[0]).toEqual(wide.views[1]);
 });
 
-test('water shows where the lobby needs it, from the far trees to the table, in windows of any shape', () => {
-  // Where style.css puts the animals.
-  const places = [[1440, 900, 324, 566], [1024, 768, 280, 470], [768, 1024, 240, 520], [390, 844, 145, 250], [320, 568, 130, 216], [852, 393, 218, 301], [667, 320, 140, 230]] as const;
-  for (const [width, height, top, bottom] of places) {
+test('the far edge of the table comes where the lobby needs it, in windows of any shape', () => {
+  for (const [width, height, edge] of [[1440, 900, 566], [1024, 768, 470], [768, 1024, 520], [390, 844, 250], [320, 568, 216], [852, 393, 170], [667, 320, 165]] as const) {
     const { camera, table, frame } = start(width, height);
-    table.show(4, { sky: 4.2, water: { top, bottom } });
+    table.show(4, { sky: 4.2, edge });
     frame(0, true);
-    const at = (z: number, up: number) => ((1 - new Vector3(0, up, z).project(camera).y) / 2) * height;
-    expect(at(-table.layout.table.z, TABLE_TOP), `the table at ${width} by ${height}`).toBeGreaterThan(bottom - 0.01);
-    expect(at(-50, 0), `the far water at ${width} by ${height}`).toBeLessThan(top + 0.01);
+    const { y: at } = new Vector3(0, TABLE_TOP, -table.layout.table.z).project(camera);
+    expect(((1 - at) / 2) * height, `${width} by ${height}`).toBeCloseTo(edge);
     // As usual again once the game starts.
     table.show(4);
     frame(0, true);
