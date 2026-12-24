@@ -72,3 +72,21 @@ npm run agreement
 ```
 
 CI doesn't run it. Run it whenever `vendor/hanabi-live` is updated.
+
+## Playthrough of every variant
+
+This plays a full game of each variant in two real browser pages on a real
+server, prints what goes wrong, and saves two pictures of each game in
+`client/build/playthrough/`. It needs Node, Rust and
+[Playwright](https://playwright.dev), and takes about an hour. Its first lines
+say how to play only some variants.
+
+```sh
+(cd server && cargo build --release)
+cd client
+npm run build
+npm install --no-save playwright && npx playwright install chromium
+npm run playthrough
+```
+
+Run it after changes to the cards, the clues or the stacks.
