@@ -2,7 +2,7 @@
 
 import { useStorage } from './connection';
 
-/** Heard once. The last seven are the animals' actions. */
+/** Heard once. The firework bursts when the one in the picture does. The last seven are the animals' actions, and last as long. */
 export const EFFECTS = [
   'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse-shorter', 'explosion',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
@@ -11,7 +11,7 @@ export type Effect = (typeof EFFECTS)[number];
 
 /** Heard over and over until turned off: how many seconds one round takes, and how loud it is from 0 to 1. */
 export const LOOPS = {
-  fuse: { seconds: 5.4, volume: 0.25 },
+  fuse: { seconds: 7.5, volume: 0.25 },
   lake: { seconds: 170, volume: 0.35 },
   river: { seconds: 170, volume: 0.35 },
 } as const;
@@ -28,8 +28,6 @@ const FADE = 1.5;
 const TOO_SOON = 0.08;
 /** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
 const LOOP_RATE = 24_000;
-/** How long after its start, in seconds, the firework's sound bursts. */
-export const FIREWORK_BURST = 0.95;
 const MUTED_KEY = 'hanabi-muted';
 
 const files = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });

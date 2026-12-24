@@ -8,12 +8,12 @@ import recorded from '../connection.game.json';
 import { showDiscards } from '../panels';
 import { avatarSchema } from '../messages';
 import { makePinchZoom } from '../pinch-zoom';
-import { type Effect, EFFECTS, FIREWORK_BURST, makeSounds } from '../sound';
+import { type Effect, EFFECTS, makeSounds } from '../sound';
 import { startStage } from '../stage';
 import { makeSeats } from './animals/seats';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
-import { makeFireworks, RISE } from './fireworks';
+import { makeFireworks } from './fireworks';
 import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
@@ -123,7 +123,7 @@ if (stage) {
     sounds.play(stack.some((each) => each === order) ? 'card-play' : 'card-discard');
     if (stack[4] === order) {
       fireworks.launch(variant, suitIndex);
-      sounds.play('firework', RISE - FIREWORK_BURST);
+      sounds.play('firework');
     }
   });
   const discards = document.querySelector<HTMLElement>('#discards')!;
