@@ -42,7 +42,7 @@ export function bunny(): Parts {
       head.mesh(42),
       head.dot({ color: '#ff8fa6', roughness: 0.4 }, 0, 1.325, [0.06, 0.042, 0.04]),
       ...both(head.line(TOOTH, [0.034, 0.032], [0.031, 1.215], [0.031, 1.17])),
-      ...head.blush(0, 1.27, 0.68),
+      ...both(head.blush(0, 1.27, 0.68)),
     ],
     eye: [0.24, 1.46, 0.118],
     face: [...head.smile(1.265, 0.09, 0.04)],

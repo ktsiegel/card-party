@@ -42,7 +42,7 @@ export function hippo(): Parts {
     head: [
       head.mesh(46),
       ...both(head.dot({ color: '#9a6aa8' }, 0.15, 1.42, [0.032, 0.04, 0.016], { spin: -0.3 })),
-      ...head.blush(0, 1.33, 0.62),
+      ...both(head.blush(0, 1.33, 0.62)),
     ],
     eye: [0.22, 1.63, 0.115],
     face: [

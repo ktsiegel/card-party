@@ -47,7 +47,7 @@ export function cow(): Parts {
       ...[-0.04, 0.08].map((x) => head.join(limb({ color: brown }, [[x * 0.6, 1.9, 0.02], [x, 1.95, 0.14], [x * 1.7, 1.84, 0.29]], [0.07, 0.08 - x * 0.2, 0.035]))),
       ...both(head.dot({ color: '#d98a90' }, 0.12, 1.32, [0.032, 0.036, 0.016], { spin: -0.3 })),
       // Only on the cheek without a patch.
-      head.blush(0, 1.36, 0.85)[1]!,
+      head.blush(0, 1.36, -0.85),
     ],
     eye: [0.24, 1.53, 0.112],
     face: [...head.smile(1.22, 0.13, 0.05)],

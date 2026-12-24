@@ -52,7 +52,7 @@ export function sheep(): Parts {
       ...both(ball(wool, [0.15, 1.8, 0.24], [0.14, 0.13, 0.13])),
       ball(wool, [0, 1.76, 0.33], [0.13, 0.12, 0.12]),
       face.dot({ color: '#f58f98', roughness: 0.4 }, 0, 1.33, [0.07, 0.045, 0.04]),
-      ...face.blush(0, 1.28, 0.7),
+      ...both(face.blush(0, 1.28, 0.7)),
     ],
     eye: [0.2, 1.47, 0.105],
     face: [...face.smile(1.26, 0.1, 0.045)],

@@ -47,7 +47,7 @@ export function reindeer(): Parts {
       ...[-0.04, 0.08].map((x) =>
         head.join(limb({ color: '#8a5a40' }, [[x * 0.6, 1.92, -0.08], [x, 1.98, 0.1], [x * 1.6, 1.9, 0.26]], [0.08, 0.085 - x * 0.2, 0.035])),
       ),
-      ...head.blush(0, 1.37, 0.8),
+      ...both(head.blush(0, 1.37, 0.8)),
     ],
     eye: [0.22, 1.57, 0.105],
     face: [...head.smile(1.21, 0.12, 0.055)],

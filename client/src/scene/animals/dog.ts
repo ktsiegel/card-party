@@ -35,7 +35,7 @@ export function dog(): Parts {
       head.mesh(48),
       head.patch(brown, 0.255, 1.52, 0.175, 0.21, { spin: -0.25 }),
       head.dot(NOSE, 0, 1.39, [0.095, 0.07, 0.065]),
-      ...head.blush(0, 1.27, 0.85),
+      ...both(head.blush(0, 1.27, 0.85)),
     ],
     eye: [0.225, 1.5, 0.11],
     face: [...head.smile(1.29, 0.17, 0.07)],

@@ -262,16 +262,13 @@ export class Clay {
     });
   }
 
-  /** Rosy cheeks, only a little pinker than the fur around them. */
-  blush(x: number, y: number, turn: number, size = 0.16): BufferGeometry[] {
-    // Not one and its mirror image, as the fur may be of another color on the other side.
-    return [1, -1].map((side) => {
-      const [dab, amount] = this.dabAt(this.touch(x * side, y, turn * side));
-      const fur = new Color(this.coat.color).lerp(new Color(dab), smoothstep(amount, 0, 1));
-      // Less on dark fur, where it would look sore.
-      const pink = 0.1 + 0.5 * fur.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l;
-      return this.patch(`#${fur.lerp(new Color(BLUSH), pink).getHexString()}`, x * side, y, size, size * 0.75, { turn: turn * side, fade: 0.7 });
-    });
+  /** A rosy cheek, only a little pinker than the fur around it. */
+  blush(x: number, y: number, turn: number, size = 0.16): BufferGeometry {
+    const [dab, amount] = this.dabAt(this.touch(x, y, turn));
+    const fur = new Color(this.coat.color).lerp(new Color(dab), smoothstep(amount, 0, 1));
+    // Less on dark fur, where it would look sore.
+    const pink = 0.1 + 0.5 * fur.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace).l;
+    return this.patch(`#${fur.lerp(new Color(BLUSH), pink).getHexString()}`, x, y, size, size * 0.75, { turn, fade: 0.7 });
   }
 
   /** An ellipsoid half sunk into the shape, lying along its surface. */
@@ -304,6 +301,7 @@ export class Clay {
     });
   }
 
+  /** Lips, and the mouth that opens under them. */
   smile(y: number, width: number, drop: number): BufferGeometry[] {
     return [this.lips(y, width, drop), this.open(y - 0.09, width * 0.72, 0.09)];
   }
