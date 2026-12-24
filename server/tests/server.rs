@@ -1037,6 +1037,56 @@ fn the_lobby_is_the_same_for_everyone() {
 }
 
 #[test]
+fn a_group_goes_back_to_the_lobby_and_the_host_removes_someone() {
+    let mut server = Server::start("back-to-lobby");
+    let (mut ana, mut ben) = (server.browser(), server.browser());
+    let (code, ana_token) = ana.sit(create("Ana"));
+    let (_, ben_token) = ben.sit(join(&code, "Ben"));
+    ana.expect("room");
+    ana.send(json!({ "type": "startGame" }));
+    let seat = ana.expect("room")["seat"].clone();
+    ana.expect("gameStarted");
+    ben.expect("room");
+    ben.expect("gameStarted");
+    let back = json!({ "type": "returnToLobby", "game": 1 });
+    ana.send(back.clone());
+    ana.expect_error("tooManyAttempts");
+    std::thread::sleep(RESTART_COOLDOWN);
+    ana.send(back.clone());
+    for (browser, index) in [(&mut ana, 0), (&mut ben, 1)] {
+        assert_eq!(browser.expect("returnedToLobby")["seat"], seat);
+        let room = browser.expect("room");
+        assert_eq!((&room["seat"], &room["host"]), (&json!(index), &json!(0)));
+    }
+    // Ben pressed it at the same moment, and also tried to move.
+    ben.send(back);
+    ben.expect_nothing();
+    ben.send(play(1, 0));
+    ben.expect_error("gameNotStarted");
+
+    // Ben is removed, and both tries something at once and joins again, on the same connection.
+    let remove = |name: &str| json!({ "type": "removePlayer", "name": name });
+    ben.send(remove("Ana"));
+    ben.expect_error("hostOnly");
+    ana.send(remove("Ben"));
+    ben.expect_error("removed");
+    assert_eq!(ana.expect("room")["players"].as_array().unwrap().len(), 1);
+    ben.send(json!({ "type": "avatarAction", "action": "yay" }));
+    ben.expect_error("seatNotFound");
+    ben.send(reconnect(&ben_token));
+    ben.expect_error("seatNotFound");
+    ben.sit(join(&code, "Ben"));
+    assert_eq!(ana.expect("room")["players"].as_array().unwrap().len(), 2);
+    ana.expect_nothing();
+
+    // The ended game doesn't come back.
+    server.kill_and_restart();
+    let mut ana = server.browser();
+    ana.send(reconnect(&ana_token));
+    ana.expect_error("seatNotFound");
+}
+
+#[test]
 fn a_seat_belongs_to_the_page_that_opened_it_last() {
     let server = Server::start("elsewhere");
     let (mut old, mut other) = (server.browser(), server.browser());

@@ -38,7 +38,9 @@
     {"type": "avatarAction", "action": "wave"},
     {"type": "avatarAction", "action": "hmm"},
     {"type": "avatarAction", "action": "floss"},
-    {"type": "restart", "game": 4294967295}
+    {"type": "restart", "game": 4294967295},
+    {"type": "returnToLobby", "game": 1},
+    {"type": "removePlayer", "name": "Ben"}
   ],
   "server": [
     {"type": "hello", "version": 1},
@@ -154,6 +156,7 @@
     },
     {"type": "avatarAction", "seat": 2, "action": "golf"},
     {"type": "restarted", "seat": 4},
+    {"type": "returnedToLobby", "seat": 4},
     {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 600},
     {"type": "error", "code": "invalidMessage"},
     {"type": "error", "code": "invalidName"},
@@ -164,6 +167,7 @@
     {"type": "error", "code": "gameAlreadyStarted"},
     {"type": "error", "code": "seatNotFound"},
     {"type": "error", "code": "openedElsewhere"},
+    {"type": "error", "code": "removed"},
     {"type": "error", "code": "avatarTaken"},
     {"type": "error", "code": "hostOnly"},
     {"type": "error", "code": "unknownVariant"},
@@ -184,6 +188,8 @@
     {"type": "restart", "game": 1, "seat": 0},
     {"type": "restart", "game": -1},
     {"type": "restart", "game": 4294967296},
+    {"type": "returnToLobby"},
+    {"type": "removePlayer", "seat": 1},
     {"type": "move", "action": {"type": "play", "order": 1}},
     {"type": "createRoom", "name": "Ana", "seat": 0},
     {"type": "joinRoom", "name": "Ana"},
@@ -249,6 +255,7 @@
     {"type": "restart", "game": 1},
     {"type": "joined", "code": "H7KM2X", "seat": 1, "token": "0123456789abcdef0123456789abcdef"},
     {"type": "restarted", "seat": 5},
+    {"type": "returnedToLobby"},
     {
       "type": "room",
       "seat": 0,

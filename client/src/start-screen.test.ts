@@ -219,6 +219,18 @@ test('a browser with a seat goes back to it, and gets the form only if the seat 
   expect(page.note.textContent).toContain('no longer have a seat');
 });
 
+test('someone who is removed can press Join to come back', () => {
+  open();
+  say(hello);
+  page.name.value = 'Ana';
+  create();
+  say(joined);
+  say({ type: 'error', code: 'removed' });
+  expect([screen.hidden, page.enter.hidden, page.note.textContent]).toEqual([false, false, 'The host removed you from the room. To come back, press Join.']);
+  join();
+  expect(sent.at(-1)).toEqual({ type: 'joinRoom', code: 'H7KM2X', name: 'Ana' });
+});
+
 test('“that’s not me” asks for another name', () => {
   stored.set('hanabi-seat-token', TOKEN).set('hanabi-name', 'Ana');
   open('#H7KM2X');

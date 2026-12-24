@@ -73,7 +73,7 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const seats = () =>
   (part('#seats').children as FakeElement[]).map((seat) => {
     const [picture] = (seat.children[0] as FakeElement).children as FakeElement[];
-    return `${picture?.getAttribute('aria-label') ?? ''} ${seat.textContent}`.trim().replace(/\s+/g, ' ');
+    return `${picture?.getAttribute('aria-label') ?? ''} ${(seat.children[1] as FakeElement).textContent}`.trim().replace(/\s+/g, ' ');
   });
 const animal = (label: string) =>
   (part('#animals div').children as FakeElement[]).find((button) => button.attributes.get('aria-label') === label)!;
@@ -159,6 +159,34 @@ test('only the host can start, and not alone', () => {
   say(room(0, [ben, ana]));
   part('#begin').click();
   expect(sent).toEqual([{ type: 'startGame' }]);
+});
+
+test('the host can remove the others, one press at a time', () => {
+  open(room(0, [ana, ben, cleo]));
+  const buttons = () =>
+    (part('#seats').children as FakeElement[]).flatMap((seat) => (seat.children[0] as FakeElement).children.slice(1) as FakeElement[]);
+  expect(buttons().map((button) => button.getAttribute('aria-label'))).toEqual(['Remove <b>Ben</b>', 'Remove Cleo']);
+  buttons()[0]!.click();
+  expect(sent).toEqual([{ type: 'removePlayer', name: '<b>Ben</b>' }]);
+  // Cleo is in that place now, where a double press lands.
+  say(room(0, [ana, cleo]));
+  buttons()[0]!.click();
+  expect(sent).toHaveLength(1);
+  vi.advanceTimersByTime(1000);
+  buttons()[0]!.click();
+  expect(sent[1]).toEqual({ type: 'removePlayer', name: 'Cleo' });
+  // Nobody else can.
+  say(room(1, [ana, ben]));
+  expect(buttons()).toEqual([]);
+});
+
+test('comes back after a game, without a late message as a problem', () => {
+  token = '0'.repeat(32);
+  open(room(0, [ana, ben]));
+  expect(part('#back').hidden).toBe(false);
+  say(examples.server.find(({ type }) => type === 'gameStarted') as ServerMessage);
+  say({ type: 'returnedToLobby', seat: 1 }, room(0, [ana, ben]), { type: 'error', code: 'gameNotStarted' });
+  expect([lobby.hidden, part('#waiting').textContent, part('#back').hidden]).toEqual([false, '', true]);
 });
 
 test('the place of someone who stays away is open', () => {
@@ -317,7 +345,7 @@ test('makes way for a link to another room, and for another tab', () => {
   say({ type: 'error', code: 'wrongCode' }); // The start screen shows this.
   address.hash = '';
   window.dispatchEvent(new Event('hashchange'));
-  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, 'Cleo is away.']);
+  expect([lobby.hidden, part('#waiting').textContent]).toEqual([false, '']);
   say({ type: 'error', code: 'openedElsewhere' });
   expect(lobby.hidden).toBe(true);
 });

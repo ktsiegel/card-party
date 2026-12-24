@@ -122,7 +122,16 @@ impl Live {
         message: ClientMessage,
         now: Instant,
     ) -> Result<(), Refused> {
-        // These three give a seat.
+        // The host may have removed them. Their connection stays, so that they can join again.
+        let gone = matches!(&player.seat, Some(seat) if self.rooms.room(seat).is_err());
+        if gone
+            && let Some(seat) = &player.seat
+            && let Some(queue) = self.queues.remove(&seat.id())
+        {
+            player.queue = Some(queue);
+            player.seat = None;
+        }
+        // The first three give a seat.
         let seat = player.seat.as_ref();
         let (connection, token) = match message {
             ClientMessage::CreateRoom { name } => {
@@ -154,8 +163,13 @@ impl Live {
                 }
                 (connection, token)
             }
+            // Otherwise, someone who has left could keep sending the room to everyone in it.
+            ClientMessage::LeaveRoom {} if gone => return Ok(()),
             message => {
-                let seat = seat.ok_or(ErrorCode::InvalidMessage)?;
+                let seat = seat.ok_or(match gone {
+                    true => ErrorCode::SeatNotFound,
+                    false => ErrorCode::InvalidMessage,
+                })?;
                 return self.handle_seated(seat, &mut player.actions, message, now);
             }
         };
@@ -174,11 +188,8 @@ impl Live {
         let code = seat.code();
         match message {
             ClientMessage::LeaveRoom {} => {
-                // Otherwise, someone who has left could keep sending the room to everyone in it.
-                if self.rooms.room(seat).is_ok() {
-                    self.rooms.leave(seat, now);
-                    self.send_room(code, now);
-                }
+                self.rooms.leave(seat, now);
+                self.send_room(code, now);
             }
             ClientMessage::ChooseAvatar { avatar } => {
                 self.rooms.choose_avatar(seat, avatar, now)?;
@@ -213,6 +224,28 @@ impl Live {
                     self.broadcast(code, |_, _| Some(ServerMessage::Restarted { seat: index }));
                     self.send_new_game(code, now);
                 }
+            }
+            ClientMessage::ReturnToLobby { game } => {
+                // This changes the seats, too.
+                let (_, index) = self.rooms.room(seat)?;
+                let returned = self.rooms.return_to_lobby(seat, game, now, &self.store);
+                if returned.inspect_err(|refused| {
+                    if *refused == Refused::Because(ErrorCode::ServerError) {
+                        eprintln!("Couldn't go back to the lobby: the save can't be deleted");
+                    }
+                })? {
+                    self.broadcast(code, |_, _| {
+                        Some(ServerMessage::ReturnedToLobby { seat: index })
+                    });
+                    self.send_room(code, now);
+                }
+            }
+            ClientMessage::RemovePlayer { name } => {
+                if let Some(removed) = self.rooms.remove_player(seat, &name, now)? {
+                    let answer = Refused::from(ErrorCode::Removed).into();
+                    deliver(&mut self.queues, removed, Audience::Connection, &answer);
+                }
+                self.send_room(code, now);
             }
             ClientMessage::AvatarAction { action } => {
                 let (_, index) = self.rooms.room(seat)?;

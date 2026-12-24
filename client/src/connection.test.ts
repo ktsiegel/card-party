@@ -226,6 +226,28 @@ test('returns to the same seat and game after a dropped connection', () => {
   expect(connection.send({ type: 'restart', game: 7 })).toBe(true);
 });
 
+test('goes back to the lobby with the others, also if that happened while it was away', () => {
+  const connection = join(3);
+  const back: ServerMessage = { type: 'returnedToLobby', seat: 0 };
+  FakeSocket.last.say(back);
+  expect(connection.view()).toMatchObject({ code: 'H7KM2X', room, game: undefined, latest: back });
+
+  FakeSocket.last.say(room, gameAfter(3));
+  FakeSocket.last.close();
+  expect(connection.view().game).toBeDefined();
+  waitForRetry();
+  FakeSocket.last.say(hello, joined, room);
+  expect([connection.view().status, connection.view().game]).toEqual(['connected', undefined]);
+});
+
+test('someone who is removed has no seat, but stays connected', () => {
+  const connection = join();
+  FakeSocket.last.say({ type: 'returnedToLobby', seat: 0 }, room, { type: 'error', code: 'removed' });
+  const { status, code, room: left } = connection.view();
+  expect([status, code, left, stored.size]).toEqual(['connected', undefined, undefined, 0]);
+  expect(connection.send({ type: 'joinRoom', code: 'H7KM2X', name: 'Ben' })).toBe(true);
+});
+
 test('a rejected move changes nothing but the latest event', () => {
   const connection = join();
   const { game } = connection.view();

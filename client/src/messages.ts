@@ -74,6 +74,8 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('move'), game: z.uint32(), action: playerActionSchema }),
   z.strictObject({ type: z.literal('avatarAction'), action: avatarActionSchema }),
   z.strictObject({ type: z.literal('restart'), game: z.uint32() }),
+  z.strictObject({ type: z.literal('returnToLobby'), game: z.uint32() }),
+  z.strictObject({ type: z.literal('removePlayer'), name: receivedNameSchema }),
 ]);
 export type ClientMessage = z.infer<typeof clientMessageSchema>;
 
@@ -88,6 +90,7 @@ export const errorCodeSchema = z.enum([
   'tooManyAttempts',
   'seatNotFound',
   'openedElsewhere',
+  'removed',
   'avatarTaken',
   'hostOnly',
   'unknownVariant',
@@ -138,6 +141,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     action: avatarActionSchema,
   }),
   z.strictObject({ type: z.literal('restarted'), seat: playerIndexSchema }),
+  z.strictObject({ type: z.literal('returnedToLobby'), seat: playerIndexSchema }),
   z.strictObject({
     type: z.literal('error'),
     code: errorCodeSchema,

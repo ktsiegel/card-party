@@ -19,6 +19,7 @@ const PROBLEMS: Partial<Record<ErrorCode, ['name' | 'code' | undefined, string]>
   roomFull: ['code', 'That room is full. Join another, or create your own.'],
   gameAlreadyStarted: ['code', 'That game has already started. Join another room, or create your own.'],
   serverFull: [undefined, 'There are too many rooms right now. Try again in a few minutes.'],
+  removed: [undefined, 'The host removed you from the room. To come back, press Join.'],
   seatNotFound: [undefined, 'You no longer have a seat in your last room. Create a room, or join one.'],
 };
 
@@ -85,6 +86,9 @@ export function showStartScreen(connection: Connection, screen: HTMLElement): ()
     if (waiting && code !== room) {
       waiting = false;
       history.replaceState(null, '', location.pathname); // The link has done its work.
+    }
+    if (error?.code === 'removed' && room) {
+      fields.code.value = room;
     }
     room = code;
     const stopped = STOPPED[status];
