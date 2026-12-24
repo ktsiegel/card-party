@@ -172,8 +172,9 @@ export interface SuitLook {
   ink?: readonly string[];
   /** Its fireworks are dark, on a pale sky. */
   dark?: true;
-  /** Its symbol is large in the middle, as suits that share a color of clue have. */
+  /** Its symbol is large in the middle, as suits that share a color of clue have. The corners say which color. */
   emblem?: true;
+  twin?: 'sun' | 'moon';
 }
 
 type Light = readonly [color: string, heart: string];
@@ -216,6 +217,9 @@ function dual(a: SuitLook, b: SuitLook, more?: More): SuitLook {
   const both = (of: 'symbols' | 'colors' | 'hearts') => [...a[of], ...b[of]];
   return { symbols: both('symbols'), colors: both('colors'), hearts: both('hearts'), firework: DOUBLE, sky: NIGHT, ...more };
 }
+
+/** By the name of a color that players can clue. */
+export const CLUE_COLORS: Record<string, SuitLook> = { Red: red, Yellow: yellow, Green: green, Blue: blue, Purple: purple };
 
 /** Every suit of the curated variants, by hanabi-live's ID for it. */
 const LOOKS: Record<string, SuitLook> = {
@@ -277,5 +281,5 @@ export function suitLook({ suits }: Variant, suitIndex: number): SuitLook {
   if (!second) return found;
   // Of two suits with the same colors, the first is by day and the second by night.
   const twin = first!.id === id ? 'sun' : 'moon';
-  return { ...found, symbols: [...found.symbols, SYMBOLS[twin]], sky: twin === 'moon' ? DEEP : id === 'magenta' ? PINK_DAY : DAY };
+  return { ...found, twin, symbols: [...found.symbols, SYMBOLS[twin]], sky: twin === 'moon' ? DEEP : id === 'magenta' ? PINK_DAY : DAY };
 }
