@@ -11,6 +11,7 @@ import type { Avatar } from './messages.ts';
 import { showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { showRestart } from './restart.ts';
+import { showRules } from './rules-panel.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
@@ -309,6 +310,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     seats.play(place, action);
     sounds.play(action);
   });
+  showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
   showRestart({ ...now, send: connection.send }, find('restart'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   showEnding(ended, find<HTMLDialogElement>('ending'), () => {

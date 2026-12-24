@@ -33,6 +33,9 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
+/** The rules, while someone has them open. */
+let reading: { addEventListener(name: string, listener: () => void): void } | undefined;
+
 /** Shows the ending before the browser enters the room, or once it already has this game. */
 function open(game?: ServerMessage) {
   const listeners = new Map<string, () => void>();
@@ -68,7 +71,8 @@ function open(game?: ServerMessage) {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
-  vi.stubGlobal('document', { hidden: false, removeEventListener() {} });
+  reading = undefined;
+  vi.stubGlobal('document', { hidden: false, removeEventListener() {}, querySelector: () => reading });
   vi.stubGlobal('WebSocket', class {
     onmessage() {}
     onclose() {}
@@ -156,4 +160,18 @@ test('names no cause for an ending that our server never sends', () => {
   const { text } = open();
   say(start(all.deck, [{ type: 'gameOver', endCondition: 'timeout', playerIndex: 0, voters: [] }]));
   expect(text()).toEqual(['The game ended early', '0 of 25', 'A game that ends early scores zero.']);
+});
+
+test('the end waits until the rules are closed, unless a new game has begun', () => {
+  for (const again of [false, true]) {
+    let close = () => {};
+    reading = { addEventListener: (_, listener) => (close = listener) };
+    const { text } = open();
+    say(start(all.perfect));
+    say(move(all.perfect.last));
+    expect(text()).toBeUndefined();
+    if (again) say(start(all.perfect));
+    close();
+    expect(text()?.[0]).toBe(again ? undefined : 'A perfect score');
+  }
 });
