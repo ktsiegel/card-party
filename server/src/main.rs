@@ -1,7 +1,8 @@
 //! The server program. Its settings are environment variables:
 //! - `HANABI_ADDRESS`: the address and port to listen on. Default: 127.0.0.1:8080.
 //! - `HANABI_ORIGIN`: the site's address, without a slash at the end, such as https://example.com.
-//!   Only pages from there can connect. Default: http:// and the address that it listens on.
+//!   If it has several, they are separated by commas, without spaces. Only pages from there can
+//!   connect. Default: http:// and the address that it listens on.
 //! - `HANABI_SITE`: the folder of the built client. Default: ../client/dist.
 //! - `HANABI_SAVES`: the file of the saved games. Default: games.db.
 //! - `HANABI_FEEDBACK_KEY`: what opens the players' feedback, at least 32 characters. It is a secret.
@@ -66,7 +67,10 @@ async fn run() -> Result<(), Box<dyn Error>> {
     let server = Arc::new(Server {
         live: Mutex::new(live),
         doors: Mutex::default(),
-        origin: setting("HANABI_ORIGIN", &format!("http://{address}"))?,
+        origins: setting("HANABI_ORIGIN", &format!("http://{address}"))?
+            .split(',')
+            .map(str::to_owned)
+            .collect(),
         behind_fly,
         feedback_key,
         version: setting("HANABI_VERSION", "")?,

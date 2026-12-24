@@ -29,8 +29,9 @@ const MESSAGES: Limit = Limit {
 pub struct Server {
     pub live: Mutex<Live>,
     pub doors: Mutex<Doors>,
-    /// Our own site, such as "https://example.com". Pages of other sites can't open a connection.
-    pub origin: String,
+    /// The addresses of our own site, such as "https://example.com". Pages of other sites can't open
+    /// a connection.
+    pub origins: Vec<String>,
     /// Only true if every request comes through Fly.io's proxy. Otherwise, players could choose
     /// their address.
     pub behind_fly: bool,
@@ -41,6 +42,12 @@ pub struct Server {
 }
 
 impl Server {
+    /// Whether the request comes from a page of our own site.
+    pub(crate) fn is_ours(&self, headers: &HeaderMap) -> bool {
+        only(headers, header::ORIGIN.as_str())
+            .is_some_and(|origin| self.origins.iter().any(|ours| ours == origin))
+    }
+
     /// Does something with the rooms, on the thread for work that blocks. It is never cancelled
     /// halfway. A panic leaves the rooms usable, so the next one carries on.
     pub(crate) async fn with_live<T: Send + 'static>(
@@ -94,7 +101,7 @@ pub async fn open(
     headers: HeaderMap,
     upgrade: WebSocketUpgrade,
 ) -> Response {
-    if only(&headers, header::ORIGIN.as_str()) != Some(&server.origin) {
+    if !server.is_ours(&headers) {
         return StatusCode::FORBIDDEN.into_response();
     }
     let Some(address) = server.address(connection, &headers) else {
@@ -227,7 +234,7 @@ mod tests {
         Arc::new(Server {
             live: Mutex::new(live),
             doors: Mutex::default(),
-            origin: String::new(),
+            origins: Vec::new(),
             behind_fly: false,
             feedback_key: None,
             version: String::new(),

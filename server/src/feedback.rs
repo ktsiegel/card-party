@@ -90,7 +90,7 @@ pub async fn add(
     headers: HeaderMap,
     body: axum::body::Bytes,
 ) -> StatusCode {
-    if only(&headers, header::ORIGIN.as_str()) != Some(&server.origin) {
+    if !server.is_ours(&headers) {
         return StatusCode::FORBIDDEN;
     }
     let Some(address) = server.address(connection, &headers) else {

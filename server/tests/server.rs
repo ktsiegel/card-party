@@ -1167,6 +1167,18 @@ fn only_our_own_site_can_connect() {
     assert_eq!(refused(&[("origin", &ours)]), None);
 }
 
+#[test]
+fn our_site_can_have_two_addresses() {
+    let both = "https://one.example,https://two.example";
+    let server = Server::start_with("origins", &[("HANABI_ORIGIN", both)]);
+    let refused = |origin: &str| server.open(&[("origin", origin)]).err();
+    assert_eq!(refused("https://one.example"), None);
+    assert_eq!(refused("https://two.example"), None);
+    for origin in [both, "", "https://three.example"] {
+        assert_eq!(refused(origin), Some(403), "{origin}");
+    }
+}
+
 /// Uses up what one connection may guess, from an address that may be made up. Returns the answers.
 fn guess(server: &Server, address: &str) -> Vec<Value> {
     let origin = format!("http://{}", server.address);

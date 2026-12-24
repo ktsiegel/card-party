@@ -74,8 +74,9 @@ name must be new to all of Fly.io, and everyone can see it. The build stops if
 [Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in the files. A
 deploy takes the site away for some seconds. Games go on afterwards.
 
-For another address, change `HANABI_ORIGIN` in `deploy.sh`. The server only takes
-players from that one.
+The server only takes players from the addresses in `HANABI_ORIGIN`, in `deploy.sh`.
+To add your own, put it there and deploy, run `flyctl certs add <address> --app
+<app name>`, and add the DNS record that it shows.
 
 ## Feedback
 
