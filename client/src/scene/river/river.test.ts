@@ -10,6 +10,9 @@ const viewport = { width: 800, height: 400, pixelRatio: 1 };
 function river() {
   // The wood is drawn once, into a texture.
   vi.spyOn(QuadMesh.prototype, 'render').mockImplementation(() => {});
+  // So are the leaves.
+  const context = new Proxy({}, { get: () => () => {}, set: () => true });
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
   return makeRiver(new PerspectiveCamera(), { getRenderTarget() {}, setRenderTarget() {} } as unknown as WebGPURenderer);
 }
 
