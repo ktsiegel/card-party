@@ -1361,7 +1361,7 @@ body {
   }
 }
 /* A phone held sideways: two rows beside your cards, with the heading in their corner. On the smallest,
-   they cover part of your last card while they are open. */
+   they cover part of your last card until they are closed. */
 @media (max-height: 500px) {
   #moves {
     font-size: 0.8125rem;

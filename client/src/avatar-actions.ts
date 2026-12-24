@@ -38,8 +38,6 @@ export function showAvatarActions(
     return button;
   });
   panel.querySelector('div')!.append(...buttons);
-  // Elsewhere they would cover part of the table.
-  panel.open = matchMedia('(min-width: 1151px) and (min-height: 501px)').matches;
 
   const update = (): void => {
     const { game, latest } = connection.view();

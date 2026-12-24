@@ -11,7 +11,6 @@ let buttons: Button[];
 beforeEach(() => {
   buttons = [];
   vi.useFakeTimers({ toFake: ['performance'] });
-  vi.stubGlobal('matchMedia', () => ({ matches: true }));
   vi.stubGlobal('document', {
     createElement: () => {
       const button = { textContent: '', click() {}, addEventListener: (_: string, listener: () => void) => (button.click = listener) };
@@ -26,7 +25,7 @@ afterEach(() => {
 
 /** A game of 4, with the player in seat 2. */
 function open() {
-  const panel = { hidden: true, open: false, querySelector: () => ({ append: (...made: Button[]) => (buttons = made) }) };
+  const panel = { hidden: true, querySelector: () => ({ append: (...made: Button[]) => (buttons = made) }) };
   let view: View = { status: 'connected' };
   let listener = () => {};
   const send = vi.fn(() => view.status === 'connected');
