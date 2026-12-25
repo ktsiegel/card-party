@@ -1,6 +1,6 @@
 // The hats that the animals can wear, all made for the same round head and then fitted to each animal's own.
 
-import { type BufferGeometry, Color, Euler, LatheGeometry, MathUtils, Matrix4, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three/webgpu';
+import { type BufferGeometry, Color, Euler, LatheGeometry, MathUtils, Matrix4, PlaneGeometry, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three/webgpu';
 import type { Hat } from '../../messages';
 import { both, type Clay, limb, type Paint, paint, type Point, repaint, reshape, starry } from './clay';
 
@@ -472,35 +472,64 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
       }), [i ? 0.014 : 0.03, i ? 0.014 : 0.03])),
     ];
   },
+  // The kind with a big tinted shield that comes down over the face.
   visor(_, girth) {
-    const aqua: Paint = { color: '#4aa3b0', roughness: 0.85 };
-    const cream = '#fbf3e6';
-    const sun: Paint = { color: '#f3cc62', roughness: 0.7, glow: 0.05 };
-    const badge: Paint = { color: cream, roughness: 0.7, glow: 0.08 };
-    const [middle, high] = [0.12, 0.2];
+    const pink: Paint = { color: '#eeb0b8', roughness: 0.85 };
+    const [middle, high] = [0.1, 0.24];
     /** How much lower the band is further back. */
     const down = (around: number): number => 0.16 * (1 - Math.cos(around));
     /** It leans in with the head, but not as much. */
     const out = (around: number, y: number): number => MathUtils.lerp(girth(around, -down(around) - 0.05), girth(around, y - down(around)), 0.55) + 0.06;
-    const front = out(0, middle) + 0.06;
-    const bill = reshape(bead(sun, [0, 0, 0], [1.04, 0.075, 1.3], 44), (point) => {
-      point.y -= 0.28 * point.x ** 2 + 0.1 * Math.max(0, point.z) ** 1.6;
-    });
+    const [half, long] = [1.45, 1.35];
+    const [front, side] = [out(0, 0), out(half, 0)];
+    /** How far out it is at the band, and how much further at its bottom. */
+    const start = (around: number): number => MathUtils.lerp(side, front, Math.max(0, Math.cos(around)) ** 2) + 0.09;
+    const flare = (around: number): number => 0.34 + 0.45 * Math.max(0, Math.cos(around));
+    const height = (around: number, share: number): number => 0.06 - down(around) - share * long;
+    // As far as it takes to clear the eyes and the cheeks.
+    const more = Math.max(1, ...[0.2, 0.35, 0.5, 0.65, 0.8, 1].flatMap((share) => [0, 0.3, 0.6, 0.9, 1.2, half].map((around) =>
+      (girth(around, height(around, share)) + 0.1 + 0.3 * Math.max(0, Math.cos(around)) - start(around)) / (share ** 0.55 * flare(around)))));
+    /** On the shield, `u` from one side to the other and `v` from its top to its bottom, both from -1 to 1. */
+    const shield = (u: number, v: number, off = 0): Vector3 => {
+      const [around, share] = [u * half, (v + 1) / 2];
+      const away = start(around) + share ** 0.55 * flare(around) * more + off;
+      return new Vector3(Math.sin(around) * away, height(around, share), Math.cos(around) * away);
+    };
+    /** From a square to one with round corners. */
+    const rounded = (x: number, y: number): [u: number, v: number] => {
+      const corner = Math.max(Math.abs(x), Math.abs(y)) / ((x ** 4 + y ** 4) ** (1 / 4) || 1);
+      return [x * corner, y * corner];
+    };
+    /** Its outside, or with `way` -1 its inside. */
+    const pane = (way: number): BufferGeometry =>
+      smooth(reshape(repaint(
+        paint(new PlaneGeometry(2, 2, 48, 20).rotateY(way > 0 ? 0 : Math.PI), { color: '#2f2d38', roughness: 0.16 }),
+        // Lighter further down, with the sky in streaks.
+        ({ x, y }) => ['#a7a3b4', 0.4 * smoothstep(-y, -0.2, 1) + (way > 0 ? 0.5 * Math.exp(-(((x + 0.42) / 0.09) ** 2)) + 0.3 * Math.exp(-(((x + 0.18) / 0.05) ** 2)) + 0.35 * Math.exp(-(((x - 0.55) / 0.06) ** 2)) : 0)],
+      ), (point) => void point.copy(shield(...rounded(point.x, -point.y), way * 0.015))));
     return [
-      // Open at the top, with piping along both edges.
-      repaint(smooth(reshape(paint(new TorusGeometry(1, 1, 16, 64).rotateX(Math.PI / 2), aqua), (point, normal) => {
+      // Open at the top.
+      smooth(reshape(paint(new TorusGeometry(1, 1, 16, 64).rotateX(Math.PI / 2), pink), (point, normal) => {
         const around = Math.atan2(point.x - normal.x, point.z - normal.z);
         const outwards = normal.x * Math.sin(around) + normal.z * Math.cos(around);
         const y = middle + high * Math.sign(normal.y) * Math.abs(normal.y) ** 0.7;
-        const away = out(around, y) + 0.065 * outwards;
+        const away = out(around, y) + 0.1 * outwards;
         point.set(Math.sin(around) * away, y - down(around), Math.cos(around) * away);
-      })), ({ x, y, z }) => [cream, (Math.abs(y + down(Math.atan2(x, z)) - middle) - high * 0.76) / 0.03]),
-      upright(smooth(repaint(bill, ({ x, z }) => [cream, (Math.hypot(x / 1.04, z / 1.3) - 0.93) / 0.03])).translate(0, 0.05, front - 0.08), 0.6),
-      // A little sun.
-      ...[
-        bead(badge, [0, 0, 0], [0.095, 0.095, 0.05], 16),
-        ...Array.from({ length: 8 }, (_, i) => bead(badge, [0, 0.145, 0], [0.024, 0.035, 0.03], 8).rotateZ((i / 8) * Math.PI * 2)),
-      ].map((part) => pinned(part, front + 0.01, 0.19, 0, 0.35)),
+      })),
+      pane(1),
+      pane(-1),
+      // Piping round its edge.
+      limb(pink, Array.from({ length: 67 }, (_, i): Point => {
+        const turn = (i / 64) * Math.PI * 2;
+        const [x, y] = [Math.sin(turn), Math.cos(turn)];
+        const out = Math.max(Math.abs(x), Math.abs(y));
+        return shield(...rounded(x / out, y / out)).toArray();
+      }), [0.055, 0.055]),
+      // The hinges.
+      ...[1, -1].map((way) => {
+        const [x, y, z] = shield(way * 0.97, -0.8, 0.03).toArray();
+        return bead({ color: '#2c2a33', roughness: 0.4 }, [x, y, z], [0.09, 0.16, 0.16], 16);
+      }),
     ];
   },
   propeller() {

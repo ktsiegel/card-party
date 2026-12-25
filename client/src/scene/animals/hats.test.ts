@@ -17,8 +17,8 @@ for (const avatar of avatarSchema.options) {
     const eyes = clay.head.touch(x, y);
     for (const hat of hatSchema.options) {
       const all = makeHat(hat, clay.head, eye, fit).flatMap(points);
-      if (isGlasses(hat)) {
-        for (const { z } of all.filter((point) => Math.hypot(point.x - x, point.y - y) < size * 0.5)) expect(z).toBeGreaterThan(eyes.z + 0.02);
+      if (isGlasses(hat) || hat === 'visor') {
+        for (const { z } of all.filter((point) => point.z > 0 && Math.hypot(point.x - x, point.y - y) < size * 0.5)) expect(z).toBeGreaterThan(eyes.z + 0.02);
         continue;
       }
       // As tall as the bunny's ears at the most, or the animal would have to shrink.
