@@ -1321,11 +1321,27 @@ body {
     }
   }
 }
+/* Upright, there is only room for the arrow of its heading. */
+@media (max-width: 500px) and (min-height: 481px) {
+  #lobby-moves[open] {
+    --heading: 1.5rem;
+    summary {
+      font-size: 0;
+    }
+    summary::after {
+      font-size: 0.875rem;
+    }
+  }
+}
+@media (max-width: 400px) {
+  #lobby-moves {
+    font-size: 0.8125rem;
+  }
+}
 @media (max-width: 370px) {
   #lobby-moves {
-    --heading: 3.6rem;
     font-size: 0.75rem;
-    letter-spacing: -0.03em;
+    letter-spacing: -0.06em;
     div {
       gap: 0.1rem;
     }
