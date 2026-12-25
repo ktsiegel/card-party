@@ -56,6 +56,12 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 5V3" /></svg>
           <span></span>
         </button>
+        <button id="queue-move" type="button" hidden>Queue move</button>
+        <div id="queued" hidden>
+          <span role="status"></span>
+          <button type="button">Keep it</button>
+          <button type="button">×</button>
+        </div>
         <details open>
           <summary>Give a clue</summary>
           <form>
@@ -121,10 +127,11 @@
         </div>
       </form>
     </dialog>
+    <div id="next-tag" aria-hidden="true" hidden></div>
     <div id="card-actions" role="group" hidden>
       <p id="swapped"></p>
-      <button type="button" aria-describedby="swapped">Play</button>
-      <button type="button" aria-describedby="swapped">Discard <small></small></button>
+      <button type="button" aria-describedby="swapped">Play<span> next</span></button>
+      <button type="button" aria-describedby="swapped">Discard<span> next</span> <small></small></button>
     </div>
     <dialog id="ending" aria-labelledby="ending-how" aria-describedby="ending-score ending-note" closedby="closerequest">
       <h2 id="ending-how" tabindex="-1" autofocus></h2>
