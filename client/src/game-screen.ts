@@ -206,10 +206,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       hands.show();
       set?.pieces.group.removeFromParent();
       set?.pieces.dispose();
+      set?.cards.together.removeFromParent();
       set?.cards.dispose();
       const cards = makeCards(variant);
       set = { recipe: variant.recipe, cards, pieces: makeTablePieces(variant, cards) };
       scene.cards.add(set.pieces.group);
+      // Not with the cards, as the bomb takes copies of all that is there.
+      scene.effects.add(cards.together);
     }
     return set.cards;
   }

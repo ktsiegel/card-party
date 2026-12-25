@@ -1,22 +1,26 @@
 import { getVariantByRecipe, START_CARD_RANK } from '@hanabi-live/game';
-import type { Mesh, MeshStandardNodeMaterial, Node, Texture, TextureNode } from 'three/webgpu';
+import { type InstancedMesh, type Mesh, type MeshStandardNodeMaterial, type Node, Scene, type Texture, type TextureNode } from 'three/webgpu';
 import { beforeEach, expect, test, vi } from 'vitest';
 import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
-import { CARD, makeCards } from './cards';
+import { ON_SHEET } from './card-sheets';
+import { CARD, type Cards, makeCards } from './cards';
 
 const drawn = vi.hoisted((): unknown[] => []);
 // Node has no canvas.
 vi.mock('../card-face', () => ({
   WIDTH: 286,
   HEIGHT: 406,
-  drawBack: () => drawn.push('back') && { picture: 'back' },
-  drawCard(_: unknown, face: { rank: number }, _width: number, danger: boolean) {
+  drawBack: () => drawn.push('back') && gray({ picture: 'back' }, 9),
+  drawCard(_: unknown, face: { suitIndex: number; rank: number }, _width: number, danger: boolean) {
     if (face.rank === 3) throw new Error('No picture');
-    return drawn.push(face) && { picture: danger ? 'warning' : face };
+    return drawn.push(face) && gray({ picture: danger ? 'warning' : face }, face.suitIndex * 10 + face.rank + (danger ? 100 : 0));
   },
 }));
 
 vi.mock('../clue-marks', () => ({ drawKnown: (_: unknown, known: object) => drawn.push(known) && { picture: known } }));
+
+/** A canvas filled with one gray, from which the sheets copy. */
+const gray = <T extends object>(picture: T, value: number): T => Object.defineProperty(picture, 'getContext', { value: () => ({ getImageData: (_x: number, _y: number, width: number, height: number) => ({ data: new Uint8ClampedArray(width * height * 4).fill(value) }) }) });
 
 let frames: (() => void)[] = [];
 /** Runs a frame, and all that waits for it. */
@@ -37,13 +41,15 @@ function texturesIn(node: Node | null): Texture[] {
   node!.traverse((part) => void ((part as TextureNode).isTextureNode && found.add((part as TextureNode).value)));
   return [...found];
 }
+/** So that each card has its own picture, as when there is no room left. */
+const ALONE = { fronts: 0, backs: 0 };
 const materialOf = (card: Mesh) => card.material as MeshStandardNodeMaterial;
 
 const variant = getVariantByRecipe('r-y-g-b-ra');
 const [red1, rainbow1, rainbow5] = [{ suitIndex: 0, rank: 1 }, { suitIndex: 4, rank: 1 }, { suitIndex: 4, rank: 5 }] as const;
 
 test('a face-down card is the same as any other, whatever it was before', () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const [unknown, hidden] = [cards.make(), cards.make(rainbow5)];
   cards.show(hidden);
   const told = ({ name, userData, children }: typeof hidden) => ({ name, userData, children });
@@ -53,7 +59,7 @@ test('a face-down card is the same as any other, whatever it was before', () => 
 });
 
 test('equal cards share one picture, and only one is drawn per frame', async () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const [first, second, other, last] = [red1, { ...red1 }, rainbow1, rainbow5].map((face) => cards.make(face)) as [Mesh, Mesh, Mesh, Mesh];
   expect(second.material).toBe(first.material);
   expect(other.geometry).toBe(first.geometry);
@@ -74,7 +80,7 @@ test('equal cards share one picture, and only one is drawn per frame', async () 
 });
 
 test('the front looks towards +z, and the picture is the right way round on both sides', () => {
-  const { geometry } = makeCards(variant).make(red1);
+  const { geometry } = makeCards(variant, ALONE).make(red1);
   const { position, normal, uv, aFront } = geometry.attributes;
   expect(geometry.groups).toEqual([]); // One draw call.
   const sides = { front: 0, back: 0 };
@@ -96,11 +102,11 @@ test('the front looks towards +z, and the picture is the right way round on both
 
 test('a card that nobody can draw shows its back, and the next is still drawn', async () => {
   const error = vi.spyOn(console, 'error').mockImplementation(() => {});
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   for (const face of [{ suitIndex: 9, rank: 1 }, { suitIndex: 0, rank: 9 }]) {
     expect(cards.make(face as never).material).toBe(cards.make().material);
   }
-  const upOrDown = makeCards(getVariantByRecipe('r-y-g-b-p-t_updown'));
+  const upOrDown = makeCards(getVariantByRecipe('r-y-g-b-p-t_updown'), ALONE);
   expect(upOrDown.make({ suitIndex: 0, rank: START_CARD_RANK }).material).not.toBe(upOrDown.make().material);
   cards.make({ suitIndex: 0, rank: 3 }); // Fails to draw.
   const next = cards.make(red1);
@@ -110,7 +116,7 @@ test('a card that nobody can draw shows its back, and the next is still drawn', 
 });
 
 test('your own cards show what is known about them, and pictures that no card has are freed', async () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const [first, second, gone] = [cards.make(), cards.make(), cards.make()] as const;
   const plain = first.material;
   const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1, 2], gone: [3] } });
@@ -148,7 +154,7 @@ test('your own cards show what is known about them, and pictures that no card ha
 });
 
 test('a teammate’s card can show what they know, and then its front again', async () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const card = cards.make(red1);
   const front = card.material;
   const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
@@ -170,7 +176,7 @@ test('a teammate’s card can show what they know, and then its front again', as
 });
 
 test('a warning goes on and off one card, and off once the card is played', async () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const [card, equal] = [cards.make(red1), cards.make(red1)] as const;
   const plain = card.material;
   const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
@@ -189,7 +195,7 @@ test('a warning goes on and off one card, and off once the card is played', asyn
 });
 
 test('disposing frees everything, and stops the drawing', async () => {
-  const cards = makeCards(variant);
+  const cards = makeCards(variant, ALONE);
   const [card, unknown] = [cards.make(red1), cards.make()];
   const parts = [card.geometry, materialOf(card), materialOf(unknown), ...texturesIn(materialOf(card).colorNode)];
   const freed: unknown[] = [];
@@ -201,4 +207,62 @@ test('disposing frees everything, and stops the drawing', async () => {
   await nextFrame();
   await nextFrame();
   expect(drawn).toEqual(['back']);
+});
+
+/** What the first sheet, of fronts, draws in a frame: where each card is, and the gray of its picture. */
+function drawnBy(scene: Scene, cards: Cards): [x: number, gray: number][] {
+  scene.updateMatrixWorld();
+  const mesh = cards.together.children[0] as InstancedMesh;
+  const { data, width, height } = (texturesIn((mesh.material as MeshStandardNodeMaterial).colorNode).at(-1) as Texture<{ data: Uint8Array; width: number; height: number }>).image;
+  return Array.from({ length: mesh.count }, (_, i) => [
+    mesh.instanceMatrix.array[i * 16 + 12]!,
+    data[mesh.geometry.getAttribute('aLayer').getX(i) * width * height * 4]!,
+  ]);
+}
+
+test('cards with a front are drawn together, where they are, until they leave', async () => {
+  const cards = makeCards(variant);
+  const scene = new Scene().add(cards.together);
+  const [first, same, other] = [red1, red1, rainbow5].map((face) => cards.make(face)) as [Mesh, Mesh, Mesh];
+  [first, same, other].forEach((card, i) => card.position.setX(i + 1));
+  scene.add(first, same, other);
+  for (let i = 0; i < 4; i++) await nextFrame();
+  expect(drawnBy(scene, cards)).toEqual([[1, 1], [2, 1], [3, 45]]);
+  expect(first.layers.mask).toBe(1 << ON_SHEET); // Not by itself as well.
+
+  same.visible = false;
+  first.position.setX(7);
+  cards.warn(other, rainbow5, true);
+  expect(drawnBy(scene, cards)).toEqual([[7, 1], [3, 45]]); // The usual picture, until the one with the warning is drawn.
+  await nextFrame();
+  expect(drawnBy(scene, cards)).toEqual([[7, 1], [3, 145]]);
+
+  // The bomb blows up copies.
+  first.removeFromParent();
+  const copy = first.clone();
+  copy.position.setX(9);
+  scene.add(copy);
+  expect(drawnBy(scene, cards)).toEqual([[3, 145], [9, 1]]);
+  cards.show(other); // Face down, it has the same back as the rest of the deck.
+  expect(other.layers.isEnabled(ON_SHEET)).toBe(false);
+  expect(drawnBy(scene, cards)).toEqual([[9, 1]]);
+});
+
+test('a front that no card has makes room for another, and a card without room is drawn by itself', async () => {
+  const cards = makeCards(variant, { fronts: 2, backs: 0 });
+  const scene = new Scene().add(cards.together);
+  const [first, second, third] = [red1, rainbow1, rainbow5].map((face) => cards.make(face)) as [Mesh, Mesh, Mesh];
+  scene.add(first, second, third);
+  for (let i = 0; i < 5; i++) await nextFrame();
+  expect(drawnBy(scene, cards).map(([, value]) => value)).toEqual([1, 41]);
+  expect(third.layers.isEnabled(ON_SHEET)).toBe(false);
+  expect(texturesIn(materialOf(third).colorNode).map(({ image }) => image)).toContainEqual({ picture: rainbow5 });
+
+  first.removeFromParent();
+  const next = cards.make({ suitIndex: 1, rank: 2 });
+  scene.add(next);
+  expect(next.layers.isEnabled(ON_SHEET)).toBe(true);
+  expect(drawnBy(scene, cards).map(([, value]) => value)).toEqual([41, 0]); // Dark, not the picture that was there before.
+  await nextFrame();
+  expect(drawnBy(scene, cards).map(([, value]) => value)).toEqual([41, 12]);
 });

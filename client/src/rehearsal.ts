@@ -57,7 +57,8 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
 
   function setUp(): void {
     const game = dummyGame();
-    const cards = makeCards(game.variant);
+    const cards = makeCards(game.variant, { fronts: 2, backs: 2 }); // There is one of each, but the shaders want several.
+    scene.effects.add(cards.together);
     const own = { camera: scene.camera, cards: stage, setting: scene.setting, onFrame: (step: NonNullable<typeof update>) => void (update = step) };
     makeHands(own, table).show({ game, cards });
     const pieces = makeTablePieces(game.variant, cards);
