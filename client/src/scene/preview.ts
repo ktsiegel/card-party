@@ -19,6 +19,7 @@ import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { makeRain } from './rain';
+import { makeRave } from './rave/rave';
 import { makeRiver } from './river/river';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
@@ -100,9 +101,9 @@ const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  // ?river shows the river instead of the lake.
-  const river = asked.includes('river');
-  const view = startScene(stage, river ? makeRiver : makeNightWater);
+  // ?river or ?rave shows that instead of the lake.
+  const [river, rave] = [asked.includes('river'), asked.includes('rave')];
+  const view = startScene(stage, river ? makeRiver : rave ? makeRave : makeNightWater);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
