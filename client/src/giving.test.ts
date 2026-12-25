@@ -94,7 +94,8 @@ function open(game?: Game) {
     queueListener();
   });
   const queue = { view: () => queued, subscribe: (added: () => void) => ((queueListener = added), () => {}), add };
-  const { hold } = showGiving({ view: () => view, subscribe: (added) => ((listener = added), () => {}), send }, panel as never, point, queue);
+  const ahead = new FakeElement('button');
+  const { hold } = showGiving({ view: () => view, subscribe: (added) => ((listener = added), () => {}), send }, panel as never, ahead as never, point, queue);
   const [people, options, give] = ['.people', '.options', 'form button'].map((name) => panel.querySelector(name)) as [FakeElement, FakeElement, FakeElement];
   const details = panel.querySelector('details');
   return {
@@ -104,7 +105,7 @@ function open(game?: Game) {
       queued = undefined;
       queueListener();
     },
-    ahead: panel.querySelector('#queue-move'),
+    ahead,
     panel, hold, send, people, options, give, details,
     change(changes: Partial<View>) {
       view = { ...view, ...changes };
@@ -136,15 +137,15 @@ test('someone who watches gives no clues, also on the turn of the player in fron
 
 test('between your turns, a button opens it to queue a clue, and what you began stays when your turn comes', () => {
   const { change, details, note, ahead, give, pick, people, options, submit, send, add, cancel, pointed } = open(gameAfter(2));
-  expect([details.hidden, ahead.hidden, note()]).toEqual([true, false, '<b>Cleo</b>’s turn']);
+  expect([details.hidden, ahead.disabled, note()]).toEqual([true, false, '<b>Cleo</b>’s turn']);
   const press = () => ahead.listeners.get('click')!({ stopPropagation() {} });
   press();
-  expect([details.hidden, details.open, ahead.hidden, give.textContent]).toEqual([false, true, true, 'Queue clue']);
+  expect([details.hidden, details.open, ahead.disabled, give.textContent]).toEqual([false, true, true, 'Queue clue']);
 
   // Folding it up brings the button back.
   details.open = false;
   details.listeners.get('toggle')!({});
-  expect([details.hidden, ahead.hidden]).toEqual([true, false]);
+  expect([details.hidden, ahead.disabled]).toEqual([true, false]);
 
   press();
   pick(people, 0);
@@ -157,9 +158,10 @@ test('between your turns, a button opens it to queue a clue, and what you began 
   submit();
   expect(send).not.toHaveBeenCalled();
   expect(add.mock.calls).toEqual([[{ type: 'clue', receiverIndex: 2, clue: choices[i]!.clue }]]);
-  expect([details.hidden, ahead.hidden, pointed()]).toEqual([true, true, []]);
+  expect([details.hidden, ahead.disabled, pointed()]).toEqual([true, true, []]);
   cancel();
-  expect([details.hidden, ahead.hidden, give.disabled]).toEqual([true, false, true]);
+  expect([details.hidden, ahead.disabled, give.disabled]).toEqual([true, false, true]);
+  expect(ahead.hidden).toBe(false); // It keeps its place among the buttons at the bottom.
 
   press();
   pick(people, 0);

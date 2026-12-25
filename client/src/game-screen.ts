@@ -7,7 +7,7 @@ import { showCardDrag } from './card-drag.ts';
 import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
-import { showDing } from './ding.ts';
+import { followName, showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import { makeHistoryTabs } from './history-tabs.ts';
@@ -519,9 +519,15 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   };
   showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, people, cardNotes, makeHistoryTabs(history));
   notes.subscribe(() => noteTags.show(game));
-  const clueing = showGiving(player, giving, pointer.point, queue);
+  const clueing = showGiving(player, giving, find<HTMLButtonElement>('queue-move'), pointer.point, queue);
   showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));
-  showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
+  const bell = find<HTMLButtonElement>('ding');
+  showDing({ ...now, send: connection.send }, bell, find('dinged'), sounds);
+  // Not while you look back, as the name of another player is lit then.
+  followName(bell, scene, seats, () => {
+    const current = past ? undefined : game?.state.turn.currentPlayerIndex;
+    return game && typeof current === 'number' ? seatFrom(game.seat, current, game.players.length) : undefined;
+  });
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
   showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
     snowballs.throwAt(place, to);

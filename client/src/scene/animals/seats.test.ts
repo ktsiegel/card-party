@@ -190,6 +190,16 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
         if (height > 500 && width > height && i && (left < 316 || right > width - 316)) {
           expect(y - half, `${place}: below the panels`).toBeGreaterThan(corners);
         }
+        // The bell, as large as in style.css.
+        if (i) {
+          const bell = seats.beside(i, 30)!;
+          const [across, down] = [Math.abs(bell.x - x), Math.abs(bell.y - y)];
+          expect(bell.x - 15 >= 0 && bell.x + 15 <= width, `${place}: bell on screen`).toBe(true);
+          expect(across > 15 + half * 0.8 || down > 15 + half, `${place}: bell off the arrow`).toBe(true);
+          for (const [j, other] of names.entries()) {
+            expect(bell.x + 15 < other.left || bell.x - 15 > other.right || bell.y + 15 < other.top || bell.y - 15 > other.bottom - 12, `${place}: bell off the name at ${j}`).toBe(true);
+          }
+        }
         // Small windows have no room for it above a name, nor do those at the sides of five players.
         if (width >= 1280 && !(players === 5 && (i === 1 || i === 4))) expect(y + half, `${place}: above the name`).toBeLessThan(name.top + 2);
       });

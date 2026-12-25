@@ -9,11 +9,15 @@
   </head>
   <body>
     <canvas id="scene" role="img" aria-label="A lake at night"></canvas>
+    <button id="ding" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 5V3" /></svg>
+    </button>
     <div id="corner">
       <div id="clues-left" role="img" hidden></div>
       <div>
         <button id="restart" type="button" aria-haspopup="dialog" hidden>Restart</button>
         <button id="how" type="button" aria-haspopup="dialog" hidden>Rules <small></small></button>
+        <button id="queue-move" type="button" hidden>Queue move</button>
         <button id="leave" type="button" hidden>Exit game</button>
         <button id="feedback-game" class="feedback" type="button" aria-label="Send feedback" aria-haspopup="dialog" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
@@ -52,11 +56,6 @@
       </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
-        <button id="ding" type="button" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 5V3" /></svg>
-          <span></span>
-        </button>
-        <button id="queue-move" type="button" hidden>Queue move</button>
         <div id="queued" hidden>
           <span role="status"></span>
           <button type="button">Keep it</button>

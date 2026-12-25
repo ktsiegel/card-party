@@ -52,7 +52,7 @@ vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues: (...all: unknown[]) => (parts.people = all[7] as People) }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
-vi.mock('./ding.ts', () => ({ showDing() {} }));
+vi.mock('./ding.ts', () => ({ followName() {}, showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./snowball.ts', () => ({ showSnowball: (_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown) => (parts.thrown = thrown) }));

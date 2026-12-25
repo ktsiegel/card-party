@@ -74,6 +74,11 @@ export interface Seats {
    * further than `reach`.
    */
   at(x: number, y: number, reach?: number): number | undefined;
+  /**
+   * Where the middle of something as wide and high as `size` goes beside a name, in CSS pixels: clear of the other names, of the
+   * arrow and of the edges. Undefined where the name isn't in the picture.
+   */
+  beside(seat: number, size: number): { x: number; y: number } | undefined;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
   /** Makes a player's animal act, clockwise from you. `long` makes it last twice as long. */
@@ -215,16 +220,45 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   raycaster.layers.enable(UNREFLECTED);
   let picture = { width: 1, height: 1 };
 
+  /** The middle of a sprite on the page, and its height, in CSS pixels. */
+  function onPage({ position, scale }: Sprite): { x: number; y: number; tall: number } {
+    const { width, height } = picture;
+    const { x, y } = position.clone().project(camera);
+    // The camera's own zoom is in its matrix.
+    return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height, tall: (scale.y * height * camera.projectionMatrix.elements[5]!) / 2 };
+  }
+  /** The middle of a name on the page, and half its width and height, in CSS pixels. */
+  function nameBox(seat: number): { x: number; y: number; across: number; down: number } {
+    const { sprite, wide } = labels[seat]!;
+    const { x, y, tall } = onPage(sprite);
+    /** The height of its capitals. Its picture is 1.6 / 0.72 times as high. */
+    const letters = tall * 0.45;
+    return { x, y, across: (wide * letters) / 2, down: letters * 0.8 };
+  }
   /** How far a point of the page is from a name, in CSS pixels. */
   function fromName(seat: number, x: number, y: number): number {
-    const { sprite: { position, scale }, wide } = labels[seat]!;
+    const box = nameBox(seat);
+    return Math.hypot(Math.max(0, Math.abs(box.x - x) - box.across), Math.max(0, Math.abs(box.y - y) - box.down));
+  }
+
+  function beside(seat: number, size: number): { x: number; y: number } | undefined {
+    if (!group.visible || !labels[seat]?.sprite.visible) return undefined;
+    const name = nameBox(seat);
     const { width, height } = picture;
-    const middle = position.clone().project(camera);
-    /** The height of its capitals. Its picture is 1.6 / 0.72 times as high. */
-    const letters = (scale.y * 0.45 * height) / (2 * Math.tan((camera.fov * Math.PI) / 360));
-    const across = Math.abs(((middle.x + 1) / 2) * width - x) - (wide * letters) / 2;
-    const down = Math.abs(((1 - middle.y) / 2) * height - y) - letters * 0.8;
-    return Math.hypot(Math.max(0, across), Math.max(0, down));
+    if (name.x < 0 || name.x > width || name.y < 0 || name.y > height) return undefined;
+    const pointer = onPage(arrow);
+    const half = size / 2;
+    const taken = seated.flatMap((_, i) => (i === seat ? [] : nameBox(i)));
+    if (arrow.visible) taken.push({ x: pointer.x, y: pointer.y, across: pointer.tall / 2, down: pointer.tall / 2 });
+    const out = name.across + half + 4;
+    // Towards the middle first, past the arrow where that is beside the name. A phone held sideways has a notch at its edge.
+    const inwards = name.x > width * 0.6 ? -1 : 1;
+    const places = [out, out + pointer.tall + 4, -out].map((away) => ({ x: name.x + away * inwards, y: name.y }));
+    // Only the smallest pictures have no room at either side, with five players.
+    places.push({ x: name.x, y: name.y + name.down + half + 4 });
+    const fits = ({ x, y }: { x: number; y: number }) =>
+      x - half >= 2 && x + half <= width - 2 && taken.every((box) => Math.abs(box.x - x) > box.across + half || Math.abs(box.y - y) > box.down + half);
+    return places.find(fits) ?? { x: MathUtils.clamp(name.x + out, half + 2, width - half - 2), y: name.y };
   }
 
   function placeTime(letters: number): void {
@@ -349,6 +383,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       if (hit && hit.distance < Infinity) return hit.seat;
       return names.find(({ away }) => away <= reach)?.seat;
     },
+    beside,
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
