@@ -38,6 +38,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
+vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
@@ -117,7 +118,6 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
-  vi.stubGlobal('innerHeight', 800);
   const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });

@@ -1,9 +1,9 @@
 // The clue history, over the picture: every clue given, and the clues of one card. index.html has its elements, and style.css its style.
 
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
+import type { CardNotes } from './card-notes.ts';
 import { type Connection, type Game, isYou } from './connection.ts';
 import { element, isolate } from './element.ts';
-import type { Notes } from './notes.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
@@ -21,8 +21,8 @@ interface Target {
 /**
  * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now, and pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
- * something about it too. A click or a tap keeps that until the next, or until Escape. Then the player can also write a
- * note on the card.
+ * something about it too. A click or a tap keeps that until the next, or until Escape.
+ * Pointing at a card also shows its note, and a click of the mouse on a card in a hand opens the pop-up to write one.
  *
  * It listens to the whole page, but acts only on `canvas`, on clues and on discards. Call it after `showPanels`, which
  * draws the discards that this marks.
@@ -33,12 +33,11 @@ export function showClues(
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
-  notes: Pick<Notes, 'of' | 'write'>,
+  notes: CardNotes,
 ): void {
   const list = panel.querySelector('ol')!;
   const [back, next] = panel.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
   const choice = panel.querySelector('select')!;
-  const field = panel.querySelector('input')!;
   const status = panel.querySelector('p')!;
   let game: Game | undefined;
   /** Under the mouse, or a clue that has the keyboard's focus. */
@@ -59,6 +58,7 @@ export function showClues(
       : card !== undefined ? [[card], 'picked']
       : [[], 'clued'];
     pointer.look(orders, how);
+    notes.show(clue === undefined ? card : undefined, card !== undefined && card === held.card);
     for (const face of discards.querySelectorAll('canvas')) {
       const marked = orders.includes(Number(face.dataset.order));
       for (const name of ['clued', 'picked'] as const) {
@@ -86,9 +86,6 @@ export function showClues(
     });
     list.classList.toggle('one', card !== undefined);
     choice.value = `${card ?? ''}`;
-    field.hidden = card === undefined;
-    field.placeholder = card === held.card ? 'Add a note' : 'Click to add a note';
-    if (card !== listed) field.value = card === undefined ? '' : notes.of(card);
     status.textContent =
       card === undefined ? ''
       : count ? `Clues that touched this card: ${touching} of ${count}`
@@ -166,7 +163,6 @@ export function showClues(
     show();
   }
   function hover(target: Target | undefined): void {
-    if (document.activeElement === field) return; // The card must stay while someone writes about it.
     if (!target && hovered?.card !== undefined) {
       // Otherwise the whole list would flash between two cards.
       leaving ??= setTimeout(change, GAP, undefined);
@@ -175,7 +171,6 @@ export function showClues(
     }
   }
   const hold = (target: Target) => {
-    field.blur();
     change(undefined, target);
     discards.querySelector('.clued, .picked')?.scrollIntoView({ block: 'nearest' });
   };
@@ -191,9 +186,12 @@ export function showClues(
     tapped.addEventListener('click', () => {});
   }
   addEventListener('click', (event) => {
-    const target = targetOf(event, (event as PointerEvent).pointerType === 'mouse' ? 0 : REACH);
+    const mouse = (event as PointerEvent).pointerType === 'mouse';
+    const target = targetOf(event, mouse ? 0 : REACH);
     if (target?.clue !== undefined) {
       hold({ card: held.card, clue: target.clue === held.clue ? undefined : target.clue });
+    } else if (mouse && target?.card !== undefined && event.target === canvas && notes.write(target.card)) {
+      hold(target); // A tap doesn't open it, as that is also how to see a card's clues, or to play it.
     } else if (target) {
       hold(target.card === held.card && held.clue === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
@@ -220,9 +218,6 @@ export function showClues(
       hover(undefined);
     }
   });
-
-  field.addEventListener('input', () => listed !== undefined && notes.write(listed, field.value));
-  field.addEventListener('keydown', ({ key }) => key === 'Enter' && field.blur());
 
   // The first option is all cards.
   const pick = (value: string) => hold(value ? { card: Number(value) } : {});
@@ -264,7 +259,7 @@ function describe(clue: StateClue, game: Game, names: ReadonlyMap<number, string
 }
 
 /** Every card that isn't in the draw pile, from left to right in each hand as you see it. Unseen cards have no more than a place. */
-function cardNames(game: Game): Map<number, string> {
+export function cardNames(game: Game): Map<number, string> {
   const { state, seat, players, shown, variant } = game;
   const face = (order: number) => shown[order] && getCardName(shown[order].suitIndex, shown[order].rank, variant);
   const names = new Map<number, string>();

@@ -64,7 +64,6 @@
             </select>
             <button type="button" aria-label="Next card">›</button>
           </div>
-          <input id="card-note" aria-label="Your note on this card, which only you see" maxlength="80" autocomplete="off" enterkeyhint="done" hidden />
           <p role="status"></p>
           <ol></ol>
         </details>
@@ -85,6 +84,21 @@
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
+    <div id="card-note" role="note" hidden>
+      <p></p>
+      <button type="button"></button>
+    </div>
+    <dialog id="write-note" aria-labelledby="write-note-title">
+      <form>
+        <h2 id="write-note-title"></h2>
+        <p id="write-note-about">Only you see your note.</p>
+        <textarea aria-label="Your note" aria-describedby="write-note-about" rows="3" maxlength="200" enterkeyhint="done" autofocus></textarea>
+        <div>
+          <button class="close" type="button">Cancel</button>
+          <button>Save</button>
+        </div>
+      </form>
+    </dialog>
     <div id="card-actions" role="group" hidden>
       <p id="swapped"></p>
       <button type="button" aria-describedby="swapped">Play</button>

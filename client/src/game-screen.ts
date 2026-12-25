@@ -3,6 +3,7 @@
 import { CardStatus } from '@hanabi-live/game';
 import { showAvatarActions } from './avatar-actions.ts';
 import { showCardActions } from './card-actions.ts';
+import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
@@ -194,9 +195,6 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (game) set.pieces.show(game, table.layout, hands.leaving);
   }
 
-  /** As low as for a phone held sideways in style.css. */
-  const showNotes = () => noteTags.show(game, innerHeight <= 500);
-
   function land(order: number): void {
     showPieces();
     if (!game) return;
@@ -323,7 +321,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });
       clueArrows.show(game);
-      showNotes();
+      noteTags.show(game);
       showPieces();
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
@@ -389,8 +387,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
-  showClues(landed, clues, discards, canvas, pointer, notes);
-  notes.subscribe(showNotes);
+  showClues(landed, clues, discards, canvas, pointer, showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note')));
+  notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
@@ -408,7 +406,6 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   window.addEventListener('resize', () => {
     asked = undefined;
     layTable();
-    showNotes();
   });
   connection.subscribe(update);
   layTable();
