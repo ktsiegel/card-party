@@ -2314,13 +2314,12 @@ body:has(#lobby:not([hidden])) #restart-note {
   }
 }
 @keyframes ring {
-  20%,
-  60% {
-    transform: rotate(-3deg) scale(1.06);
+  25%,
+  75% {
+    transform: scale(1.06);
   }
-  40%,
-  80% {
-    transform: rotate(3deg) scale(1.06);
+  50% {
+    transform: none;
   }
 }
 #trouble {
