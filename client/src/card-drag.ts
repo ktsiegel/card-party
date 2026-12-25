@@ -181,9 +181,12 @@ export function showCardDrag(
       hands.carry(dropped);
       dropped = undefined;
     }
-    if (!drag?.begun) return;
+    if (!drag?.begun) return false;
     const card = hands.find(drag.order);
-    if (!card || !moves.can(drag.order)) return end(true);
+    if (!card || !moves.can(drag.order)) {
+      end(true);
+      return false;
+    }
     // Upright, with its back to you as in your hand.
     const { x, y } = middleOf(drag);
     const ray = new Vector3((x / canvas.clientWidth) * 2 - 1, 1 - (y / canvas.clientHeight) * 2, 0.5).unproject(camera).sub(camera.position);
@@ -193,5 +196,6 @@ export function showCardDrag(
     const turn = card.quaternion.clone().slerp(camera.quaternion.clone().multiply(turned), pace);
     hands.carry(drag.order, new Matrix4().compose(card.position.clone().lerp(place, pace), turn, card.scale));
     showSigns(); // The panels can change, and the camera drifts.
+    return true;
   });
 }

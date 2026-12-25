@@ -69,11 +69,11 @@ export const makeNightWater: MakeSetting = (camera, renderer) => {
       table.arrange(arrangement.table);
       placeMoon(camera, arrangement.viewport, arrangement.panels);
     },
-    update({ seconds }) {
+    update({ seconds }, shadows) {
       water.follow(camera);
       lanterns.update(seconds);
-      // In every frame, or whatever moves would fall into the shadow it cast in the last one.
-      lamp.shadow.needsUpdate = true;
+      // Three.js sets it back once they are drawn.
+      if (shadows) lamp.shadow.needsUpdate = true;
     },
   };
 };

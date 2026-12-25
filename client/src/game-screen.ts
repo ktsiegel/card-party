@@ -29,6 +29,7 @@ import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
+import { TRIAL } from './scene/quality.ts';
 import { makeRain } from './scene/rain.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
@@ -152,6 +153,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let layout: Layout | undefined;
   /** Where the lobby's animals float, as text to compare. */
   let floating = '[]';
+  /** Seconds at the full rate that a new game still gets, see `TRIAL`. */
+  let trial = 0;
   /** Seconds that the end of the game still waits. */
   let wait = 0;
   /** Seconds that the firework of a completed stack, or those for a win, still burn. */
@@ -354,7 +357,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         winShow.stop();
         layTable();
         pinch.showWhole();
-        if (game) pinch.showHint();
+        if (game) {
+          pinch.showHint();
+          trial = TRIAL;
+        }
       }
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
@@ -417,7 +423,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       blast = bomb.strikes === STRIKES;
       if (blast) wait = BLAST;
     } else if (calm && bomb.strikes < STRIKES) hands.discardWrong();
-    bomb.update(frame);
+    const moving = bomb.update(frame);
     if (blast && bomb.exploded) {
       sounds.play('explosion');
       blast = false;
@@ -441,6 +447,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     ended.show(done ? now.view() : unfinished);
     if (done && sad) sounds.play('imperfect-end');
     if (done) sad = false;
+    trial -= frame.delta;
+    return moving || trial > 0;
   });
 
   /**

@@ -5,7 +5,7 @@ import type { Limits, Viewport } from '../viewport';
 import { LAMPS } from './animal-light';
 import { makeNightWater } from './night-water/night-water';
 import { MOON } from './night-water/sky';
-import { LEVELS, type Quality } from './quality';
+import { LEVELS, type Quality, TRIAL } from './quality';
 import { startScene } from './scene';
 import { type Frame, type MakeSetting, TABLE_TOP } from './setting';
 
@@ -52,7 +52,7 @@ beforeEach(() => {
 
 test('a frame runs the steps in order, then the setting, then draws', () => {
   const view = startScene(stage, makeSetting);
-  view.onFrame(() => calls.push('first'));
+  view.onFrame(() => void calls.push('first'));
   view.onFrame(() => {
     calls.push('second');
     view.camera.position.x = 3;
@@ -103,7 +103,7 @@ test('what only one setting has goes when it does', () => {
 
 test('the clock skips long pauses, and stands still with reduced motion', () => {
   const seen: Frame[] = [];
-  startScene(stage, makeSetting).onFrame((each) => seen.push(each));
+  startScene(stage, makeSetting).onFrame((each) => void seen.push(each));
   frame(1000);
   frame(1050);
   frame(9000);
@@ -119,7 +119,7 @@ test('a phone starts at medium and goes down if frames stay slow, unless the qua
   phone.matches = true;
   const view = startScene(stage, makeSetting);
   const seen: Quality[] = [];
-  view.onFrame(({ quality }) => seen.push(quality));
+  view.onFrame(({ quality }) => void seen.push(quality));
   let now = 0;
   const run = (frames: number): void => {
     for (let i = 0; i < frames; i++) frame((now += 40));
@@ -136,7 +136,7 @@ test('a phone starts at medium and goes down if frames stay slow, unless the qua
 
 test('steps can tell when the picture changes size', () => {
   const seen: Viewport[] = [];
-  startScene(stage, makeSetting).onFrame(({ viewport }) => seen.push(viewport));
+  startScene(stage, makeSetting).onFrame(({ viewport }) => void seen.push(viewport));
   frame(0);
   frame(16);
   size = { width: 400, height: 800, pixelRatio: 1 };
@@ -154,15 +154,67 @@ test('the projection follows the field of view that a step sets', () => {
   expect(view.camera.projectionMatrix.elements[0]).toBeCloseTo(0.5);
 });
 
-test("the lamp's shadow is redrawn in every frame, even at the lowest quality", () => {
+/** Refreshes a screen for some seconds, and answers the times of those that got a new frame. */
+function refresh(from: number, seconds: number, rate = 60): number[] {
+  const drawn: number[] = [];
+  for (let i = 1; i <= seconds * rate; i++) {
+    const now = from + (i * 1000) / rate;
+    calls = [];
+    frame(now);
+    if (calls.includes('render')) drawn.push(now);
+  }
+  return drawn;
+}
+
+test.each([60, 120])('on a screen with %i a second, 60 frames come while something moves, and 30 once all is calm', (rate) => {
+  const view = startScene(stage, makeSetting);
+  let moving = false;
+  view.onFrame(() => moving);
+  view.onFrame(() => {});
+  frame(0);
+  const perSecond = (from: number): number => refresh(from, 5, rate).length / 5;
+  expect(perSecond(0)).toBeCloseTo(60, 0); // To try out the device.
+  refresh(5000, TRIAL, rate);
+  expect(perSecond(30_000)).toBeCloseTo(30, 0);
+  moving = true;
+  expect(perSecond(35_000)).toBeGreaterThan(59);
+  moving = false;
+  refresh(40_000, 1, rate);
+  expect(perSecond(41_000)).toBeCloseTo(30, 0);
+  view.setQuality(LEVELS.high);
+  expect(perSecond(46_000)).toBeCloseTo(60, 0);
+});
+
+test('calm frames are not taken for a slow device', () => {
+  const view = startScene(stage, makeSetting);
+  const seen: Quality[] = [];
+  view.onFrame(({ quality }) => void seen.push(quality));
+  frame(0);
+  refresh(0, 120);
+  expect([...new Set(seen)]).toEqual([LEVELS.high]);
+});
+
+test("the lamp's shadow is redrawn in every frame while something moves, and in some once all is calm", () => {
   const view = startScene(stage, makeNightWater);
   view.setQuality(LEVELS.low);
   const lamp = view.setting.group.children.find((child) => child instanceof SpotLight)!;
-  for (let now = 0; now < 5; now++) {
-    lamp.shadow.needsUpdate = false;
-    frame(now);
-    expect(lamp.shadow.needsUpdate).toBe(true);
-  }
+  let moving = true;
+  view.onFrame(() => moving);
+  const drawn = (from: number): string =>
+    Array.from({ length: 8 }, (_, i) => {
+      lamp.shadow.needsUpdate = false;
+      frame(from + i * 34);
+      return lamp.shadow.needsUpdate ? 'x' : '.';
+    }).join('');
+  frame(0);
+  expect(drawn(34)).toBe('xxxxxxxx');
+  refresh(1000, TRIAL + 1);
+  expect(drawn(30_000)).toBe('xxxxxxxx');
+  moving = false;
+  refresh(31_000, 1);
+  expect(drawn(33_000)).toMatch(/^\.*x\.\.\.x\.*$/);
+  moving = true; // It answers so in the first of these frames.
+  expect(drawn(34_000)).toBe('xxxxxxxx');
 });
 
 test('the moon stays where it was put while the camera moves', () => {
