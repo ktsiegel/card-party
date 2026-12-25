@@ -33,7 +33,7 @@ import { LAST, makeWinShow } from './win-show.ts';
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
 /** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the tears after it. */
-const [FIREWORK, BLAST] = [4, 6.5];
+const [FIREWORK, BLAST] = [4.5, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
 /** The trumpet for a lost card, so that the music of the end doesn't start over it. */

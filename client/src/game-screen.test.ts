@@ -8,7 +8,7 @@ import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
-import { LIFETIME } from './scene/fireworks.ts';
+import { LIFETIME, RISE } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -358,7 +358,8 @@ test('a win is heard as one even while a wrong card waits for the bomb', () => {
   say(goOn(moves[45]));
   step(ARRIVED);
   step(ARRIVED);
-  expect(heard().filter((effect) => effect.startsWith('win'))).toEqual(['win-fireworks', 'win-music']);
+  step(RISE);
+  expect(heard().filter((effect) => /^win|yay/.test(effect))).toEqual(['win-fireworks', 'win-music', 'yay']);
 });
 
 test('the bomb is heard once it blows up, and everyone sobs over it, but not on coming back later', () => {
@@ -553,7 +554,10 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   say(startAt(44));
   step(0);
   say(goOn(moves[45]));
-  step(ARRIVED);
+  step(ARRIVED - 0.1);
+  step(0.1);
+  step(RISE - 0.2);
+  expect(play).not.toHaveBeenCalled(); // Only once the first firework bursts.
   for (let i = 0; i < 5; i++) step(1);
   expect(launch.mock.calls.length).toBeGreaterThan(4);
   expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay']));
