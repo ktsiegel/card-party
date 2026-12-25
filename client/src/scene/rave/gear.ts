@@ -144,7 +144,7 @@ export const GEAR = {
   tutu({ clay }: Parts): Piece[] {
     const width = clay.body.touch(0, 0.24, Math.PI / 2).x;
     const layers = [0, 1].map((i) => {
-      const geometry = new LatheGeometry([new Vector2(width * 0.93, 0.3 - i * 0.05), new Vector2(width * 1.5, 0.21 - i * 0.1), new Vector2(width * 1.48, 0.19 - i * 0.1), new Vector2(width * 0.9, 0.24 - i * 0.05)].reverse(), 40);
+      const geometry = new LatheGeometry([new Vector2(width * 0.93, 0.3 - i * 0.05), new Vector2(width * 1.5, 0.21 - i * 0.1), new Vector2(width * 1.48, 0.19 - i * 0.1), new Vector2(width * 0.9, 0.24 - i * 0.05)].reverse(), 80);
       const position = geometry.getAttribute('position');
       for (let j = 0; j < position.count; j++) {
         const out = Math.hypot(position.getX(j), position.getZ(j));

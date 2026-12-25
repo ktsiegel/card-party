@@ -1,12 +1,31 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, Vector3 } from 'three/webgpu';
-import { normalWorld, mix, positionWorld, smoothstep, vec2, vec3 } from 'three/tsl';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
+import { atan, cameraPosition, float, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atFeet } from '../animal-light';
 import { noise, UNREFLECTED, type Vec3 } from '../shared';
+import { beat, kick, power } from './beat';
 import { fromStage, ink, inSmoke, wash } from './lights';
 
 /** The hall's walls and its roof. */
 export const HALL = { side: 17, back: -22, front: 14, height: 11.5 };
+
+/** The mirror ball over the dance floor, and how many tiles it has round its middle. */
+const BALL = { at: new Vector3(0, 9.1, -5.5), radius: 0.62, tiles: 28 };
+/** Its angle. A whole number of turns fits into the lights' round of 64 beats. */
+const spin = beat.mul(Math.PI / 32);
+
+/** The spots of light that the mirror ball throws on the walls and the roof. */
+function spots(at: Vec3): Vec3 {
+  const way = at.sub(vec3(BALL.at)).normalize();
+  const row = way.y.asin().mul(9 / Math.PI * 2);
+  // Fewer in the rows near the poles, and always whole ones.
+  const count = row.floor().add(0.5).mul(Math.PI / 18).cos().mul(26).ceil();
+  const column = atan(way.z, way.x).add(spin).div(Math.PI * 2).mul(count);
+  const cell = vec2(column.fract().sub(0.5).mul(1.1), row.fract().sub(0.5));
+  const own = noise(vec2(column.floor().mod(count).mul(0.173), row.floor().mul(0.291))).r;
+  const color = mix(ink(1), ink(2), smoothstep(0.4, 0.6, own)).mul(0.7).add(0.3);
+  return color.mul(smoothstep(0.24, 0.1, cell.length())).mul(smoothstep(0.3, 0.6, own)).mul(power);
+}
 
 /** Bare metal or brick in the dark, with whatever colored light gets there. */
 export function lit(color: Vec3): Vec3 {
@@ -70,7 +89,8 @@ function makeWalls(): Mesh {
   const tone = noise(brickAt.floor().mul(vec2(0.137, 0.291))).r;
   const brick = mix(vec3(0.16, 0.15, 0.15), vec3(0.42, 0.17, 0.12).mul(tone.mul(1.2).add(0.4)), mortar);
   const steel = vec3(0.2, 0.22, 0.25).mul(across.mul(9).sin().mul(0.35).add(0.65)).mul(noise(vec2(across.mul(0.03), positionWorld.y.mul(0.01))).r.add(0.5));
-  material.colorNode = lit(mix(brick, steel, smoothstep(4.98, 5.02, positionWorld.y)));
+  const surface = mix(brick, steel, smoothstep(4.98, 5.02, positionWorld.y));
+  material.colorNode = lit(surface).add(inSmoke(surface.mul(spots(positionWorld)).mul(1.7), positionWorld));
   const walls = new Mesh(
     mergeGeometries([
       new PlaneGeometry(side * 2, height).translate(0, height / 2, back),
@@ -107,4 +127,43 @@ function makeSteel(): Mesh {
   return steel;
 }
 
-export const makeHall = (): Mesh[] => [makeFloor(), makeWalls(), makeSteel()];
+/** Tubes of light under the roof's trusses. A glow runs over them from the stage to the back of the hall. */
+function makeTubes(): Mesh {
+  const tubes: BufferGeometry[] = [];
+  for (let z = HALL.back + 9; z < 8; z += 6) for (const x of [-12.4, -7.4, -2.4, 2.4, 7.4, 12.4]) tubes.push(bar(new Vector3(x - 2, HALL.height - 1.15, z), new Vector3(x + 2, HALL.height - 1.15, z), 0.035));
+  const material = new MeshBasicNodeMaterial();
+  // Two bars from one glow to the next, as slow as breathing.
+  const glow = beat.sub(positionWorld.z.add(13).div(6)).sub(positionWorld.x.abs().mul(0.05)).div(8).mul(Math.PI * 2).cos().mul(0.5).add(0.5).pow(3);
+  const color = mix(ink(0), ink(1), smoothstep(-0.2, 0.2, positionWorld.x.abs().sub(5)));
+  material.colorNode = inSmoke(color.mul(glow.mul(1.7).add(0.12)).mul(power.mul(0.5).add(0.5)), positionWorld);
+  const mesh = new Mesh(mergeGeometries(tubes), material);
+  mesh.layers.set(UNREFLECTED);
+  return mesh;
+}
+
+/** The mirror ball. Every tile is flat, and flares up when it throws a lamp's light at us. */
+function makeBall(): Mesh {
+  const { at, radius, tiles } = BALL;
+  const material = new MeshBasicNodeMaterial();
+  const row = normalLocal.y.asin().div(Math.PI).mul(tiles / 2).toVar();
+  const middle = row.floor().add(0.5).div(tiles / 2).mul(Math.PI);
+  const count = middle.cos().mul(tiles).ceil();
+  const column = atan(normalLocal.z, normalLocal.x).add(spin).div(Math.PI * 2).mul(count).toVar();
+  const angle = column.floor().add(0.5).div(count).mul(Math.PI * 2).sub(spin);
+  const facet = vec3(angle.cos().mul(middle.cos()), middle.sin(), angle.sin().mul(middle.cos()));
+  const thrown = reflect(positionWorld.sub(cameraPosition).normalize(), facet);
+  const own = noise(vec2(column.floor().mod(count).mul(0.371), row.floor().mul(0.213))).r;
+  const lamps = [vec3(-0.6, 0.25, -0.75), vec3(0.55, 0.5, -0.65), vec3(0.2, 0.1, 0.95), vec3(-0.75, -0.3, 0.55)].map((way, i) =>
+    ink(i % 3).mul(thrown.dot(way.normalize()).clamp(0, 1).pow(14)));
+  const seam = smoothstep(0.03, 0.12, row.fract().min(row.fract().oneMinus())).mul(smoothstep(0.03, 0.12, column.fract().min(column.fract().oneMinus())));
+  const dim = mix(ink(0), ink(1), thrown.x.mul(0.5).add(0.5)).mul(own.mul(0.3).add(0.05)).add(0.03);
+  const flare = lamps.reduce((sum, each) => sum.add(each)).mul(own.mul(2).add(0.8)).mul(kick.mul(0.4).add(1));
+  // What is above the ball is its rod.
+  material.colorNode = mix(vec3(0.02), dim.add(flare).mul(seam.mul(0.85).add(0.15)), smoothstep(radius * 1.02, radius, float(positionLocal.length())));
+  const mesh = new Mesh(mergeGeometries([new SphereGeometry(radius, 36, 24), new CylinderGeometry(0.02, 0.02, 2, 5).translate(0, radius + 1, 0)]), material);
+  mesh.position.copy(at);
+  mesh.layers.set(UNREFLECTED);
+  return mesh;
+}
+
+export const makeHall = (): Mesh[] => [makeFloor(), makeWalls(), makeSteel(), makeTubes(), makeBall()];

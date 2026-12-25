@@ -89,7 +89,9 @@ function makeStructure(): Mesh[] {
   const rim = smoothstep(0.43, 0.41, cone).mul(smoothstep(0.35, 0.37, cone));
   const cup = smoothstep(0.36, 0.34, cone).mul(cone.mul(2.4).add(0.12).sub(kick.mul(0.12)));
   const edge = smoothstep(0.03, 0.05, vec2(0.95, 0.75).sub(inside.abs()).x.min(vec2(0.95, 0.75).sub(inside.abs()).y));
-  speaker.colorNode = lit(vec3(0.07).add(rim.mul(0.75)).add(cup.mul(0.34)).add(edge.oneMinus().mul(0.35)).mul(vec3(1, 0.98, 1.08)));
+  // A ring of light round each cone.
+  const halo = smoothstep(0.022, 0.006, cone.sub(0.435).abs());
+  speaker.colorNode = lit(vec3(0.07).add(rim.mul(0.75)).add(cup.mul(0.34)).add(edge.oneMinus().mul(0.35)).mul(vec3(1, 0.98, 1.08))).add(ink(0).mul(halo).mul(kick.mul(0.5).add(0.12)));
 
   // A strip of light along the edge of the stage, and the front of the booth.
   const strips: BufferGeometry[] = [];
