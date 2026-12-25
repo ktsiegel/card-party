@@ -39,6 +39,7 @@
     {"type": "avatarAction", "action": "hmm"},
     {"type": "avatarAction", "action": "floss"},
     {"type": "avatarAction", "action": "angry"},
+    {"type": "avatarAction", "action": "sweat"},
     {"type": "restart", "game": 4294967295},
     {"type": "returnToLobby", "game": 1},
     {"type": "removePlayer", "name": "Ben"}
