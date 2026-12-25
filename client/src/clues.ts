@@ -1,4 +1,4 @@
-// The clue history, over the picture: every clue given, and the clues of one card. index.html has its elements, and style.css its style.
+// The clue history, over the picture: every clue given, and the clues of one card. The turns point at their cards here too. index.html has its elements, and style.css its style.
 
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import { type Connection, type Game, isYou } from './connection.ts';
@@ -11,23 +11,26 @@ const REACH = 24;
 /** Crossing the gap between two cards takes less than this, in milliseconds. */
 const GAP = 150;
 
-/** What someone points at: a card, by its order in the deck, or a clue, by its place in the history. */
+/** What someone points at: a card, by its order in the deck, a clue, by its place in the history, or a turn, by its place in the log. */
 interface Target {
   card?: number | undefined;
   clue?: number | undefined;
+  turn?: number | undefined;
 }
 
 /**
- * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now, and pointing
+ * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now. Pointing at
+ * a turn marks the cards of its clue, or the one that was played or discarded. Pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
  * something about it too. A click or a tap keeps that until the next, or until Escape.
  *
- * It listens to the whole page, but acts only on `canvas`, on clues and on discards. Call it after `showPanels`, which
- * draws the discards that this marks.
+ * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
+ * which draws the discards and the turns that this marks.
  */
 export function showClues(
   connection: Pick<Connection, 'view' | 'subscribe'>,
   panel: HTMLDetailsElement,
+  turns: HTMLElement,
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
@@ -37,9 +40,9 @@ export function showClues(
   const choice = panel.querySelector('select')!;
   const status = panel.querySelector('p')!;
   let game: Game | undefined;
-  /** Under the mouse, or a clue that has the keyboard's focus. */
+  /** Under the mouse, or a clue or turn that has the keyboard's focus. */
   let hovered: Target | undefined;
-  /** A clue can be held together with the card whose clues are listed. */
+  /** A clue or a turn can be held together with the card whose clues are listed. */
   let held: Target = {};
   /** The card whose clues are listed, and how the whole list was before. */
   let listed: number | undefined;
@@ -49,9 +52,10 @@ export function showClues(
   function show(): void {
     const clues = game?.state.clues ?? [];
     const card = hovered?.card ?? held.card;
-    const clue = (hovered ?? held).clue;
+    const { clue, turn } = hovered ?? held;
     const [orders, how]: [readonly number[], 'clued' | 'picked'] =
       clue !== undefined ? [clues[clue]!.list, 'clued']
+      : turn !== undefined ? [turnCards(game!, turn), 'clued']
       : card !== undefined ? [[card], 'picked']
       : [[], 'clued'];
     pointer.look(orders, how);
@@ -60,6 +64,10 @@ export function showClues(
       for (const name of ['clued', 'picked'] as const) {
         face.classList.toggle(name, marked && name === how);
       }
+    }
+
+    for (const row of turns.querySelectorAll('button')) {
+      row.setAttribute('aria-pressed', `${Number(row.dataset.turn) === turn}`);
     }
 
     if (card !== undefined && card !== listed) {
@@ -137,10 +145,10 @@ export function showClues(
   };
 
   const targetOf = (event: PointerEvent | MouseEvent, reach: number): Target | undefined => {
-    const { clue, order } = (event.target as Element).closest<HTMLElement>('[data-clue], [data-order]')?.dataset ?? {};
-    if (clue ?? order) {
-      return clue ? { clue: Number(clue) } : { card: Number(order) };
-    }
+    const { clue, turn, order } = (event.target as Element).closest<HTMLElement>('[data-clue], [data-turn], [data-order]')?.dataset ?? {};
+    if (clue) return { clue: Number(clue) };
+    if (turn) return { turn: Number(turn) };
+    if (order) return { card: Number(order) };
     if (event.target !== canvas || !game) {
       return undefined;
     }
@@ -162,7 +170,7 @@ export function showClues(
     if (!target && hovered?.card !== undefined) {
       // Otherwise the whole list would flash between two cards.
       leaving ??= setTimeout(change, GAP, undefined);
-    } else if (leaving !== undefined || target?.card !== hovered?.card || target?.clue !== hovered?.clue) {
+    } else if (leaving !== undefined || target?.card !== hovered?.card || target?.clue !== hovered?.clue || target?.turn !== hovered?.turn) {
       change(target);
     }
   }
@@ -185,8 +193,10 @@ export function showClues(
     const target = targetOf(event, (event as PointerEvent).pointerType === 'mouse' ? 0 : REACH);
     if (target?.clue !== undefined) {
       hold({ card: held.card, clue: target.clue === held.clue ? undefined : target.clue });
+    } else if (target?.turn !== undefined) {
+      hold({ card: held.card, turn: target.turn === held.turn ? undefined : target.turn });
     } else if (target) {
-      hold(target.card === held.card && held.clue === undefined ? {} : target);
+      hold(target.card === held.card && held.clue === undefined && held.turn === undefined ? {} : target);
     } else if (!panel.contains(event.target as Element)) {
       hold({}); // Also in the panel for giving a clue, whose cards the pointer shows only while nothing is looked up.
     } else if (listed !== undefined && (event.target as Element).closest('summary')) {
@@ -199,18 +209,20 @@ export function showClues(
       hold({});
     }
   });
-  panel.addEventListener('focusin', ({ target }) => {
-    const { clue } = (target as HTMLElement).dataset;
-    if (clue && (target as Element).matches(':focus-visible')) {
-      hover({ clue: Number(clue) });
-    }
-  });
-  panel.addEventListener('focusout', () => {
-    // A clue also loses the focus when the mouse is on a card that it isn't listed for.
-    if (hovered?.clue !== undefined) {
-      hover(undefined);
-    }
-  });
+  for (const rows of [panel, turns]) {
+    rows.addEventListener('focusin', ({ target }) => {
+      const { clue, turn } = (target as HTMLElement).dataset;
+      if ((clue ?? turn) && (target as Element).matches(':focus-visible')) {
+        hover(clue ? { clue: Number(clue) } : { turn: Number(turn) });
+      }
+    });
+    rows.addEventListener('focusout', () => {
+      // A clue also loses the focus when the mouse is on a card that it isn't listed for.
+      if (hovered?.clue !== undefined || hovered?.turn !== undefined) {
+        hover(undefined);
+      }
+    });
+  }
 
   // The first option is all cards.
   const pick = (value: string) => hold(value ? { card: Number(value) } : {});
@@ -225,6 +237,13 @@ export function showClues(
   panel.addEventListener('toggle', scrollToNewest);
   connection.subscribe(update);
   update();
+}
+
+/** The cards that a clue touched, or the one that was played or discarded. */
+function turnCards({ state }: Game, turn: number): readonly number[] {
+  const entry = state.log[turn];
+  if (entry?.type === 'clue') return entry.action.orders;
+  return entry?.type === 'play' || entry?.type === 'discard' ? [entry.action.order] : [];
 }
 
 function clueRow(clue: StateClue, index: number, game: Game): HTMLElement {
