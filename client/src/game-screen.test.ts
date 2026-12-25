@@ -118,6 +118,7 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
@@ -441,6 +442,9 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   parts.act(1, 'wave');
   expect(play).toHaveBeenLastCalledWith(1, 'wave');
   expect(hear).toHaveBeenLastCalledWith('wave');
+  // Each is angry in its own voice.
+  parts.act(1, 'angry');
+  expect(hear).toHaveBeenLastCalledWith('angry-dog');
   // Someone who watches also sees when the player in front of them is away.
   const { seat: _, ...watched } = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
   say({ type: 'room', players: [cleo!, others[1]!, { ...others[0]!, connected: false }], watchers: ['Dan'], host: 1, variant: 'r', setting: 'river' }, watched);
@@ -507,6 +511,16 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
   window.dispatchEvent(new Event('resize'));
   step(0);
   expect(settle.mock.lastCall![0]).toMatchObject({ panels: longest });
+});
+
+test('the moon keeps clear of the turns too where they are beside the clues', () => {
+  say(startAt(0));
+  for (const panel of Object.values(panels)) panel.hidden = false;
+  const beside = vi.spyOn(panels['#turns']!, 'getBoundingClientRect').mockReturnValue(at(1008, 40));
+  window.dispatchEvent(new Event('resize'));
+  step(0);
+  expect(settle.mock.lastCall![0].panels[1]).toEqual({ ...at(800, 256), right: 1208 });
+  beside.mockRestore();
 });
 
 test('giving a clue waits until the firework of a completed stack is out', () => {

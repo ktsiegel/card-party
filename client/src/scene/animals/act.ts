@@ -37,7 +37,7 @@ function pulse(seconds: number, period: number, length: number): number {
 export function makeAnimal(parts: Parts, offset: number): Animal {
   const { clay, eye, manner, itch, cover = 0.065, stretch = LONGEST } = parts;
   const moves = { ...MOVES, ...parts.moves };
-  const { body, face, root, hips, chest, head, feet, club, tears, shoulder, elbow, hand, ...rig } = makeRig(parts);
+  const { body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
   const upper = elbow.clone().sub(shoulder);
   const lower = hand.clone().sub(elbow);
   const lowerWay = lower.clone().normalize();
@@ -376,7 +376,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const wobble = 1 + (0.12 + 0.3 * Math.sin(t * 19)) * moving;
       const flat = MathUtils.clamp(now('flat'), 0, 1);
       const laugh = MathUtils.clamp(now('laugh'), 0, 1);
-      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail)];
+      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail), MathUtils.clamp(now('cross'), 0, 1)];
 
       // The rest is for the arms and what they hold.
       if (rested > 1 && !(action && elapsed < action.end)) return;
@@ -415,6 +415,18 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         tear.position.set(side * (eye[0] + 0.14 + fall * out), eye[1] - NECK[1] + 0.06 + fall * up - fall * fall * 2, 0.4 + fall * 0.12);
         tear.quaternion.setFromUnitVectors(UP, new Vector3(-side * out, 4 * fall - up, -0.12).normalize());
         tear.scale.setScalar(crying * Math.sqrt(Math.sin(Math.PI * fall)));
+      });
+
+      const cursing = MathUtils.clamp(now('curse'), 0, 1);
+      // Out of sight they stay in the neck, or the animal would be measured as taller.
+      const out = Math.min(1, cursing * 20);
+      curses.forEach((sign, i) => {
+        const side = i % 2 ? 1 : -1;
+        // Each pops up beside the mouth and flies off past the ears, clear of the name above them.
+        const flown = (moving * t * 1.1 + (i % 2 ? i / 4 : i / 6)) % 1;
+        sign.position.set(side * (0.72 + 0.09 * (i % 3) + 0.42 * flown), 0.35 + 0.95 * flown, 0.35).multiplyScalar(out);
+        sign.rotation.z = Math.sin(t * 9 + i * 2) * 0.3 * moving;
+        sign.scale.setScalar(1.25 * cursing * Math.sin(Math.PI * flown) ** 0.4);
       });
     },
   };

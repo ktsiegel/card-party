@@ -24,7 +24,7 @@ class FakeElement {
   readonly styles = new Map<string, string>();
   readonly dataset: Record<string, string> = {};
   readonly classes = new Set<string>();
-  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
+  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name), contains: (name: string) => this.classes.has(name) };
   readonly scrollIntoView = vi.fn();
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
@@ -45,6 +45,22 @@ class FakeElement {
   querySelector(selector: string): FakeElement | undefined {
     const inside = this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.querySelector(selector)]));
     return inside.find((child) => child?.tag === selector || child?.classes.has(selector.slice(1)));
+  }
+  querySelectorAll(tag: string): FakeElement[] {
+    return this.children.flatMap((child) => (typeof child === 'string' ? [] : [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]));
+  }
+  getBoundingClientRect() {
+    return { left: 30, top: this.top, bottom: 140, width: 60, height: 100 };
+  }
+  top = 40;
+  readonly animation = { onfinish() {} };
+  frames: Keyframe[] = [];
+  animate(frames: Keyframe[]) {
+    this.frames = frames;
+    return this.animation;
+  }
+  remove() {
+    onPage.delete(this);
   }
   addEventListener(name: string, listener: () => void) {
     this.listeners.set(name, listener);
@@ -86,6 +102,9 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
 const onWindow = new Map<string, () => void>();
+const onPage = new Set<FakeElement>();
+/** Where cards were in the picture. */
+const seen = new Map(Array.from({ length: 50 }, (_, order) => [order, { x: 600, y: 300, width: 90 }]));
 const onSize = new Map<unknown, () => void>();
 
 function open() {
@@ -93,7 +112,7 @@ function open() {
   discards.append(new FakeElement('div'));
   turns.append(list);
   const connection = connect('wss://hanabi.test/socket');
-  showPanels(connection, discards as never, turns as never, clues as never);
+  showPanels(connection, discards as never, turns as never, clues as never, seen);
   enter();
   return { connection, discards, turns, clues, list, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
 }
@@ -104,6 +123,7 @@ beforeEach(() => {
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 800);
   vi.stubGlobal('addEventListener', (name: string, listener: () => void) => onWindow.set(name, listener));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class {
     constructor(private readonly changed: () => void) {}
     observe(element: unknown) {
@@ -113,6 +133,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
     hidden: false, addEventListener() {},
+    body: { append: (child: FakeElement) => onPage.add(child) },
     removeEventListener() {},
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
@@ -235,6 +256,53 @@ test('the panels are right after every move, and after a reconnect', () => {
 
   connection.forgetSeat();
   expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
+});
+
+test('a discard flies from the table to its place, and grows a little as it lands, but not one that was there already', () => {
+  const { discards } = open();
+  const coming = () => discards.querySelectorAll('canvas').filter(({ classes }) => classes.has('coming')).length;
+  const grown = (copy: FakeElement) => copy.frames.map(({ transform }) => transform);
+  onPage.clear();
+  // Rainbow 2 was discarded before, on turn 24.
+  say(start(moves.slice(0, 29)));
+  expect(discards.querySelectorAll('canvas')).toHaveLength(1);
+  expect(onPage.size).toBe(0);
+  const land = (from: number, to: number) => say({ type: 'gameEvents', events: moves.slice(from, to).flat() });
+  land(29, 30); // A discard. Its place stays empty until it is there.
+  const [copy] = onPage;
+  expect(copy).toMatchObject({ className: 'landing', ariaHidden: 'true', style: { left: '30px', top: '40px', width: '60px' } });
+  expect(copy!.frames[0]).toEqual({ transform: 'translate(540px, 210px) scale(1.5)' });
+  expect(copy!.frames.at(-1)).toEqual({ transform: 'none' });
+  expect([coming(), copy!.classes.has('landed')]).toEqual([1, false]);
+  land(30, 34);
+  land(34, 35); // A wrong card, which draws all of them again.
+  expect([coming(), onPage.size]).toEqual([2, 2]);
+  copy!.animation.onfinish();
+  expect([coming(), copy!.classes.has('landed'), onPage.size]).toEqual([1, false, 2]); // Only the newest has the ring.
+  expect(grown(copy!)).toEqual(['none', 'scale(1.2)', 'none']);
+  copy!.animation.onfinish();
+  expect([coming(), onPage.size]).toEqual([1, 1]);
+
+  // Coming back to the game, all are in their places.
+  say(start(moves.slice(0, 35)));
+  expect([coming(), onPage.size]).toEqual([0, 0]);
+  land(35, 39);
+  const [newest] = onPage;
+  newest!.animation.onfinish();
+  expect([coming(), newest!.classes.has('landed')]).toEqual([0, true]);
+  newest!.animation.onfinish();
+
+  // Scrolled above the panel.
+  discards.top = 50;
+  land(39, 42);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(5);
+  expect([coming(), onPage.size]).toEqual([0, 0]);
+
+  discards.top = 40;
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  land(42, 45);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(6);
+  expect([coming(), onPage.size]).toEqual([0, 0]);
 });
 
 test('the discards are as big as your own cards, also after the window changes', () => {

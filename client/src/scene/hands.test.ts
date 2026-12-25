@@ -8,7 +8,7 @@ import { connect, type Game } from '../connection';
 import recorded from '../connection.game.json';
 import { type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
-import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
+import { cardPlace, makeHands, type Seen, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import { type Frame, TABLE_TOP } from './setting';
 import { onStack } from './table-pieces';
@@ -33,7 +33,7 @@ const started = (move: number, game = 7) => ({
   events: recorded.moves.slice(0, move + 1).flatMap(({ events }) => events as object[]),
 });
 
-function makeScene(landed?: (order: number) => void) {
+function makeScene(landed?: (order: number, seen: Seen) => void) {
   const [camera, cards] = [new PerspectiveCamera(), new Group()];
   const steps: ((frame: Frame) => void)[] = [];
   const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
@@ -446,9 +446,11 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
   }
 });
 
-test('a played card lands on its stack, and any other out of the picture in the upper left, but a wrong one waits first', () => {
+test('a played card lands on its stack, and any other over the table, but a wrong one waits first', () => {
   const landings: number[] = [];
-  const scene = makeScene((order) => {
+  const places = new Map<number, Seen>();
+  const scene = makeScene((order, seen) => {
+    places.set(order, seen);
     expect(scene.hands.leaving.has(order)).toBe(false);
     landings.push(order);
   });
@@ -493,9 +495,17 @@ test('a played card lands on its stack, and any other out of the picture in the 
       if (game().state.playStacks[suitIndex]!.includes(order)) {
         expect(position.distanceTo(new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, suitIndex, rank)))).toBeLessThan(1e-6);
       } else {
+        // Clear of the panels at the top, and the page knows where, to take it on from there.
         const { x, y } = position.clone().project(scene.camera);
-        expect(x).toBeLessThan(-1);
-        expect(y).toBeGreaterThan(0.5);
+        const seen = places.get(order)!;
+        expect(seen.x).toBeCloseTo(((x + 1) / 2) * 1280, 3);
+        expect(seen.y).toBeCloseTo(((1 - y) / 2) * 800, 3);
+        expect(seen.x).toBeGreaterThan(200);
+        expect(seen.x).toBeLessThan(1000);
+        expect(seen.y).toBeGreaterThan(150);
+        expect(seen.y).toBeLessThan(500);
+        expect(seen.width).toBeGreaterThan(40);
+        expect(seen.width).toBeLessThan(120);
       }
     });
   }
@@ -627,4 +637,23 @@ test('a card that is carried stays where it is held, then goes back to its place
   frame(1280, 800);
   expect(card.position.equals(home)).toBe(true);
   hands.carry(99_999, place()); // Not in a hand.
+});
+
+test('your card that is discarded while it is carried lands at once, where it was held', () => {
+  const landed = vi.fn();
+  ({ camera, cards, table, hands, show, frame } = makeScene(landed));
+  const game = store();
+  const move = recorded.moves.findIndex(({ events }) => events.some((event) => event.type === 'discard' && event.playerIndex === YOU));
+  say(started(move - 1));
+  show(game());
+  frame(1280, 800);
+  const { order } = recorded.moves[move]!.events.find(({ type }) => type === 'discard') as unknown as { order: number };
+  const { quaternion, scale } = hands.find(order)!;
+  const held = new Vector3(-2, 3, 0);
+  hands.carry(order, new Matrix4().compose(held, quaternion, scale));
+  say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+  show(game());
+  expect(hands.leaving.size).toBe(0);
+  const at = held.project(camera);
+  expect(landed).toHaveBeenCalledExactlyOnceWith(order, expect.objectContaining({ x: expect.closeTo(((at.x + 1) / 2) * 1280), y: expect.closeTo(((1 - at.y) / 2) * 800) }));
 });
