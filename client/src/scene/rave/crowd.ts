@@ -19,6 +19,8 @@ import { BOOTH, STAGE } from './stage';
 /** Moments kept of each dance's four beats. In between, the graphics card blends two of them. */
 const MOMENTS = 32;
 const NAMES = Object.keys(DANCES) as Dance[];
+/** Those that keep the hands clear of a hat's brim. */
+const LOW: Dance[] = ['shuffle', 'circles', 'pump'];
 /** The bones that move, by their places in the rig: without the golf club, the tears and the curses. */
 const [FIRST_PROP, PROPS] = [14, 12];
 const BONES = 14 + 3;
@@ -31,20 +33,20 @@ interface Look {
   joy: 'joy' | 'laugh' | 'plain';
 }
 const LOOKS: Look[] = [
-  { avatar: 'bunny', gear: ['visor', 'necklace', 'boots', 'sticks'], joy: 'laugh' },
+  { avatar: 'bunny', gear: ['visor', 'necklace', 'sticks'], joy: 'laugh' },
   { avatar: 'fox', gear: ['shades', 'vest', 'bracelets'], joy: 'plain' },
   { avatar: 'bear', gear: ['headphones', 'sticks'], joy: 'laugh' },
-  { avatar: 'cow', gear: ['shades', 'tutu', 'bracelets', 'boots'], joy: 'laugh' },
+  { avatar: 'cow', gear: ['shades', 'tutu', 'bracelets'], joy: 'laugh' },
   { avatar: 'penguin', gear: ['visor', 'necklace', 'wings'], joy: 'plain' },
-  { avatar: 'dog', gear: ['bucket', 'vest', 'sticks'], joy: 'laugh' },
+  { avatar: 'dog', gear: ['visor', 'vest', 'sticks'], joy: 'laugh' },
   { avatar: 'reindeer', gear: ['shades', 'bracelets', 'boots'], joy: 'joy' },
   { avatar: 'tRex', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
   { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace', 'boots'], joy: 'plain' },
   { avatar: 'bunny', gear: ['bracelets', 'wings', 'tutu'], joy: 'joy' },
-  { avatar: 'fox', gear: ['visor', 'necklace', 'sticks', 'boots'], joy: 'laugh' },
+  { avatar: 'fox', gear: ['visor', 'necklace', 'sticks'], joy: 'laugh' },
   { avatar: 'cow', gear: ['bucket', 'vest', 'sticks'], joy: 'joy' },
-  { avatar: 'dog', gear: ['visor', 'bracelets', 'boots'], joy: 'laugh' },
+  { avatar: 'dog', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'penguin', gear: ['bucket', 'shades', 'bracelets'], joy: 'laugh' },
   { avatar: 'reindeer', gear: ['visor', 'vest', 'sticks'], joy: 'plain' },
 ];
@@ -219,8 +221,8 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
     // The lamp over the table.
     .add(vec3(1, 0.86, 0.7).mul(smoothstep(8.5, 4.5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3.4, 0).sub(positionWorld).normalize()).mul(0.75).add(0.25).clamp(0, 1)));
   // When all lamps have the color of a completed stack, everyone still keeps some of their own.
-  const light = mix(night, vec3(luminance(night)).mul(vec3(0.85, 0.85, 1.15)), onScreen.mul(0.34));
-  const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.7));
+  const light = mix(night, vec3(luminance(night)).mul(vec3(0.85, 0.85, 1.15)), onScreen.mul(0.5));
+  const rim = mix(back, vec3(0.8), onScreen.mul(0.3)).add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.7));
   // Whoever is further off is darker and paler, so that the rows stand apart and the players stand out.
   const near = smoothstep(14, 5, positionWorld.xz.length());
   const plain = mix(vec3(luminance(color)), color, near.mul(0.25).add(0.75));
@@ -270,7 +272,7 @@ export function makeCrowd(): Crowd {
   const fur = makeFur(record);
   const MOST = 9;
   const dancers = looks.map((look, i) => {
-    const shape = makeLook(look, record, i * ROWS, i ? 0.55 : 0.8);
+    const shape = makeLook(look, record, i * ROWS, !i ? 0.8 : look.avatar === 'penguin' ? 0.72 : 0.55);
     const geometry = new InstancedBufferGeometry();
     geometry.index = shape.index;
     const color = shape.getAttribute('color');
@@ -332,7 +334,7 @@ export function makeCrowd(): Crowd {
         // Some of them face the DJ, and the others each other, or us. Nearby, nobody turns their back.
         const turn = z > -4 ? -Math.sign(x) * (0.2 + turning) : turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
         shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
-        add(1 + look, x, z, turn, size, pick(NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
+        add(1 + look, x, z, turn, size, pick(LOOKS[look]!.gear.includes('bucket') ? LOW : NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
       };
       const seenAt = (x: number, z: number): number => (x * VIEW) / (10 - z);
       // The first row stands along the whole stage, but lower where the DJ is.
@@ -347,7 +349,7 @@ export function makeCrowd(): Crowd {
         // More of it behind them than beside them, as that is where they are seen against the crowd.
         if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
         // Nor does anyone look over their shoulder.
-        if (BODIES.some((body) => z < body.y && z > body.y - 5.6 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.35)) continue;
+        if (BODIES.some((body) => z < body.y && z > body.y - 5.6 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.7)) continue;
         // Everyone can see the DJ.
         if (z < -6 && Math.abs(x) < 1.6) continue;
         // Seen from the table, nobody hides who is just behind them.

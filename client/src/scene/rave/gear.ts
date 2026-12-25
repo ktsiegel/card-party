@@ -107,10 +107,13 @@ export const GEAR = {
   },
   headphones({ clay, eye }: Parts): Piece[] {
     const side = clay.head.touch(0, eye[1] - 0.02, Math.PI / 2);
-    const top = clay.head.hit(new Vector3(0, 3, 0.06), new Vector3(0, -1, 0));
-    const arch: Point[] = Array.from({ length: 9 }, (_, i) => {
-      const angle = (i / 8) * Math.PI;
-      return [Math.cos(angle) * (side.x + 0.07), side.y + Math.sin(angle) * (top.y - side.y + 0.06), 0.06];
+    const arch: Point[] = Array.from({ length: 17 }, (_, i) => {
+      // Lies on the head all the way over.
+      const angle = (i / 16) * Math.PI;
+      const way = new Vector3(Math.cos(angle), Math.sin(angle), 0);
+      const from = new Vector3(0, side.y, 0.06).addScaledVector(way, 3);
+      const { x, y } = clay.head.hit(from, way.clone().negate()).addScaledVector(way, 0.085);
+      return [x, y, 0.06];
     });
     const cup = (x: number): BufferGeometry[] => [
       ball(BLACK, [x * (side.x + 0.05), side.y, 0.04], [0.1, 0.2, 0.2]),
@@ -154,9 +157,11 @@ export const GEAR = {
   },
   /** Ribbed leg warmers, each round its own leg and a little wider at the foot. Without legs to speak of, there are none. */
   boots({ body }: Parts): Piece[] {
-    const [low, high] = [foot(0.15), foot(0.33)];
-    const found = around(body.slice(1), (at) => at.x > 0.02 && at.y > low && at.y < high);
+    const [low, high] = [foot(0.13), foot(0.32)];
+    // Above the foot, which is wider.
+    const found = around(body.slice(1), (at) => at.x > 0.02 && at.y > foot(0.24) && at.y < foot(0.36));
     if (!found) return [];
+    found.radius = Math.min(found.radius + 0.012, 0.165, found.x - 0.045);
     const RIBS = 3;
     const line = Array.from({ length: RIBS * 4 + 1 }, (_, i) => {
       const up = i / (RIBS * 4);

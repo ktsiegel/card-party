@@ -39,7 +39,7 @@ export function lit(color: Vec3): Vec3 {
   const above = normalWorld.y.mul(0.5).add(0.5);
   const night = vec3(0.018, 0.014, 0.04).add(ink(0).mul(stage).mul(0.32)).add(wash(positionWorld.xz).mul(0.7).mul(above.mul(0.8).add(0.2)));
   // When every lamp has one color, what they don't reach is blue and dark.
-  const light = mix(night, vec3(luminance(night)).mul(vec3(0.5, 0.6, 1.1)), onScreen.mul(0.36));
+  const light = mix(night, vec3(luminance(night)).mul(vec3(0.28, 0.34, 0.66)), onScreen.mul(0.36));
   return inSmoke(color.mul(light), positionWorld);
 }
 
@@ -76,14 +76,14 @@ function makeFloor(): Mesh {
   const joint = smoothstep(0.012, 0.03, at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).x.min(at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).y));
   const concrete = vec3(0.2, 0.19, 0.2).mul(stains.mul(0.9).add(0.45)).mul(grit.mul(0.4).add(0.8)).mul(joint.mul(0.5).add(0.5));
   // The lamp over the table hardly reaches it, and what does is as cold as the rest.
-  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.3, 0.27, 0.42)).mul(smoothstep(size.y.add(0.6), size.y.sub(0.8), at.y).mul(0.94).add(0.06));
+  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.2, 0.17, 0.28)).mul(smoothstep(size.y.add(0.6), size.y.sub(0.8), at.y).mul(0.94).add(0.06));
   // In front of the table, dim patches of light drift by.
   const drift = noise(at.mul(0.05).add(vec2(beat.div(64), 0))).r;
   const patches = mix(ink(2), ink(1), smoothstep(-5, 5, at.x)).mul(smoothstep(0.42, 0.72, drift)).mul(smoothstep(1, 4, at.y)).mul(0.3);
   // The strip round the table shines on it.
   const away = at.abs().sub(size.mul(0.93)).max(0).length();
   const under = ink(0).mul(away.mul(-1.1).exp()).mul(kick.mul(0.3).add(0.7));
-  material.emissiveNode = inSmoke(lit(concrete.mul(1.2)).add(concrete.mul(under.mul(0.55).add(patches))).mul(atFeet(at)), positionWorld);
+  material.emissiveNode = inSmoke(lit(concrete.mul(onScreen.mul(-0.3).add(1.2))).add(concrete.mul(under.mul(0.55).add(patches))).mul(atFeet(at)), positionWorld);
   const floor = new Mesh(new PlaneGeometry(HALL.side * 2, HALL.front - HALL.back).rotateX(-Math.PI / 2).translate(0, 0, (HALL.front + HALL.back) / 2), material);
   floor.receiveShadow = true;
   floor.layers.set(UNREFLECTED);
@@ -107,7 +107,7 @@ function makeWalls(): Mesh {
   // The lamps on the stage that shine up reach the roof, in patches.
   const aloft = smoothstep(7, 11.5, positionWorld.y).mul(positionWorld.z.add(14).max(0).mul(-0.07).exp()).mul(noise(positionWorld.xz.mul(0.035).add(vec2(beat.div(32), 0))).r.mul(1.6).sub(0.3).max(0));
   // Darker towards the roof.
-  material.colorNode = lit(surface).mul(smoothstep(11, 1, positionWorld.y).mul(0.6).add(0.4)).add(inSmoke(surface.mul(mix(ink(1), ink(0), smoothstep(-6, 6, positionWorld.x))).mul(aloft).mul(power.min(1.2)).mul(0.8), positionWorld)).add(inSmoke(surface.mul(spots(positionWorld)).mul(1.7), positionWorld));
+  material.colorNode = lit(surface).mul(smoothstep(11, 1, positionWorld.y).mul(0.6).add(0.4)).add(inSmoke(surface.mul(mix(ink(1), ink(0), smoothstep(-6, 6, positionWorld.x))).mul(aloft).mul(power.min(1.2)).mul(0.8), positionWorld)).add(inSmoke(surface.mul(0.6).add(0.1).mul(spots(positionWorld)).mul(1.5), positionWorld));
   const walls = new Mesh(
     mergeGeometries([
       new PlaneGeometry(side * 2, height).translate(0, height / 2, back),

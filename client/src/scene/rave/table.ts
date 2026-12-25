@@ -49,8 +49,11 @@ export function makeTable(): Table {
   // Pale birch, with a fine grain that runs along each panel.
   const own = at.add(vec2(plank.w.mul(17), plank.w.mul(5)));
   const cloudy = noise(own.mul(vec2(0.045, 0.16))).r;
-  const grain = noise(own.mul(vec2(0.1, 1.7))).r.mul(0.65).add(noise(own.mul(vec2(0.23, 4.3))).a.mul(0.35));
-  const birch = mix(vec3(0.62, 0.47, 0.33), vec3(0.8, 0.67, 0.51), smoothstep(0.25, 0.75, grain)).mul(cloudy.mul(0.4).add(0.8)).mul(plank.w.mul(0.12).add(0.94));
+  // The grain bends a little on its way, and has fine lines in it.
+  const bent = own.add(vec2(0, noise(own.mul(vec2(0.045, 0.09))).r.mul(0.32)));
+  const fine = noise(bent.mul(vec2(0.31, 9.7))).a;
+  const grain = noise(bent.mul(vec2(0.1, 1.7))).r.mul(0.65).add(noise(bent.mul(vec2(0.23, 4.3))).a.mul(0.35));
+  const birch = mix(vec3(0.66, 0.52, 0.375), vec3(0.79, 0.66, 0.5), smoothstep(0.25, 0.75, grain)).mul(cloudy.mul(0.4).add(0.8)).mul(plank.w.mul(0.12).add(0.94)).mul(smoothstep(0.3, 0.6, fine).mul(0.16).add(0.87));
   // Scuffed by many nights.
   const scuffs = smoothstep(0.6, 0.74, noise(own.mul(vec2(0.07, 1.3)).add(0.37)).a).mul(0.1);
   // Aluminium along the outer edge.
