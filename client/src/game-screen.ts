@@ -280,6 +280,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       const { left, top, right } = panel.getBoundingClientRect();
       return { left, top, right, bottom: top + height };
     });
+    // In large windows the turns are beside the clues.
+    sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
