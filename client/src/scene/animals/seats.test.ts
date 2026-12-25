@@ -6,7 +6,8 @@ import { CARD } from '../cards';
 import { cardPlace } from '../hands';
 import { layoutFor } from '../layout';
 import type { GameScene } from '../scene';
-import { type Frame, TABLE_TOP } from '../setting';
+import { type Frame, type Setting, TABLE_TOP } from '../setting';
+import { makeTubes } from '../river/tubes';
 import { makeTableView } from '../table-view';
 import { felt } from './material';
 import { makeSeats } from './seats';
@@ -35,10 +36,11 @@ function start() {
   new Scene().add(animals, standIn(new AmbientLight()), own);
   const table = { layout: layoutFor(1.6, 4) };
   let step: (frame: Frame) => void;
-  const seats = makeSeats({ animals, setting: {}, camera: new PerspectiveCamera(), onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
+  const setting: Partial<Setting> = {};
+  const seats = makeSeats({ animals, setting, camera: new PerspectiveCamera(), onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, table);
   const frame = () => step({ seconds: 20, delta: 0, still: true, viewport: { width: 1280, height: 800, pixelRatio: 1 } } as Frame);
   const bodies = () => animals.children.filter((child) => child instanceof SkinnedMesh);
-  return { animals, bodies, own, table, seats, frame };
+  return { animals, bodies, own, table, seats, setting, frame };
 }
 
 test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their places at every table, at an aspect of %s (%s)', (aspect) => {
@@ -64,6 +66,22 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
     // Those who left cast no shade.
     expect(BODIES.filter(({ w }) => w > 0)).toHaveLength(players);
   }
+});
+
+test('animals leave their tubes behind, and stand upright, in a setting without water to sit in', () => {
+  const { bodies, seats, setting, frame } = start();
+  const tubes = makeTubes(5);
+  const tubesOf = () => bodies().map((body) => body.skeleton.bones[0]!.children.filter((child) => 'isMesh' in child).length);
+  setting.sit = tubes.sit;
+  seats.show(ALL.slice(0, 4));
+  frame();
+  tubes.update(20, () => {});
+  expect(tubesOf()).toEqual([1, 1, 1, 1]);
+  setting.sit = undefined;
+  seats.show(ALL.slice(0, 4));
+  frame();
+  expect(tubesOf()).toEqual([0, 0, 0, 0]);
+  for (const { position, rotation } of bodies()) expect([position.y, rotation.x, rotation.z]).toEqual([0, 0, 0]);
 });
 
 test('nobody shows until the table is laid for as many, and an animal that comes back is the same one', () => {

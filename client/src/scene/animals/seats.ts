@@ -1,4 +1,4 @@
-import { Box3, Light, MathUtils, type Object3D, Vector3, Vector4 } from 'three/webgpu';
+import { Box3, Light, MathUtils, Mesh, type Object3D, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -110,8 +110,11 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       // Raised arms and jumps reach a little above the ears, and can pass behind the name for a moment.
       const scale = Math.min(size, below / (animal.top * 1.09));
       animal.body.position.set(x, 0, z);
-      animal.body.rotation.y = turn;
+      animal.body.rotation.set(0, turn, 0);
       animal.body.scale.set(mirrored ? -scale : scale, scale, scale);
+      // It may still have a tube on from a game at the river.
+      const root = animal.body.skeleton.bones[0]!;
+      if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
       animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
