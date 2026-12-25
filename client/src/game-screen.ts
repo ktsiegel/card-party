@@ -93,6 +93,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const [discards, giving, trouble] = [find('discards'), find('giving'), find('trouble')];
   const [turns, clues] = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')];
   const panels = [discards, clues, turns, giving];
+  const lobby = find('lobby');
   /** Where the panel for giving a clue was on your last turn. */
   let asked: { left: number; top: number; right: number; bottom: number } | undefined;
 
@@ -125,6 +126,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
   /** The layout that the bomb and the pieces have their places in. */
   let layout: Layout | undefined;
+  /** How far down the page the water reaches that the lobby's animals float in. */
+  let floating: number | undefined;
   /** Seconds that the end of the game still waits. */
   let wait = 0;
   /** Seconds that the firework of a completed stack, or those for a win, still burn. */
@@ -242,10 +245,17 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     landed.show({ ...view, game: { ...game, state: { ...game.state, discardStacks } } });
   }
 
+  /** Where the lobby's animals end, in a setting where they float. The table comes right in front of them, where the river is widest. */
+  function findFloating(): number | undefined {
+    const place = scene.setting.sit && !lobby.hidden ? lobby.querySelector('#seats div') : undefined;
+    // As if it isn't scrolled, or the table would move along.
+    return place ? Math.round(place.getBoundingClientRect().bottom + lobby.scrollTop) : undefined;
+  }
+
   /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
     fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
-    if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky });
+    if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky, edge: (floating = findFloating()) });
     // The panels change with every turn, but the moon stays: it keeps clear of the most room
     // that the sides take, and of giving a clue.
     if (!giving.hidden && !giving.querySelector('details')!.hidden) {
@@ -297,6 +307,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       clueArrows.show(game);
       showPieces();
     }
+    if (!game && findFloating() !== floating) layTable();
     const animals = game ? animalsOf(game, view.room) : [];
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);

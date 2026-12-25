@@ -190,6 +190,21 @@ test('on a narrow screen, there is room for something above the lake', () => {
   expect(wide.views[0]).toEqual(wide.views[1]);
 });
 
+test('the far edge of the table comes where the lobby needs it, in windows of any shape', () => {
+  for (const [width, height, edge] of [[1440, 900, 566], [1024, 768, 470], [768, 1024, 520], [390, 844, 250], [320, 568, 216], [852, 393, 170], [667, 320, 165]] as const) {
+    const { camera, table, frame } = start(width, height);
+    table.show(4, { sky: 4.2, edge });
+    frame(0, true);
+    const { y: at } = new Vector3(0, TABLE_TOP, -table.layout.table.z).project(camera);
+    expect(((1 - at) / 2) * height, `${width} by ${height}`).toBeCloseTo(edge);
+    // As usual again once the game starts.
+    table.show(4);
+    frame(0, true);
+    const { y, z, aim } = table.layout.camera;
+    expect(camera.getWorldDirection(new Vector3()).angleTo(new Vector3(0, aim - y, -4 - z))).toBeCloseTo(0);
+  }
+});
+
 test('the camera drifts a little around where it rests, and not with reduced motion', () => {
   const { camera, table, frame } = start(1280, 800);
   const places = Array.from({ length: 600 }, (_, seconds) => {

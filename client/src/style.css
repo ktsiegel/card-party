@@ -273,7 +273,8 @@ body {
   gap: 0.75rem;
   /* The last of it scrolls clear of the sound button. */
   padding: 1.25rem calc(1rem + var(--safe-right)) calc(4.75rem + var(--safe-bottom)) calc(1rem + var(--safe-left));
-  overflow-y: auto;
+  /* Rings on the river may spread past the sides. */
+  overflow: hidden auto;
 }
 #lobby * {
   box-sizing: border-box;
@@ -376,14 +377,17 @@ body {
   line-height: 1.25;
   text-align: center;
 }
-/* Each animal's picture is two thirds as wide as it is tall, which is `--tall`. */
+/* Each animal's picture is `--tall`, and `--shape` is its width as a share of that. */
+:is(#seats, #animals) {
+  --shape: 2 / 3;
+}
 :is(#seats, #animals) span {
   display: block;
-  background: url(./animals.webp) calc(var(--tall) * var(--nth) * -2 / 3 - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
+  background: url(./animals.webp) calc(var(--tall) * var(--nth) * -1 * var(--shape) - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
 }
 #seats div {
   position: relative;
-  width: calc(var(--tall) * 2 / 3);
+  width: calc(var(--tall) * var(--shape));
   height: var(--tall);
 }
 /* Removes a player. Its circle is smaller than what can be pressed. */
@@ -423,6 +427,64 @@ body {
   border: 2px dashed rgb(244 234 216 / 0.55);
   background: none;
   filter: none;
+}
+/* At the river, everyone floats in an inner tube. table-view.ts keeps the raft and the far trees clear of them. */
+#seats.river {
+  --shape: 3 / 4;
+}
+#seats.river span {
+  z-index: 1;
+  background-image: url(./animals-in-tubes.webp);
+  filter: brightness(0.93);
+}
+/* What the tube darkens of the water, and a ring that spreads from it. */
+#seats.river div::before {
+  inset: 65% 1% -1%;
+  height: auto;
+  background: rgb(2 18 24 / 0.75);
+}
+#seats.river .open div::before {
+  background: none;
+}
+#seats.river li:not(.open) div::after {
+  position: absolute;
+  inset: 62% -3% -4%;
+  border: 2px solid rgb(255 214 160 / 0.4);
+  border-radius: 50%;
+  filter: blur(1px);
+  content: '';
+}
+@media (prefers-reduced-motion: no-preference) {
+  #seats.river span {
+    animation: float 4.6s ease-in-out calc(var(--nth) * -1.7s) infinite alternate;
+  }
+  #seats.river li:not(.open) div::after {
+    animation: ripple 4s ease-out infinite;
+  }
+  #seats.river li:nth-child(even) div::after {
+    animation-delay: -2.3s;
+  }
+}
+@keyframes float {
+  from {
+    transform: translateY(-1%) rotate(-1deg);
+  }
+  to {
+    transform: translateY(1%) rotate(1deg);
+  }
+}
+@keyframes ripple {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  30% {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.14);
+  }
 }
 #seats p {
   display: grid;
@@ -762,6 +824,10 @@ body {
     /* Almost to the edges of the screen. */
     width: calc(100% + 1rem);
   }
+  /* A tube is wider than an animal on its feet. */
+  #lobby #seats.river button {
+    right: -0.1rem;
+  }
   #seats li {
     grid-template-columns: 100%;
   }
@@ -814,6 +880,9 @@ body {
     width: min(100%, 60rem);
     margin: auto 0 0;
   }
+  #seats.river {
+    --tall: min(15rem, 27vh, 23vw);
+  }
   #seats li {
     align-self: end;
   }
@@ -837,59 +906,90 @@ body {
     padding-bottom: 0.9rem;
   }
 }
-/* A phone on its side: the friends on the left, the choices on the right. */
+/* A phone on its side: the room and the start button in one row, then the friends, and the choices below them. */
 @media (max-height: 480px) {
   #lobby {
-    display: grid;
-    grid-template: auto auto 1fr / 0.75fr 1fr;
-    justify-items: center;
+    flex-flow: row wrap;
+    align-content: flex-start;
+    justify-content: center;
     gap: 0.4rem 1rem;
-    padding: 0.6rem calc(0.75rem + var(--safe-right)) calc(0.6rem + var(--safe-bottom)) calc(0.75rem + var(--safe-left));
+    /* Clear of the sound and feedback buttons on the left, also when it is scrolled, and as much on the right. */
+    padding: 0.6rem calc(4rem + var(--safe-right)) calc(0.6rem + var(--safe-bottom)) calc(4rem + var(--safe-left));
   }
+  /* In a row of its own. */
   #back {
-    grid-column: 2;
+    margin-inline: 15%;
   }
   #lobby > header {
-    grid-area: 1 / 1 / 3;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 0.4rem 1rem;
+    margin: 0;
   }
   #lobby h1 {
-    font-size: 0.875rem;
+    font-size: 0.8125rem;
   }
   #lobby h1 b {
-    font-size: 2rem;
+    padding: 0;
+    font-size: 1.75rem;
+    letter-spacing: 0.12em;
+  }
+  #lobby :is(#copy, #begin) {
+    padding: 0 0.9rem;
+    white-space: nowrap;
+  }
+  #lobby #link {
+    grid-column: 1 / -1;
+  }
+  #setup {
+    display: contents;
+  }
+  #go {
+    align-self: center;
+    max-width: 14rem;
+    gap: 0;
+  }
+  /* In line with the room code. */
+  #waiting:empty {
+    padding: 0;
+  }
+  #waiting:not(:empty) {
+    margin-bottom: 0.25rem;
+  }
+  #begin {
+    min-width: 0;
   }
   #seats {
     --tall: 6rem;
-    grid-area: 3 / 1;
-    align-self: end;
+    order: 1;
     gap: 0;
+    width: 100%;
     margin: 0;
+    padding: 0 max(0rem, (100% - 30rem) / 2);
   }
-  /* Long names reach past their column on both sides, and don't widen it. */
   #seats li {
     grid-template-columns: 100%;
+    align-self: end;
   }
   #seats p {
-    align-content: start;
+    order: -1;
+    display: block;
     width: max-content;
-    max-width: 200%;
     min-height: 0;
-    padding: 0.1rem 0.3rem 0.15rem;
+    padding: 0.1rem 0.4rem 0.15rem;
     font-size: 0.8125rem;
   }
-  /* Every other name is lower, so that long ones have room. */
-  #seats li:nth-child(even) p {
-    margin-top: 2.3rem;
+  #seats :is(bdi, small) {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  #setup {
-    grid-area: 1 / 2 / 4;
-    align-self: start;
-    gap: 0.4rem;
-  }
-  #back:not([hidden]) ~ #setup {
-    grid-row: 2 / 4;
+  #no-place {
+    order: 1;
   }
   #setup section {
+    order: 2;
     gap: 0.5rem 0.75rem;
     padding: 0.6rem 0.75rem 0.7rem;
   }
@@ -898,11 +998,12 @@ body {
     font-size: 0.8125rem;
   }
   #animals div {
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(10, 1fr);
     gap: 0.25rem;
   }
   #lobby #animals button {
     padding-block: 0.1rem;
+    font-size: 0.75rem;
   }
   #animals span {
     --face: 2.5rem;
@@ -937,11 +1038,6 @@ body {
   }
   #variants-close {
     order: 1;
-  }
-  #go {
-    grid-auto-flow: column;
-    align-items: center;
-    gap: 0.75rem;
   }
 }
 /* On a small phone on its side, the variant's text needs the whole width. */

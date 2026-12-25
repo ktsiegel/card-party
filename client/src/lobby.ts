@@ -101,6 +101,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     code.textContent = view.code!;
     back.hidden = !returned || !you;
     welcome.textContent = `Welcome back, ${you?.name}.`;
+    find('#seats').className = room.setting; // At the river they float.
     seats.forEach((seat, i) => showSeat(seat, room, i, remove));
     waiting.hidden = room.watchers.length === 0;
     waiting.textContent = `Waiting for a place: ${room.watchers.map(isolate).join(', ')}`;
@@ -192,7 +193,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   update();
 }
 
-/** A place for an animal's picture. They are all in one file, side by side in the order of `avatarSchema`. */
+/** A place for an animal's picture. They are all in one file, side by side in the order of `avatarSchema`. The file for the river is alike. */
 function picture(animal: Animal): HTMLElement {
   const place = element('span');
   place.style.setProperty('--nth', `${avatarSchema.options.indexOf(animal)}`);
