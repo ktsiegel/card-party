@@ -14,11 +14,11 @@ const THINNEST = 0.3;
 const [AROUND, SIDES] = [72, 18];
 
 /** Where on the tube: `around` from 0 to 1, and `over` from 0 on the outside, up over the top at 0.25, to 0.5 on the inside. */
-type Pattern = (around: Float, over: Float) => Vec3;
+export type Pattern = (around: Float, over: Float) => Vec3;
 
 const stripe = (at: Float, share: number, soft = 0.03): Float => smoothstep(share + soft, share - soft, at.fract().sub(0.5).abs().mul(2));
 
-const PATTERNS: Pattern[] = [
+export const PATTERNS = [
   // A swirl of teal and cream.
   (around, over) => mix(tint('#fff0cf'), tint('#12908c'), stripe(around.mul(8).add(over.mul(1.5)), 0.52, 0.05)),
   // Slices of orange, with pale pith between them and a bright rind outside.
@@ -50,7 +50,7 @@ const PATTERNS: Pattern[] = [
   },
   // A lifebuoy, red and white.
   (around) => mix(tint('#fff4e4'), tint('#d8291c'), stripe(around.mul(4), 0.5, 0.012)),
-];
+] as const satisfies readonly Pattern[];
 
 function makeMaterial(pattern: Pattern): MeshStandardNodeMaterial {
   const [around, over] = [uv().x, uv().y];
@@ -137,10 +137,13 @@ export interface Tubes {
   update(seconds: number, show: (player: number, x: number, z: number, radius: number) => void): void;
 }
 
-/** An inner tube for each player, which goes to whichever animal sits there. */
-export function makeTubes(players: number): Tubes {
+/**
+ * An inner tube for each player, which goes to whichever animal sits there. `room` tells how far a point of the water is
+ * from whatever the tubes must not touch.
+ */
+export function makeTubes(players: number, patterns: readonly Pattern[] = PATTERNS, room: typeof roomAt = roomAt): Tubes {
   const tubes = Array.from({ length: players }, (_, player) => {
-    const tube = new Mesh(new TorusGeometry(1, THICK, SIDES, AROUND), makeMaterial(PATTERNS[player % PATTERNS.length]!));
+    const tube = new Mesh(new TorusGeometry(1, THICK, SIDES, AROUND), makeMaterial(patterns[player % patterns.length]!));
     tube.castShadow = tube.receiveShadow = true;
     return { tube, radius: 0 };
   });
@@ -156,7 +159,7 @@ export function makeTubes(players: number): Tubes {
       // Hands may rest on it, but not in it.
       const height = Math.min(0.34, fit.hands - THICK + 0.02, Math.max(0.27, (RIVER + 0.09) / size));
       // Never touching the raft, however near the seat is.
-      const wide = Math.min(WIDEST, ((roomAt(x, z) - 0.08) / size - fit.hole) / 2);
+      const wide = Math.min(WIDEST, ((room(x, z) - 0.08) / size - fit.hole) / 2);
       // The animal may still have the tube of another place, where it sat before.
       const root = body.skeleton.bones[0]!;
       for (const { tube } of tubes) root.remove(tube);

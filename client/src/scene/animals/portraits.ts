@@ -1,0 +1,158 @@
+// Draws the lobby's animals as they act, just like their pictures there: animals.webp, and animals-in-tubes.webp for the river.
+
+import { DirectionalLight, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderPipeline, RenderTarget, Scene, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { renderOutput, texture, vec4 } from 'three/tsl';
+import type { Avatar, AvatarAction } from '../../messages';
+import { LAMPS } from '../animal-light';
+import { RIVER } from '../river/course';
+import { LOBBY_TUBES } from '../river/lobby-tubes';
+import { makeTubes, type Tubes } from '../river/tubes';
+import type { Frame } from '../setting';
+import { type Animal, makeAnimal } from './act';
+import { ANIMALS } from './animals';
+import { makeFelt } from './material';
+import type { Parts } from './rig';
+
+/** Room round a picture for whatever an action swings or throws up, as shares of the picture's height. */
+export const ROOM = { side: 0.25, top: 0.2, bottom: 0.04 };
+/** How far the animals are turned in their pictures. */
+const TURN = 0.22;
+const FOV = 18;
+/** How big an animal in a tube is and how far back it floats, which both change its light, and how much water there is around it. */
+const [SIZE, BACK, WATER] = [1.41, -2.66, 1.72];
+
+/** Where the pictures were taken. */
+interface Studio {
+  scene: Scene;
+  camera: PerspectiveCamera;
+  /** A picture's width as a share of its height, as `--shape` in style.css. */
+  shape: number;
+  lamps: { position: Vector3; color: [number, number, number] }[];
+}
+
+/** `tall` is how much of the world a picture shows from top to bottom, and `place` where the camera is from its middle, for how far off it has to be. */
+function makeStudio(shape: number, tall: number, middle: Vector3, place: (far: number) => Vector3, sun: DirectionalLight, sky: HemisphereLight, lamps: Studio['lamps']): Studio {
+  const scene = new Scene();
+  sun.position.set(-2, 3, 4);
+  scene.add(sun, sky);
+  const camera = new PerspectiveCamera(FOV, shape, 1, 80);
+  camera.layers.enableAll();
+  camera.position.copy(middle).add(place(tall / 2 / Math.tan(MathUtils.degToRad(FOV / 2))));
+  camera.lookAt(middle);
+  return { scene, camera, shape, lamps };
+}
+
+const onDock = (): Studio =>
+  makeStudio(2 / 3, 3.3, new Vector3(0, 1.5, 0), (far) => new Vector3(0, far * 0.12, far), new DirectionalLight('#ffe2c0', 1.6), new HemisphereLight('#cfdcff', '#806050', 1.2), [
+    { position: new Vector3(-3.4, 3.6, 3.4), color: [2.25, 1.425, 0.825] },
+    { position: new Vector3(3.6, 3.2, -1.6), color: [1.82, 1.12, 0.7] },
+  ]);
+
+function onRiver(): Studio {
+  const down = MathUtils.degToRad(20);
+  const studio = makeStudio(3 / 4, 3.36 * SIZE, new Vector3(0, 1.33 * SIZE, BACK), (far) => new Vector3(0, Math.sin(down) * far, Math.cos(down) * far), new DirectionalLight('#ffd2a0', 1.5), new HemisphereLight('#d8d4e8', '#806050', 1.25), [
+    { position: new Vector3(-4.8, 5, 4.8), color: [3.36, 1.995, 1.05] },
+    { position: new Vector3(5, 4.5, -2.2), color: [2.6, 1.5, 0.84] },
+  ]);
+  // Hides what is under water, and doesn't show itself.
+  const material = new MeshBasicNodeMaterial();
+  material.colorWrite = false;
+  const water = new Mesh(new PlaneGeometry(60, 60), material);
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(0, RIVER, BACK);
+  water.renderOrder = -1;
+  studio.scene.add(water);
+  return studio;
+}
+
+export interface Portraits {
+  /** Starts an action the next time that the animal is drawn. */
+  play(avatar: Avatar, action: AvatarAction): void;
+  /**
+   * Draws an animal in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
+   * copy it from there before anything else is drawn. Its shaders may not be ready the first few times.
+   */
+  draw(avatar: Avatar, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, width: number, height: number): void;
+}
+
+/** These are other animals than those in the game, which stay as they are at the table. */
+export function makePortraits(renderer: WebGPURenderer): Portraits {
+  const kept = new Map<Avatar, Animal & { parts: Parts; tube?: Tubes }>();
+  let studios: { dock: Studio; river: Studio } | undefined;
+  // The game's own felt only sees the lights of its scene.
+  const felt = makeFelt();
+
+  const target = new RenderTarget(1, 1, { type: HalfFloatType, samples: 4 });
+  const pipeline = new RenderPipeline(renderer);
+  pipeline.outputColorTransform = false;
+  const seen = texture(target.texture);
+  // Tone mapping is for the color itself, not for one that is mixed with nothing at the animal's edge.
+  pipeline.outputNode = vec4(renderOutput(vec4(seen.rgb.div(seen.a.max(0.001)), 1)).rgb.mul(seen.a), seen.a);
+
+  const keep = (avatar: Avatar) => {
+    let animal = kept.get(avatar);
+    if (!animal) {
+      const parts = ANIMALS[avatar]();
+      animal = { ...makeAnimal(parts, 3), parts };
+      animal.body.traverse((part) => part instanceof Mesh && (part.material = felt));
+      animal.body.rotation.y = TURN;
+      kept.set(avatar, animal);
+    }
+    return animal;
+  };
+
+  return {
+    play: (avatar, action) => keep(avatar).play(action),
+    draw(avatar, floating, frame, width, height) {
+      studios ??= { dock: onDock(), river: onRiver() };
+      const { scene, camera, shape, lamps } = floating ? studios.river : studios.dock;
+      const animal = keep(avatar);
+      const { body, parts } = animal;
+      scene.add(body);
+      animal.update(frame);
+      body.position.set(0, 0, floating ? BACK : 0);
+      body.scale.setScalar(floating ? SIZE : 1);
+      if (floating) {
+        if (!animal.tube) {
+          animal.tube = makeTubes(1, [LOBBY_TUBES[avatar]], () => WATER);
+          animal.tube.sit(0, body, parts);
+        }
+        animal.tube.update(0, () => {});
+        // The picture itself rocks on the water (style.css).
+        body.position.y = 0;
+        body.rotation.set(0, TURN, 0);
+      }
+      const root = body.skeleton.bones[0]!;
+      for (const part of root.children) if (part instanceof Mesh) part.visible = floating;
+
+      const tall = height / (1 + ROOM.top + ROOM.bottom);
+      const wide = tall * shape;
+      camera.setViewOffset(wide, tall, (wide - width) / 2, -tall * ROOM.top, width, height);
+
+      const before = LAMPS.map(({ position, color }) => [position.value.clone(), color.value.clone()] as const);
+      const [output, viewport] = [renderer.getRenderTarget(), renderer.getViewport(new Vector4())];
+      const ratio = renderer.getPixelRatio();
+      try {
+        LAMPS.forEach(({ position, color }, i) => {
+          position.value.copy(lamps[i]!.position);
+          color.value.setRGB(...lamps[i]!.color);
+        });
+        target.setSize(width, height);
+        renderer.setRenderTarget(target);
+        renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        // Half a pixel more, as the renderer rounds down.
+        renderer.setViewport(0, 0, (width + 0.5) / ratio, (height + 0.5) / ratio);
+        pipeline.render();
+      } finally {
+        renderer.setRenderTarget(output);
+        renderer.setViewport(viewport);
+        LAMPS.forEach(({ position, color }, i) => {
+          position.value.copy(before[i]![0]);
+          color.value.copy(before[i]![1]);
+        });
+        scene.remove(body);
+      }
+    },
+  };
+}
