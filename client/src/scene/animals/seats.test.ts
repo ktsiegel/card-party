@@ -24,8 +24,12 @@ beforeEach(() => {
     strokeText() {},
     // As wide as there is room for.
     measureText: () => ({ width: Infinity }),
+    setTransform() {},
+    stroke() {},
+    fill() {},
     fillText: (text: string, _x: number, _y: number, room: number) => void written.push({ text, color: context.fillStyle, room }),
   };
+  vi.stubGlobal('Path2D', class {});
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
 });
 afterEach(() => void vi.unstubAllGlobals());
@@ -122,6 +126,20 @@ test("the name of the player whose turn it is glows, and only what changed is wr
   expect(written).toMatchObject([{ text: 'Ana', color: ben!.color }, { text: 'Ben', color: ana!.color }]);
 });
 
+test('an arrow points down at the player whose turn it is, until the game is over', () => {
+  const { animals, seats, frame } = start();
+  const arrow = animals.children.filter((child) => child instanceof Sprite).at(-1)!;
+  seats.show(ALL.slice(0, 4));
+  frame();
+  expect(arrow.visible).toBe(false);
+  seats.setTurn(2);
+  frame();
+  expect(arrow.visible).toBe(true);
+  seats.setTurn(undefined);
+  frame();
+  expect(arrow.visible).toBe(false);
+});
+
 test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343], [734, 343], [667, 375], [667, 331], [568, 320], [1024, 600], [1024, 620], [1280, 800], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
   const camera = new PerspectiveCamera(50, width / height);
   const animals = new Group();
@@ -140,7 +158,9 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
       const { layout } = table;
-      const labels = animals.children.filter((child) => child instanceof Sprite).filter(({ visible }) => visible);
+      const sprites = animals.children.filter((child) => child instanceof Sprite);
+      const arrow = sprites.pop()!;
+      const labels = sprites.filter(({ visible }) => visible);
       const names = labels.map(({ position, scale, material }) => {
         expect(material.sizeAttenuation).toBe(false);
         // Its picture is 640 by 160 pixels, with capitals of 72. Below them are the tails of letters.
@@ -151,6 +171,27 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
         return { left: x - across, right: x + across, top: y - 45 * pixel, bottom: y + 64 * pixel };
       });
       expect(names).toHaveLength(players);
+      expect(arrow.visible, 'no arrow between games').toBe(false);
+      names.forEach((name, i) => {
+        seats.setTurn(i);
+        for (const step of steps) step({ seconds: 0, still: true, viewport: { width, height, pixelRatio: 1 } } as Frame);
+        const { x, y } = pixels(arrow.position.clone());
+        const half = (arrow.scale.y / 4) * height * camera.projectionMatrix.elements[5]!;
+        const place = `${players} players, arrow at place ${i}`;
+        expect(half, place).toBeGreaterThan(8);
+        expect(x - half > 0 && x + half < width && y - half > 0, `${place}: on screen`).toBe(true);
+        // Its tip is narrower than the picture of it.
+        const [left, right] = [x - half * 0.8, x + half * 0.8];
+        for (const [j, other] of names.entries()) {
+          expect(right < other.left || other.right < left || y + half < other.top || other.bottom < y - half, `${place}: off the name at ${j}`).toBe(true);
+        }
+        if (height > 500 && width > height && i && (left < 316 || right > width - 316)) {
+          expect(y - half, `${place}: below the panels`).toBeGreaterThan(16 + Math.max(0.28 * height, 160));
+        }
+        // Only a small window has no room for it above a name.
+        if (width >= 1280) expect(y + half, `${place}: above the name`).toBeLessThan(name.top + 2);
+      });
+      seats.setTurn(undefined);
       names.forEach((name, i) => {
         expect(name.left > 0 && name.right < width && name.top > 0, `${players} players, place ${i}: on screen`).toBe(true);
         // At the sides, the turns and the clue history end at 28% of the window's height, and at least at 11rem. Between

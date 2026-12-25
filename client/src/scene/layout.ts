@@ -144,7 +144,10 @@ const WIDE: Record<number, Plan> = {
  */
 function fromAbove(plan: Plan, players: number): Plan {
   const camera = players === 5 ? { y: 6.79, z: 9.1, aim: 0.93 } : { y: 7.67, z: 9.8, aim: 1.72 };
-  return { ...plan, lean: 0.105, camera: { ...plan.camera, ...camera } };
+  // From there the animals at the sides reach further up the picture. The arrow at a name has to fit below the panels.
+  const below = players === 5 ? 3.3 : 3.9;
+  const sides = plan.sides.map((side) => (Math.abs(side.turn) > 0.5 ? { ...side, player: { ...side.player, below } } : side));
+  return { ...plan, sides, lean: 0.105, camera: { ...plan.camera, ...camera } };
 }
 
 /** Seen from higher up, so that the side hands can come further in without covering the far one. */
