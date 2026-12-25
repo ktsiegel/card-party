@@ -1511,6 +1511,10 @@ body {
 #discards.many canvas {
   margin: calc(var(--above) * -1) 0 0 calc(var(--under) * -1);
 }
+/* The next card doesn't cover the exclamation point in its upper right corner. */
+#discards.many .danger {
+  margin-right: var(--under);
+}
 /* All of the newest one's upper part shows, with its ring. It doesn't cover the numbers in the row below. */
 #discards.many .newest:not(.picked, .clued) {
   position: static;

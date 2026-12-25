@@ -29,6 +29,7 @@ import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
+import { makeRain } from './scene/rain.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
@@ -123,6 +124,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
+  const rain = makeRain(scene);
   const rehearse = makeRehearsal(scene, table, seats);
 
   /** The game as it is now, at once. */
@@ -376,6 +378,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       seen.clear();
       blast = false;
       feeling = undefined;
+      rain.stop();
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
     }
     bomb.secret = !!game?.variant.throwItInAHole;
@@ -434,9 +437,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with a sound that they share only once. `long` makes it last twice as long, and the sound comes again. */
+  /**
+   * Makes the animals in some places act, with a sound that they share only once. `long` makes it last twice as long, and the sound comes again.
+   * Once all of them cry, the sky does too, for as long.
+   */
   function act(action: AvatarAction, places: number[], long = false): void {
     for (const place of places) seats.play(place, action, long);
+    if (action === 'sob' && seats.allCry()) rain.pour(bomb.exploded, long);
     const animals = game ? animalsOf(game, connection.view().room) : [];
     for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) {
       if (!sound) continue;
