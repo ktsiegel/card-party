@@ -132,6 +132,7 @@ if (stage) {
   const rain = makeRain(view);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
+  view.effects.add(cards.together);
   const hands = makeHands(view, table, (order) => {
     showPieces();
     const { suitIndex } = deck[order]!;
