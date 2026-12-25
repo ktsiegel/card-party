@@ -12,10 +12,12 @@ export interface Label {
   dispose(): void;
 }
 
+/** For whoever's turn it is. */
+export const GOLD = '#ffd52e';
 const FONT = 100;
 const CAPITALS = 0.72;
-const GOLD = { letters: '#ffd52e', glow: '#ffc21a' };
-const BLUE = { letters: '#7cc4ff', glow: '#2f8dff' };
+const BLUE = '#7cc4ff';
+const [GOLD_GLOW, BLUE_GLOW] = ['#ffc21a', '#2f8dff'];
 
 /**
  * Light lettering with a dark edge, that faces the camera and is never hidden. It has room for `letters` of them, and
@@ -47,7 +49,7 @@ export function makeLabel(letters: number, keepsSize = false): Label {
       context.lineJoin = 'round';
       // The outer ring first. They end where the picture does.
       if (lit && picked) {
-        for (const [color, wide] of [[BLUE.glow, 0.5], ['#0a0d1c', 0.36], [GOLD.glow, 0.32]] as const) {
+        for (const [color, wide] of [[BLUE_GLOW, 0.5], ['#0a0d1c', 0.36], [GOLD_GLOW, 0.32]] as const) {
           context.strokeStyle = color;
           context.lineWidth = FONT * wide;
           context.strokeText(text, ...at);
@@ -56,13 +58,13 @@ export function makeLabel(letters: number, keepsSize = false): Label {
       const glowing = lit !== picked;
       context.lineWidth = FONT * 0.17;
       context.shadowBlur = glowing ? FONT * 0.24 : 0;
-      context.shadowColor = (lit ? GOLD : BLUE).glow;
+      context.shadowColor = lit ? GOLD_GLOW : BLUE_GLOW;
       context.strokeStyle = '#0a0d1c';
       // One glow over another, or it would be too faint to see over the lake.
       for (let i = 0; i < (glowing ? 4 : 1); i++) context.strokeText(text, ...at);
       wide = (Math.min(context.measureText(text).width, at[2]) + context.lineWidth) / (FONT * CAPITALS);
       context.shadowBlur = 0;
-      context.fillStyle = lit ? GOLD.letters : picked ? BLUE.letters : '#fff3dc';
+      context.fillStyle = lit ? GOLD : picked ? BLUE : '#fff3dc';
       context.fillText(text, ...at);
       map.needsUpdate = true;
     },
