@@ -1,8 +1,9 @@
-import { DirectionalLight, Group, HemisphereLight, SpotLight } from 'three/webgpu';
+import { DirectionalLight, Group, HemisphereLight, MathUtils, type PerspectiveCamera, SpotLight, Vector3 } from 'three/webgpu';
 import { LAMPS, standIn } from '../animal-light';
-import type { MakeSetting } from '../setting';
+import type { Viewport } from '../../viewport';
+import type { MakeSetting, Panel } from '../setting';
 import { makeBanks, makeHills } from './banks';
-import { RIVER } from './course';
+import { CLEAR, curveAt, RIVER, wider } from './course';
 import { makeLeaves, makeReeds, makeRocks } from './plants';
 import { makeRaft, whole } from './raft';
 import { makeSky } from './sky';
@@ -23,6 +24,27 @@ function makeDaylight(): SpotLight {
   // Drawn when `update` says so, and not again for the reflection.
   daylight.shadow.autoUpdate = false;
   return daylight;
+}
+
+/** The most that the river grows for the lobby. */
+const WIDEST = 20;
+/** Room beside the lobby's animals, also when the camera drifts. */
+const BESIDE = 0.4;
+
+/** How much wider the river has to be for the lobby's animals, which are pictures in front of it, to lie on the water. */
+function widen(floating: readonly Panel[], { width, height }: Viewport, camera: PerspectiveCamera): number {
+  const reach = floating.flatMap(({ left, right, top, bottom }) =>
+    Array.from({ length: 16 }, (_, i) => {
+      const angle = (i / 8) * Math.PI;
+      const [x, y] = [left + right + (right - left) * Math.cos(angle), top + bottom + (bottom - top) * Math.sin(angle)];
+      const ahead = new Vector3(x / width - 1, 1 - y / height, 0.5).unproject(camera).sub(camera.position);
+      // Nothing above the horizon is on the water.
+      if (ahead.y >= 0) return WIDEST + CLEAR;
+      const { x: across, z } = ahead.multiplyScalar((RIVER - camera.position.y) / ahead.y).add(camera.position);
+      return Math.abs(across - curveAt(z)) + BESIDE;
+    }),
+  );
+  return MathUtils.clamp(Math.max(0, ...reach) - CLEAR, 0, WIDEST);
 }
 
 /** Floating down a gentle river towards the setting sun, on a raft for a table, with everyone in an inner tube. */
@@ -61,7 +83,10 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
       // In the map's own pixels, so that edges stay equally soft.
       daylight.shadow.radius = (quality.shadows / 2048) * 6;
     },
-    arrange: ({ table }) => raft.arrange(table),
+    arrange({ table, viewport, floating = [] }) {
+      raft.arrange(table);
+      wider.value = widen(floating, viewport, camera);
+    },
     sit: tubes.sit,
     update({ seconds }) {
       tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius));
