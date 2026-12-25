@@ -5,7 +5,7 @@ import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards, RAISED } from './cards';
 import { drawArrowMaterial, makeDrawArrow } from './draw-arrow';
-import { makeFlights, type Motion } from './flights';
+import { FLIGHT, makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
 import type { Layout } from './layout';
 import { makePatches } from './patches';
@@ -20,6 +20,8 @@ import { hewnBeam } from './wood';
 export const SPACING = 0.9;
 /** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
 export const WAIT = 250;
+/** When the first card of a new game leaves the pile, and the last one, in milliseconds. They land with the taps in deal.mp3, after its shuffle. */
+export const DEAL = [200, 1400] as const;
 /** Into a hand and out of one, clear of the hands and of each other. */
 const DRAWN: Motion = {
   lift: 2.2,
@@ -42,10 +44,11 @@ export interface Hands {
    * Shows the hands of a game as they are now, or none. Nothing gets a place until the table is laid for as many
    * players. `cards` are the ones that `makeTablePieces` has too, and are never disposed of here.
    *
-   * What has changed since the last time in the same game moves there. Everything is in place at once in a new game or
-   * after coming back to one, when the layout changes, and with reduced motion.
+   * What has changed since the last time in the same game moves there. Everything is in place at once after coming back
+   * to a game, when the layout changes, and with reduced motion. With `deal`, a new game's cards come from the pile one
+   * by one, round the table, also while its layout is still changing.
    */
-  show(now?: { game: Game; cards: Cards }): void;
+  show(now?: { game: Game; cards: Cards }, deal?: boolean): void;
   /** The cards that have left a hand and are still in the air, for `show` of the table's pieces. */
   readonly leaving: ReadonlyMap<number, Mesh>;
   /**
@@ -131,6 +134,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   const leaving = new Map<number, Mesh>();
   /** Those in `leaving` that wait over a stack, or are on their way there. */
   const wrong = new Set<number>();
+  /** When each card that was dealt leaves the pile, by the clock, and its place there. Empty once all must be in place. */
+  const dealt = new Map<number, { start: number; number: number }>();
   /** Held somewhere else, see `carry`. */
   let carried: number | undefined;
   let cards: Cards | undefined;
@@ -156,6 +161,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     held.clear();
     leaving.clear();
     wrong.clear();
+    dealt.clear();
     carried = empathized = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
@@ -177,9 +183,30 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     group.add(...rails);
   }
 
+  /** Puts a card face down on the pile, in line with its holder's hand. */
+  function putOnPile(card: Mesh, number: number, yours: boolean): void {
+    const turned = yours ? new Matrix4().makeRotationY(Math.PI) : new Matrix4().makeRotationX(Math.PI);
+    onPile(table.layout, number).multiply(turned).decompose(card.position, card.quaternion, card.scale);
+  }
+
+  /** One card for everyone, then the next. */
+  function deal({ state, variant }: Game): void {
+    const orders = state.hands.flatMap((hand, player) => hand.map((order, index) => ({ order, at: index * state.hands.length + player })));
+    const [now, total] = [performance.now(), getTotalCardsInDeck(variant)];
+    orders.sort((a, b) => a.at - b.at).forEach(({ order }, i) => {
+      dealt.set(order, { start: now + DEAL[0] + ((DEAL[1] - DEAL[0]) * i) / (orders.length - 1), number: total - i });
+    });
+  }
+
+  /** Whether some card is still being dealt. */
+  const dealing = (): boolean => [...dealt.values()].some(({ start }) => performance.now() < start + FLIGHT);
+
   /** Puts the rails in place, and sends the cards in hands to theirs. */
   function settle({ state, seat: you, watching, shown, variant, metadata }: Game, drawn?: ReadonlySet<number>): void {
     if (table.layout.hands.length !== state.hands.length) return;
+    /** While cards are dealt, those that were in place move with the table at once. */
+    const moved = layout !== undefined && layout !== table.layout;
+    const now = performance.now();
     layout = table.layout;
     shadows.count = rails.length * 2;
     const length = getCardsPerHand(metadata.options) * SPACING;
@@ -195,7 +222,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       shadows.setMatrixAt(seat * 2 + 1, patch(0, 0.128, 0.01, length * 1.3, 0.13));
       hand.forEach((order, index) => {
         const place = cardPlace(table.layout, seat, index, hand.length, order, !seat && !watching);
-        flights.send(held.get(order)!, place, drawn?.has(order) ? { ...DRAWN, wait: WAIT } : DRAWN);
+        const card = held.get(order)!;
+        const { start = -Infinity, number = 0 } = dealt.get(order) ?? {};
+        if (now < start) putOnPile(card, number, !seat && !watching);
+        else if (moved && now >= start + FLIGHT) {
+          flights.stop(card);
+          return void place.decompose(card.position, card.quaternion, card.scale);
+        }
+        flights.send(card, place, { ...DRAWN, wait: drawn?.has(order) && !dealt.has(order) ? WAIT : Math.max(0, start - now) });
       });
     });
     shadows.instanceMatrix.needsUpdate = true;
@@ -210,6 +244,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
 
   /** Moves the cards on, or puts them all in place. */
   function move(finish: boolean): void {
+    if (finish) dealt.clear();
     if (!flights.update(finish) || !game || !layout) return;
     const { state, seat: you, watching, shown, variant } = game;
     lights.count = 0;
@@ -288,13 +323,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     picture = viewport;
     const moved = game && table.layout !== layout;
     if (moved) settle(game!);
-    move(still || !!moved);
+    move(still || (!!moved && !dealing()));
   });
   const raycaster = new Raycaster();
   raycaster.layers.enable(UNREFLECTED);
 
   return {
-    show(now) {
+    show(now, fresh) {
       const next = now?.game;
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
       const another = next?.metadata !== game?.metadata;
@@ -328,17 +363,16 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         if (held.has(order)) continue;
         // `shown` never has your own, but nothing here should depend on that.
         const card = now.cards.make(yours.has(order) ? undefined : shown[order]);
-        // It starts face down on the pile, in line with its holder's hand.
-        const turned = yours.has(order) ? new Matrix4().makeRotationY(Math.PI) : new Matrix4().makeRotationX(Math.PI);
-        onPile(table.layout, getTotalCardsInDeck(variant) - order).multiply(turned).decompose(card.position, card.quaternion, card.scale);
+        putOnPile(card, getTotalCardsInDeck(variant) - order, yours.has(order));
         held.set(order, card);
         drawn.add(order);
         group.add(card);
       }
       cards = now.cards;
       showFaces();
+      if (another && fresh) deal(next);
       settle(next, drawn);
-      if (another) move(true);
+      if (another && !fresh) move(true);
     },
     leaving,
     get moving() {
@@ -352,6 +386,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       const card = held.get(order);
       if (!card || !game) return;
       flights.stop(card);
+      dealt.delete(order);
       carried = place && order;
       if (place) place.decompose(card.position, card.quaternion, card.scale);
       else settle(game);
