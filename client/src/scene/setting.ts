@@ -59,6 +59,8 @@ export interface Setting {
   bursts: readonly number[];
   /** How far off they may burst at most, so that nothing stands before them. */
   farthest: number;
+  /** The ground ends before them, so they may also burst below the horizon. */
+  valley?: true;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**

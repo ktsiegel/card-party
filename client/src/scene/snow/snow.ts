@@ -56,8 +56,9 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     darkWood: timber(boards, 0.5),
     table: table.parts,
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
-    bursts: [0.4, 0.6, 0.47, 0.54],
+    bursts: [0.5, 0.56, 0.47, 0.59],
     farthest: 60,
+    valley: true,
     snowballs: true,
     setQuality(quality) {
       table.setQuality(quality);

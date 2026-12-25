@@ -1,9 +1,10 @@
-import { PerspectiveCamera, QuadMesh, SpotLight, type WebGPURenderer } from 'three/webgpu';
+import { Box3, PerspectiveCamera, QuadMesh, SpotLight, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
 import { LIFT, landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
 import { makeSnow } from './snow';
+import { makeSnowman } from './snowman';
 
 test('every ski run goes down into the valley, along the ground', () => {
   for (const { points } of RUNS) {
@@ -42,4 +43,25 @@ test("the lamp's shadow is redrawn when it is asked for, even at the lowest qual
     setting.update({ seconds: 20 } as Frame, shadows);
     expect(lamp.shadow.needsUpdate).toBe(shadows);
   }
+});
+
+test('the snowman is wholly in the picture, or not at all', () => {
+  const { mesh, arrange } = makeSnowman();
+  const seen = new Set<string>();
+  for (let aspect = 0.5; aspect < 2.6; aspect += 0.1) {
+    const camera = new PerspectiveCamera(50, aspect);
+    camera.position.set(0, 8, 9.5);
+    camera.lookAt(0, 0, -2);
+    camera.updateMatrixWorld();
+    arrange(camera);
+    if (!mesh.visible) {
+      seen.add('hidden');
+      continue;
+    }
+    mesh.updateMatrixWorld();
+    const { min } = new Box3().setFromObject(mesh, true);
+    expect(new Vector3(min.x, 1, mesh.position.z).project(camera).x).toBeGreaterThan(-1);
+    seen.add('shown');
+  }
+  expect(seen.size).toBe(2);
 });
