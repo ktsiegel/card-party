@@ -6,7 +6,7 @@ import { knownOf } from '../clue-marks';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
-import { type Cards, makeCards } from './cards';
+import { CARD, type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
 import { cardPlace, makeHands, type Seen, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
@@ -93,7 +93,9 @@ test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, your newest card 
     // Clockwise, so whoever plays after you is on your left.
     const place = table.layout.hands[{ 1: 0, 2: 1, 0: 2 }[player]!]!;
     const middle = hands.find(hand[2]!)!.position;
-    expect(Math.hypot(middle.x - place.x, middle.z - place.z)).toBeLessThan(0.05);
+    // On a computer it leans back a little.
+    const back = (table.layout.card * CARD.height * Math.sin(table.layout.lean)) / 2;
+    expect(Math.hypot(middle.x + Math.sin(place.turn) * back - place.x, middle.z + Math.cos(place.turn) * back - place.z)).toBeLessThan(0.05);
   });
 });
 
@@ -448,7 +450,8 @@ test('waits for a table with as many players', () => {
   frame(1280, 800);
   const { x, z } = table.layout.hands[0]!;
   const { position } = hands.find(game().state.hands[YOU]![2]!)!;
-  expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
+  const back = (table.layout.card * CARD.height * Math.sin(table.layout.lean)) / 2;
+  expect(Math.hypot(position.x - x, position.z + back - z)).toBeLessThan(0.05);
 });
 
 /** That every card is where it belongs, and none is left over. */

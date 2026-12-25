@@ -6,6 +6,7 @@ import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import type { Seen } from './scene/hands.ts';
 import { discardWidth } from './scene/table-view.ts';
+import { onViewingAngle } from './viewing-angle.ts';
 import { suitLook, suitOfColor } from './suits.ts';
 
 /** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
@@ -47,6 +48,9 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     if (shown) fitDiscards(discards, shown);
   };
   addEventListener('resize', fit);
+  onViewingAngle(() => {
+    if (shown) showDiscards(discards, shown, coming);
+  });
   // On phones, their room depends on the panel for giving a clue.
   const sizes = new ResizeObserver(fit);
   for (const element of [discards, discards.parentElement!]) sizes.observe(element);
