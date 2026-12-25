@@ -14,6 +14,22 @@ const TOO_SOON = 200;
 /** How far from the middle of a card a finger can miss it, in CSS pixels. Makes small cards 44 pixels wide. */
 const REACH = 22;
 
+/** What dragging a card needs to know, and does. See card-drag.ts. */
+export interface CardMoves {
+  /** Your card at a point of the page, while you can play or discard. A finger can miss it a little. */
+  at(x: number, y: number, touch: boolean): CardOrder | undefined;
+  /** You can still play or discard this card. */
+  can(order: CardOrder): boolean;
+  /** A move is on its way to the server. */
+  readonly sending: boolean;
+  /** Why you can't discard, or nothing if you can. */
+  readonly refusal: string;
+  /** Closes the popover. */
+  close(): void;
+  /** Sends the move. Returns whether it went out. */
+  send(type: 'play' | 'discard', order: CardOrder): boolean;
+}
+
 /**
  * On your turn, offers to play or discard the card that you hover, tap or focus. Each turn sends one move at most.
  *
@@ -27,7 +43,7 @@ export function showCardActions(
   canvas: HTMLCanvasElement,
   keys: HTMLElement,
   menu: HTMLElement,
-): void {
+): CardMoves {
   const [play, discard] = menu.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
   const reason = discard.querySelector('small')!;
   const note = menu.querySelector('p')!;
@@ -190,11 +206,14 @@ export function showCardActions(
 
   function press(type: 'play' | 'discard'): void {
     if (!open || chosen === undefined || performance.now() - openedAt < TOO_SOON) return;
+    send(type, chosen);
+  }
+  function send(type: 'play' | 'discard', order: CardOrder): boolean {
     const { latest } = connection.view();
-    if (connection.send({ type: 'move', game: game!.number, action: { type, order: chosen } })) {
-      sent = { latest };
-      update();
-    }
+    if (!connection.send({ type: 'move', game: game!.number, action: { type, order } })) return false;
+    sent = { latest };
+    update();
+    return true;
   }
   play.addEventListener('click', () => press('play'));
   discard.addEventListener('click', () => discard.getAttribute('aria-disabled') === 'true' || press('discard'));
@@ -238,4 +257,20 @@ export function showCardActions(
     }
     picture = viewport;
   });
+
+  return {
+    at: (x, y, touch) => (open ? cardAt(x, y, touch ? REACH : 0) : undefined),
+    can: (order) => open && yours().includes(order),
+    get sending() {
+      return !!sent;
+    },
+    get refusal() {
+      return reason.textContent;
+    },
+    close() {
+      untouched = false;
+      choose(undefined);
+    },
+    send,
+  };
 }

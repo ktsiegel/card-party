@@ -46,6 +46,7 @@ vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unkn
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
+vi.mock('./card-drag.ts', () => ({ showCardDrag() {} }));
 vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed) }));
 vi.mock('./ending.ts', async (original) => ({
   ...(await original<object>()),
