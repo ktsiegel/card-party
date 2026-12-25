@@ -193,7 +193,7 @@ test('on a narrow screen, there is room for something above the lake', () => {
 test('the far edge of the table comes where the lobby needs it, in windows of any shape', () => {
   for (const [width, height, edge] of [[1440, 900, 566], [1024, 768, 470], [768, 1024, 520], [390, 844, 250], [320, 568, 216], [852, 393, 170], [667, 320, 165]] as const) {
     const { camera, table, frame } = start(width, height);
-    table.show(4, { sky: 4.2, edge });
+    table.show(4, { sky: 4.2, floating: [{ left: 0, right: 90, top: edge - 30, bottom: edge }] });
     frame(0, true);
     const { y: at } = new Vector3(0, TABLE_TOP, -table.layout.table.z).project(camera);
     expect(((1 - at) / 2) * height, `${width} by ${height}`).toBeCloseTo(edge);
