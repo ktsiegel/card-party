@@ -22,6 +22,7 @@ class FakeElement {
   value = '';
   readonly dataset: Record<string, string> = {};
   offsetHeight = 90;
+  readonly parentElement = { offsetHeight: 150 };
   readonly style = { minHeight: '', setProperty() {} };
   readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
@@ -367,6 +368,15 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
   mouse('click', canvas, 'touch');
   mouse('click', summary, 'touch');
   expect([inSight(), panel.open]).toEqual([all, false]);
+});
+
+test('the clues of one card take the room of the turns where those give way', () => {
+  const { mouse, canvas, pointer, panel, turns } = open();
+  say(start(moves.slice(0, 43).flat()));
+  turns.offsetHeight = 0;
+  pointer.at.mockReturnValueOnce(3);
+  mouse('pointermove', canvas);
+  expect(panel.style.minHeight).toBe('150px');
 });
 
 test('a clue in the list of a card points to all its cards, without losing the card', () => {

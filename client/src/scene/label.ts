@@ -12,6 +12,8 @@ export interface Label {
   dispose(): void;
 }
 
+/** For whoever's turn it is. */
+export const GOLD = '#ffd52e';
 const FONT = 100;
 const CAPITALS = 0.72;
 
@@ -50,7 +52,7 @@ export function makeLabel(letters: number, keepsSize = false): Label {
       for (let i = 0; i < (lit ? 4 : 1); i++) context.strokeText(text, ...at);
       wide = (Math.min(context.measureText(text).width, at[2]) + context.lineWidth) / (FONT * CAPITALS);
       context.shadowBlur = 0;
-      context.fillStyle = lit ? '#ffd52e' : '#fff3dc';
+      context.fillStyle = lit ? GOLD : '#fff3dc';
       context.fillText(text, ...at);
       map.needsUpdate = true;
     },

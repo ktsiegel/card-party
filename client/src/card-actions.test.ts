@@ -2,7 +2,7 @@ import { gameEventSchema, variantRulesSchema } from '@hanabi-live/game';
 import { Group, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
-import { showCardActions } from './card-actions.ts';
+import { type CardMoves, showCardActions } from './card-actions.ts';
 import { connect } from './connection.ts';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from './connection.game.json';
@@ -93,6 +93,7 @@ let camera: PerspectiveCamera;
 /** What style.css keeps free below the popover. */
 let spare: number;
 let connection: ReturnType<typeof connect>;
+let moves: CardMoves;
 
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
@@ -184,7 +185,7 @@ beforeEach(() => {
   };
   connection = connect('wss://hanabi.test/socket');
   // Before the hands know about a new game, as the order of the listeners must not matter.
-  showCardActions(connection, view, hands, canvas as never, keys as never, menu as never);
+  moves = showCardActions(connection, view, hands, canvas as never, keys as never, menu as never);
   let cards: Cards | undefined;
   connection.subscribe(() => {
     const { game } = connection.view();
@@ -451,4 +452,25 @@ test('the keyboard: a button for each card, which leads to Play and back', () =>
   expect(shown()).toBe('Your card 3');
   new FakeElement().focus();
   expect(shown()).toBeUndefined();
+});
+
+test('dragging a card goes by the same rules as the popover', () => {
+  open(6); // Not your turn.
+  const at = (touch = false) => moves.at(middle(1).x, middle(1).y, touch);
+  const order = hand()[1]!;
+  expect([at(), moves.can(order)]).toEqual([undefined, false]);
+  open(4);
+  expect([at(), moves.can(order), moves.refusal]).toEqual([order, true, 'Clues are full']);
+  open(7);
+  expect([at(true), moves.can(hand()[1]!), moves.refusal]).toEqual([hand()[1], true, '']);
+  tap(middle(1));
+  moves.close();
+  expect(shown()).toBeUndefined();
+  expect(moves.can(connection.view().game!.state.hands[0]![0]!)).toBe(false);
+
+  const chosen = hand()[1]!;
+  expect(moves.send('play', chosen)).toBe(true);
+  expect([sent, moves.sending, moves.can(chosen)]).toEqual([[sentMove('play', chosen)], true, false]);
+  say({ type: 'error', code: 'illegalMove' });
+  expect([moves.sending, moves.can(chosen)]).toEqual([false, true]);
 });

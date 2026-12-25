@@ -1472,7 +1472,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: end;
-  gap: 0.3rem;
+  gap: var(--gap);
+  --gap: 0.3rem;
   /* That of the closed turns, with the gap. */
   --heading: 2.45rem;
 }
@@ -1681,18 +1682,29 @@ body:has(#watching.you:not([hidden])) #leave {
   stroke-width: 9;
   paint-order: stroke;
 }
+/* Where the turns are below the clues, the two share the room, so that they cover no names. */
+@media (max-width: 1239px), (max-height: 500px) {
+  #clues[open]:not(:has(.one)):has(+ #turns[open]),
+  #clues[open]:not(:has(.one)) + #turns[open] {
+    max-height: calc((var(--side) - var(--gap)) / 2);
+  }
+  /* The clues of one card need more. Only the heading of the turns stays meanwhile. */
+  #clues:has(.one) + #turns[open] {
+    max-height: calc(var(--heading) - var(--gap));
+  }
+}
 /* Large windows have room for the turns beside the clues, which are nearer the middle. */
-@media (min-width: 1400px) and (min-height: 501px) {
+@media (min-width: 1240px) and (min-height: 501px) {
   #panels {
     /* Giving a clue wraps before the two lists get too narrow. */
-    grid-template-columns: minmax(26rem, 1fr) minmax(0, auto) minmax(26rem, 1fr);
+    grid-template-columns: minmax(21rem, 1fr) minmax(0, auto) minmax(21rem, 1fr);
   }
   #history {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 18.5rem));
     justify-content: end;
     align-items: start;
-    gap: 0.5rem;
+    --gap: 0.5rem;
     /* Nothing is below the clues. */
     --heading: 0rem;
   }
@@ -1728,7 +1740,7 @@ body:has(#watching.you:not([hidden])) #leave {
     font-size: 0.875rem;
   }
   #history {
-    gap: 0.15rem;
+    --gap: 0.15rem;
     --heading: 1.95rem;
   }
   #history > details > summary {
@@ -1889,10 +1901,6 @@ body:has(#watching.you:not([hidden])) #leave {
   #panels:not(.low, :has(#giving details[open]:not([hidden]))) {
     --side: calc(max(6.5rem, 43dvh - 13rem) + 9.5rem);
   }
-  #panels:not(.low, :has(#giving details[open]:not([hidden]))) #clues[open]:not(:has(.one)):has(+ #turns[open]),
-  #panels:not(.low, :has(#giving details[open]:not([hidden]))) #clues[open] + #turns[open] {
-    max-height: calc(var(--side) / 2);
-  }
   #discards {
     max-width: 100%;
   }
@@ -2024,6 +2032,22 @@ body:has(#watching.you:not([hidden])) #leave {
 #card-actions small {
   display: block;
   font-size: 0.6875rem;
+}
+/* While you drag a card, on the panel's own edge. card-drag.ts sets these. */
+#discards.drop {
+  border-color: transparent;
+  outline: 2px dashed #ffcf87;
+  outline-offset: -1px;
+}
+#discards.refused {
+  outline-color: rgb(244 234 216 / 0.35);
+}
+#discards.over:not(.refused) {
+  background: rgb(255 207 135 / 0.25);
+}
+/* The card is in the picture, so it shows through them. */
+#discards.over > * {
+  opacity: 0.25;
 }
 #corner button {
   height: 2.75rem;
