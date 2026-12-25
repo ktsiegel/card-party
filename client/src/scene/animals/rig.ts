@@ -6,7 +6,7 @@ import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint }
 import { type HatFit, makeHat } from './hats';
 import { felt } from './material';
 import type { Action, Manner } from './moves';
-import { makeShirt } from './shirts';
+import { makeShirt, tuck } from './shirts';
 
 const { smoothstep } = MathUtils;
 const UP = new Vector3(0, 1, 0);
@@ -230,7 +230,8 @@ export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: f
   function sew({ hat, shirt }: Outfit): BufferGeometry {
     const sewn = shirt && makeShirt(shirt, clay.body, arm.parts[0]!);
     return mergeGeometries([
-      ...bare,
+      sewn ? tuck(bare[0]!) : bare[0]!,
+      ...bare.slice(1),
       ...(sewn ? [...sewn.trunk.map((part) => tieBody(part)), ...tieArms(sewn.sleeve)] : own.neck),
       ...(hat ? makeHat(hat, clay.head, fit).map(tieHead) : own.tuft),
     ]);

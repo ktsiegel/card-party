@@ -1,6 +1,6 @@
 // The shirts that the animals can wear. Each is made on an animal's own body, just outside it.
 
-import { BufferAttribute, type BufferGeometry, MathUtils, PlaneGeometry, RingGeometry } from 'three/webgpu';
+import { BufferAttribute, type BufferGeometry, MathUtils, PlaneGeometry, RingGeometry, Vector3 } from 'three/webgpu';
 import type { Shirt } from '../../messages';
 import { ball, both, Clay, limb, type Lump, type Paint, paint, repaint, reshape, type Spot, starry } from './clay';
 
@@ -57,11 +57,17 @@ function tailor(body: Clay, arm: BufferGeometry): Tailor {
       const index = [...arm.getIndex()!.array];
       sleeve.setIndex(new BufferAttribute(new Uint16Array(index.slice(0, (last + 1) * (corners - 1) * 6)), 1));
       const position = arm.getAttribute('position');
-      reshape(paint(sleeve, coat), (point, normal, i) => {
+      // Away from the arm's middle, because its normals turn towards the body's near the shoulder.
+      const middles = Array.from({ length: rings + 1 }, (_, ring) => {
+        const middle = new Vector3();
+        for (let i = 0; i < corners - 1; i++) middle.add(new Vector3().fromBufferAttribute(position, ring * corners + i));
+        return middle.divideScalar(corners - 1);
+      });
+      reshape(paint(sleeve, coat), (point, _, i) => {
         const ring = Math.floor(i / corners);
         // The ring after the last goes in under the cuff.
         if (ring === last + 1) point.fromBufferAttribute(position, i - corners);
-        else point.addScaledVector(normal, THICK * (ring >= last - 1 ? 1.15 : 0.95));
+        else point.addScaledVector(point.clone().sub(middles[ring]!).normalize(), THICK * (ring >= last - 1 ? 1.15 : 0.95));
       });
       return repaint(sleeve, (_, __, i) => [cuff.color, Math.floor(i / corners) < last - 1 ? -4 : 1]);
     },
@@ -195,6 +201,13 @@ const SHIRTS: Record<Shirt, (tailor: Tailor) => Sewn> = {
 
 /** Moves a part out of the cloth, so that it lies over another. */
 const lift = (part: BufferGeometry, by: number): BufferGeometry => reshape(part, (point, normal) => void point.addScaledVector(normal, by));
+
+/** Draws the trunk in where a shirt covers it, so that it doesn't come through the cloth when the animal bends. */
+export const tuck = (trunk: BufferGeometry): BufferGeometry =>
+  reshape(trunk.clone(), (point, normal) => {
+    const under = MathUtils.smoothstep(point.y, HEM + 0.03, HEM + 0.12) * (1 - MathUtils.smoothstep(point.y, COLLAR - 0.12, COLLAR - 0.03));
+    point.addScaledVector(normal, -0.07 * under);
+  });
 
 /** `arm` is the bare arm at +x. */
 export function makeShirt(shirt: Shirt, body: Clay, arm: BufferGeometry): Sewn {
