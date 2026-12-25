@@ -23,6 +23,8 @@ export const HATS: Record<Hat, string> = {
   fireworks: 'Fireworks',
   skiGoggles: 'Goggles',
   sunglasses: 'Shades',
+  heartGlasses: 'Hearts',
+  aviators: 'Aviators',
   propeller: 'Propeller',
   duck: 'Duck',
 };

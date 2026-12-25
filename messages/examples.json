@@ -31,6 +31,8 @@
     {"type": "chooseHat", "hat": "fireworks"},
     {"type": "chooseHat", "hat": "skiGoggles"},
     {"type": "chooseHat", "hat": "sunglasses"},
+    {"type": "chooseHat", "hat": "heartGlasses"},
+    {"type": "chooseHat", "hat": "aviators"},
     {"type": "chooseHat", "hat": "propeller"},
     {"type": "chooseHat", "hat": "duck"},
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},

@@ -1,6 +1,6 @@
 // The hats that the animals can wear, all made for the same round head and then fitted to each animal's own.
 
-import { type BufferGeometry, Euler, LatheGeometry, MathUtils, Matrix4, Quaternion, SphereGeometry, TorusGeometry, Vector2, Vector3 } from 'three/webgpu';
+import { type BufferGeometry, Color, Euler, LatheGeometry, MathUtils, Matrix4, Quaternion, SphereGeometry, SplineCurve, TorusGeometry, Vector2, Vector3 } from 'three/webgpu';
 import type { Hat } from '../../messages';
 import { both, type Clay, limb, type Paint, paint, type Point, repaint, reshape, starry } from './clay';
 
@@ -14,10 +14,16 @@ export interface HatFit {
   up?: number;
   /** How far it is tipped to the front, in radians. */
   tip?: number;
+  /** How thick the wool on its head is, for what goes round it. */
+  wool?: number;
+  /** How far above the middle of its eyes glasses sit. */
+  glasses?: number;
 }
 
 /** The height of the head's surface at a place. */
 type Rest = (x: number, z: number) => number;
+/** How far out it is at a height, `around` from the front. */
+type Girth = (around: number, y: number) => number;
 
 const FRONT = new Vector3(0, 0, 1);
 const { smoothstep } = MathUtils;
@@ -113,10 +119,10 @@ const seam = (coat: Paint, around: number, high: number): BufferGeometry =>
   }), [0.016, 0.016]);
 
 /** A ribbon tied in a bow round the origin, which faces +z. Its loops are `wide`, and its tails hang `long`. */
-const ribbon = (coat: Paint, wide: number, long: number): BufferGeometry[] => [
+const ribbons = (coat: Paint, wide: number, long: number, dark = `#${new Color(coat.color).multiplyScalar(0.62).getHexString()}`): BufferGeometry[] => [
   ...[1, -1].flatMap((side) => [
     // Pulled into folds at the knot, and full at the other end.
-    smooth(reshape(paint(new SphereGeometry(1, 40, 26), coat), (point) => {
+    smooth(reshape(repaint(paint(new SphereGeometry(1, 40, 26), coat), (point) => [dark, 0.9 - (point.x + 1) * 1.15 - 0.45 * Math.cos(Math.atan2(point.y, point.z) * 9)]), (point) => {
       const out = (point.x + 1) / 2;
       const folds = 1 + 0.09 * (1 - out) * Math.cos(Math.atan2(point.y, point.z) * 9);
       const full = (0.3 + 0.7 * out) * folds;
@@ -124,7 +130,7 @@ const ribbon = (coat: Paint, wide: number, long: number): BufferGeometry[] => [
     })),
     limb(coat, [[0, 0, -0.03], [side * wide * 0.3, -long * 0.45, 0.02], [side * wide * 0.52, -long, -0.02]], [wide * 0.1, wide * 0.2, wide * 0.24], 0.35),
   ]),
-  bead(coat, [0, 0.02 * wide, wide * 0.06], [wide * 0.19, wide * 0.24, wide * 0.24], 16),
+  bead({ ...coat, color: dark }, [0, 0.02 * wide, wide * 0.06], [wide * 0.19, wide * 0.24, wide * 0.24], 16),
 ];
 
 /** From one side of the head over its top to the other, `z` in front of the middle. */
@@ -135,7 +141,7 @@ const headband = (coat: Paint, rest: Rest, z: number, thick: number): BufferGeom
   }), [thick, thick]);
 
 /** Each has its edge at about y = 0, where the head is 1 from the middle, and faces +z. */
-const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]> = {
+const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth) => BufferGeometry[]> = {
   party() {
     const [blush, cream, mint] = ['#f2a3ab', '#fff3de', '#8fcfbd'];
     const out = (y: number): number => 0.9 * (1 - (y + 0.08) / 1.98) + 0.02;
@@ -143,13 +149,13 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
       const y = i * 0.16 - 0.08;
       return [out(y), y];
     }), 60);
-    const frill = turned({ color: cream }, [[0.84, 0.02], [1.02, -0.05], [1.17, 0], [1.18, 0.05], [1.02, 0.14], [0.8, 0.2]], 96);
+    const frill = turned({ color: '#c3e4d6' }, [[0.84, 0.02], [1.02, -0.05], [1.17, 0], [1.18, 0.05], [1.02, 0.14], [0.8, 0.2]], 96);
     return [
       repaint(cone, ({ x, y, z }) => [cream, Math.sin(Math.atan2(x, z) * 5 + y * 3) * 4 - 1.2]),
       smooth(reshape(frill, (point) => {
-        point.y += 0.075 * smoothstep(Math.hypot(point.x, point.z), 0.95, 1.15) * Math.sin(Math.atan2(point.x, point.z) * 14);
+        point.y += 0.11 * smoothstep(Math.hypot(point.x, point.z), 0.95, 1.15) * Math.sin(Math.atan2(point.x, point.z) * 14);
       })),
-      band({ color: mint }, 0.2, out(0.2) + 0.01, 0.05),
+      band({ color: mint }, 0.2, out(0.2) + 0.01, 0.075),
       pom({ color: mint, roughness: 1 }, [0, 1.88, 0], 0.3),
     ];
   },
@@ -161,8 +167,7 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
       turned(silk, [[0.96, 0], [0.91, 0.3], [0.89, 0.65], [0.92, 1], [1, 1.27], [1.01, 1.33], [0.98, 1.385], [0.92, 1.41], [0.75, 1.42], [0, 1.4]], 48),
       turned(ribbon, [[0.94, 0.05], [0.985, 0.07], [0.965, 0.37], [0.9, 0.4]], 48),
       // Tied at the side.
-      ...[1, -1].map((side) => pinned(limb(ribbon, [[0, 0, 0.02], [side * 0.14, 0.05, 0.07], [side * 0.3, 0.04, 0]], [0.05, 0.11, 0.15], 0.5), 0.97, 0.22, 0.75)),
-      pinned(bead(ribbon, [0, 0, 0.05], [0.07, 0.09, 0.06]), 0.97, 0.22, 0.75),
+      ...ribbons({ color: '#f6e6cc', roughness: 0.5 }, 0.36, 0.27, '#d9bd96').map((part) => pinned(part, 1.08, 0.24, 0.75)),
     ];
   },
   crown() {
@@ -171,70 +176,73 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
     const [points, low, high] = [6, 0.36, 0.95];
     /** From 0 in the dips to 1 at the points, both rounded. */
     const peak = (around: number): number => (0.5 + 0.5 * Math.cos(around * points)) ** 1.6;
+    /** Lower at the back, where the points would crowd those in front. */
+    const height = (around: number): number => high * (0.89 + 0.11 * Math.cos(around));
     const wall = turned(gold, [[0.94, -0.1], [1.03, -0.1], [1.05, 0.1], [1.05, 0.25], [1.07, 0.5], [1.09, 0.75], [1.11, 0.98], [1.08, 1], [1.04, 0.98], [1, 0.5], [0.96, 0.1]], points * 14);
     const jewels = ['#d9596e', '#6aa9d9', '#6dbb98'];
     return [
       // A velvet cushion inside.
       dome({ color: '#a8445a', roughness: 1 }, 0.55, 36).scale(0.93, 1, 0.93),
       smooth(reshape(wall, (point) => {
-        if (point.y > 0.1) point.y = 0.1 + ((point.y - 0.1) / 0.9) * (low + (high - low) * peak(Math.atan2(point.x, point.z)) - 0.1);
+        if (point.y > 0.1) point.y = 0.1 + ((point.y - 0.1) / 0.9) * (low + (height(Math.atan2(point.x, point.z)) - low) * peak(Math.atan2(point.x, point.z)) - 0.1);
       })),
       band(gold, -0.06, 1.04, 0.075),
       band(gold, 0.27, 1.05, 0.035),
       ...Array.from({ length: points }, (_, i) => {
         const around = (i / points) * Math.PI * 2;
         return [
-          pinned(bead(pearl, [0, 0, 0], [0.095, 0.095, 0.095], 12), 1.09, high + 0.05, around),
-          pinned(bead({ color: jewels[i % 3]!, roughness: 0.12, glow: 0.12 }, [0, 0, 0], [0.1, 0.105, 0.07], 12), 1.05, 0.105, around),
-          pinned(bead(pearl, [0, 0, 0], [0.045, 0.045, 0.04], 8), 1.06, 0.105, around + Math.PI / points),
+          pinned(bead(pearl, [0, 0, 0], [0.095, 0.095, 0.095], 12), 1.09, height(around) + 0.05, around),
+          pinned(bead({ color: jewels[i % 3]!, roughness: 0.12, glow: 0.12 }, [0, 0, 0], [0.135, 0.14, 0.085], 14), 1.05, 0.105, around),
+          pinned(bead(pearl, [0, 0, 0], [0.06, 0.06, 0.05], 10), 1.06, 0.105, around + Math.PI / points),
         ];
       }).flat(),
     ];
   },
   cowboy() {
-    const felt: Paint = { color: '#b98252', roughness: 0.95 };
-    const top = turned(felt, [[1, 0], [0.98, 0.25], [0.94, 0.5], [0.87, 0.76], [0.78, 0.94], [0.65, 1.05], [0.48, 1.1], [0.3, 1.12], [0.15, 1.13], [0, 1.13]], 56);
+    const felt: Paint = { color: '#a87d58', roughness: 0.95 };
+    const top = turned(felt, new SplineCurve([[1, 0], [0.98, 0.25], [0.94, 0.5], [0.87, 0.76], [0.78, 0.94], [0.65, 1.05], [0.48, 1.1], [0.3, 1.12], [0.15, 1.13], [0, 1.13]].map(([x, y]) => new Vector2(x, y))).getPoints(32).map(({ x, y }) => [x, y]), 72);
     return [
       brim(felt, 1.8, 0.055, ({ x, z }) => 0.5 * smoothstep(Math.abs(x), 0.8, 1.9) ** 1.3 - 0.16 * smoothstep(Math.abs(z), 0.85, 1.8)),
       smooth(reshape(top, (point) => {
         // Creased along the middle, and pinched in front.
-        const up = smoothstep(point.y, 0.55, 1.05);
-        point.y -= up * (0.27 * Math.exp(-((point.x / 0.27) ** 2)) + 0.08 * point.z);
+        const up = smoothstep(point.y, 0.3, 1.1);
+        point.y -= up * (0.22 * Math.exp(-((point.x / 0.33) ** 2)) + 0.06 * point.z);
         point.x *= 1 - up * 0.25 * smoothstep(point.z, -0.1, 0.8);
       })),
-      turned({ color: '#6d4632', roughness: 0.6 }, [[1, 0.03], [1.045, 0.05], [1.03, 0.22], [0.97, 0.25]], 48),
+      turned({ color: '#5f4034', roughness: 0.6 }, [[1, 0.03], [1.045, 0.05], [1.03, 0.22], [0.97, 0.25]], 48),
       pinned(star({ color: '#f3cc6b', roughness: 0.25 }, 0.18), 1.05, 0.15, 0),
     ];
   },
   santa() {
     const fluff: Paint = { color: '#fffaf0', roughness: 1 };
     // Its tip hangs over to one side.
-    const sock = limb({ color: '#cf4a4f', roughness: 0.95 }, [[0, -0.6, 0], [0, 0.1, 0], [0.04, 0.55, -0.04], [0.22, 0.98, -0.08], [0.62, 1.12, -0.06], [0.98, 0.86, 0], [1.14, 0.48, 0.04]], [0.94, 1, 0.86, 0.62, 0.42, 0.28, 0.16]);
+    const sock = limb({ color: '#c4504f', roughness: 0.95 }, [[0, -0.6, 0], [0, 0.1, 0], [0.04, 0.55, -0.04], [0.22, 0.98, -0.08], [0.62, 1.12, -0.06], [1.02, 0.84, 0.04], [1.24, 0.42, 0.14]], [0.94, 1, 0.86, 0.62, 0.42, 0.28, 0.16]);
     return [
       // With soft folds where it bends.
       smooth(reshape(sock, (point) => void (point.y += smoothstep(point.y, 0.3, 0.8) * 0.02 * Math.sin(point.x * 8 - point.y * 5)))),
       fur(fluff, 0.02, 1, 0.22),
-      pom(fluff, [1.17, 0.36, 0.05], 0.29),
+      pom(fluff, [1.3, 0.24, 0.18], 0.35),
     ];
   },
   cap() {
     const [blue, cream] = [{ color: '#86a9c8', roughness: 0.95 }, '#fbf1dd'];
     const coral: Paint = { color: '#e58f7b', roughness: 0.8 };
-    const visor = reshape(bead(coral, [0, 0, 0], [0.88, 0.075, 0.86], 36), (point) => {
-      point.y -= 0.3 * point.x ** 2 + 0.1 * Math.max(0, point.z) ** 2;
+    const visor = reshape(bead(coral, [0, 0, 0], [0.92, 0.08, 0.95], 36), (point) => {
+      point.y -= 0.32 * point.x ** 2 + 0.22 * Math.max(0, point.z) ** 1.6;
     });
     return [
       // Cream in front.
       repaint(dome(blue, 0.98, 60), ({ x, y, z }) => [cream, z > 0 ? (0.66 - Math.abs(x) - Math.max(0, y - 0.3) * 0.75) / 0.06 : -8]),
       ...[0.72, -0.72, 1.92, -1.92, Math.PI].map((around) => seam({ color: '#7497b8' }, around, 0.98)),
-      upright(smooth(visor).translate(0, 0.07, 1), 0.6),
+      upright(smooth(repaint(visor, ({ x, z }) => [cream, (Math.hypot(x / 0.92, z / 0.95) - 0.93) / 0.03])).translate(0, 0.07, 1), 0.6),
       bead(coral, [0, 0.94, 0], [0.13, 0.07, 0.13], 12),
       // A little heart, sewn on.
       ...[1, -1].map((side) => pinned(bead(coral, [0, 0.07, 0], [0.095, 0.16, 0.05], 12).rotateZ(-side * 0.7), 0.99, 0.35, 0, 0.32)),
-    ];
+      // Pulled well down.
+    ].map((part) => part.scale(1.1, 1.06, 1.1).translate(0, -0.06, 0));
   },
   beanie() {
-    const [sage, cream, blush] = [{ color: '#9dbb9f', roughness: 1 }, { color: '#fbf0dc', roughness: 1 }, { color: '#eeb0a3', roughness: 1 }];
+    const [sage, cream, blush] = [{ color: '#9dbb9f', roughness: 1 }, { color: '#fbf2e2', roughness: 1 }, { color: '#e9a294', roughness: 1 }];
     return [
       knit(repaint(dome(sage, 1.08, 120), ({ y }) => [cream.color, (0.055 - Math.abs(y - 0.52)) / 0.05]), 30, 0.05),
       knit(turned(cream, [[0.98, -0.2], [1.1, -0.21], [1.17, -0.13], [1.185, 0.02], [1.17, 0.17], [1.1, 0.25], [1, 0.25]], 120), 30, 0.055),
@@ -260,25 +268,25 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
       // A buckle.
       pinned(paint(new TorusGeometry(0.15, 0.032, 8, 4).rotateZ(Math.PI / 4), gold), 1, 0.165, 0, 0.3),
       ...stars.map(([around, y, size]) => {
-        const at = new Vector3(Math.sin(around) * (out(y) + 0.03), y, Math.cos(around) * (out(y) + 0.03));
+        const at = new Vector3(Math.sin(around) * (out(y) + 0.015), y, Math.cos(around) * (out(y) + 0.015));
         const bent = at.clone();
         bend(bent);
-        return pinned(star(gold, size), out(y) + 0.03, y, around, 0.45).translate(...bent.sub(at).toArray());
+        return pinned(star(gold, size).scale(1, 1, 0.55), out(y) + 0.015, y, around, 0.45).translate(...bent.sub(at).toArray());
       }),
     ];
   },
   flowers() {
     const [rose, daisy, poppy, violet] = [
-      { petal: '#f3a6b0', heart: '#fbe3a6', petals: 6, size: 0.32 },
-      { petal: '#fff6e6', heart: '#f2c25c', petals: 8, size: 0.25 },
-      { petal: '#f0b98a', heart: '#a96a48', petals: 6, size: 0.28 },
-      { petal: '#c3b0e0', heart: '#fbe9b8', petals: 5, size: 0.23 },
+      { petal: '#f3a6b0', heart: '#fbe3a6', petals: 6, size: 0.4 },
+      { petal: '#fff6e6', heart: '#f2c25c', petals: 8, size: 0.31 },
+      { petal: '#f0b98a', heart: '#a96a48', petals: 6, size: 0.36 },
+      { petal: '#c3b0e0', heart: '#fbe9b8', petals: 5, size: 0.29 },
     ];
-    const wreath = [rose, daisy, violet, poppy, daisy, rose, violet, daisy, poppy, rose, daisy, violet];
+    const wreath = [rose, daisy, poppy, violet, rose, daisy, violet, poppy, daisy];
     return [
       band({ color: '#7fa37c' }, 0.02, 1.03, 0.085),
       ...wreath.flatMap(({ petal, heart, petals, size }, i) => {
-        const around = (i / wreath.length) * Math.PI * 2 + 0.08;
+        const around = (i / wreath.length) * Math.PI * 2;
         const y = 0.08 + (i % 2) * 0.09 - (size - 0.24) * 0.4;
         const flower = [
           // Cupped.
@@ -286,8 +294,8 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
           bead({ color: heart, roughness: 1 }, [0, 0, size * 0.1], [size * 0.32, size * 0.32, size * 0.24], 10),
         ];
         const leaf = (color: string, turn: number, off: number): BufferGeometry =>
-          pinned(limb({ color }, [[0, 0, 0], [0, 0.13, 0.03], [0, 0.27, 0]], [0.03, 0.085, 0.015], 0.4).rotateZ(turn), 1.09, 0.02, around + off);
-        return [...flower.map((part) => pinned(part, 1.12, y, around, 0.3)), leaf('#6f9a74', -1.9, 0.17), leaf('#8fb58a', 1.2, -0.2)];
+          pinned(limb({ color }, [[0, 0, 0], [0, 0.18, 0.04], [0, 0.38, 0]], [0.04, 0.12, 0.02], 0.4).rotateZ(turn), 1.09, 0.02, around + off);
+        return [...flower.map((part) => pinned(part, 1.12, y, around, 0.3)), leaf('#6f9a74', -1.9, 0.24), leaf('#8fb58a', 1.1, -0.28)];
       }),
     ];
   },
@@ -295,72 +303,81 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
     const gold: Paint = { color: '#f6c851', roughness: 0.25, glow: 0.28 };
     const silver: Paint = { color: '#e9ecf4', roughness: 0.3, glow: 0.14 };
     const pink: Paint = { color: '#ee8fa8', roughness: 0.35, glow: 0.1 };
-    const top = rest(0, 0.1) + 0.2;
-    const line = (points: Point[]): BufferGeometry => limb(gold, points, [0.125, 0.125]);
+    const plum: Paint = { color: '#5b3a66', roughness: 0.6 };
+    const top = rest(0, 0.1) + 0.22;
+    /** Gold with a dark edge, so that it can be read against fur and antlers. */
+    const line = (points: Point[]): BufferGeometry[] => [limb(gold, points, [0.115, 0.115]), limb(plum, points, [0.195, 0.195], 0.4)];
     /** Each is 0.6 wide and 1.1 high, from its middle at the bottom. */
     const two = (): BufferGeometry[] => [
-      line([[-0.22, 0.82, 0], [-0.12, 1.03, 0], [0.1, 1.06, 0], [0.24, 0.86, 0], [0.14, 0.58, 0], [-0.08, 0.32, 0], [-0.24, 0.08, 0]]),
-      line([[-0.24, 0.07, 0], [0.26, 0.07, 0]]),
+      ...line([[-0.22, 0.82, 0], [-0.12, 1.03, 0], [0.1, 1.06, 0], [0.24, 0.86, 0], [0.14, 0.58, 0], [-0.08, 0.32, 0], [-0.24, 0.08, 0]]),
+      ...line([[-0.24, 0.07, 0], [0.26, 0.07, 0]]),
     ];
-    const zero = (): BufferGeometry[] => [paint(new TorusGeometry(1, 0.24, 10, 32).scale(0.26, 0.49, 0.5).translate(0, 0.56, 0), gold)];
-    const seven = (): BufferGeometry[] => [line([[-0.24, 1.04, 0], [0.24, 1.04, 0]]), line([[0.24, 1.03, 0], [0.08, 0.55, 0], [-0.06, 0.07, 0]])];
+    const ring = (coat: Paint, thick: number, flat: number): BufferGeometry =>
+      reshape(paint(new TorusGeometry(1, 1, 10, 36), coat), (point, normal) => {
+        const turn = Math.atan2(point.y - normal.y, point.x - normal.x);
+        point.set(Math.cos(turn) * 0.25 + normal.x * thick, 0.56 + Math.sin(turn) * 0.49 + normal.y * thick, normal.z * thick * flat);
+      });
+    const zero = (): BufferGeometry[] => [ring(gold, 0.115, 1), ring(plum, 0.195, 0.4)];
+    const seven = (): BufferGeometry[] => [...line([[-0.27, 1.05, 0], [0.27, 1.05, 0]]), ...line([[0.27, 1.05, 0], [0.12, 0.6, 0], [-0.08, 0.06, 0]])];
     /** Strips of foil that stick out all round. */
     const tuft = ([x, y, z]: Point, size: number, coats: Paint[]): BufferGeometry[] =>
-      Array.from({ length: 16 }, (_, i) => {
-        const up = 1 - ((i + 0.5) / 16) * 1.5;
+      Array.from({ length: 11 }, (_, i) => {
+        const up = 1 - ((i + 0.5) / 11) * 1.5;
         const [turn, out] = [i * 2.4, Math.sqrt(1 - up * up) * size];
-        return limb(coats[i % coats.length]!, [[x, y, z], [x + Math.cos(turn) * out, y + up * size, z + Math.sin(turn) * out]], [0.02, 0.035]);
+        return limb(coats[i % coats.length]!, [[x, y, z], [x + Math.cos(turn) * out, y + up * size, z + Math.sin(turn) * out]], [0.035, 0.06]);
       });
     return [
       headband(gold, rest, 0.1, 0.075),
       ...[two, zero, two, seven].flatMap((digit, i) =>
         // Fanned out a little.
-        digit().map((part) => part.translate(0, 0.9, 0).rotateZ((1.5 - i) * 0.13).translate((i - 1.5) * 0.58, top - 0.9 - Math.abs(i - 1.5) ** 2 * 0.045, 0.12))),
-      ...Array.from({ length: 9 }, (_, i) => {
-        const x = (i / 4 - 1) * 1.1;
+        digit().map((part) => part.translate(0, 0.9, 0).rotateZ((1.5 - i) * 0.13).translate((i - 1.5) * 0.62, top - 0.9 - Math.abs(i - 1.5) ** 2 * 0.045 + 0.05, 0.3))),
+      ...Array.from({ length: 7 }, (_, i) => {
+        const x = (i / 3 - 1) * 0.85;
         return tuft([x, rest(x, 0.1) + 0.1, 0.1], 0.27, i % 2 ? [silver, pink] : [silver, gold]);
       }).flat(),
       // Two stars on springs.
       ...[1, -1].flatMap((side) => {
         const from = rest(side * 1.3, 0.05);
         return [
-          limb(silver, [[side * 1.3, from, 0.05], [side * 1.6, from + 0.3, 0.05], [side * 1.75, from + 0.6, 0.05]], [0.025, 0.025]),
-          star(side > 0 ? pink : silver, 0.27).rotateZ(-side * 0.25).translate(side * 1.8, from + 0.78, 0.05),
+          limb(silver, [[side * 1.3, from, 0.05], [side * 1.6, from + 0.3, 0.05], [side * 1.75, from + 0.6, 0.05]], [0.04, 0.04]),
+          star(side > 0 ? pink : silver, 0.36).rotateZ(-side * 0.25).translate(side * 1.8, from + 0.78, 0.05),
         ];
       }),
     ];
   },
   bow(rest) {
-    const satin: Paint = { color: '#e58c9f', roughness: 0.45 };
+    const satin: Paint = { color: '#d9738b', roughness: 0.45 };
     const x = 0.5;
     return [
-      headband({ color: '#d5788d', roughness: 0.5 }, rest, 0.15, 0.06),
+      headband({ color: '#b9546f', roughness: 0.5 }, rest, 0.15, 0.06),
       // Worn to one side.
-      ...ribbon(satin, 0.92, 0.62).map((part) => part.rotateX(-0.15).rotateZ(-0.24).translate(x, rest(x, 0.2) + 0.36, 0.25)),
+      ...ribbons(satin, 0.92, 0.62).map((part) => part.rotateX(-0.15).rotateZ(-0.24).translate(x, rest(x, 0.2) + 0.36, 0.25)),
     ];
   },
   tiara(rest) {
-    const silver: Paint = { color: '#e6e9f3', roughness: 0.18, glow: 0.12 };
+    const silver: Paint = { color: '#c6cff0', roughness: 0.18, glow: 0.12 };
     const pearl: Paint = { color: '#fff6e8', roughness: 0.2, glow: 0.1 };
     const pink: Paint = { color: '#ec86a6', roughness: 0.1, glow: 0.14 };
     /** A place on it, `around` from the front, that leans out a little as it goes up. */
     const at = (around: number, up: number): Point => {
-      const out = 1.02 + up * 0.06;
+      // Its ends go down the sides of the head.
+      const wider = 1 + 0.22 * smoothstep(Math.abs(around), 1, 1.7);
+      const out = 1.02 * wider + up * 0.06;
       const [x, z] = [Math.sin(around) * out, Math.cos(around) * out * 0.95];
-      return [x, rest(Math.sin(around) * 0.98, Math.cos(around) * 0.93) + 0.05 + up, z];
+      return [x, rest(Math.sin(around) * 0.98 * wider, Math.cos(around) * 0.93 * wider) + 0.05 + up, z];
     };
-    const arc = (y: number, thick: number): BufferGeometry => limb(silver, Array.from({ length: 17 }, (_, i) => at((i / 8 - 1) * 1.45, y)), [thick * 0.6, thick, thick, thick * 0.6]);
+    const arc = (y: number, thick: number): BufferGeometry => limb(silver, Array.from({ length: 17 }, (_, i) => at((i / 8 - 1) * 1.5, y * (1 - 0.8 * Math.abs(i / 8 - 1) ** 6))), [thick * 0.6, thick, thick, thick * 0.6]);
     const arches: [around: number, high: number][] = [[0, 0.95], [0.46, 0.68], [-0.46, 0.68], [0.88, 0.45], [-0.88, 0.45], [1.24, 0.28], [-1.24, 0.28]];
     return [
-      arc(0.02, 0.055),
-      arc(0.17, 0.03),
+      arc(0.02, 0.07),
+      arc(0.19, 0.042),
       ...arches.flatMap(([around, high], i) => {
         const half = [0.24, 0.22, 0.22, 0.2, 0.2, 0.16, 0.16][i]!;
-        const gem = i ? high * 0.13 : 0.15;
+        const gem = i ? high * 0.16 : 0.2;
         return [
           // Two curls that meet in a point.
-          ...[1, -1].map((side) => limb(silver, [at(around + side * half, 0.15), at(around + side * half * 0.95, high * 0.5), at(around + side * half * 0.3, high * 0.78), at(around, high)], [0.036, 0.03])),
-          bead(pearl, at(around, high + 0.05), i ? [0.06, 0.06, 0.06] : [0.085, 0.085, 0.085], 12),
+          ...[1, -1].map((side) => limb(silver, [at(around + side * half, 0.15), at(around + side * half * 0.95, high * 0.5), at(around + side * half * 0.3, high * 0.78), at(around, high)], [0.052, 0.044])),
+          bead(pearl, at(around, high + 0.05), i ? [0.08, 0.08, 0.08] : [0.11, 0.11, 0.11], 12),
           bead(i % 4 === 1 || i % 4 === 2 ? { ...pink, color: '#bfd8f5' } : pink, at(around, high * 0.42), [gem * 0.8, gem * 1.25, gem * 0.6], 14),
         ];
       }),
@@ -374,67 +391,69 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
       headband(night, rest, 0.1, 0.07),
       ...[1, -1].flatMap((side) => {
         const [x, from] = [side * 0.62, rest(side * 0.62, 0.1)];
-        const [cx, cy, cz] = [side * 1.15, from + 1.12, 0.12];
+        const [cx, cy, cz] = [side * 1.24, from + 1.12, 0.12];
         const [inner, outer]: Paint[] = side > 0
-          ? [{ color: '#ffd977', glow: 0.35 }, { color: '#f0738a', glow: 0.3 }]
+          ? [{ color: '#ffd977', glow: 0.35 }, { color: '#ea5a74', glow: 0.3 }]
           : [{ color: '#ffe9b0', glow: 0.35 }, { color: '#5fb4dc', glow: 0.3 }];
-        const count = 34;
         return [
           // A spring.
           limb(gold, Array.from({ length: 41 }, (_, i): Point => {
             const [up, turn] = [i / 40, (i / 40) * Math.PI * 2 * 4];
-            return [x + (cx - x) * up ** 1.3 + 0.07 * Math.cos(turn), from + (cy - from) * up, 0.1 + 0.07 * Math.sin(turn)];
-          }), [0.022, 0.022]),
-          bead(inner!, [cx, cy, cz], [0.11, 0.11, 0.11], 12),
+            return [x + (cx - x) * up ** 1.3 + 0.08 * Math.cos(turn), from + (cy - from) * up, 0.1 + 0.07 * Math.sin(turn)];
+          }), [0.035, 0.035]),
+          bead(inner!, [cx, cy, cz], [0.1, 0.1, 0.1], 12),
           // Its sparks fly out all round, and droop a little at the end.
-          ...Array.from({ length: count }, (_, i) => {
-            const up = 1 - ((i + 0.5) / count) * 2;
-            const turn = i * 2.4;
-            const way = new Vector3(Math.cos(turn) * Math.sqrt(1 - up * up), up, Math.sin(turn) * Math.sqrt(1 - up * up));
-            const long = i % 3 ? 0.56 : 0.36;
-            const at = (share: number): Point => [cx + way.x * long * share, cy + way.y * long * share - 0.07 * share ** 3, cz + way.z * long * share];
-            const coat = i % 3 ? outer! : inner!;
-            return [limb(coat, [at(0.15), at(0.6), at(1)], [0.016, 0.028]), bead(coat, at(1.03), [0.05, 0.05, 0.05], 8)];
-          }).flat(),
+          ...([[outer!, 18, 0.56], [inner!, 7, 0.34]] as const).flatMap(([coat, count, long]) =>
+            Array.from({ length: count }, (_, i) => {
+              const up = 1 - ((i + 0.5) / count) * 2;
+              const turn = i * 2.4;
+              const way = new Vector3(Math.cos(turn) * Math.sqrt(1 - up * up), Math.sin(turn) * Math.sqrt(1 - up * up), up);
+              const at = (share: number): Point => [cx + way.x * long * share, cy + way.y * long * share - 0.05 * share ** 3, cz + way.z * long * share];
+              return [limb(coat, [at(0.15), at(0.6), at(1)], [0.026, 0.045]), bead(coat, at(1.03), [0.078, 0.078, 0.078], 8)];
+            }).flat(),
+          ),
         ];
       }),
     ];
   },
-  skiGoggles() {
+  skiGoggles(_, girth) {
     const frame: Paint = { color: '#f7f3ec', roughness: 0.5 };
     const strap: Paint = { color: '#4c7f9e', roughness: 0.9 };
     /** About how far out a head is at a height. */
     const out = (y: number): number => Math.sqrt(Math.max(0, 3.09 - (y + 1.445) ** 2));
     /** Something puffed on the forehead, `half` of the way round and `high` to each side of its middle. */
     const pad = (coat: Paint, half: number, high: number, near: number, puff: number): BufferGeometry =>
-      smooth(reshape(paint(new SphereGeometry(1, 56, 32).rotateX(Math.PI / 2), coat), (point) => {
+      smooth(reshape(repaint(paint(new SphereGeometry(1, 56, 32).rotateX(Math.PI / 2), coat), ({ z }) => [strap.color, (-0.3 - z) / 0.1]), (point) => {
         const corner = Math.hypot(point.x, point.y) / ((Math.abs(point.x) ** 3.4 + Math.abs(point.y) ** 3.4) ** (1 / 3.4) || 1);
         const [u, v] = [point.x * corner, point.y * corner];
         // With a notch for the nose.
         const y = 0.02 + v * high + 0.15 * smoothstep(-v, 0, 1) * Math.exp(-((u / 0.24) ** 2));
         // It stands more upright than the head does there.
         const away = MathUtils.lerp(out(y), out(-0.3), 0.55) + near + Math.sign(point.z) * Math.abs(point.z) ** 0.6 * (point.z < 0 ? puff + 0.12 : puff);
-        point.set(Math.sin(u * half) * away, y + 0.08, Math.cos(u * half) * away);
+        point.set(Math.sin(u * half) * away, y + 0.12, Math.cos(u * half) * away);
       }));
     const lens = pad({ color: '#f09a5c', roughness: 0.08, glow: 0.06 }, 0.86, 0.29, 0.13, 0.13);
     return [
       // Round the back of the head, with a stripe.
-      repaint(turned(strap, Array.from({ length: 9 }, (_, i) => {
-        const y = -0.17 + (i / 8) * 0.34;
-        return [out(y) + 0.05, y];
-      }), 60), ({ y }) => [frame.color, (0.045 - Math.abs(y)) / 0.03]),
-      pad(frame, 1, 0.4, 0.05, 0.12),
+      repaint(smooth(reshape(paint(new TorusGeometry(1, 1, 8, 48).rotateX(Math.PI / 2), strap), (point, normal) => {
+        const around = Math.atan2(point.x - normal.x, point.z - normal.z);
+        const outwards = normal.x * Math.sin(around) + normal.z * Math.cos(around);
+        const y = 0.02 + 0.17 * normal.y;
+        const away = girth(around, y) + 0.035 + 0.04 * outwards;
+        point.set(Math.sin(around) * away, y, Math.cos(around) * away);
+      })), ({ y }) => [frame.color, (0.045 - Math.abs(y - 0.02)) / 0.03]),
+      pad(frame, 1, 0.37, 0.05, 0.12),
       // Like a mirror in the sunset.
       repaint(lens, ({ x, y }) => ['#b86fc0', smoothstep(y + x * 0.25, -0.15, 0.35)]),
       ...[-0.45, -0.3].map((x, i) => limb({ color: '#ffe9d2', roughness: 0.1, glow: 0.15 }, [-0.13, 0, 0.13].map((v): Point => {
         const [y, around] = [0.06 + v, x + v * 0.45];
         const away = MathUtils.lerp(out(y), out(-0.3), 0.55) + 0.262;
-        return [Math.sin(around) * away, y + 0.08, Math.cos(around) * away];
+        return [Math.sin(around) * away, y + 0.12, Math.cos(around) * away];
       }), [i ? 0.014 : 0.03, i ? 0.014 : 0.03])),
     ];
   },
   propeller() {
-    const colors = ['#d9606a', '#f0c25c', '#6fa9d2', '#7fbb8b'];
+    const colors = ['#d0636a', '#f0c25c', '#6fa9d2', '#7fbb8b'];
     const [red, yellow, blue]: Paint[] = colors.map((color) => ({ color, roughness: 0.9 }));
     /** One of the eight panels, between two seams. */
     const panel = (i: number): BufferGeometry => {
@@ -448,17 +467,17 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
     const blade = (coat: Paint): BufferGeometry =>
       smooth(reshape(paint(new SphereGeometry(1, 28, 16), coat), (point) => {
         const along = (point.x + 1) / 2;
-        const flat = new Vector3(0, point.y * 0.035, point.z * (0.1 + 0.16 * Math.sin(Math.min(1, along * 1.1) * Math.PI * 0.75))).applyAxisAngle(new Vector3(1, 0, 0), 0.55);
+        const flat = new Vector3(0, point.y * 0.035, point.z * (0.12 + 0.2 * Math.sin(Math.min(1, along * 1.1) * Math.PI * 0.75))).applyAxisAngle(new Vector3(1, 0, 0), 0.55);
         point.set(0.03 + along * 0.95, flat.y + 0.06 * along, flat.z);
       }));
     return [
       ...Array.from({ length: 8 }, (_, i) => panel(i)),
       ...Array.from({ length: 8 }, (_, i) => seam({ color: '#fbf1dd' }, (i / 8) * Math.PI * 2, 0.92)),
       turned(yellow!, [[0.97, -0.09], [1.08, -0.1], [1.12, -0.03], [1.1, 0.06], [0.98, 0.09]], 48),
-      limb({ color: '#f7f3ec', roughness: 0.4 }, [[0, 0.8, 0], [0, 1.3, 0]], [0.05, 0.05]),
+      limb({ color: '#f7f3ec', roughness: 0.4 }, [[0, 0.8, 0], [0, 1.42, 0]], [0.05, 0.05]),
       bead(yellow!, [0, 0.89, 0], [0.16, 0.08, 0.16], 14),
-      ...[blade(red!), blade({ ...blue!, color: '#8ac3ea', glow: 0.12 }).rotateY(Math.PI)].map((part) => part.rotateY(-0.3).translate(0, 1.28, 0)),
-      bead(yellow!, [0, 1.33, 0], [0.1, 0.09, 0.1], 14),
+      ...[blade(red!), blade({ ...blue!, color: '#5fb0ea', glow: 0.2 }).rotateY(Math.PI)].map((part) => part.rotateY(0.45).translate(0, 1.4, 0)),
+      bead(yellow!, [0, 1.45, 0], [0.1, 0.09, 0.1], 14),
     ];
   },
   duck(rest) {
@@ -482,7 +501,7 @@ const HATS: Record<Exclude<Hat, 'sunglasses'>, (rest: Rest) => BufferGeometry[]>
         bead({ color: '#ffffff', glow: 0.3 }, [side * 0.2 - 0.02, 0.875, 0.71], [0.024, 0.026, 0.016], 8),
         bead({ color: '#f2a65a' }, [side * 0.35, 0.68, 0.59], [0.08, 0.055, 0.03], 10),
       ]),
-    ].map((part) => part.rotateY(0.22).translate(0, rest(0, 0) + 0.3, 0.05));
+    ].map((part) => part.rotateY(0.22).translate(0, rest(0, 0) + 0.27, 0.05));
   },
 };
 
@@ -497,45 +516,89 @@ function reach(head: Clay, from: Vector3, way: Vector3): number {
   return inside;
 }
 
-/** Sunglasses, over the eyes. Unlike the hats, they are made in place. */
-function makeSunglasses(head: Clay, [x, y, size]: Point): BufferGeometry[] {
-  const frame: Paint = { color: '#e0707f', roughness: 0.3 };
+interface Glasses {
+  frame: Paint;
+  lens: Paint;
+  shine: string;
+  /** The color that the lens turns to further down. */
+  fade?: string;
+  /** How thick the frame is. */
+  rim: number;
+  /** How big the lenses are, next to the first ones. */
+  size: Point;
+  /** The edge of the lens at +x, about 1 from its middle, `turn` radians round from its top. */
+  edge: (turn: number) => [x: number, y: number];
+  /** How high the bars between the lenses are. */
+  bars: number[];
+}
+
+/** Unlike the hats, they leave the hair on top as it is. */
+const GLASSES = {
+  sunglasses: {
+    frame: { color: '#e0707f', roughness: 0.3 }, lens: { color: '#2d2b3d', roughness: 0.06 }, shine: '#a9b1da', fade: '#7a5280', rim: 0.024, size: [1, 1, 1], bars: [0.35],
+    edge(turn) {
+      const [x, y] = [Math.sin(turn), Math.cos(turn)];
+      const out = (Math.abs(x) ** 3 + Math.abs(y) ** 3) ** (-1 / 3);
+      // Wider at the top, with the outer corner up.
+      return [x * out * (1 + 0.1 * y * out), y * out + 0.2 * x * out * Math.max(0, y * out)];
+    },
+  },
+  heartGlasses: {
+    frame: { color: '#d9485f', roughness: 0.3 }, lens: { color: '#f08aa6', roughness: 0.06, glow: 0.05 }, shine: '#ffe6ee', fade: '#d95c86', rim: 0.022, size: [1.1, 1.22, 1], bars: [0.28],
+    edge: (turn) => [1.02 * Math.sign(Math.sin(turn)) * Math.abs(Math.sin(turn)) ** 1.6, 0.2 + 0.92 * (Math.cos(turn) - 0.32 * Math.cos(2 * turn) - 0.13 * Math.cos(3 * turn) - 0.06 * Math.cos(4 * turn))],
+  },
+  aviators: {
+    frame: { color: '#efb94e', roughness: 0.2, glow: 0.06 }, lens: { color: '#3c4a44', roughness: 0.05 }, shine: '#d5dfcf', fade: '#8a7a4c', rim: 0.018, size: [1.08, 1.18, 1], bars: [0.72, 0.3],
+    // A drop that hangs outwards.
+    edge(turn) {
+      const [x, y] = [Math.sin(turn), Math.cos(turn)];
+      const flat = y > 0 ? 0.78 * y ** 0.75 : y;
+      return [x * (1 + 0.1 * y) * (x < 0 && y < 0 ? 1 + 0.22 * y : 1) - 0.12 * Math.min(0, y), flat];
+    },
+  },
+} satisfies Partial<Record<Hat, Glasses>>;
+
+export const isGlasses = (hat: Hat): hat is keyof typeof GLASSES => hat in GLASSES;
+
+/** Glasses, over the eyes. They are made in place. */
+function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge, bars }: Glasses, head: Clay, [x, y, size]: Point): BufferGeometry[] {
   const eye = head.touch(x, y);
   // Turned a little to the side and up, like the face.
   const facing = head.normal(eye).lerp(FRONT, 0.45).setY(0.04).normalize();
   const place = new Matrix4().compose(eye.addScaledVector(facing, size * 0.72), new Quaternion().setFromUnitVectors(FRONT, facing), new Vector3(1, 1, 1));
-  const [wide, high] = [x * 0.76, size * 1.28];
+  const [wide, high] = [Math.min(x, 0.212) * 0.76 * across, size * 1.28 * tall];
   const pane = (coat: Paint, more: number, thick: number, near: number): BufferGeometry =>
-    smooth(reshape(paint(new SphereGeometry(1, 48, 24).rotateX(Math.PI / 2), coat), (point) => {
-      const corner = Math.hypot(point.x, point.y) / ((Math.abs(point.x) ** 3 + Math.abs(point.y) ** 3) ** (1 / 3) || 1);
-      const [u, v] = [point.x * corner, point.y * corner];
-      // Wider at the top, with the outer corner up.
-      point.set(u * (wide + more) * (1 + 0.1 * v), v * (high + more) + 0.028 * u * Math.max(0, v), near + Math.sign(point.z) * Math.abs(point.z) ** 0.5 * thick);
+    smooth(reshape(paint(new SphereGeometry(1, 64, 24).rotateX(Math.PI / 2), coat), (point) => {
+      const out = Math.hypot(point.x, point.y);
+      const [u, v] = edge(Math.atan2(point.x, point.y));
+      point.set(u * out * (wide + more), v * out * (high + more), near + Math.sign(point.z) * Math.abs(point.z) ** 0.5 * thick);
     }));
-  const lens = [pane(frame, 0.024, 0.02, 0), pane({ color: '#2d2b3d', roughness: 0.06 }, 0, 0.012, 0.018)].map((part) => part.applyMatrix4(place));
+  const glass = pane(lens, 0, 0.012, 0.018);
+  if (fade) repaint(glass, (point) => [fade, smoothstep(-point.y / high, -0.5, 0.9)]);
+  const lenses = [pane(frame, rim, 0.02, 0), glass].map((part) => part.applyMatrix4(place));
   /** Two streaks of light, which lean the same way on both lenses. */
-  const shine = (side: number): BufferGeometry[] =>
+  const streaks = (side: number): BufferGeometry[] =>
     [[-0.035, 0.011], [0.002, 0.005]].map(([off, thick]) =>
-      limb({ color: '#a9b1da', roughness: 0.1 }, [-0.55, 0.6].map((v): Point => [off! + v * high * 0.55, v * high, 0.027]), [thick!, thick!]).applyMatrix4(
+      limb({ color: shine, roughness: 0.1 }, [-0.45, 0.5].map((v): Point => [off! + v * high * 0.55, v * high, 0.027]), [thick!, thick!]).applyMatrix4(
         side > 0 ? place : new Matrix4().makeScale(-1, 1, 1).multiply(place).multiply(new Matrix4().makeScale(-1, 1, 1)),
       ));
-  const at = (across: number, up: number): Point => new Vector3(across, up, 0).applyMatrix4(place).toArray();
-  const beside = (turn: number): Point => {
-    const point = head.touch(0, y + 0.05, turn);
-    return point.addScaledVector(head.normal(point), 0.012).toArray();
-  };
-  const arm = limb(frame, [at(wide * 1.02, high * 0.55), beside(1.05), beside(1.35), beside(1.65)], [0.022, 0.02]);
-  const nose = head.touch(0, y + high * 0.35);
-  const [inX, inY, inZ] = at(-wide, high * 0.35);
+  const at = (dx: number, dy: number): Point => new Vector3(dx, dy, 0).applyMatrix4(place).toArray();
+  /** Half sunk in the fur. */
+  const beside = (turn: number, down = 0): Point => head.touch(0, y + 0.05 - down, turn).toArray();
+  const thin = Math.max(0.013, rim * 0.9);
+  const arm = limb(frame, [at(wide * 0.98, high * 0.5), beside(1.1), beside(1.4), beside(1.55), beside(1.65, 0.02), beside(1.7, 0.06)], [thin, thin]);
   return [
-    ...[...lens, arm].flatMap(both), ...shine(1), ...shine(-1),
-    limb(frame, [[inX, inY, inZ], [0, inY + 0.02, Math.max(inZ, nose.z) + 0.03], [-inX, inY, inZ]], [0.022, 0.02, 0.022]),
+    ...[...lenses, arm].flatMap(both), ...streaks(1), ...streaks(-1),
+    ...bars.map((bar) => {
+      const [inX, inY, inZ] = at(-wide * (bar > 0.5 ? 0.62 : 0.92), high * bar);
+      return limb(frame, [[inX, inY, inZ], [0, inY + 0.015, Math.max(inZ, head.touch(0, inY).z) + 0.03], [-inX, inY, inZ]], [thin, thin]);
+    }),
   ];
 }
 
 /** Makes a hat that sits on this head. */
-export function makeHat(hat: Hat, head: Clay, eye: Point, { half = 0.37, forward = 0, up = 0, tip = 0 }: HatFit = {}): BufferGeometry[] {
-  if (hat === 'sunglasses') return makeSunglasses(head, eye);
+export function makeHat(hat: Hat, head: Clay, eye: Point, { half = 0.37, forward = 0, up = 0, tip = 0, wool = 0, glasses = 0 }: HatFit = {}): BufferGeometry[] {
+  if (isGlasses(hat)) return makeGlasses(GLASSES[hat], head, [eye[0], eye[1] + glasses, eye[2]]);
   // Down from the top, to where the head is wide enough.
   const middle = new Vector3(0, 2.2, head.lumps[0]![0][2]);
   const RIGHT = new Vector3(1, 0, 0);
@@ -547,7 +610,13 @@ export function makeHat(hat: Hat, head: Clay, eye: Point, { half = 0.37, forward
     new Quaternion().setFromEuler(new Euler(tip, 0, 0)),
     new Vector3(half, (half + deep) / 2, deep),
   );
+  const from = (x: number, y: number, z: number): Vector3 => new Vector3(x, y, z).applyMatrix4(place);
   const above = new Vector3(0, 1, 0).transformDirection(place);
-  const rest: Rest = (x, z) => -0.8 + reach(head, new Vector3(x, -0.8, z).applyMatrix4(place), above) / ((half + deep) / 2);
-  return HATS[hat](rest).map((part) => part.applyMatrix4(place));
+  const rest: Rest = (x, z) => -0.8 + (reach(head, from(x, -0.8, z), above) + wool) / ((half + deep) / 2);
+  const girth: Girth = (around, y) => {
+    const middle = from(0, y, 0);
+    const way = from(Math.sin(around), y, Math.cos(around)).sub(middle);
+    return (reach(head, middle, way.clone().normalize()) + wool) / way.length();
+  };
+  return HATS[hat](rest, girth).map((part) => part.applyMatrix4(place));
 }

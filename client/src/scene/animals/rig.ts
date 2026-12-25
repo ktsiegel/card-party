@@ -3,7 +3,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AvatarAction, Hat } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
 import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
-import { type HatFit, makeHat } from './hats';
+import { type HatFit, isGlasses, makeHat } from './hats';
 import { felt } from './material';
 import type { Action, Manner } from './moves';
 
@@ -224,7 +224,7 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   ];
   const hair = tuft.map(tieHead);
   /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
-  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, eye, fit).map(tieHead) : []), ...(hat && hat !== 'sunglasses' ? [] : hair)]);
+  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, eye, fit).map(tieHead) : []), ...(hat && !isGlasses(hat) ? [] : hair)]);
 
   const bones: Bone[] = [];
   const inverses: Matrix4[] = [];

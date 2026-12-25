@@ -47,6 +47,7 @@ export function penguin(): Parts {
       head.join(limb(blue, [[0, 1.88, 0], [0.01, 2.04, 0], [0.13, 2.13, 0.02]], [0.08, 0.07, 0.04])),
       head.join(limb(blue, [[0, 1.88, 0], [-0.05, 1.99, 0], [-0.15, 2.03, 0.02]], [0.08, 0.06, 0.04])),
     ],
+    hat: { glasses: 0.02 },
     eye: [0.21, 1.48, 0.108],
     face: [
       express(jaw, { wail: dropped(0.32), laugh: dropped(0.42) }),

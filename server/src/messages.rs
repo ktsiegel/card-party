@@ -142,6 +142,8 @@ pub enum Hat {
     Fireworks,
     SkiGoggles,
     Sunglasses,
+    HeartGlasses,
+    Aviators,
     Propeller,
     Duck,
 }

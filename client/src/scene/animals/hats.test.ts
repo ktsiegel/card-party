@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { avatarSchema, hatSchema } from '../../messages';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
-import { makeHat } from './hats';
+import { isGlasses, makeHat } from './hats';
 
 const points = (part: BufferGeometry): Vector3[] => {
   const at = part.getAttribute('position');
@@ -17,7 +17,7 @@ for (const avatar of avatarSchema.options) {
     const eyes = clay.head.touch(x, y);
     for (const hat of hatSchema.options) {
       const all = makeHat(hat, clay.head, eye, fit).flatMap(points);
-      if (hat === 'sunglasses') {
+      if (isGlasses(hat)) {
         for (const { z } of all.filter((point) => Math.hypot(point.x - x, point.y - y) < size * 0.5)) expect(z).toBeGreaterThan(eyes.z + 0.02);
         continue;
       }
