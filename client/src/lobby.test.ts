@@ -145,7 +145,7 @@ test('everyone with a place has the moves for their animal', () => {
 
 test('a hat can be picked in a pop-up, and everyone sees it', () => {
   open(room(0, [ana, { ...ben, hat: 'earmuffs' }]));
-  expect(seats()[1]).toBe('Bear, Top hat <b>Ben</b>');
+  expect(seats()[1]).toBe('Bear, Earmuffs <b>Ben</b>');
   const hats = part('#hats').children as FakeElement[];
   const click = (name: string) => hats.find((button) => button.textContent === name)!.click();
   const pressed = () => hats.filter((button) => button.attributes.get('aria-pressed') === 'true').map((button) => button.textContent);
