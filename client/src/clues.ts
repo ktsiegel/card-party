@@ -30,6 +30,8 @@ export interface People {
   at(x: number, y: number, reach: number): number | undefined;
   /** Makes the name of a player blue, or nobody's. */
   highlight(player: number | undefined): void;
+  /** Shows how long it has been a player's turn so far, or nobody's. */
+  time(player: number | undefined): void;
 }
 
 /** Before a player's seat, in the values of the options. Those of cards are only their order. */
@@ -42,7 +44,7 @@ const PLAYER = 'player ';
  * something about it too. Pointing at one of your own cards also shows its note.
  *
  * A click or a tap filters the clues until the next, or until Escape: on a card, to those that touched it, and on a
- * player, to those that they were given. One of your own cards then also gets a button to write its note.
+ * player, to those that they were given. Pointing at a player, or a tap, also shows the time of their turns. One of your own cards then also gets a button to write its note.
  *
  * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
  *
@@ -70,6 +72,8 @@ export function showClues(
   let hovered: Target | undefined;
   /** A clue or a turn can be held together with the card or the player whose clues are listed. */
   let held: Target = {};
+  /** The player under the mouse, by their seat. */
+  let over: number | undefined;
   /** A card that was just let go. The mouse is still on it, which would list its clues again. */
   let dismissed: number | undefined;
   /** The option for the card or the player whose clues are listed, or '', and how the whole list was before. */
@@ -106,6 +110,7 @@ export function showClues(
     // What is below the list stays where it is while someone passes over the cards.
     const [height, withTurns] = [panel.offsetHeight, panel.parentElement!.offsetHeight];
     people.highlight(held.player);
+    people.time(over ?? held.player);
     clear.hidden = held.card === undefined && held.player === undefined;
 
     if (option && option !== listed) {
@@ -161,7 +166,7 @@ export function showClues(
     // Someone reading older clues stays where they are.
     const atNewest = isAtNewest();
     if (newGame) {
-      [hovered, held, dismissed] = [undefined, {}, undefined];
+      [hovered, held, over, dismissed] = [undefined, {}, undefined, undefined];
       show(); // While the clues of the last game are still there.
       list.replaceChildren();
       // Someone who looks back at a turn sees its cards marked.
@@ -222,13 +227,17 @@ export function showClues(
     [hovered, held] = [nowHovered, nowHeld];
     show();
   }
-  function hover(over: Target | undefined): void {
-    if (dismissed !== undefined && over?.card !== dismissed) {
+  function hover(under: Target | undefined): void {
+    if (under?.player !== over) {
+      over = under?.player;
+      people.time(over ?? held.player);
+    }
+    if (dismissed !== undefined && under?.card !== dismissed) {
       dismissed = undefined;
       show();
     }
-    // Only a click does something with a player.
-    const target = over?.player !== undefined || (over && over.card === dismissed && dismissed !== undefined) ? undefined : over;
+    // Only a click does more with a player.
+    const target = under?.player !== undefined || (under && under.card === dismissed && dismissed !== undefined) ? undefined : under;
     if (!target && hovered?.card !== undefined) {
       // Otherwise the whole list would flash between two cards.
       leaving ??= setTimeout(change, GAP, undefined);

@@ -32,6 +32,8 @@ const ABOVE_ON_PHONE = 1.8;
  * and the name, and `bob` is how far it moves up and down, all as shares of the height of the letters.
  */
 const ARROW = { size: 1.9, large: 2.7, gap: 0.3, bob: 0.12 };
+/** The time under a name: its height, and from the middle of the name down to its own, as shares of the height of the letters. */
+const TIME = { size: 0.9, down: 1.5 };
 /** Where the panels in the corners of a large window end, in CSS pixels. From style.css. */
 const cornersEnd = (height: number): number => 16 + Math.max(0.28 * height, 160);
 /** On an upright phone, the panel that says whose turn it is ends right above the names, this far from the middle in CSS pixels. */
@@ -63,6 +65,8 @@ export interface Seats {
   setTurn(seat: number | undefined): void;
   /** Makes the name of one player blue, clockwise from you, or nobody's. */
   setPicked(seat: number | undefined): void;
+  /** Shows a time under the name of one player, clockwise from you, or none. */
+  setTime(shown: { seat: number; time: string } | undefined): void;
   /**
    * Whose animal or name is at a point of the page, in CSS pixels, clockwise from you. If none is, the nearest name no
    * further than `reach`.
@@ -104,6 +108,10 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
   const labels = BODIES.map(() => makeLabel(9, true));
   group.add(...labels.map(({ sprite }) => sprite));
+  let timed: { seat: number; time: string } | undefined;
+  const timeLabel = makeLabel(7, true);
+  timeLabel.sprite.visible = false;
+  group.add(timeLabel.sprite);
   const arrow = new Sprite(new SpriteNodeMaterial({ map: drawPointer(GOLD), transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false }));
   arrow.renderOrder = 1;
   arrow.layers.set(UNREFLECTED);
@@ -204,6 +212,18 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     return Math.hypot(Math.max(0, across), Math.max(0, down));
   }
 
+  function placeTime(letters: number): void {
+    const { sprite, write, resize } = timeLabel;
+    const name = timed && labels[timed.seat]?.sprite;
+    sprite.visible = !!name?.visible;
+    if (!sprite.visible) return;
+    write(timed!.time);
+    resize(letters * TIME.size);
+    const depth = name!.position.clone().sub(camera.position).dot(camera.getWorldDirection(new Vector3()));
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    sprite.position.copy(name!.position).addScaledVector(up, -TIME.down * letters * depth);
+  }
+
   /** Above the name, or beside it where a panel is in the way. */
   function placeArrow(letters: number, { seconds, viewport: { width, height } }: Frame): void {
     const label = current === undefined ? undefined : labels[current];
@@ -267,6 +287,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     if (group.visible) {
       placeNames(letters, width, height);
       placeArrow(letters, frame);
+      placeTime(letters);
     }
     for (const { update } of seated) update(frame);
   });
@@ -294,6 +315,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setPicked(seat) {
       picked = seat;
       write();
+    },
+    setTime(shown) {
+      timed = shown;
     },
     at(x, y, reach = 0) {
       if (!group.visible) return undefined;
