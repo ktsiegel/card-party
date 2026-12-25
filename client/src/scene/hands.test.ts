@@ -450,7 +450,8 @@ test('waits for a table with as many players', () => {
   frame(1280, 800);
   const { x, z } = table.layout.hands[0]!;
   const { position } = hands.find(game().state.hands[YOU]![2]!)!;
-  expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
+  const back = (table.layout.card * CARD.height * Math.sin(table.layout.lean)) / 2;
+  expect(Math.hypot(position.x - x, position.z + back - z)).toBeLessThan(0.05);
 });
 
 /** That every card is where it belongs, and none is left over. */

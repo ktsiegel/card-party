@@ -139,15 +139,17 @@ const WIDE: Record<number, Plan> = {
 };
 
 /**
- * In windows with the height for it, the wide tables are seen from 6 degrees higher up, as cards that lie on the table
+ * In windows with the height for it, the wide tables are seen from 10 degrees higher up, as cards that lie on the table
  * are easier to read from there. The cards in hands lean back by as much, or they would look shorter.
  */
 function fromAbove(plan: Plan, players: number): Plan {
-  const camera = players === 5 ? { y: 6.79, z: 9.1, aim: 0.93 } : { y: 7.67, z: 9.8, aim: 1.72 };
-  // From there the animals at the sides reach further up the picture. The arrow at a name has to fit below the panels.
-  const below = players === 5 ? 3.3 : 3.9;
-  const sides = plan.sides.map((side) => (Math.abs(side.turn) > 0.5 ? { ...side, player: { ...side.player, below } } : side));
-  return { ...plan, sides, lean: 0.105, camera: { ...plan.camera, ...camera } };
+  const camera = players === 5 ? { y: 7.41, z: 8.66, aim: 0.35 } : { y: 8.34, z: 9.3, aim: 1.16 };
+  // From there the others reach further up the picture. The arrow at a name has to fit below the panels.
+  const [atSides, between] = players === 5 ? [2.9, 3.04] : [3.43, Infinity];
+  const sides = plan.sides.map((side) => ({ ...side, player: { ...side.player, below: Math.abs(side.turn) > 0.5 ? atSides : between } }));
+  // And you would sink out of it further back.
+  const you = { ...plan.you, z: plan.you.z - 0.6 };
+  return { ...plan, you, sides, opposite: { ...plan.opposite, below: 4.22 }, lean: 0.175, camera: { ...plan.camera, ...camera } };
 }
 
 /** Seen from higher up, so that the side hands can come further in without covering the far one. */
