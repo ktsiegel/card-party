@@ -104,10 +104,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       // 1 out at its own side, and -1 across the body, both as seen from the turned chest.
       const own = beat * side;
       const front = inFront[side as 1 | -1] > 0;
-      const round = front ? MathUtils.lerp(2.2, -0.9, (1 + own) / 2) : MathUtils.lerp(1.5, -0.4, (1 + own) / 2);
+      const round = front ? MathUtils.lerp(2.2, -0.9, (1 + own) / 2) : MathUtils.lerp(1.4, -0.4, (1 + own) / 2);
       // Out at the side it aims further than it reaches, which keeps it straight.
       const far = 1 + 0.5 * Math.max(0, own);
-      return new Vector3(Math.cos(round) * girth.side * far, own > 0 ? 0.1 + 0.2 * own ** 2 : 0.1, Math.sin(round) * (front ? girth.front : -girth.back) * far);
+      return new Vector3(Math.cos(round) * girth.side * far, 0.42, Math.sin(round) * (front ? girth.front : -girth.back) * far);
     },
   };
   const placeHand = (place: Place, side: number): Vector3 => {
@@ -371,7 +371,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       });
       chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
       // Arms too short to dance leave it all to the hips.
-      const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1);
+      const swing = now('hips') * (stretch < LONGEST ? 1.45 : 1);
       hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2, 0);
       hips.rotation.set(now('lean') * 0.4, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
@@ -403,7 +403,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         // On the club, both hands go exactly where the swing does.
         const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1));
         // A hand behind the body comes round its own side, not through it: first out, then forward. Flossing does that anyway.
-        if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
+        if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * Math.max(girth.side + 0.1, each.hand.x * each.side), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
         if (each.press > 0.001) to.lerp(against(each.spot, each), each.press);
         each.hand.add(to.sub(each.hand).clampLength(0, (still ? 3 : 11) * delta));

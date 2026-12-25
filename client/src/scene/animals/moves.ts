@@ -142,10 +142,12 @@ export const MOVES: Record<AvatarAction, Action> = {
   },
   floss: {
     still: 1,
-    end: 3.1,
+    end: 3.2,
     poses: [
-      [0, { hands: 'out', flat: 1, speed: 20 }],
-      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.2, 1.9], ['squash', 0.035, 3.8]] }],
+      // Back from the table before and until after the swings, whose low hands would hit it.
+      [0, { hands: 'out', back: 0.4, flat: 1, speed: 20 }],
+      [0.12, { hands: 'floss', back: 0.4, flat: 1, speed: 20, shake: [['hips', 0.2, 1.9], ['squash', 0.035, 3.8]] }],
+      [2.9, { hands: 'rest', back: 0.4, flat: 1 }],
     ],
   },
   angry: {

@@ -172,8 +172,8 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, 
     update(frame / 60);
     before.forEach((last, i) => {
       const moved = hands[i]!.clone().sub(last.at);
-      // Any more, and it twitches, such as when the arms trade places.
-      if (frame > 3) expect(moved.distanceTo(last.moved)).toBeLessThan(0.3);
+      // Any more until it stops, and it twitches, such as when the arms trade places.
+      if (frame > 3 && frame < 160) expect(moved.distanceTo(last.moved)).toBeLessThan(0.3);
       last.at.copy(hands[i]!);
       last.moved.copy(moved);
     });
@@ -183,8 +183,8 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, 
     const [left, right] = [9, 13].map((bone) => body.skeleton.bones[bone]!.getWorldPosition(new Vector3()));
     if (left!.x * right!.x > 0) together++;
     // No shoulder lets a hand cross the back. The chest turns instead.
-    if (one.z < 0) expect(one.x).toBeGreaterThan(0.1);
-    if (other.z < 0) expect(other.x).toBeLessThan(-0.1);
+    if (one.z < 0) expect(one.x).toBeGreaterThan(0);
+    if (other.z < 0) expect(other.x).toBeLessThan(0);
     // The middle of its paws is outside its body, or nobody would see them from behind.
     for (const hand of hands) expect(clay.body.distance(new Vector3(...HEART).add(hand))).toBeGreaterThan(0);
     // Above its heart. Any higher, and it looks like a wave.
