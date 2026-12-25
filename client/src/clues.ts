@@ -4,6 +4,7 @@ import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import { type Connection, type Game, isYou } from './connection.ts';
 import { element, isolate } from './element.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
+import type { Hands } from './scene/hands.ts';
 import type { Pointer } from './scene/pointer.ts';
 
 /** How far from a card a finger may land, in CSS pixels. */
@@ -24,6 +25,8 @@ interface Target {
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
  * something about it too. A click or a tap keeps that until the next, or until Escape.
  *
+ * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
+ *
  * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
  * which draws the discards and the turns that this marks.
  */
@@ -34,6 +37,7 @@ export function showClues(
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
+  empathize: Hands['empathize'],
 ): void {
   const list = panel.querySelector('ol')!;
   const [back, next] = panel.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
@@ -189,6 +193,13 @@ export function showClues(
     }
   });
   document.documentElement.addEventListener('pointerleave', () => hover(undefined));
+  addEventListener('pointerdown', (event) => {
+    // A second finger is there to zoom.
+    const pressed = event.isPrimary && event.button === 0;
+    empathize(pressed ? targetOf(event, event.pointerType === 'mouse' ? 0 : REACH)?.card : undefined);
+  });
+  // The last is for a button that is let go in another window.
+  for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => empathize());
   // On an iPhone or iPad, a tap makes a click only on an element with a listener of its own.
   for (const tapped of [canvas, discards]) {
     tapped.addEventListener('click', () => {});
