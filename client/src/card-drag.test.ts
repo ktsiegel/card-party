@@ -162,7 +162,7 @@ test('a drag is no click, and the rest of the page doesn’t see it, but a click
 });
 
 test('dropped anywhere else, a card goes back to your hand', () => {
-  for (const at of [{ x: 1000, y: 200 }, { x: onPage(mesh).x + 150, y: onPage(mesh).y }]) {
+  for (const at of [{ x: 1000, y: 200 }, { x: onPage(mesh).x + 150, y: onPage(mesh).y + 20 }]) {
     dragTo(at);
     expect(mesh.position.distanceTo(home)).toBeGreaterThan(0.5);
     drop(at);
@@ -181,6 +181,23 @@ test.each([['Escape', () => page.dispatchEvent(Object.assign(new Event('keydown'
   expect([mesh.position.distanceTo(home), mark]).toEqual([0, undefined]);
   drop(stacks());
   expect(sent).toEqual([]);
+});
+
+test('any part of the card on the stacks or the discards is enough', () => {
+  const corners = playArea(layoutFor(1.6, 4), variant).map(onPage);
+  const [right, bottom] = [Math.max(...corners.map(({ x }) => x)), Math.max(...corners.map(({ y }) => y))];
+  // A held card is about 95 by 135 pixels here.
+  for (const [to, move] of [
+    [{ x: right + 40, y: bottom + 40 }, 'play'], [{ x: right + 60, y: bottom + 40 }, undefined], [{ x: right + 40, y: bottom + 80 }, undefined],
+    [{ x: 340, y: 200 }, 'discard'], [{ x: 360, y: 200 }, undefined], [{ x: 340, y: 230 }, undefined],
+  ] as const) {
+    sent = [];
+    dragTo(to);
+    drop(to);
+    expect([to, sent]).toEqual([to, move ? [[move, CARD]] : []]);
+    moves.sending = false;
+    frame();
+  }
 });
 
 test('dims the line around the discards when you can’t discard, and sends nothing then', () => {
@@ -218,16 +235,18 @@ test('other cards, other buttons and fingers on a zoomed page drag nothing', () 
 });
 
 test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMap(([w, h]) => [2, 3, 4, 5].map((n) => [w!, h!, n] as const)))(
-  'at %i by %i with %i players, a short slip plays nothing, but the finger or the card on the stacks does', (width, height, players) => {
+  'at %i by %i with %i players, a card held over your hand plays nothing, but one that touches the stacks does', (width, height, players) => {
     make(width, height, players);
     const at = onPage(mesh);
     const corners = playArea(layoutFor(width / height, players), variant).map(onPage);
     const middle = { x: at.x, y: corners.reduce((sum, { y }) => sum + y, 0) / 4 };
-    const slip = { x: at.x + 40, y: at.y - 14 };
-    dragTo(slip, TOUCH);
-    expect(mark!.over).toBe(false);
-    drop(slip, TOUCH);
-    expect(sent).toEqual([]);
+    const slip = { x: at.x + 40, y: at.y - 5 };
+    for (const how of [TOUCH, undefined]) {
+      dragTo(slip, how);
+      expect(mark!.over).toBe(false);
+      drop(slip, how);
+      expect(sent).toEqual([]);
+    }
     middle.x = corners.reduce((sum, { x }) => sum + x, 0) / 4;
     for (const how of [TOUCH, undefined]) {
       sent = [];
@@ -235,7 +254,7 @@ test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMa
       frame();
       dragTo(middle, how);
       // The finger doesn't hide the card.
-      if (how) expect(onPage(mesh).y).toBeLessThan(middle.y - 30);
+      if (how) expect(onPage(mesh).y).toBeLessThan(middle.y - 20);
       drop(middle, how);
       expect(sent).toEqual([['play', CARD]]);
     }

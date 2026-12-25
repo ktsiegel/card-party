@@ -14,15 +14,15 @@ import type { Point, TableView } from './scene/table-view.ts';
 
 /** A press that moves less than this, in CSS pixels, is still a click or a tap. For fingers as in pinch-zoom.ts. */
 const [CLICK, TAP] = [5, 10];
-/** How far up a card must have come before you can play it, in its own heights and in CSS pixels. The stacks are close to your hand. */
-const [RISE, LEAST_RISE] = [0.5, 24];
-/** How far above a finger the card is, in CSS pixels, so that you see it. */
+/**
+ * How far above a finger the card is, in CSS pixels, so that you see it. It only gets there as the finger goes up, or a
+ * card held over your hand would be on the stacks already.
+ */
 const ABOVE = 45;
 /** How far in front of the camera a held card is, as a share of how far it was, so that it passes in front of the others. */
-const CLOSER = 0.88;
-/** How much further than the stacks and the discards you can drop a card, in CSS pixels, and the least height for the discards. */
-const [AROUND, LEAST] = [16, 110];
-
+const CLOSER = 0.94;
+/** How far up a card must come before it can be on the stacks, in CSS pixels. Over your hand, its top can already reach them. */
+const RISE = 12;
 type Move = 'play' | 'discard';
 interface Box {
   left: number;
@@ -39,17 +39,17 @@ interface Drag {
   to: Point;
   /** Where the middle of the card was. */
   middle: Point;
-  /** How far in front of the camera it is, and how high on the page. */
+  /** How far in front of the camera it is. */
   depth: number;
-  height: number;
   /** It has moved enough. */
   begun: boolean;
 }
 
-const inside = ({ x, y }: Point, { left, top, right, bottom }: Box): boolean => x > left && x < right && y > top && y < bottom;
+const overlap = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
 /**
- * Lets you drag your cards while `moves` lets you play or discard. Dropped anywhere else, a card goes back to your hand,
+ * Lets you drag your cards while `moves` lets you play or discard. Dropped where no part of it is
+ * on the stacks or the discards, a card goes back to your hand,
  * as it does on Escape or when a second finger comes down. The rest of the page sees nothing of a drag, and no click after it.
  */
 export function showCardDrag(
@@ -73,34 +73,34 @@ export function showCardDrag(
     return { x: ((x + 1) / 2) * canvas.clientWidth, y: ((1 - y) / 2) * canvas.clientHeight };
   };
   /** The middle of the card on the page. */
-  const middleOf = ({ from, to, middle, touch, begun }: Drag): Point => ({
+  const middleOf = ({ from, to, middle, touch }: Drag): Point => ({
     x: middle.x + to.x - from.x,
-    y: middle.y + to.y - from.y - (touch && begun ? ABOVE : 0),
+    y: middle.y + to.y - from.y - (touch ? Math.min(ABOVE, Math.max(0, from.y - to.y - TAP)) : 0),
   });
-
-  function places(): Record<Move, Box> {
+  /** All of the card on the page. It faces the camera while you hold it. */
+  function boxOf(held: Drag): Box {
+    const { x, y } = middleOf(held);
+    const scale = ((canvas.clientHeight / 2) * camera.projectionMatrix.elements[5]! * table.layout.card) / (held.depth * CLOSER);
+    const [across, up] = [(CARD.width / 2) * scale, (CARD.height / 2) * scale];
+    return { left: x - across, right: x + across, top: y - up, bottom: y + up };
+  }
+  /** The stacks, or the hole. */
+  function playBox(): Box {
     const corners = playArea(table.layout, connection.view().game!.variant).map(onPage);
     const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)];
-    const panel = discards.getBoundingClientRect();
-    return {
-      play: { left: Math.min(...xs) - AROUND, right: Math.max(...xs) + AROUND, top: Math.min(...ys) - AROUND, bottom: Math.max(...ys) },
-      discard: { left: panel.left - AROUND, right: panel.right + AROUND, top: panel.top - AROUND, bottom: Math.max(panel.bottom + AROUND, panel.top + LEAST) },
-    };
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
   }
 
-  /** What letting go would do. */
-  function aim(held: Drag, { play, discard }: Record<Move, Box>): Move | undefined {
-    const at = middleOf(held);
-    // In a corner of the page, the finger or the mouse can be there before the card.
-    if (inside(at, discard) || inside(held.to, discard)) return 'discard';
-    if (held.from.y - held.to.y < Math.max(held.height * RISE, LEAST_RISE)) return undefined;
-    // Its lower half on the stacks is enough.
-    const near = { ...play, top: play.top - held.height / 2 };
-    return inside(at, near) || inside(held.to, near) ? 'play' : undefined;
+  /** What letting go would do. Any part of the card is enough. */
+  function aim(held: Drag): Move | undefined {
+    const card = boxOf(held);
+    if (overlap(card, discards.getBoundingClientRect())) return 'discard';
+    const least = boxOf({ ...held, to: held.from }).top - RISE;
+    return overlap(card, playBox()) && card.top < least ? 'play' : undefined;
   }
 
   function showSigns(): void {
-    const over = drag?.begun ? aim(drag, places()) : undefined;
+    const over = drag?.begun ? aim(drag) : undefined;
     mark.show(drag?.begun ? { layout: table.layout, variant: connection.view().game!.variant, over: over === 'play' } : undefined);
     discards.classList.toggle('drop', !!drag?.begun);
     discards.classList.toggle('refused', !!drag?.begun && !!moves.refusal);
@@ -130,9 +130,8 @@ export function showCardDrag(
     const card = order === undefined ? undefined : hands.find(order);
     if (order === undefined || !card) return;
     const place = card.getWorldPosition(new Vector3());
-    const edge = (up: number) => onPage(card.localToWorld(new Vector3(0, (CARD.height / 2) * up, 0))).y;
     const depth = place.clone().sub(camera.position).dot(camera.getWorldDirection(new Vector3()));
-    drag = { order, pointer: pointerId, touch, from: { x, y }, to: { x, y }, middle: onPage(place), depth, height: edge(-1) - edge(1), begun: false };
+    drag = { order, pointer: pointerId, touch, from: { x, y }, to: { x, y }, middle: onPage(place), depth, begun: false };
   });
 
   canvas.addEventListener('pointermove', (event) => {
@@ -163,7 +162,7 @@ export function showCardDrag(
     if (pointerId !== drag?.pointer) return;
     drag.to = { x, y };
     const { begun, order } = drag;
-    const move = begun ? aim(drag, places()) : undefined;
+    const move = begun ? aim(drag) : undefined;
     const goes = !!move && !(move === 'discard' && moves.refusal) && moves.can(order) && moves.send(move, order);
     if (goes) dropped = order;
     end(!goes);
