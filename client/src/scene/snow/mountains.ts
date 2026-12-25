@@ -1,8 +1,9 @@
 import {
-  AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, Group, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector3,
+  AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector3,
 } from 'three/webgpu';
-import { exp, float, instanceIndex, mix, normalize, normalLocal, positionLocal, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
-import { SimplexNoise } from 'three/addons/math/SimplexNoise.js';
+import { attribute, exp, float, instanceIndex, mix, normalize, normalLocal, positionLocal, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
+import { landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
+import { type Resort, makeResort } from './resort';
 import { flash, type Float, noise, seededRandom, time, tint, type Vec3 } from '../shared';
 
 /** The last sun, from low behind us, which only the peaks still see. */
@@ -34,59 +35,17 @@ function makeSky(): Mesh {
   return sky;
 }
 
-/** [across in radians, how far off, how high above our eyes, how steep, and which way its ridges run] */
-const PEAKS: readonly [number, number, number, number, number][] = [
-  [0.2, 250, 34, 0.85, 0.4],
-  [-0.12, 285, 25, 0.62, 1.3],
-  [-0.42, 240, 30, 0.7, 2.2],
-  [0.55, 270, 30, 0.68, 0.9],
-  [-0.78, 250, 33, 0.7, 0],
-  [0.92, 240, 28, 0.66, 1.9],
-  [0.03, 215, 9, 0.5, 2.6],
-  [-0.27, 205, 12, 0.55, 0.2],
-  [0.38, 200, 11, 0.52, 1.1],
-];
-const FLOOR = -46;
-/** The village at the bottom of the valley. */
-const VILLAGE = { x: -14, z: -112 };
-
-const simplex = new SimplexNoise({ random: seededRandom(5) });
-/** Sharp crests with smooth gullies between them. */
-function ridged(x: number, z: number, rounds: number): number {
-  let [sum, size, rate, weight] = [0, 0.5, 1, 1];
-  for (let i = 0; i < rounds; i++) {
-    const crest = (1 - Math.abs(simplex.noise(x * rate + i * 7.1, z * rate - i * 3.7))) ** 2 * weight;
-    sum += crest * size;
-    weight = MathUtils.clamp(crest * 1.6, 0, 1);
-    size *= 0.5;
-    rate *= 2.07;
-  }
-  return sum;
-}
-
-export function landAt(x: number, z: number): number {
-  const [wx, wz] = [x + simplex.noise(x * 0.012, z * 0.012) * 16, z + simplex.noise(x * 0.012 + 9, z * 0.012) * 16];
-  let high = FLOOR;
-  for (const [across, far, top, steep, turn] of PEAKS) {
-    const [dx, dz] = [wx - Math.sin(across) * far, wz + Math.cos(across) * far];
-    const angle = Math.atan2(dz, dx) + turn;
-    const out = Math.hypot(dx, dz) * (1 + 0.24 * Math.cos(angle * 3) + 0.1 * Math.cos(angle * 7 + turn));
-    high = Math.max(high, top - out * steep + out * out * 0.0016);
-  }
-  const rise = MathUtils.smoothstep(high, FLOOR, -5);
-  const level = Math.exp(-(((x - VILLAGE.x) / 34) ** 2) - ((z - VILLAGE.z) / 24) ** 2);
-  return MathUtils.lerp(high + (ridged(x * 0.011, z * 0.011, 6) - 0.45) * (7 + 22 * rise), FLOOR + 4, level);
-}
-
 function makeLand(): Mesh {
   const [columns, rows] = [430, 150];
-  const [places, index]: [number[], number[]] = [[], []];
+  const [places, index, groomed]: [number[], number[], number[]] = [[], [], []];
   for (let row = 0; row <= rows; row++) {
     const far = 55 * (330 / 55) ** (row / rows);
     for (let column = 0; column <= columns; column++) {
       const across = (column / columns - 0.5) * 2.5;
       const [x, z] = [Math.sin(across) * far, -Math.cos(across) * far];
       places.push(x, landAt(x, z), z);
+      // The cut below the lift is only half as smooth as a run.
+      groomed.push(Math.max(MathUtils.smoothstep(-offRuns(x, z), -1.2, 0.6), MathUtils.smoothstep(3.4 - offLift(x, z), 0, 1.4) * 0.5));
       if (row === rows || column === columns) continue;
       const a = row * (columns + 1) + column;
       const c = a + columns + 1;
@@ -95,6 +54,7 @@ function makeLand(): Mesh {
   }
   const geometry = new BufferGeometry();
   geometry.setAttribute('position', new Float32BufferAttribute(places, 3));
+  geometry.setAttribute('aGroomed', new Float32BufferAttribute(groomed, 1));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
 
@@ -116,11 +76,16 @@ function makeLand(): Mesh {
   const above = smoothstep(-9, 9, at.y.add(large.r.sub(0.5).mul(16)));
   const glow = sunlit.mul(above);
   const bare = small.r.sub(0.5).mul(0.9).add(fine.r.sub(0.5).mul(0.8)).add(flutes.r.sub(0.5).mul(0.7));
-  const steep = smoothstep(0.6, 0.5, facing.y.add(bare.mul(0.6)));
-  const snow = mix(vec3(0.085, 0.125, 0.31).mul(normal.y.mul(0.6).add(0.55)), vec3(1.12, 0.47, 0.36), glow);
+  // Only the steepest faces are bare, and even there snow lies on the ledges.
+  const steep = smoothstep(0.47, 0.36, facing.y.add(bare.mul(0.5))).mul(smoothstep(0.3, 0.5, fine.a.add(small.g.sub(0.5))).mul(0.6).add(0.4));
+  const run = smoothstep(0.25, 0.7, varying(attribute<'float'>('aGroomed', 'float')).add(fine.r.sub(0.5).mul(0.25)));
+  // Groomed in fine lines, and carved by skis.
+  const carved = noise(vec2(at.x.mul(0.35).add(small.r.mul(0.5)), at.y.mul(0.09))).r.sub(0.5).mul(0.16);
+  // It is darker under the trees.
+  const shade = smoothstep(17, 9, at.y).mul(0.27).oneMinus();
+  const snow = mix(mix(vec3(0.125, 0.17, 0.375).mul(shade), vec3(0.29, 0.33, 0.56).mul(carved.add(1)), run).mul(normal.y.mul(0.6).add(0.55)), mix(vec3(1.12, 0.5, 0.4).mul(shade), vec3(1.25, 0.7, 0.6), run), glow);
   const rock = mix(vec3(0.026, 0.032, 0.085), vec3(0.36, 0.125, 0.105), glow).mul(fine.a.mul(0.5).add(0.75));
-  const firs = smoothstep(0.42, 0.52, large.a.add(fine.a.sub(0.5).mul(0.6))).mul(smoothstep(-13, -22, at.y.add(small.r.sub(0.5).mul(8))));
-  const land = mix(mix(snow, rock, steep.mul(0.9)), vec3(0.014, 0.028, 0.065).mul(fine.r.add(0.5)), firs.mul(0.9));
+  const land = mix(snow, rock, steep.mul(0.85).mul(run.oneMinus()));
   const thickness = exp(at.length().sub(60).max(0).mul(-0.0034)).oneMinus();
   const toFlash = normal.dot(normalize(flash.position)).negate().mul(0.5).add(0.5);
   material.colorNode = mix(land.add(vec3(0.3, 0.13, 0.045).mul(exp(at.xz.sub(vec2(VILLAGE.x, VILLAGE.z)).div(vec2(17, 13)).length().pow(2).negate())).mul(0.55)).add(flash.color.rgb.mul(toFlash).mul(0.02)), air(direction), thickness.mul(0.62).mul(glow.mul(0.6).oneMinus()));
@@ -129,7 +94,7 @@ function makeLand(): Mesh {
   return mesh;
 }
 
-/** A village down in the valley, and the lamps along a run. */
+/** A village down in the valley, and the lamps along two of the runs, which stay open after dark. */
 function makeLights(): InstancedMesh {
   const random = seededRandom(23);
   const places: Vector3[] = [];
@@ -139,13 +104,22 @@ function makeLights(): InstancedMesh {
     const [x, z] = places.length % 3 ? [VILLAGE.x + out, VILLAGE.z + street + out * 0.25] : [VILLAGE.x + street * 0.8 + random() * 2, VILLAGE.z + out * 0.5];
     places.push(new Vector3(x, landAt(x, z) + 0.45, z));
   }
+  const village = places.length;
+  for (const { points, wide } of [RUNS[0]!, RUNS[3]!]) {
+    points.forEach(({ x, z }, i) => {
+      if (i % 4 !== 1 || !points[i + 1]) return;
+      const way = points[i + 1]!.clone().sub(points[i]!).setY(0).normalize();
+      const [lampX, lampZ] = [x - way.z * wide, z + way.x * wide];
+      places.push(new Vector3(lampX, landAt(lampX, lampZ) + 2.4, lampZ));
+    });
+  }
   const material = new MeshBasicNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   const spark: Float = uv().sub(0.5).length().mul(2).oneMinus().max(0);
   const seed = float(instanceIndex).mul(0.618).fract();
   material.colorNode = mix(vec3(1, 0.5, 0.18), vec3(1, 0.75, 0.45), seed).mul(spark.pow(3).mul(2.6).add(spark.mul(0.12))).mul(seed.mul(0.8).add(0.5));
   const lights = new InstancedMesh(new PlaneGeometry(1, 1), material, places.length);
   places.forEach((place, i) => {
-    const size = 0.55 + random() ** 3 * 0.9;
+    const size = i < village ? 0.55 + random() ** 3 * 0.9 : 1.9;
     lights.setMatrixAt(i, new Matrix4().makeScale(size, size, size).setPosition(place));
   });
   lights.frustumCulled = false;
@@ -153,6 +127,8 @@ function makeLights(): InstancedMesh {
 }
 
 /** The mountains across the valley, as seen from the group's own origin. */
-export function makeMountains(): Group {
-  return new Group().add(makeSky(), makeLand(), makeLights());
+export function makeMountains(): Resort {
+  const resort = makeResort();
+  resort.group.add(makeSky(), makeLand(), makeLights());
+  return resort;
 }

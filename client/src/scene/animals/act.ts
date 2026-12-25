@@ -1,9 +1,8 @@
 // Brings an animal to life: it breathes, blinks and acts out the moves.
 
-import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
-import type { AvatarAction } from '../../messages';
+import { MathUtils, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { Frame } from '../setting';
-import { type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
+import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
 
 const { smoothstep } = MathUtils;
@@ -25,7 +24,13 @@ export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
   /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
-  play(action: AvatarAction, long?: boolean): void;
+  play(action: Act, long?: boolean): void;
+  /** Throws a snowball at whoever is this many radians to the left of where it looks. */
+  throwAt(angle: number): void;
+  /** While it throws one: the snowball's size, where it is in the body's own space, and whether it has left the hand. */
+  snowball(): { size: number; at: Vector3; thrown: boolean } | undefined;
+  /** Sets `onto` where snow that hit its face sticks, in the body's own space, looking out of it. */
+  onFace(onto: Object3D): void;
   /** Ends what it is doing, and it goes back to rest. */
   rest(): void;
   /** Whether it is acting out a sob. */
@@ -119,6 +124,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const low = shoulder.y - length * 0.7;
       return new Vector3(Math.cos(round) * wide, low - (front ? 0.02 : 0.1) * across, Math.sin(round) * (front ? girth.front : -girth.back));
     },
+    // In front of the feet, once it has bent down.
+    snow: () => new Vector3(0.17, 0.08, belly + 0.32),
+    pack: () => new Vector3(0.13, 0.72, belly + 0.24),
+    cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
+    thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
   };
   const placeHand = (place: Place, side: number): Vector3 => {
     const point = places[place](side);
@@ -174,6 +184,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   let action: Action | undefined;
   let sobbing = false;
   let elapsed = 0;
+  /** Where its snowball goes, in radians from straight ahead. */
+  let aim = 0;
   let hops = 0;
   let stride = 0;
   let wagged = 0;
@@ -352,15 +364,44 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     }
   }
 
+  function play(id: Act, long?: boolean): void {
+    action = long ? longer(moves[id]) : moves[id];
+    sobbing = id === 'sob';
+    elapsed = 0;
+    rested = 0;
+  }
+
+  /** Carries a point on the resting chest to the body's space. */
+  const onChest = (point: Vector3): Vector3 => {
+    for (const each of [chest, root]) each.updateMatrix();
+    return point.sub(new Vector3(...HEART)).applyMatrix4(chest.matrix).applyMatrix4(root.matrix);
+  };
+
   return {
     body,
-    crying: () => sobbing && !!action && elapsed < action.end,
-    play(id, long) {
-      action = long ? longer(moves[id]) : moves[id];
-      sobbing = id === 'sob';
-      elapsed = 0;
-      rested = 0;
+    play,
+    throwAt(angle) {
+      play('throw');
+      aim = angle;
     },
+    snowball() {
+      if (action !== moves.throw || elapsed >= action.end) return undefined;
+      const [other, thrower] = [arms[0]!.end, arms[1]!.end].map((end) => onChest(end.clone())) as [Vector3, Vector3];
+      // From between both paws into the one that throws it.
+      const own = smoothstep(elapsed, 1.5, 1.7);
+      const at = other.add(thrower).divideScalar(2).lerp(thrower, own);
+      at.y += 0.13 * own;
+      return { size: MathUtils.clamp(now('ball'), 0, 1.1), at, thrown: elapsed >= action.release! };
+    },
+    onFace(onto) {
+      const point = clay.head.touch(0, eye[1] - 0.12);
+      const way = clay.head.normal(point);
+      for (const each of [head, chest, root]) each.updateMatrix();
+      const matrix = root.matrix.clone().multiply(chest.matrix).multiply(head.matrix);
+      onto.position.copy(point.sub(neck)).applyMatrix4(matrix);
+      onto.quaternion.setFromRotationMatrix(matrix).multiply(new Quaternion().setFromUnitVectors(FRONT, way));
+    },
+    crying: () => sobbing && !!action && elapsed < action.end,
     rest: () => (action = undefined),
     update(frame) {
       const { seconds, delta } = frame;
@@ -382,6 +423,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
       root.position.z = -now('back');
       root.rotation.z = roll;
+      // To the side that its target is on.
+      root.rotation.y = now('aim') * aim + now('aside') * (Math.sign(aim) || 1);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.

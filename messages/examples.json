@@ -18,6 +18,7 @@
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
     {"type": "chooseSetting", "setting": "nightLake"},
     {"type": "chooseSetting", "setting": "river"},
+    {"type": "chooseSetting", "setting": "snow"},
     {"type": "startGame"},
     {"type": "move", "game": 1, "action": {"type": "play", "order": 0}},
     {"type": "move", "game": 1, "action": {"type": "discard", "order": 127}},
@@ -41,6 +42,7 @@
     {"type": "avatarAction", "action": "angry"},
     {"type": "avatarAction", "action": "sweat"},
     {"type": "avatarAction", "action": "facepalm"},
+    {"type": "snowball", "to": 3},
     {"type": "ding", "to": 1},
     {"type": "restart", "game": 4294967295},
     {"type": "returnToLobby", "game": 1},
@@ -170,6 +172,7 @@
     },
     {"type": "turnTimes", "times": [83250, 0]},
     {"type": "avatarAction", "seat": 2, "action": "golf"},
+    {"type": "snowball", "seat": 2, "to": 0},
     {"type": "dinged", "seat": 0, "to": 1},
     {"type": "restarted", "seat": 4},
     {"type": "returnedToLobby", "seat": 4},
@@ -256,6 +259,8 @@
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "rank": 1}}
     },
     {"type": "avatarAction", "action": "dance"},
+    {"type": "snowball"},
+    {"type": "snowball", "to": 5},
     {"type": "ding"},
     {"type": "ding", "to": 5},
     {"type": "hello", "version": 1}

@@ -268,6 +268,16 @@ impl Live {
                     });
                 }
             }
+            ClientMessage::Snowball { to } => {
+                let index = self.rooms.seat(seat)?;
+                let aimed = to != index && self.rooms.room(seat)?.0.has_snow_at(to);
+                // Dropped without an error, and counted as an action.
+                if aimed && actions.take(ACTIONS, now) {
+                    self.broadcast(code, |_, _| {
+                        Some(ServerMessage::Snowball { seat: index, to })
+                    });
+                }
+            }
             ClientMessage::Ding { to } => {
                 let index = self.rooms.seat(seat)?;
                 let game = self.rooms.room(seat)?.0.game();
@@ -498,6 +508,71 @@ mod tests {
             for messages in waiting() {
                 assert_eq!(messages, vec![seen; passed]);
             }
+        }
+    }
+
+    #[test]
+    fn a_snowball_reaches_the_whole_room_only_in_a_game_in_the_snow() {
+        let now = Instant::now();
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let mut live = Live::restore(store, now).unwrap();
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into(), now);
+        live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
+        let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
+        let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
+        live.receive(&mut ben, &join, now);
+
+        let mut thrown = |live: &mut Live, ana: &mut Player, to: usize, seconds: u64| {
+            let later = now + Duration::from_secs(seconds);
+            for queue in [&mut to_ana, &mut to_ben] {
+                while queue.try_recv().is_ok() {}
+            }
+            live.receive(ana, &format!(r#"{{"type":"snowball","to":{to}}}"#), later);
+            [&mut to_ana, &mut to_ben].map(|queue| {
+                let messages = std::iter::from_fn(|| queue.try_recv().ok());
+                messages.map(|text| text.to_string()).collect::<Vec<_>>()
+            })
+        };
+        let nothing: [Vec<String>; 2] = Default::default();
+        let snow = r#"{"type":"chooseSetting","setting":"snow"}"#;
+        let start = r#"{"type":"startGame"}"#;
+        live.receive(&mut ana, snow, now);
+        assert_eq!(thrown(&mut live, &mut ana, 1, 0), nothing, "in the lobby");
+        live.receive(&mut ana, start, now);
+        let seat = live.rooms.seat(ana.seat.as_ref().unwrap());
+        let seat = seat.ok().unwrap().index();
+        assert_eq!(
+            thrown(&mut live, &mut ana, seat, 0),
+            nothing,
+            "at themselves"
+        );
+        assert_eq!(thrown(&mut live, &mut ana, 2, 0), nothing, "at nobody");
+        let to = 1 - seat;
+        let seen = format!(r#"{{"type":"snowball","seat":{seat},"to":{to}}}"#);
+        let seen: [Vec<String>; 2] = std::array::from_fn(|_| vec![seen.clone()]);
+        for _ in 0..3 {
+            assert_eq!(thrown(&mut live, &mut ana, to, 0), seen);
+        }
+        assert_eq!(thrown(&mut live, &mut ana, to, 0), nothing, "too many");
+        assert_eq!(thrown(&mut live, &mut ana, to, 1), seen);
+
+        // The same at the lake, where there is no snow.
+        live.receive(&mut ana, r#"{"type":"returnToLobby","game":1}"#, now);
+        let lake = r#"{"type":"chooseSetting","setting":"nightLake"}"#;
+        live.receive(&mut ana, lake, now);
+        live.receive(&mut ana, start, now + Duration::from_secs(60));
+        assert!(
+            live.rooms
+                .room(ana.seat.as_ref().unwrap())
+                .ok()
+                .unwrap()
+                .0
+                .game()
+                .is_some()
+        );
+        for to in 0..2 {
+            assert_eq!(thrown(&mut live, &mut ana, to, 60), nothing);
         }
     }
 

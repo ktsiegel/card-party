@@ -71,6 +71,8 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
+  /** There is snow on the ground, for the animals to throw. */
+  snowballs?: true;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
 }

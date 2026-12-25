@@ -44,21 +44,23 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
   const fire = LAMPS[1]!.color.value.clone();
 
   const group = new Group();
-  group.add(mountains, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), flakes.mesh);
+  group.add(mountains.group, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), flakes.mesh);
   group.add(table.mirror, ...table.parts, rim);
   group.add(lamp, lamp.target, skylight, standIn(new HemisphereLight('#5f7cc8', '#39405e', 0.7)));
 
   return {
-    description: 'A table in the snow outside a ski lodge, with a fire and strings of lights, below snowy mountains at dusk.',
+    description: 'A table in the snow outside a ski lodge, with a fire and strings of lights, below snowy mountains with ski runs and a chairlift at dusk.',
     group,
     darkWood: timber(boards, 0.5),
     table: table.parts,
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
     bursts: [0.4, 0.6, 0.47, 0.54],
     farthest: 60,
+    snowballs: true,
     setQuality(quality) {
       table.setQuality(quality);
       flakes.setQuality(quality);
+      mountains.setQuality(quality);
       lamp.shadow.mapSize.setScalar(quality.shadows);
       lamp.shadow.radius = (quality.shadows / 2048) * 5;
     },
@@ -68,10 +70,11 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       // Seen from high above the table, the picture ends below the horizon, so there the mountains sink into it.
       const down = -Math.asin(camera.getWorldDirection(new Vector3()).y);
       const top = MathUtils.degToRad(camera.fov / 2) - down;
-      mountains.rotation.x = Math.min(0, top - SKYLINE);
+      mountains.group.rotation.x = Math.min(0, top - SKYLINE);
     },
     update({ seconds }) {
-      mountains.position.copy(camera.position);
+      mountains.group.position.copy(camera.position);
+      mountains.update(seconds);
       rim.visible = tabletop.visible;
       const flicker = 1 + Math.sin(seconds * 9.1) * 0.05 + Math.sin(seconds * 14.7 + 1) * 0.05 + Math.sin(seconds * 3.7) * 0.06;
       LAMPS[1]!.color.value.copy(fire).multiplyScalar(flicker);

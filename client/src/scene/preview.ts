@@ -18,6 +18,7 @@ import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
+import { makeSnowballs } from './snowball';
 import { makeRain } from './rain';
 import { makeRiver } from './river/river';
 import { makeSnow } from './snow/snow';
@@ -129,6 +130,7 @@ if (stage) {
   bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
   const rain = makeRain(view);
+  const snowballs = makeSnowballs(view, seats, () => {});
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
   const hands = makeHands(view, table, (order) => {
@@ -182,6 +184,8 @@ if (stage) {
       for (let i = 0; i < players; i++) seats.play(i, 'sob');
       rain.pour(bomb.exploded);
     }
+    // S has each player throw a snowball at the next but one.
+    if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
     // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
     const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
     if (quiet) sounds.play(quiet);
@@ -212,5 +216,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, rain, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, rain, snowballs, next });
 }
