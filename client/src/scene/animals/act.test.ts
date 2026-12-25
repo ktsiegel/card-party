@@ -17,8 +17,8 @@ function make(name: Avatar, still = false) {
     clock = seconds;
   };
   const joints = body.geometry.getAttribute('skinIndex');
-  // Every seventh point, without the club and tears, which come and go.
-  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 20);
+  // Every seventh point, without the club, tears and curses, which come and go.
+  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 25);
   /** Where those points are now. */
   const points = (): Vector3[] => {
     body.updateMatrixWorld(true);
@@ -70,7 +70,7 @@ test.each(AVATARS)('%s stands on the ground, and is light enough for five on a p
     triangles += part.geometry.index!.count / 3;
   });
   expect(draws).toBe(2);
-  expect(triangles).toBeLessThan(17_000);
+  expect(triangles).toBeLessThan(18_000);
 });
 
 test.each(AVATARS)('%s blends from one action into the next, stays above the ground, and comes to rest', (name) => {
