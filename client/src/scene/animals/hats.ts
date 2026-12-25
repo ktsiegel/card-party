@@ -535,7 +535,7 @@ interface Glasses {
 /** Unlike the hats, they leave the hair on top as it is. */
 const GLASSES = {
   sunglasses: {
-    frame: { color: '#e0707f', roughness: 0.3 }, lens: { color: '#2d2b3d', roughness: 0.06 }, shine: '#a9b1da', fade: '#7a5280', rim: 0.024, size: [1, 1, 1], bars: [0.35],
+    frame: { color: '#7f8a45', roughness: 0.3 }, lens: { color: '#2d2b3d', roughness: 0.06 }, shine: '#a9b1da', fade: '#7a5280', rim: 0.024, size: [1, 1, 1], bars: [0.35],
     edge(turn) {
       const [x, y] = [Math.sin(turn), Math.cos(turn)];
       const out = (Math.abs(x) ** 3 + Math.abs(y) ** 3) ** (-1 / 3);
