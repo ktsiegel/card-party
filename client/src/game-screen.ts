@@ -51,6 +51,11 @@ const NOTE = 6000;
 const [FIREWORK, BLAST] = [4.5, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
+/**
+ * After a score that isn't perfect, everyone is angry and then says nope: how many seconds until the second starts, and until
+ * the score. The hippo is the slowest, and is just done with each by then.
+ */
+const [ANGER, SULK] = [3.7, 6.6];
 /** The trumpet for a lost card, so that the music of the end doesn't start over it. */
 const TRUMPET = 2.4;
 /** Without a game, the table is laid as in the lobby's design. `sky` makes room for the screens above it on a phone. */
@@ -170,12 +175,14 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const seen = new Map<number, Seen>();
   /** Cards that will be missed once they land in the discards. */
   let lost: number[] = [];
-  /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
+  /** The game ended while this browser watched, short of the highest score but without a blast. Everyone's anger is still to come. */
   let sad = false;
+  /** They have shown it since, and the music that comes with the score is still to come. */
+  let sulking = false;
   /** The bomb was struck for the last time, and hasn't blown up yet. */
   let blast = false;
-  /** What everyone is about to do by themselves over the end of the game, and in how many seconds. */
-  let feeling: { action: AvatarAction; seconds: number } | undefined;
+  /** What everyone is about to do by themselves over the end of the game, and how many seconds after what comes before it. */
+  let feelings: { action: AvatarAction; seconds: number }[] = [];
   /** Whose time is shown, by their seat. */
   let timed: number | undefined;
   let handled: View['latest'];
@@ -251,7 +258,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const last = game.state.log.findLast((entry) => entry.type === 'play');
     if (isWon(game) && last?.action.order === order && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
       winShow.start(game.variant, suit);
-      feeling = { action: 'yay', seconds: RISE };
+      feelings = [{ action: 'yay', seconds: RISE }];
       burning += LAST;
       if (scene.setting.celebrate) sounds.celebrate();
       else for (const each of ['win-fireworks', 'win-music'] as const) sounds.play(each);
@@ -360,7 +367,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (another) {
         wait = burning = 0;
         lost = [];
-        sad = false;
+        sad = sulking = false;
         sounds.hush();
         // Tells everyone that a new game has started, also after a restart, which looks much the same.
         if (dealt) sounds.play('deal');
@@ -398,7 +405,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (another) {
       seen.clear();
       blast = false;
-      feeling = undefined;
+      feelings = [];
       rain.stop();
       snowballs.stop();
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
@@ -442,10 +449,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (blast && bomb.exploded) {
       sounds.play('explosion');
       blast = false;
-      feeling = { action: 'sob', seconds: SHOCK };
-    } else if (feeling && (feeling.seconds -= frame.delta) <= 0) {
-      act(feeling.action, [...game!.players.keys()], feeling.action === 'sob');
-      feeling = undefined;
+      feelings = [{ action: 'sob', seconds: SHOCK }];
+    } else if (feelings[0] && (feelings[0].seconds -= frame.delta) <= 0) {
+      const { action } = feelings.shift()!;
+      act(action, [...game!.players.keys()], action === 'sob');
     }
     scene.camera.position.add(bomb.shake);
 
@@ -459,10 +466,17 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     queue.tick();
     // The end waits while someone looks back, and once it is there, style.css hides it.
     if (past) return;
-    const done = isOver(game) && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
+    const settled = isOver(game) && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
+    if (settled && sad) {
+      feelings = [{ action: 'angry', seconds: 0 }, { action: 'nope', seconds: ANGER }];
+      wait = SULK;
+      sad = false;
+      sulking = true;
+    }
+    const done = settled && wait <= 0;
     ended.show(done ? now.view() : unfinished);
-    if (done && sad) sounds.play('imperfect-end');
-    if (done) sad = false;
+    if (done && sulking) sounds.play('imperfect-end');
+    if (done) sulking = false;
     trial -= frame.delta;
     return moving || trial > 0;
   });
