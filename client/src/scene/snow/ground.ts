@@ -1,8 +1,8 @@
-import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
-import { cameraPosition, normalize, normalWorldGeometry, output, positionWorld, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
+import { Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
+import { attribute, cameraPosition, normalize, normalWorldGeometry, output, positionWorld, smoothstep, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { atFeet } from '../animal-light';
 import { type Float, noise, type Vec2 } from '../shared';
-import { DUSK, FIRE, SNOWMAN, snowAt, warmth } from './terrace';
+import { DUSK, FIRE, POSTS, SNOWMAN, snowAt, warmth } from './terrace';
 
 /** A trail of footprints between two points: how deep the snow is trodden there. */
 function trail(at: Vec2, [fromX, fromZ]: readonly [number, number], [toX, toZ]: readonly [number, number]): Float {
@@ -25,7 +25,13 @@ function tracks(at: Vec2, middle: number, bend: number, phase: number): Float {
 
 /** How deep the snow is pressed down. */
 const pressed = (at: Vec2): Float =>
-  trail(at, [-13.8, -9.6], [-6, -4.4]).max(trail(at, [8.4, -5.6], [5.8, -4.2])).max(trail(at, [-12.5, 6], [-3.6, 5.4])).max(trail(at, [1.5, -5.8], [6.8, -8])).max(tracks(at, -11.8, 1.2, 0.4).mul(0.9));
+  trail(at, [-13.8, -9.6], [-6, -4.4]).max(trail(at, [8.4, -5.6], [5.8, -4.2])).max(trail(at, [-12.5, 6], [-3.6, 5.4])).max(trail(at, [1.5, -5.8], [6.8, -8])).max(trail(at, [-6.5, 15], [-2.6, 6.4])).max(tracks(at, -11.8, 1.2, 0.4).mul(0.9));
+
+/** What stands in the snow, seen from above. */
+const FEET: readonly (readonly [number, number])[] = [
+  ...POSTS.map(({ x, z }) => [x, z] as const),
+  [7, -8.7], [7.75, -8.9], [8.5, -8.8], [-7.6, -8.4], [5.35, -8.5], [6, -8.75], [-6.5, -8.7], [8.7, -1.9], [8.3, -0.2],
+];
 
 /** Snow all over the terrace, trodden down round the table. `shade` is how much light gets past the table. */
 export function makeGround(shade: Float): Mesh {
@@ -40,6 +46,13 @@ export function makeGround(shade: Float): Mesh {
     position.setY(i, snowAt(across, position.getZ(i)));
   }
   geometry.computeVertexNormals();
+  // Little light gets to the foot of anything.
+  const shades = Array.from({ length: position.count }, (_, i) => {
+    let light = 1;
+    for (const [x, z] of FEET) light *= 1 - 0.55 * Math.exp(-(((position.getX(i) - x) / 0.3) ** 2) - ((position.getZ(i) - z) / 0.3) ** 2);
+    return light;
+  });
+  geometry.setAttribute('aFoot', new Float32BufferAttribute(shades, 1));
 
   const at = positionWorld.xz;
   const material = new MeshStandardNodeMaterial({ roughness: 1 });
@@ -48,10 +61,10 @@ export function makeGround(shade: Float): Mesh {
   const lip = pressed(at.add(vec2(0.05, -0.035))).sub(dent);
   const [soft, fine, grain] = [noise(at.mul(0.045)), noise(at.mul(0.17)), noise(at.mul(0.9))];
   const trodden = smoothstep(9.5, 5.5, vec2(at.x.mul(0.8), at.y.add(0.5)).length().add(soft.r.sub(0.5).mul(6)));
-  const bumps = soft.gb.mul(0.1).add(fine.gb.mul(trodden.mul(0.3).add(0.05))).add(grain.gb.mul(trodden.mul(0.1).add(0.03)));
+  const bumps = soft.gb.mul(0.16).add(fine.gb.mul(trodden.mul(0.2).add(0.05))).add(grain.gb.mul(trodden.mul(0.1).add(0.03)));
   const normal = normalize(normalWorldGeometry.add(vec3(bumps.x.negate(), 0, bumps.y.negate())));
   material.colorNode = vec3(0.3, 0.34, 0.42).mul(dent.mul(0.25).oneMinus());
-  const sky = DUSK.mul(normal.z.mul(-0.35).add(normal.x.mul(0.3)).add(1)).mul(fine.r.sub(0.5).mul(trodden).mul(0.5).add(1));
+  const sky = DUSK.mul(normal.z.mul(-0.35).add(normal.x.mul(0.3)).add(1)).mul(fine.r.sub(0.5).mul(trodden).mul(0.3).add(1));
   const toViewer = cameraPosition.sub(positionWorld);
   // Crystals that catch the light.
   const speck = smoothstep(0.86, 0.93, noise(at.mul(3.1)).r.add(noise(at.mul(2.3).add(toViewer.xz.mul(0.02))).a.sub(0.5).mul(0.6)));
@@ -60,7 +73,7 @@ export function makeGround(shade: Float): Mesh {
   // Little light gets under the snowman.
   const under = smoothstep(0.75, 1.75, at.sub(SNOWMAN).length()).mul(0.45).add(0.55);
   const shaded = shade.mul(0.75).add(0.25);
-  material.outputNode = vec4(output.rgb.mul(shade).add(lit.mul(shaded).mul(speck.mul(1.1).add(1))).mul(atFeet(at).mul(0.7).add(0.3)).mul(under), 1);
+  material.outputNode = vec4(output.rgb.mul(shade).add(lit.mul(shaded).mul(speck.mul(1.1).add(1))).mul(atFeet(at).mul(0.7).add(0.3)).mul(under).mul(varying(attribute<'float'>('aFoot', 'float'))), 1);
   const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

@@ -2,7 +2,7 @@ import {
   AdditiveBlending, BackSide, BufferGeometry, Float32BufferAttribute, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, SphereGeometry, Vector3,
 } from 'three/webgpu';
 import { attribute, exp, float, instanceIndex, mix, normalize, normalLocal, positionLocal, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
-import { landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
+import { landAt, offLift, offRuns, RUNS, VILLAGE, widthAt } from './land';
 import { type Resort, makeResort } from './resort';
 import { flash, type Float, noise, seededRandom, time, tint, type Vec3 } from '../shared';
 
@@ -70,21 +70,24 @@ function makeLand(): Mesh {
   const fine = mix(noise(side.mul(0.11)), noise(at.xz.mul(0.13)), flat);
   // Snow slides down the faces in flutes.
   const flutes = noise(vec2(side.x.mul(0.055).add(small.r.mul(0.12)), at.y.mul(0.008)));
-  const normal = normalize(facing.add(vec3(small.g.mul(0.22).add(flutes.g.mul(flat.oneMinus()).mul(0.3)), fine.b.mul(-0.16).add(small.b.mul(-0.16)), fine.g.mul(0.16))));
+  const rolled = varying(attribute<'float'>('aGroomed', 'float'));
+  // A machine has rolled the runs flat.
+  const rough = rolled.clamp(0, 1).mul(0.7).oneMinus();
+  const normal = normalize(facing.add(vec3(small.g.mul(0.22).add(flutes.g.mul(flat.oneMinus()).mul(0.3)), fine.b.mul(-0.16).add(small.b.mul(-0.16)), fine.g.mul(0.16)).mul(rough)));
   const sunlit = smoothstep(0.04, 0.62, normal.dot(vec3(SUN)));
   // The mountains' own shadow climbs up to the peaks as the sun goes down.
   const above = smoothstep(-9, 9, at.y.add(large.r.sub(0.5).mul(16)));
   const glow = sunlit.mul(above);
-  const bare = small.r.sub(0.5).mul(0.9).add(fine.r.sub(0.5).mul(0.8)).add(flutes.r.sub(0.5).mul(0.7));
+  const bare = small.r.sub(0.5).mul(0.35).add(fine.r.sub(0.5).mul(0.35)).add(flutes.r.sub(0.5).mul(0.6));
   // Only the steepest faces are bare, and even there snow lies on the ledges.
-  const steep = smoothstep(0.47, 0.36, facing.y.add(bare.mul(0.5))).mul(smoothstep(0.3, 0.5, fine.a.add(small.g.sub(0.5))).mul(0.6).add(0.4));
-  const run = smoothstep(0.25, 0.7, varying(attribute<'float'>('aGroomed', 'float')).add(fine.r.sub(0.5).mul(0.25)));
+  const steep = smoothstep(0.41, 0.3, facing.y.add(bare.mul(0.5))).mul(smoothstep(0.3, 0.5, fine.a.add(small.g.sub(0.5))).mul(0.6).add(0.4));
+  const run = smoothstep(0.25, 0.7, rolled.add(fine.r.sub(0.5).mul(0.25)));
   // Groomed in fine lines, and carved by skis.
   const carved = noise(vec2(at.x.mul(0.35).add(small.r.mul(0.5)), at.y.mul(0.09))).r.sub(0.5).mul(0.16);
   // It is darker under the trees.
   const shade = smoothstep(17, 9, at.y).mul(0.27).oneMinus();
   const snow = mix(mix(vec3(0.125, 0.17, 0.375).mul(shade), vec3(0.29, 0.33, 0.56).mul(carved.add(1)), run).mul(normal.y.mul(0.6).add(0.55)), mix(vec3(1.12, 0.5, 0.4).mul(shade), vec3(1.25, 0.7, 0.6), run), glow);
-  const rock = mix(vec3(0.026, 0.032, 0.085), vec3(0.36, 0.125, 0.105), glow).mul(fine.a.mul(0.5).add(0.75));
+  const rock = mix(vec3(0.026, 0.032, 0.085), vec3(0.42, 0.17, 0.2), glow).mul(fine.a.mul(0.5).add(0.75));
   const land = mix(snow, rock, steep.mul(0.85).mul(run.oneMinus()));
   const thickness = exp(at.length().sub(60).max(0).mul(-0.0034)).oneMinus();
   const toFlash = normal.dot(normalize(flash.position)).negate().mul(0.5).add(0.5);
@@ -105,10 +108,12 @@ function makeLights(): InstancedMesh {
     places.push(new Vector3(x, landAt(x, z) + 0.45, z));
   }
   const village = places.length;
-  for (const { points, wide } of [RUNS[0]!, RUNS[3]!]) {
+  for (const run of [RUNS[0]!, RUNS[3]!]) {
+    const { points } = run;
     points.forEach(({ x, z }, i) => {
       if (i % 4 !== 1 || !points[i + 1]) return;
       const way = points[i + 1]!.clone().sub(points[i]!).setY(0).normalize();
+      const wide = widthAt(run, i);
       const [lampX, lampZ] = [x - way.z * wide, z + way.x * wide];
       places.push(new Vector3(lampX, landAt(lampX, lampZ) + 2.4, lampZ));
     });

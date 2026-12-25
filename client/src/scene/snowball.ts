@@ -1,4 +1,4 @@
-import { IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, Quaternion, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
+import { CircleGeometry, Float32BufferAttribute, IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, Quaternion, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { float, normalView, normalWorldGeometry, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { makeQuiet } from '../shaders';
@@ -42,15 +42,36 @@ function lump(seed: number, detail = 3): IcosahedronGeometry {
   return smooth;
 }
 
-/** What sticks to a face: a big flat dab with smaller ones flung out around it. It looks along +z. */
+/** What sticks to a face: one flat, ragged heap with a few loose lumps beside it. It looks along +z. */
 function makeSplat(): Mesh['geometry'] {
   const random = seededRandom(31);
-  const dabs = Array.from({ length: 11 }, (_, i) => {
-    const round = (i / 11) * Math.PI * 2 + random() * 0.4;
-    const [out, size] = i % 2 ? [0.42 + random() * 0.1, 0.05 + random() * 0.03] : [0.24 + random() * 0.06, 0.11 + random() * 0.05];
-    return lump(i + 1, 2).scale(size * 1.15, size, size * 0.6).translate(Math.cos(round) * out, Math.sin(round) * out * 0.8, -0.05 - out * out * 0.55);
+  const [around, across] = [72, 14];
+  const heap = new CircleGeometry(1, around);
+  const [places, index]: [number[], number[]] = [[], []];
+  for (let j = 0; j <= across; j++) {
+    for (let i = 0; i < around; i++) {
+      const [angle, share] = [(i / around) * Math.PI * 2, j / across];
+      // Fingers reach out where it burst, some further than others.
+      const fingers = (0.5 + 0.5 * Math.cos(angle * 6 + Math.sin(angle * 2) * 0.9)) * (0.085 + 0.045 * Math.sin(angle * 3 + 1));
+      const edge = 0.3 + 0.03 * Math.sin(angle * 2 + 0.5) + fingers;
+      const [x, y] = [Math.cos(angle) * edge * share, Math.sin(angle) * edge * share * 0.82];
+      const lumps = Math.sin(x * 17 + 1) * Math.sin(y * 19 + 2) * 0.02;
+      const thick = 0.16 * (1 - share ** 3) ** 0.5 + lumps * (1 - share ** 4);
+      places.push(x, y, thick - 0.03 - (x * x + y * y) * 0.6);
+      if (j === across) continue;
+      const [a, b] = [j * around + i, j * around + ((i + 1) % around)];
+      index.push(a, a + around, b, b, a + around, b + around);
+    }
+  }
+  heap.setAttribute('position', new Float32BufferAttribute(places, 3));
+  heap.setIndex(index);
+  heap.deleteAttribute('uv');
+  heap.computeVertexNormals();
+  const loose = Array.from({ length: 6 }, (_, i) => {
+    const [round, out, size] = [i * 1.05 + random() * 0.5, 0.43 + random() * 0.07, 0.022 + random() * 0.026];
+    return lump(i + 1, 2).scale(size * 1.2, size, size * 0.7).translate(Math.cos(round) * out, Math.sin(round) * out * 0.82, -0.04 - out * out * 0.55);
   });
-  return mergeGeometries([lump(0).scale(0.31, 0.26, 0.13), lump(9, 2).scale(0.15, 0.13, 0.12).translate(0.05, 0.03, 0.06), ...dabs])!;
+  return mergeGeometries([heap, ...loose])!;
 }
 
 interface Throw {

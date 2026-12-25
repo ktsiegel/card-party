@@ -46,7 +46,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
   const fire = LAMPS[1]!.color.value.clone();
 
   const group = new Group();
-  group.add(mountains.group, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), snowman.mesh, flakes.mesh);
+  group.add(mountains.group, makeGround(table.shade), ...makeFirs(), ...makeLodgeAndAll(), snowman.mesh, flakes.mesh);
   group.add(table.mirror, ...table.parts, rim);
   group.add(lamp, lamp.target, skylight, standIn(new HemisphereLight('#5f7cc8', '#39405e', 0.7)));
 
@@ -56,7 +56,8 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     darkWood: timber(boards, 0.5),
     table: table.parts,
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
-    bursts: [0.5, 0.56, 0.47, 0.59],
+    // On both sides of the lift, before the dark forest.
+    bursts: [0.71, 0.44, 0.75, 0.4],
     farthest: 60,
     valley: true,
     snowballs: true,

@@ -177,6 +177,8 @@ export function makeSnowman(): { mesh: Mesh; arrange(camera: PerspectiveCamera):
       const x = Math.max(LEFT, edge + ROOM);
       place(x < NEAREST ? x : LEFT);
       mesh.visible = x < NEAREST;
+      // Nor its shadow.
+      if (!mesh.visible) SNOWMAN.value.set(0, 1000);
     },
   };
 }

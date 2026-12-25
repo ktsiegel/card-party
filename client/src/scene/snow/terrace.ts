@@ -25,6 +25,15 @@ function cleared(x: number, z: number): number {
   return Math.max(yard, path);
 }
 
+/** Where the strings of lights hang. */
+export const POSTS = [new Vector3(-9.6, 0, -8.6), new Vector3(-2.9, 0, -10.4), new Vector3(4.2, 0, -10.2), new Vector3(13.7, 0, -8.9)] as const;
+/** Snow heaped up round the feet of the posts, skis and snowboards: where, how wide both ways, and how high. */
+const HEAPS: readonly [number, number, number, number, number][] = [
+  ...POSTS.map(({ x, z }): [number, number, number, number, number] => [x, z, 0.5, 0.45, 0.24]),
+  // A little before them, so that it covers their feet.
+  [7.8, -8.6, 1.1, 0.42, 0.3], [5.7, -8.4, 0.75, 0.42, 0.3], [-7.35, -8.1, 0.65, 0.42, 0.28], [-6.5, -8.48, 0.42, 0.38, 0.28], [8.62, -1.68, 0.45, 0.4, 0.3], [8.2, 0.02, 0.45, 0.4, 0.3],
+];
+
 /** The snow's rise and fall, flat where people walk. */
 export function snowAt(x: number, z: number): number {
   const out = Math.max(0, Math.hypot(x * 0.82, (z + 0.5) * 1.05) - 8.2);
@@ -33,7 +42,9 @@ export function snowAt(x: number, z: number): number {
   // A bank along the edge, thrown up by the plough.
   const bank = Math.exp(-(((z - EDGE - 1.5) / 1.5) ** 2)) * (0.75 + 0.3 * Math.sin(x * 0.7) + 0.15 * Math.sin(x * 1.9 + 2));
   const beyond = Math.max(0, EDGE - z);
-  return (drifts * 0.8 + bank) * (1 - cleared(x, z)) - beyond ** 1.6 * 0.6 * (1 - cleared(x, z));
+  let heaped = 0;
+  for (const [atX, atZ, wide, deep, high] of HEAPS) heaped += high * Math.exp(-(((x - atX) / wide) ** 2) - ((z - atZ) / deep) ** 2);
+  return heaped + (drifts * 0.8 + bank) * (1 - cleared(x, z)) - beyond ** 1.6 * 0.6 * (1 - cleared(x, z));
 }
 
 /** The warm light of the fire and the lodge, and that of the fireworks, on something at a point. */
