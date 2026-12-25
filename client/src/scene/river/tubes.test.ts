@@ -4,6 +4,7 @@ import { avatarSchema } from '../../messages';
 import { makeAnimal } from '../animals/act';
 import { ANIMALS } from '../animals/animals';
 import { layoutFor } from '../layout';
+import { CLEAR, curveAt } from './course';
 import { roomAt, setEdges } from './raft';
 import { makeTubes } from './tubes';
 
@@ -12,7 +13,7 @@ const BODIES = PARTS.map((parts) => makeAnimal(parts, 0).body);
 const tubesOf = (body: SkinnedMesh) => body.skeleton.bones[0]!.children.filter((child) => 'isMesh' in child);
 afterEach(() => BODIES.forEach((body) => body.skeleton.bones[0]!.remove(...tubesOf(body))));
 
-test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, count] as const)))('no tube touches the raft, whoever sits in it (window shape %s, %s players)', (aspect, count) => {
+test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, count] as const)))('no tube touches the raft or the banks, whoever sits in it (window shape %s, %s players)', (aspect, count) => {
   const { table, players } = layoutFor(aspect, count);
   setEdges(table);
   const tubes = makeTubes(count);
@@ -34,6 +35,7 @@ test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, c
       for (let j = 0; j < points.count; j += 5) {
         const point = new Vector3().fromBufferAttribute(points, j).applyMatrix4(tube.matrixWorld);
         expect(roomAt(point.x, point.z)).toBeGreaterThan(0);
+        expect(Math.abs(point.x - curveAt(point.z))).toBeLessThan(CLEAR);
       }
     });
   }
