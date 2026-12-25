@@ -3,7 +3,7 @@
 import { addCatalogVariants, type CardOrder, gameReducer, getDefaultMetadata, getDefaultVariant, getInitialGameState, type KnownCardIdentity, type PlayerIndex } from '@hanabi-live/game';
 import { Group } from 'three/webgpu';
 import type { Game } from './connection.ts';
-import type { Avatar } from './messages.ts';
+import type { Avatar, Outfit } from './messages.ts';
 import type { Seats } from './scene/animals/seats.ts';
 import { makeCards } from './scene/cards.ts';
 import { makeHands } from './scene/hands.ts';
@@ -18,6 +18,9 @@ import { makeQuiet } from './shaders.ts';
 export const PLAYERS = 4;
 /** So small that none of it shows, but it is still drawn. */
 const TINY = 1e-4;
+
+/** Someone's animal, and what it wears. */
+type Coming = Outfit & { avatar: Avatar };
 
 /** A game with cards on the table, all with the same face, so that only one has to be painted. */
 function dummyGame(): Game {
@@ -39,12 +42,12 @@ function dummyGame(): Game {
  * Call the result with the animals of everyone in the lobby whenever they change, and with none once there is a game.
  * It waits for the scene to be ready, and then draws a made-up game inside the tabletop, with the real parts.
  */
-export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Seats, 'prepare'>): (avatars: readonly Avatar[]) => void {
+export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Seats, 'prepare'>): (animals: readonly Coming[]) => void {
   const stage = new Group();
   stage.visible = false;
   stage.scale.setScalar(TINY);
   stage.position.y = TABLE_TOP - 0.05;
-  let waiting: Avatar[] = [];
+  let waiting: Coming[] = [];
   let update: ((frame: Frame) => void) | undefined;
   /** Frames since the last new thing. It is hidden after a few, as drawing it costs something. */
   let drawn = 0;
@@ -81,9 +84,9 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
     if (broken || drawn > 3) stage.visible = false;
   });
 
-  return (avatars) => {
-    stage.visible = avatars.length > 0 && !broken;
+  return (animals) => {
+    stage.visible = animals.length > 0 && !broken;
     drawn = 0;
-    waiting = [...avatars];
+    waiting = [...animals];
   };
 }

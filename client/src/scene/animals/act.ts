@@ -1,7 +1,7 @@
 // Brings an animal to life: it breathes, blinks and acts out the moves.
 
 import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
-import type { AvatarAction } from '../../messages';
+import type { AvatarAction, Outfit } from '../../messages';
 import type { Frame } from '../setting';
 import { type Action, type Channel, CHANNELS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
@@ -22,6 +22,8 @@ const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as 
 export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
+  /** Dresses it in these clothes only. Returns false if it has them on already. */
+  wear(outfit: Outfit): boolean;
   /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
   play(action: AvatarAction, long?: boolean): void;
   /** Ends what it is doing, and it goes back to rest. */
@@ -41,7 +43,7 @@ function pulse(seconds: number, period: number, length: number): number {
 export function makeAnimal(parts: Parts, offset: number): Animal {
   const { clay, eye, manner, itch, cover = 0.065, stretch = LONGEST } = parts;
   const moves = { ...MOVES, ...parts.moves };
-  const { body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
+  const { wear, body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
   const upper = elbow.clone().sub(shoulder);
   const lower = hand.clone().sub(elbow);
   const lowerWay = lower.clone().normalize();
@@ -330,8 +332,15 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     }
   }
 
+  let worn: Outfit = {};
   return {
     body,
+    wear({ hat, shirt }) {
+      if (hat === worn.hat && shirt === worn.shirt) return false;
+      worn = { hat, shirt };
+      wear(worn);
+      return true;
+    },
     crying: () => sobbing && !!action && elapsed < action.end,
     play(id, long) {
       action = long ? longer(moves[id]) : moves[id];

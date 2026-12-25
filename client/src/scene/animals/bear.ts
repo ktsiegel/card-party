@@ -22,7 +22,9 @@ export function bear(): Parts {
       body.mesh(33),
       ...both(leg(body, fur, 0.29, 0.19)),
       ...both(repaint(ball(fur, [0.31, foot(0.11), 0.1], [0.2, 0.11, 0.27], [0, 0.25, 0]), ({ z }) => [honey, (z - 0.14) / 0.08])),
-      // A neckerchief, knotted at the back.
+    ],
+    // A neckerchief, knotted at the back.
+    neck: [
       ring(red, 0.95, 0.42, 0.055),
       ball(red, [0, 0.93, -0.42], [0.08, 0.075, 0.06]),
       limb(red, [[0, 0.93, -0.43], [0.13, 0.8, -0.5], [0.2, 0.66, -0.5]], [0.04, 0.08, 0.07], 0.4),
@@ -32,7 +34,9 @@ export function bear(): Parts {
       head.mesh(43),
       head.dot(NOSE, 0, 1.36, [0.095, 0.068, 0.06]),
       ...both(head.blush(0, 1.27, 0.75)),
-      // A soft cowlick.
+    ],
+    // A soft cowlick.
+    tuft: [
       ...[-0.05, 0.07].map((x) => head.join(limb(fur, [[x * 0.5, 1.86, 0.06], [x, 1.98, 0.08], [x * 2 + 0.03, 2.02, 0.14]], [0.09, 0.075, 0.045]))),
     ],
     eye: [0.25, 1.48, 0.106],

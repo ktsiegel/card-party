@@ -6,6 +6,7 @@ import { makeMoveButtons } from './avatar-actions.ts';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element, isolate } from './element.ts';
+import { describe, makeOutfitPicker } from './outfit-picker.ts';
 import { makeSettingPicker } from './setting-picker.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
@@ -50,6 +51,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
   const picker = makeVariantPicker(connection, lobby);
   const showSetting = makeSettingPicker(connection, lobby);
+  const preview = element('span');
+  const showOutfit = makeOutfitPicker(connection, lobby, preview);
 
   let before: View = connection.view();
   /** This page came back to a seat, and didn't ask for a name. */
@@ -96,6 +99,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
       picker.close();
+      showOutfit(undefined, false);
       return;
     }
     const connected = status === 'connected';
@@ -117,6 +121,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
       button.setAttribute('aria-label', taken ? `${ANIMALS[animal]}, taken by ${owner.name}` : ANIMALS[animal]);
     }
 
+    if (you) putPicture(preview, you.avatar);
+    showOutfit(you, connected);
     picker.show(room, connected);
     showSetting(room, connected);
     const isHost = room.seat === room.host;
@@ -201,8 +207,12 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 /** A place for an animal's picture. They are all in one file, side by side in the order of `avatarSchema`. The file for the river is alike. */
 function picture(animal: Animal): HTMLElement {
   const place = element('span');
-  place.style.setProperty('--nth', `${avatarSchema.options.indexOf(animal)}`);
+  putPicture(place, animal);
   return place;
+}
+
+function putPicture(place: HTMLElement, animal: Animal): void {
+  place.style.setProperty('--nth', `${avatarSchema.options.indexOf(animal)}`);
 }
 
 /** Only changes what is new, so that a screen reader says just that. The host can `remove` the others. */
@@ -221,7 +231,7 @@ function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: nu
   if (player) {
     const animal = picture(player.avatar);
     animal.setAttribute('role', 'img');
-    animal.setAttribute('aria-label', ANIMALS[player.avatar]);
+    animal.setAttribute('aria-label', [ANIMALS[player.avatar], ...describe(player)].join(', '));
     stand.append(animal);
   }
   if (removable) {

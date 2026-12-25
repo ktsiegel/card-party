@@ -2,7 +2,7 @@
 
 import { DirectionalLight, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderPipeline, RenderTarget, Scene, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { renderOutput, texture, vec4 } from 'three/tsl';
-import type { Avatar, AvatarAction } from '../../messages';
+import type { Avatar, AvatarAction, Outfit } from '../../messages';
 import { LAMPS } from '../animal-light';
 import { RIVER } from '../river/course';
 import { LOBBY_TUBES } from '../river/lobby-tubes';
@@ -69,10 +69,10 @@ export interface Portraits {
   /** Starts an action the next time that the animal is drawn. */
   play(avatar: Avatar, action: AvatarAction): void;
   /**
-   * Draws an animal in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
+   * Draws an animal in its clothes, or `still` as in its picture, in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
    * copy it from there before anything else is drawn. Its shaders may not be ready the first few times.
    */
-  draw(avatar: Avatar, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, width: number, height: number): void;
+  draw(avatar: Avatar, outfit: Outfit, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number): void;
 }
 
 /** These are other animals than those in the game, which stay as they are at the table. */
@@ -89,6 +89,8 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
   // Tone mapping is for the color itself, not for one that is mixed with nothing at the animal's edge.
   pipeline.outputNode = vec4(renderOutput(vec4(seen.rgb.div(seen.a.max(0.001)), 1)).rgb.mul(seen.a), seen.a);
 
+  /** Those that may not stand as in their pictures now. */
+  const moved = new Set<Avatar>();
   const keep = (avatar: Avatar) => {
     let animal = kept.get(avatar);
     if (!animal) {
@@ -103,13 +105,21 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
 
   return {
     play: (avatar, action) => keep(avatar).play(action),
-    draw(avatar, floating, frame, width, height) {
+    draw(avatar, outfit, floating, frame, width, height) {
       studios ??= { dock: onDock(), river: onRiver() };
       const { scene, camera, shape, lamps } = floating ? studios.river : studios.dock;
       const animal = keep(avatar);
       const { body, parts } = animal;
       scene.add(body);
-      animal.update(frame);
+      animal.wear(outfit);
+      if (frame === 'still') {
+        // Lets it finish what it was doing.
+        for (let i = moved.has(avatar) ? 45 : 0; i >= 0; i--) animal.update({ seconds: 0, delta: i && 0.1, still: true });
+        moved.delete(avatar);
+      } else {
+        animal.update(frame);
+        moved.add(avatar);
+      }
       body.position.set(0, 0, floating ? BACK : 0);
       body.scale.setScalar(floating ? SIZE : 1);
       if (floating) {

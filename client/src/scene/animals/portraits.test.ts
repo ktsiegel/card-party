@@ -33,7 +33,7 @@ test('draws one animal at a time, where its picture has it, and leaves the rende
   // Back to the lake after the river, the tube is gone.
   for (const floating of [false, true, false]) {
     seen = [];
-    for (const avatar of avatarSchema.options) draw(avatar, floating, { seconds: 20, delta: 0.02, still: false }, 350, 372);
+    for (const avatar of avatarSchema.options) draw(avatar, { hat: 'crown' }, floating, { seconds: 20, delta: 0.02, still: false }, 350, 372);
     for (const { bodies, tubes, feet, lamp } of seen) {
       expect(bodies).toHaveLength(1);
       expect(bodies[0]!.material).not.toBe(felt);

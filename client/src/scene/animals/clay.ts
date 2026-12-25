@@ -46,7 +46,7 @@ const UP = new Vector3(0, 1, 0);
 const SOFTNESS = 0.07;
 
 /** Lets `change` move each vertex and turn its normal. */
-function reshape(geometry: BufferGeometry, change: (point: Vector3, normal: Vector3, i: number) => void): BufferGeometry {
+export function reshape(geometry: BufferGeometry, change: (point: Vector3, normal: Vector3, i: number) => void): BufferGeometry {
   const position = geometry.getAttribute('position');
   const normals = geometry.getAttribute('normal');
   for (let i = 0; i < position.count; i++) {
@@ -139,7 +139,16 @@ export function limb(coat: Paint, points: Point[], radii: number[], flat = 1): B
     const slope = (radius(to) - radius(from)) / ((to - from) * length);
     normal.addScaledVector(curve.getTangentAt(along), -slope).normalize();
   });
+  tube.userData.corners = corners; // For a sleeve.
   return paint(tube.scale(1, 1, flat).translate(ox, oy, oz), coat);
+}
+
+/** How far the edge of a star is from its middle, `turn` radians round from one of its five tips, which are at 1. */
+export function starry(turn: number): number {
+  const half = Math.PI / 5;
+  const off = Math.abs((((turn / half / 2 + 0.5) % 1) + 1) % 1 - 0.5) * 2 * half;
+  const dip = 0.48;
+  return (dip * Math.sin(half)) / (dip * Math.sin(half - off) + Math.sin(off));
 }
 
 /** The same part on the animal's other side. */

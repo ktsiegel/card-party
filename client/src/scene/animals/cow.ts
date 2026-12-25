@@ -33,22 +33,24 @@ export function cow(): Parts {
     clay: { body, head },
     body: [
       body.mesh(40),
+      ...both(leg(body, fur, 0.26, 0.165)),
+      ...both(ball(hoof, [0.27, foot(0.11), 0.06], [0.17, 0.11, 0.2])),
+    ],
+    neck: [
       ring({ color: '#e8503f', roughness: 0.5 }, 0.95, 0.36, 0.05),
       // A bell.
       ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.83, 0.4], [0.09, 0.095, 0.07]),
       ball({ color: '#8a5a20' }, [0, 0.79, 0.455], [0.022, 0.022, 0.022]),
-      ...both(leg(body, fur, 0.26, 0.165)),
-      ...both(ball(hoof, [0.27, foot(0.11), 0.06], [0.17, 0.11, 0.2])),
     ],
     head: [
       head.mesh(48),
       ...both(limb(horn, [[0.23, 1.84, -0.04], [0.31, 1.98, -0.04], [0.29, 2.1, -0.02]], [0.085, 0.07, 0.045])),
-      // A soft forelock.
-      ...[-0.04, 0.08].map((x) => head.join(limb({ color: brown }, [[x * 0.6, 1.9, 0.02], [x, 1.95, 0.14], [x * 1.7, 1.84, 0.29]], [0.07, 0.08 - x * 0.2, 0.035]))),
       ...both(head.dot({ color: '#d98a90' }, 0.12, 1.32, [0.032, 0.036, 0.016], { spin: -0.3 })),
       // Only on the cheek without a patch.
       head.blush(0, 1.36, -0.85),
     ],
+    // A soft forelock.
+    tuft: [-0.04, 0.08].map((x) => head.join(limb({ color: brown }, [[x * 0.6, 1.9, 0.02], [x, 1.95, 0.14], [x * 1.7, 1.84, 0.29]], [0.07, 0.08 - x * 0.2, 0.035]))),
     eye: [0.24, 1.53, 0.112],
     face: [...head.smile(1.22, 0.13, 0.05)],
     arm: bent(body, fur, [0.34, 0.8, 0.04], [0.54, 0.57, 0.09], [0.49, 0.33, 0.26], [0.12, 0.12, 0.105], { more: [hoofed(hoof, fur, [0.485, 0.3, 0.29])] }),

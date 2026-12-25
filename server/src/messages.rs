@@ -123,6 +123,34 @@ pub enum Avatar {
     Cow,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Hat {
+    Party,
+    TopHat,
+    Crown,
+    Cowboy,
+    Santa,
+    Cap,
+    Beanie,
+    Wizard,
+    Flowers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum Shirt {
+    Striped,
+    Aloha,
+    Tuxedo,
+    Sweater,
+    Heart,
+    Star,
+    Fireworks,
+    Rainbow,
+    Raincoat,
+}
+
 /// Where the game takes place. It changes only what everyone sees around the table.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
@@ -168,6 +196,11 @@ pub enum ClientMessage {
     LeaveRoom {},
     ChooseAvatar {
         avatar: Avatar,
+    },
+    /// Everything that the sender's animal wears. It takes off what isn't there.
+    ChooseOutfit {
+        hat: Option<Hat>,
+        shirt: Option<Shirt>,
     },
     /// Host only.
     ChooseVariant {
@@ -312,6 +345,10 @@ pub enum ServerMessage {
 pub struct RoomPlayer {
     pub name: Name,
     pub avatar: Avatar,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hat: Option<Hat>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shirt: Option<Shirt>,
     pub connected: bool,
     /// False in the lobby for someone who has been away for a minute. Their place is open, but they
     /// get it back if they return before someone else takes it, or the game starts.
@@ -581,6 +618,8 @@ mod tests {
             values.map(str::to_owned).collect()
         };
         assert_eq!(used(&client, "avatar"), names::<Avatar>());
+        assert_eq!(used(&client, "hat"), names::<Hat>());
+        assert_eq!(used(&client, "shirt"), names::<Shirt>());
         assert_eq!(used(&client, "setting"), names::<Setting>());
         assert_eq!(used(&client, "action"), names::<AvatarAction>());
         let errors: Vec<_> = server

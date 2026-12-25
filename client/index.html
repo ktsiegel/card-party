@@ -230,7 +230,10 @@
         </div>
         <section>
           <div id="animals" role="group" aria-labelledby="animals-title">
-            <h2 id="animals-title">Pick your animal</h2>
+            <header>
+              <h2 id="animals-title">Pick your animal</h2>
+              <button id="customize" type="button" aria-haspopup="dialog">Customize</button>
+            </header>
             <div></div>
           </div>
           <div id="settings" role="group" aria-labelledby="settings-title">
@@ -251,6 +254,21 @@
         </header>
         <div id="variant-list"></div>
         <p id="none" role="status"></p>
+      </dialog>
+      <dialog id="outfit" aria-labelledby="outfit-title" closedby="any">
+        <header>
+          <h2 id="outfit-title">Customize your animal</h2>
+          <button id="outfit-close" type="button">Done</button>
+        </header>
+        <div id="outfit-preview"></div>
+        <div id="hats" role="group" aria-labelledby="hats-title">
+          <h3 id="hats-title">Hat</h3>
+          <div></div>
+        </div>
+        <div id="shirts" role="group" aria-labelledby="shirts-title">
+          <h3 id="shirts-title">Shirt</h3>
+          <div></div>
+        </div>
       </dialog>
       <dialog id="sure" aria-labelledby="sure-title" aria-describedby="sure-note">
         <h2 id="sure-title"></h2>

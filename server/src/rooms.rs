@@ -58,8 +58,8 @@
 use crate::join_limiter::{Blocked, JoinLimiter};
 use crate::limits::{Allowance, Limit};
 use crate::messages::{
-    Avatar, CODE_ALPHABET, ErrorCode, MAX_WATCHERS, Name, Place, Recipe, RoomCode, RoomPlayer,
-    SeatToken, ServerMessage, Setting,
+    Avatar, CODE_ALPHABET, ErrorCode, Hat, MAX_WATCHERS, Name, Place, Recipe, RoomCode, RoomPlayer,
+    SeatToken, ServerMessage, Setting, Shirt,
 };
 use crate::saved_games::{self, EXPIRY, SavedGame, SavedGames, SavedSeat, TokenHash};
 use crate::variants::CuratedVariant;
@@ -165,6 +165,9 @@ struct Player {
     /// No two players in a room have the same one. Those who watch get theirs with their seat, and until
     /// then this means nothing.
     avatar: Avatar,
+    /// What they wear, whichever animal they are.
+    hat: Option<Hat>,
+    shirt: Option<Shirt>,
     token: TokenHash,
     /// `None` while they are disconnected.
     connection: Option<ConnectionId>,
@@ -223,6 +226,8 @@ impl<G> Room<G> {
         let player = |player: &Player| RoomPlayer {
             name: player.name.clone(),
             avatar: player.avatar,
+            hat: player.hat,
+            shirt: player.shirt,
             connected: player.connection.is_some(),
             holds_seat: self.game.is_some() || player.holds_seat(now),
         };
@@ -326,6 +331,8 @@ impl<G> Room<G> {
         let seat = |player: &Player| SavedSeat {
             name: player.name.clone(),
             avatar: player.avatar,
+            hat: player.hat,
+            shirt: player.shirt,
             token: player.token.clone(),
         };
         let state = deal(NewGame {
@@ -479,6 +486,8 @@ impl<G> Rooms<G> {
         list.push(Player {
             name,
             avatar: Room::<G>::free_avatar(if playing { &[] } else { list }),
+            hat: None,
+            shirt: None,
             token: TokenHash::new(&token),
             connection: Some(self.last_connection),
             left: now,
@@ -560,6 +569,19 @@ impl<G> Rooms<G> {
             holder.avatar = old;
         }
         room.players[seat].avatar = avatar;
+        Ok(())
+    }
+
+    pub fn choose_outfit(
+        &mut self,
+        connection: &Connection,
+        hat: Option<Hat>,
+        shirt: Option<Shirt>,
+    ) -> Result<()> {
+        let (room, seat) = self.seat_mut(connection)?;
+        room.check_lobby()?;
+        let player = &mut room.players[seat];
+        (player.hat, player.shirt) = (hat, shirt);
         Ok(())
     }
 
@@ -749,6 +771,8 @@ impl<G> Rooms<G> {
                 let players = players.map(|(joined, seat)| Player {
                     name: seat.name,
                     avatar: seat.avatar,
+                    hat: seat.hat,
+                    shirt: seat.shirt,
                     token: seat.token,
                     connection: None,
                     left: now,
@@ -1141,6 +1165,8 @@ mod tests {
                 Some(GameAlreadyStarted.into())
             );
             let late = rooms.choose_avatar(&host, Avatar::Fox, now);
+            assert_eq!(error(late), Some(GameAlreadyStarted.into()));
+            let late = rooms.choose_outfit(&host, Some(Hat::Crown), None);
             assert_eq!(error(late), Some(GameAlreadyStarted.into()));
             host_seats.insert(seat);
         }

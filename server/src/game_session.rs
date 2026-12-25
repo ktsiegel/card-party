@@ -224,6 +224,8 @@ mod tests {
         let seat = |i| SavedSeat {
             name: Name::try_from(format!("P{i}")).unwrap(),
             avatar: Avatar::Fox,
+            hat: None,
+            shirt: None,
             token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
         };
         (0..count).map(seat).collect()

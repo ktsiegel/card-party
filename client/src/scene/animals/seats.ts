@@ -1,6 +1,6 @@
-import { Box3, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { Box3, type BufferAttribute, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
-import type { Avatar, AvatarAction } from '../../messages';
+import type { Avatar, AvatarAction, Outfit } from '../../messages';
 import { BODIES } from '../animal-light';
 import { CARD, RAISED } from '../cards';
 import { GOLD, makeLabel } from '../label';
@@ -14,7 +14,7 @@ import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { SPACING } from '../hands';
 import { felt } from './material';
-import type { Parts } from './rig';
+import { LEGS, type Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
@@ -46,7 +46,7 @@ interface Kept extends Animal {
   room: number;
 }
 
-interface Player {
+interface Player extends Outfit {
   avatar: Avatar;
   name: string;
 }
@@ -57,8 +57,8 @@ export interface Seats {
    * once the table is laid for as many players.
    */
   show(players: readonly Player[]): void;
-  /** Makes an animal before it is seated, and draws it in `stage` until then. */
-  prepare(avatar: Avatar, stage: Object3D): void;
+  /** Makes an animal with its clothes before it is seated, and draws it in `stage` until then. */
+  prepare(player: Omit<Player, 'name'>, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, with an arrow that points down at them, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
   /** Makes the name of one player blue, clockwise from you, or nobody's. */
@@ -87,16 +87,19 @@ export interface Seats {
 export function makeSeats({ animals: group, setting, camera, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
-  const keep = (avatar: Avatar): Kept => {
+  const keep = ({ avatar, hat, shirt }: Omit<Player, 'name'>): Kept => {
     let animal = kept.get(avatar);
     if (!animal) {
       const parts = ANIMALS[avatar]();
       animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0 };
-      animal.body.updateMatrixWorld(true); // Or its legs would be left out.
-      const { min, max } = new Box3().setFromObject(animal.body);
-      animal.top = max.y;
-      animal.radius = Math.max(max.x, -min.x, max.z, -min.z);
       kept.set(avatar, animal);
+    }
+    if (animal.wear({ hat, shirt }) || !animal.top) {
+      // As it stands at rest, whatever it is doing now.
+      const { min, max } = new Box3().setFromBufferAttribute(animal.body.geometry.getAttribute('position') as BufferAttribute);
+      // A name needs a little more room above a hat, which is wider than a head and seen from above.
+      animal.top = max.y + LEGS + (hat ? 0.08 : 0);
+      animal.radius = Math.max(max.x, -min.x, max.z, -min.z);
     }
     return animal;
   };
@@ -281,12 +284,12 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       players = next;
       write();
       for (const { body } of seated) group.remove(body);
-      seated = players.map(({ avatar }) => keep(avatar));
+      seated = players.map(keep);
       for (const { body } of seated) group.add(body);
       layout = undefined; // The next frame puts them in their places.
     },
-    prepare(avatar, stage) {
-      const { body } = keep(avatar);
+    prepare(player, stage) {
+      const { body } = keep(player);
       if (seated.some((animal) => animal.body === body)) return;
       // Some seats mirror their animal, which needs its own shaders.
       if (!stage.children.some(({ scale }) => scale.x < 0)) body.scale.x = -1;
