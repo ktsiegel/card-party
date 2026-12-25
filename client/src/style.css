@@ -2242,39 +2242,55 @@ body:has(#lobby:not([hidden])) #restart-note {
 #dinged p {
   margin: 0;
 }
+/* On the message's top left corner. */
 #dinged button {
-  flex: none;
-  width: 2.75rem;
-  height: 2.75rem;
+  position: absolute;
+  top: -0.75rem;
+  left: -0.75rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
   padding: 0;
-  border: 0;
-  border-radius: 0.6rem;
-  background: none;
-  color: inherit;
+  border: 1.5px solid #ffcf87;
+  border-radius: 50%;
+  background: #060b1a;
+  color: #ffcf87;
   cursor: pointer;
   font: inherit;
-  font-size: 1.75rem;
+  font-size: 1.25rem;
   line-height: 1;
   pointer-events: auto;
+}
+/* Larger than it looks, for fingers. */
+#dinged button::before {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
 }
 #dinged button[hidden] {
   display: none;
 }
 #dinged button:focus-visible {
-  outline: 2px solid #060b1a;
-  outline-offset: -4px;
+  outline: 2px solid #fff;
+  outline-offset: 2px;
 }
 /* It's your turn, and someone is waiting. */
 #dinged.you {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  padding: 0.2rem 0.25rem 0.2rem 1.25rem;
+  padding: 0.75rem 1.25rem;
   border-color: transparent;
   background: #ffcf87;
   color: #060b1a;
   font-size: 1.25rem;
   font-weight: 600;
+}
+/* Below giving a clue, which would cover the button. */
+@media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
+  #dinged {
+    z-index: 1;
+    top: calc(max(6.5rem, 43dvh - 13rem) + 12.9rem);
+    bottom: auto;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   #dinged.you:has(p:not(:empty)) {
