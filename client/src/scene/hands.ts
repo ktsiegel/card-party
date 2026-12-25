@@ -5,6 +5,7 @@ import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards, RAISED } from './cards';
 import { ON_SHEET } from './card-sheets';
+import { makeCluedGlow } from './clued-glow';
 import { drawArrowMaterial, makeDrawArrow } from './draw-arrow';
 import { FLIGHT, makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
@@ -153,7 +154,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   let layout: Layout | undefined;
   const [lights, shadows] = [makePatches(25, 'light'), makePatches(10, 'shadow')];
   lights.count = shadows.count = 0;
-  group.add(lights, shadows);
+  const glow = makeCluedGlow();
+  group.add(lights, shadows, glow.mesh);
 
   function clear(): void {
     flights.clear();
@@ -268,6 +270,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     lights.instanceMatrix.needsUpdate = lights.instanceColor!.needsUpdate = true;
   }
 
+  /** The cards that a clue has touched, in every hand but yours. It stays with them until they leave the hand. */
+  function showClued(): void {
+    if (!game) return glow.show([]);
+    const { state, seat: you, watching } = game;
+    const theirs = state.hands.filter((_, player) => player !== you || watching).flat();
+    glow.show(theirs.filter((order) => (state.deck[order]?.numPositiveClues ?? 0) > 0).map((order) => held.get(order)!));
+  }
+
   /** Where a card goes that was played or discarded. */
   function wayOut({ state, variant }: Game, order: number, card: Mesh): Matrix4 {
     const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
@@ -327,6 +337,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     const moved = game && table.layout !== layout;
     if (moved) settle(game!);
     move(still || (!!moved && !dealing()));
+    showClued();
     return flights.moving || dealing();
   });
   const raycaster = new Raycaster();
