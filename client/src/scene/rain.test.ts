@@ -40,6 +40,12 @@ test('it rains for as long as an animal cries, and then the cloud goes', () => {
   expect(cloud.visible || water.visible).toBe(false);
 });
 
+test('it never draws endless drops, not even while its shaders are made, as WebGPU stops at that', () => {
+  const { instanceCount } = water.geometry as InstancedBufferGeometry;
+  expect(instanceCount).toBeGreaterThan(0);
+  expect(instanceCount).toBeLessThan(1000);
+});
+
 test('more tears while it rains make it go on, with the same cloud', () => {
   rain.pour(false);
   run(2);
