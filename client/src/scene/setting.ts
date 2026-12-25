@@ -44,7 +44,6 @@ export interface Landing {
   posts: Solid[];
 }
 
-/** Where the game takes place: all that is around the cards and the animals. Everything else is shared. */
 /** A moment of the music. */
 export interface Groove {
   /** Beats so far. Whole numbers fall on the drum. */
@@ -53,6 +52,7 @@ export interface Groove {
   cheer: number;
 }
 
+/** Where the game takes place: all that is around the cards and the animals. Everything else is shared. */
 export interface Setting {
   /** For people who can't see it. */
   description: string;

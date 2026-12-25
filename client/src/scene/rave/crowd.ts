@@ -293,6 +293,8 @@ export function makeCrowd(): Crowd {
       for (const { geometry } of dancers) geometry.instanceCount = 0;
       add(0, 0, BOOTH.z - 1.05, 0, 1.45, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
       const random = seededRandom(21);
+      // In the lobby the players stand further back, as pictures over the scene.
+      const behind = table.z + (BODIES.some(({ y }) => y < 50) ? 3.7 : 6);
       const spacing = 2.05;
       let which = 0;
       shade.count = 0;
@@ -308,7 +310,7 @@ export function makeCrowd(): Crowd {
           if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
           // Room for the table, for whoever plays and for the cards in the picture.
           const beside = Math.abs(x) - table.x;
-          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -table.z - 3.7) continue;
+          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
           if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < PERSONAL)) continue;
           // Half of them face the DJ, and the others each other, or us.
           const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;

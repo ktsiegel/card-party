@@ -243,7 +243,8 @@ export function makeLights(group: Group): Lights {
       const [now, next] = [PALETTES[Math.floor(at) % PALETTES.length]!, PALETTES[(Math.floor(at) + 1) % PALETTES.length]!];
       const change = Math.max(0, (beats % LASTS) - (LASTS - CHANGES)) / CHANGES;
       inks.forEach((color, i) => {
-        if (partying) wanted.copy(party[i % party.length]!);
+        // More colors than kinds of lamps take turns, a new one every other beat.
+        if (partying) wanted.copy(party[(i + (party.length > inks.length && !still ? Math.floor(beats / 2) : 0)) % party.length]!);
         else wanted.copy(now[i]!).lerp(next[i]!, change);
         color.lerp(wanted, 1 - Math.exp(-delta * 5));
       });
