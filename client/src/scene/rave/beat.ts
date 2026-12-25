@@ -8,17 +8,22 @@ const ROUND = 64;
 /** Beats since the start of the round. Whole numbers fall on the kick drum. */
 export const beat = uniform(0);
 
+/** Whether the music was heard the last time. */
+let following = false;
+
 /**
  * Counts on, and answers with the count. With `heard`, the seconds into the music, it keeps to that, though not all at once,
- * as a browser tells the time of its music in small jumps. It never slows to less than half, so that nobody stops dancing.
+ * as a browser tells the time of its music in small jumps. It goes to the music's place at once only when that is first heard.
+ * From then on it never slows to less than half nor turns back, whatever the music's clock says, so that nobody stops dancing.
  */
 export function keepTime(delta: number, heard?: number): number {
   const step = (delta * TEMPO) / 60;
   let next = beat.value + step;
   if (heard !== undefined) {
     const off = ((((heard * TEMPO) / 60 - next) % ROUND) + ROUND * 1.5) % ROUND - ROUND / 2;
-    next += Math.abs(off) > 1 ? off : Math.max(-step / 2, Math.min(step / 2, off * Math.min(1, delta * 3)));
+    next += following ? Math.max(-step / 2, Math.min(step / 2, off * Math.min(1, delta * 3))) : off;
   }
+  following = heard !== undefined;
   beat.value = (next + ROUND) % ROUND;
   return beat.value;
 }

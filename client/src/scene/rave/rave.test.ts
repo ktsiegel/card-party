@@ -57,25 +57,26 @@ test('the lights for a completed stack grow, and are back to normal afterwards',
   expect(cheer.value).toBe(0);
 });
 
-test('everyone dances on when the clock of the music stands still or runs slow', () => {
-  for (const pace of [0, 0.5]) {
-    const { setting } = rave();
-    let heard = 5;
-    setting.listen!(() => heard);
-    let slowest = Infinity;
-    for (let second = 0; second < 20; second++) {
-      let moved = 0;
-      for (let i = 0; i < 60; i++) {
-        const before = beat.value;
-        heard += pace / 60;
-        setting.update({ delta: 1 / 60, still: false } as Frame, true);
-        moved += Math.abs(beat.value - before);
-        expect(beat.value).not.toBe(before);
-      }
-      slowest = Math.min(slowest, moved);
-    }
-    expect(slowest).toBeGreaterThan(1);
+test.each([
+  ['stands still', () => 5],
+  ['runs slow', (t: number) => 5 + t / 2],
+  ['jumps back and forth', (t: number) => 5 + t + 3 * Math.sign(Math.sin(t * 9))],
+  ['comes and goes', (t: number) => (t % 2 < 1 ? 5 : undefined)],
+])('everyone dances on when the clock of the music %s', (_, clock) => {
+  const { setting } = rave();
+  let t = 0;
+  setting.listen!(() => clock(t));
+  const step = 124 / 3600;
+  let halts = 0;
+  for (let i = 0; i < 1200; i++) {
+    t += 1 / 60;
+    const before = beat.value;
+    setting.update({ delta: 1 / 60, still: false } as Frame, true);
+    const moved = (beat.value - before + 64) % 64;
+    // Only when the music is heard again does it go to another place.
+    if (moved < step * 0.49 || moved > step * 1.51) halts++;
   }
+  expect(halts).toBeLessThan(12);
 });
 
 test('the dance keeps to the music that is heard', () => {
