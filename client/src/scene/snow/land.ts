@@ -93,11 +93,11 @@ function runThrough(wide: number, ...places: [x: number, z: number][]): Run {
 }
 
 export const RUNS: readonly Run[] = [
-  runThrough(2.7, [21, -149], [27, -141], [17, -132], [24, -121], [12, -111], [17, -99], [9, -88], [13, -79], [5, -70]),
-  runThrough(2.3, [25, -151], [38, -146], [40, -134], [53, -125], [47, -113], [56, -101], [50, -90], [54, -81]),
+  runThrough(2.7, [21, -149], [27, -141], [17, -132], [24, -121], [12, -111], [17, -99], [9, -88]),
+  runThrough(2.3, [25, -151], [38, -146], [40, -134], [53, -125], [47, -113], [60, -101]),
   runThrough(2.1, [11, -151], [0, -144], [-3, -133], [-17, -127], [-16, -116], [-30, -105]),
   runThrough(2.6, [-46, -168], [-55, -156], [-43, -146], [-52, -133], [-41, -121], [-48, -107]),
-  runThrough(2, [-40, -167], [-28, -159], [-31, -148], [-20, -140], [-25, -131], [-17, -121]),
+  runThrough(2, [-40, -167], [-28, -159], [-31, -148], [-20, -140], [-26, -130]),
   runFrom(84, -168, 2.8, 0.7, 0.42, 2, 36),
   runFrom(44, -236, 3.4, 0.6, 0.33, 0.2, 18),
   runFrom(58, -238, 3, 0.6, 0.4, 2.6, 34),
@@ -114,19 +114,14 @@ function besides(x: number, z: number, a: Vector3, b: Vector3): number {
   return Math.hypot(x - a.x - dx * along, z - a.z - dz * along);
 }
 
-/** Half as wide as a run is at one of its points. It is never the same for long, and the end loses itself among the trees. */
-export const widthAt = ({ points, wide }: Run, i: number): number =>
-  wide * (0.92 + 0.17 * Math.sin(i * 0.55 + wide * 9) + 0.08 * Math.sin(i * 1.37)) * (0.3 + 0.7 * MathUtils.smoothstep(points.length - 1 - i, 0, 8)) * (0.6 + 0.4 * MathUtils.smoothstep(i, 0, 4));
-
 /** How far a point is outside the nearest run, or inside if below 0. */
 export function offRuns(x: number, z: number): number {
   let least = Infinity;
-  for (const run of RUNS) {
-    const { points } = run;
+  for (const { points, wide } of RUNS) {
     for (let i = 1; i < points.length; i++) {
       const point = points[i]!;
       if (Math.abs(point.x - x) + Math.abs(point.z - z) > 24) continue;
-      least = Math.min(least, besides(x, z, points[i - 1]!, point) - widthAt(run, i));
+      least = Math.min(least, besides(x, z, points[i - 1]!, point) - wide);
     }
   }
   return least;

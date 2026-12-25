@@ -1,13 +1,13 @@
 // What people have put up on the terrace: the lodge, lights on strings, skis and the fire.
 
 import {
-  AdditiveBlending, BoxGeometry, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, MathUtils, Mesh,
+  AdditiveBlending, BoxGeometry, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
   MeshBasicNodeMaterial, MeshStandardNodeMaterial, Shape, SphereGeometry, Sprite, SpriteNodeMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three/webgpu';
 import { attribute, exp, float, mix, normalize, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Float, noise, seededRandom, time } from '../shared';
-import { DUSK, FIRE, LODGE, POSTS, snowAt, warmth } from './terrace';
+import { DUSK, FIRE, LODGE, snowAt, warmth } from './terrace';
 
 const SNOW = '#c9d0e2';
 
@@ -23,8 +23,7 @@ export function paint(shape: BufferGeometry, color: string, glow = 0, boards = 0
 
 export function propMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ side: DoubleSide });
-  // Never of no length, as at the pointed tips of the skis.
-  const normal = normalize(varying(normalWorldGeometry).add(vec3(0, 0.01, 0.003)));
+  const normal = normalize(varying(normalWorldGeometry));
   const kind = attribute('aKind', 'vec2');
   const base = attribute('aColor', 'vec3');
   const plank = positionLocal.y.mul(3.4);
@@ -142,6 +141,7 @@ function makeLodge(): Mesh {
   return lodge;
 }
 
+const POSTS = [new Vector3(-9.6, 0, -8.6), new Vector3(-2.9, 0, -10.4), new Vector3(4.2, 0, -10.2), new Vector3(12, 0, -8.8)] as const;
 
 /** Bulbs on wires from the lodge, from post to post. */
 function makeStrings(): Mesh {
@@ -151,6 +151,7 @@ function makeStrings(): Mesh {
     const tall = 4.1 + (i % 2) * 0.25;
     parts.push(paint(new CylinderGeometry(0.07, 0.1, tall, 8).translate(post.x, y + tall / 2, post.z), '#3b2212'));
     parts.push(paint(new SphereGeometry(0.15, 10, 6).scale(1, 0.6, 1).translate(post.x, y + tall + 0.03, post.z), SNOW));
+    parts.push(paint(new SphereGeometry(0.42, 12, 6).scale(1, 0.45, 1).translate(post.x, y, post.z), SNOW));
     return new Vector3(post.x, y + tall - 0.12, post.z);
   });
   // From a beam at the peak of the lodge's gable.
@@ -169,35 +170,21 @@ function makeStrings(): Mesh {
 /** Skis, poles and snowboards stuck in the snow. */
 function makeThings(): Mesh {
   const parts: BufferGeometry[] = [];
-  const ski = (color: string, stripe: string, x: number, z: number, lean: number, turn: number): void => {
-    const bend = (y: number): number => 0.03 * Math.sin((Math.min(y, 1.6) / 1.6) * Math.PI) + 0.62 * Math.max(0, y - 1.6) ** 2;
-    /** A strip along the ski, narrower towards a round tip. */
-    const strip = (from: number, to: number, wide: number, thick: number, out: number): BufferGeometry => {
-      const shape = new BoxGeometry(wide, 1, thick, 4, 28, 1);
-      const place = shape.getAttribute('position');
-      for (let i = 0; i < place.count; i++) {
-        const y = from + (place.getY(i) + 0.5) * (to - from);
-        const slim = Math.sqrt(Math.max(0, 1 - (Math.max(0, y - 1.86) / 0.241) ** 2)) * (0.86 + 0.14 * Math.cos((y / 2) * 6.28));
-        place.setXYZ(i, place.getX(i) * slim, y, place.getZ(i) - bend(y) + out);
-      }
-      shape.computeVertexNormals();
-      return shape;
-    };
+  const ski = (color: string, x: number, z: number, lean: number, turn: number): void => {
     for (const side of [-0.09, 0.09]) {
-      const put = (shape: BufferGeometry, tint: string) => parts.push(paint(shape.rotateZ(lean + side * 0.3).rotateY(turn).translate(x + side * 1.3, snowAt(x, z) - 0.42, z), tint));
-      put(strip(0, 2.1, 0.135, 0.025, 0), color);
-      put(strip(0.1, 1.95, 0.045, 0.006, 0.015), stripe);
-      put(new BoxGeometry(0.1, 0.1, 0.08).translate(0, 1.02, 0.03), '#17181f');
-      put(new BoxGeometry(0.1, 0.14, 0.09).translate(0, 0.72, 0.03), '#17181f');
+      const curve = [[0, 0], [0.9, 0.02], [1.7, 0], [1.88, 0.05], [2, 0.16]] as const;
+      const outline = new Shape([...curve.map(([y, bend]) => new Vector2(bend, y)), ...[...curve].reverse().map(([y, bend]) => new Vector2(bend - 0.03, y))]);
+      const shape = new ExtrudeGeometry(outline, { depth: 0.13, bevelEnabled: false }).translate(0, 0, -0.065).rotateY(-Math.PI / 2);
+      parts.push(paint(shape.rotateZ(lean + side * 0.3).rotateY(turn).translate(x + side * 1.3, snowAt(x, z) - 0.2, z), color));
     }
   };
-  ski('#d23b2e', '#ffd9a0', 7.25, -8.7, 0.06, 0.3);
-  ski('#2f8fd0', '#e8f2ff', 8.0, -8.9, -0.05, 0.1);
-  ski('#f0b429', '#c2371f', 8.75, -8.8, 0.04, -0.2);
-  ski('#31a872', '#f4f0dc', -7.25, -8.4, 0.07, 0.2);
-  for (const [x, z, lean] of [[7.6, -8.3, 0.12], [8.45, -8.4, -0.1], [-6.7, -8.1, -0.12]] as const) {
-    parts.push(paint(new CylinderGeometry(0.018, 0.018, 1.5, 6).translate(0, 0.75, 0).rotateZ(lean).translate(x, snowAt(x, z) - 0.3, z), '#cfd4df'));
-    parts.push(paint(new CapsuleGeometry(0.035, 0.12, 3, 6).translate(0, 1.5, 0).rotateZ(lean).translate(x, snowAt(x, z) - 0.3, z), '#1b1c22'));
+  ski('#d23b2e', 7, -8.7, 0.06, 0.3);
+  ski('#2f8fd0', 7.75, -8.9, -0.05, 0.1);
+  ski('#f0b429', 8.5, -8.8, 0.04, -0.2);
+  ski('#31a872', -7.6, -8.4, 0.07, 0.2);
+  for (const [x, z, lean] of [[7.35, -8.3, 0.12], [8.2, -8.4, -0.1], [-7.05, -8.1, -0.12]] as const) {
+    parts.push(paint(new CylinderGeometry(0.018, 0.018, 1.5, 6).translate(0, 0.75, 0).rotateZ(lean).translate(x, snowAt(x, z) - 0.1, z), '#cfd4df'));
+    parts.push(paint(new CapsuleGeometry(0.035, 0.12, 3, 6).translate(0, 1.5, 0).rotateZ(lean).translate(x, snowAt(x, z) - 0.1, z), '#1b1c22'));
   }
   /** A snowboard on its end, with a stripe, a badge and bindings on the side that we see. */
   const snowboard = ([base, stripe, badge]: readonly [string, string, string], x: number, z: number, lean: number, turn: number, size = 1): void => {
@@ -210,7 +197,7 @@ function makeThings(): Mesh {
       return new Shape(points);
     };
     const put = (shape: BufferGeometry, color: string) =>
-      parts.push(paint(shape.scale(size, size, size).rotateX(-0.1).rotateZ(lean).rotateY(turn).translate(x, snowAt(x, z) - 0.5 * size, z), color));
+      parts.push(paint(shape.scale(size, size, size).rotateX(-0.1).rotateZ(lean).rotateY(turn).translate(x, snowAt(x, z) - 0.32 * size, z), color));
     const flat = (shape: Shape, thick: number, at: number) => new ExtrudeGeometry(shape, { depth: thick, bevelThickness: 0.008, bevelSize: 0.012, bevelSegments: 1 }).translate(0, 0, at);
     put(flat(oval(0.23, 0.25, 1.85, 0.86), 0.035, 0), base);
     put(flat(oval(0.1, 0.45, 1.68, 0.9), 0.006, 0.04), stripe);
@@ -220,9 +207,9 @@ function makeThings(): Mesh {
       put(new BoxGeometry(0.36, 0.05, 0.05).rotateZ(0.16).translate(0, y + 0.02, 0.15), '#4a4d5a');
     }
   };
-  snowboard(['#e8487a', '#ffd24a', '#37c3c9'], 5.65, -8.5, 0.1, 0.12, 1.05);
-  snowboard(['#2c6fe0', '#f3f0e6', '#ff8a2a'], 6.3, -8.75, -0.05, -0.1, 1.05);
-  snowboard(['#7a4be0', '#59e0a2', '#ffe25a'], -6.1, -8.7, -0.09, 0.25, 1.05);
+  snowboard(['#e8487a', '#ffd24a', '#37c3c9'], 5.35, -8.5, 0.1, 0.12, 1.05);
+  snowboard(['#2c6fe0', '#f3f0e6', '#ff8a2a'], 6.0, -8.75, -0.05, -0.1, 1.05);
+  snowboard(['#7a4be0', '#59e0a2', '#ffe25a'], -6.5, -8.7, -0.09, 0.25, 1.05);
   snowboard(['#f2782a', '#20284a', '#f6efe0'], 8.7, -1.9, -0.1, -0.4, 1.1);
   snowboard(['#1fae9c', '#f8d94a', '#e8487a'], 8.3, -0.2, 0.12, -0.45, 1);
   return new Mesh(merged(parts), propMaterial());
@@ -230,24 +217,21 @@ function makeThings(): Mesh {
 
 /** Snow that has settled along the rim of the table, built for the round one that is stretched to fit. */
 export function makeRim(top: Mesh): Mesh {
-  const [around, across] = [720, 10];
+  const [around, across] = [260, 6];
   const [places, index]: [number[], number[]] = [[], []];
   for (let i = 0; i <= around; i++) {
     const angle = (i / around) * Math.PI * 2;
     const [c, s] = [Math.cos(angle), Math.sin(angle)];
     // It comes and goes, and is cleared where you sit.
-    const drift = Math.sin(angle * 3 + 0.8) * 0.4 + Math.sin(angle * 9 + 2) * 0.5 + 0.2 - Math.max(0, s - 0.35) * 3.6;
-    const much = MathUtils.smoothstep(drift, -0.1, 0.35);
-    // Its ends are round.
-    const wide = much ** 0.27 * (0.2 + 0.05 * Math.sin(angle * 11 + 1) + 0.03 * Math.sin(angle * 23));
-    const high = much ** 0.35 * (0.09 + 0.024 * Math.sin(angle * 14) + 0.014 * Math.sin(angle * 31));
+    const drift = Math.sin(angle * 3 + 0.8) * 0.5 + Math.sin(angle * 7 + 2) * 0.35 + Math.sin(angle * 13) * 0.2 + 0.3 - Math.max(0, s - 0.55) * 1.6;
+    const much = Math.min(1, Math.max(0, drift * 1.5));
+    const wide = 0.02 + much * (0.17 + 0.05 * Math.sin(angle * 23) + 0.03 * Math.sin(angle * 41));
     for (let j = 0; j <= across; j++) {
-      // Rounded like a cushion, from the boards inside to over the edge.
-      const round = (j / across) * Math.PI;
-      const out = 3.02 + 0.045 * much - wide * (0.5 + 0.5 * Math.cos(round));
-      places.push(c * out, Math.sin(round) ** 0.7 * high - (round > 2.4 ? (round - 2.4) * 0.12 * much : 0) - 0.02, s * out);
-      // Nothing where there is none.
-      if (i === around || j === across || much < 0.0005) continue;
+      const share = j / across;
+      const out = 3.035 - wide * (1 - share) * 1.6 + (share === 1 ? 0 : 0.01);
+      const up = share === 1 ? -0.09 * much - 0.03 : Math.sin(Math.PI * Math.min(1, share * 0.62)) * 0.085 * much - 0.006;
+      places.push(c * out, up, s * out);
+      if (i === around || j === across) continue;
       const a = i * (across + 1) + j;
       index.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
     }
@@ -258,9 +242,8 @@ export function makeRim(top: Mesh): Mesh {
   shape.computeVertexNormals();
   const material = new MeshStandardNodeMaterial({ roughness: 1, side: DoubleSide });
   const normal = normalize(varying(normalWorldGeometry));
-  material.colorNode = vec3(0.88, 0.88, 0.9);
-  // Lighter on top than on its sides, like a cushion.
-  material.emissiveNode = DUSK.mul(mix(0.7, 1.5, smoothstep(0.2, 0.95, normal.y.abs()))).add(warmth(positionWorld, vec3(normal.x, normal.y.abs(), normal.z), false).mul(0.25));
+  material.colorNode = vec3(0.5, 0.54, 0.64);
+  material.emissiveNode = DUSK.mul(1.1).add(warmth(positionWorld, vec3(normal.x, normal.y.abs(), normal.z), false).mul(0.25));
   const rim = new Mesh(shape, material);
   rim.receiveShadow = true;
   rim.position.copy(top.position);

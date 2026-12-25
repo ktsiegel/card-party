@@ -1,5 +1,5 @@
-import { BoxGeometry, type BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
-import { attribute, normalGeometry, normalWorldGeometry, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
+import { BoxGeometry, type BufferGeometry, CapsuleGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, InstancedBufferAttribute, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { attribute, normalGeometry, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Quality } from '../quality';
 import { seededRandom } from '../shared';
@@ -12,7 +12,7 @@ const UP = new Vector3(0, 1, 0);
 const AIR = new Color(0.05, 0.075, 0.2);
 /** Up to here firs grow, more or less. */
 const TREELINE = 15;
-const [FIRS, CHAIRS, SKIERS] = [14_000, 20, 14];
+const [FIRS, CHAIRS, SKIERS] = [14_000, 30, 14];
 /** How high the cable hangs, how far apart its two sides are, and seconds for a chair to go up. */
 const [CABLE, APART, RIDE] = [4.6, 1.5, 46];
 
@@ -31,12 +31,12 @@ function makeForest(): InstancedMesh {
   const random = seededRandom(47);
   const places: Vector3[] = [];
   for (let tries = 0; tries < 60_000 && places.length < FIRS; tries++) {
-    const [across, far] = [(random() - 0.5) * 1.9, 76 + 190 * random() ** 1.35];
+    const [across, far] = [(random() - 0.5) * 1.9, 96 + 170 * random() ** 1.45];
     const [x, z] = [Math.sin(across) * far, -Math.cos(across) * far];
     const y = landAt(x, z);
     // They thin out towards the peaks, and stand in stands with glades between them.
     const clumps = Math.sin(x * 0.09 + Math.sin(z * 0.05) * 2) * Math.cos(z * 0.08 + x * 0.03);
-    if (y > TREELINE + clumps * 3 - random() ** 3 * 12 || clumps < random() * 0.6 - 1.0) continue;
+    if (y > TREELINE + clumps * 3 - random() ** 3 * 12 || clumps < random() * 0.7 - 1.25) continue;
     const steep = Math.hypot(landAt(x + 2, z) - y, landAt(x, z + 2) - y) / 2;
     if (steep > 2.6 || offRuns(x, z) < 0.3 + random() * 0.5 || offLift(x, z) < 2.6 + random()) continue;
     places.push(new Vector3(x, y, z));
@@ -48,15 +48,13 @@ function makeForest(): InstancedMesh {
   const haze = varying(attribute<'float'>('aHaze', 'float'));
   // Snow on the upper side of each skirt, and on the side that the wind comes from.
   const under = varying(positionGeometry.y);
-  const laden = smoothstep(0.35, 0.75, varying(normalWorldGeometry.x.mul(-0.3).add(normalWorldGeometry.z.mul(0.12)).add(0.34)).add(under.mul(9).sin().mul(0.16)).add(under.mul(0.16)));
-  const color = vec3(0.02, 0.05, 0.085).mul(laden.oneMinus()).add(vec3(0.62, 0.72, 0.95).mul(laden).mul(0.29)).mul(light);
-  // Dark at the foot, where the next one stands in the way of the sky.
-  const foot = smoothstep(0.02, 0.45, under).mul(0.55).add(0.45);
-  material.colorNode = color.mul(foot).mul(haze.oneMinus()).add(vec3(AIR.r, AIR.g, AIR.b).mul(haze));
+  const laden = smoothstep(0.35, 0.75, varying(normalGeometry.x.mul(0.35).add(normalGeometry.z.mul(0.25)).add(0.32)).add(under.mul(9).sin().mul(0.16)).add(under.mul(0.16)));
+  const color = vec3(0.012, 0.03, 0.05).mul(laden.oneMinus()).add(vec3(0.62, 0.72, 0.95).mul(laden).mul(0.34)).mul(light);
+  material.colorNode = color.mul(haze.oneMinus()).add(vec3(AIR.r, AIR.g, AIR.b).mul(haze));
   const firs = new InstancedMesh(shape, material, places.length);
   const [lights, hazes]: [number[], number[]] = [[], []];
   places.forEach((place, i) => {
-    const tall = (1.5 + random() ** 1.6 * 2.1) * (1 + 0.25 * MathUtils.smoothstep(place.length(), 150, 260));
+    const tall = (1.7 + random() * 1.5) * (1 + 0.25 * MathUtils.smoothstep(place.length(), 150, 260));
     firs.setMatrixAt(i, new Matrix4().compose(place.clone().setY(place.y - 0.2), new Quaternion().setFromAxisAngle(UP, random() * 6.28), new Vector3(tall * 1.05, tall, tall * 1.05)));
     // The last sun is only on the highest ones.
     const sun = MathUtils.smoothstep(place.y + (random() - 0.5) * 6, 2, 16) * 0.8;
@@ -133,12 +131,8 @@ function makeChairs(): InstancedMesh {
     dye(new BoxGeometry(1.7, 0.75, 0.14).translate(0, -1.6, -0.15), '#c8372f'),
     dye(new BoxGeometry(1.8, 0.1, 0.1).translate(0, -1.25, 0), dark),
     // Two people, in helmets.
-    ...([[-0.42, '#3f62b5', '#f2f2f2'], [0.42, '#d9a13a', '#a8322c']] as const).flatMap(([x, coat, helmet]) => [
-      dye(new CapsuleGeometry(0.23, 0.32, 3, 8).translate(x, -1.5, 0.1), coat),
-      dye(new SphereGeometry(0.2, 8, 6).translate(x, -1, 0.12), helmet),
-      dye(new CapsuleGeometry(0.1, 0.45, 2, 6).rotateX(0.35).translate(x, -2.2, 0.5), '#2a3150'),
-      dye(new BoxGeometry(0.2, 0.05, 1.3).translate(x, -2.5, 0.6), dark),
-    ]),
+    dye(new CapsuleGeometry(0.24, 0.4, 2, 6).translate(-0.42, -1.4, 0.12), '#27365f'),
+    dye(new CapsuleGeometry(0.24, 0.4, 2, 6).translate(0.42, -1.4, 0.12), '#d9a13a'),
   ]);
   const chairs = new InstancedMesh(geometry, material, CHAIRS);
   chairs.frustumCulled = false;
@@ -147,24 +141,8 @@ function makeChairs(): InstancedMesh {
 
 function makeSkiers(): InstancedMesh {
   const material = new MeshBasicNodeMaterial();
-  // Black is where the coat is, which each has in its own color.
-  const dyed = varying(attribute<'vec3'>('color', 'vec3'));
-  const coat = varying(attribute<'vec3'>('aCoat', 'vec3'));
-  material.colorNode = dyed.add(coat.mul(smoothstep(0.004, 0, dyed.length()))).mul(varying(normalGeometry.y.mul(0.3).add(0.75)));
-  const [coated, trousers, dark] = ['#000000', '#2a3150', '#1b2038'];
-  const geometry = mergeGeometries([
-    // Knees bent, leaning into the slope.
-    dye(new CapsuleGeometry(0.11, 0.42, 2, 6).rotateX(0.35).translate(-0.17, 0.36, -0.02), trousers),
-    dye(new CapsuleGeometry(0.11, 0.42, 2, 6).rotateX(0.35).translate(0.17, 0.36, -0.02), trousers),
-    dye(new CapsuleGeometry(0.25, 0.42, 3, 8).rotateX(0.35).translate(0, 0.98, 0.06), coated),
-    ...[-1, 1].map((side) => dye(new CapsuleGeometry(0.08, 0.4, 2, 6).rotateX(-0.9).rotateZ(side * 0.35).translate(side * 0.32, 1, 0.25), coated)),
-    dye(new SphereGeometry(0.21, 8, 6).translate(0, 1.52, 0.2), dark),
-    dye(new SphereGeometry(0.17, 8, 6).translate(0, 1.47, 0.27), '#f0b58e'),
-    ...[-1, 1].flatMap((side) => [
-      dye(new BoxGeometry(0.13, 0.06, 1.9).translate(side * 0.17, 0, 0.05), dark),
-      dye(new CylinderGeometry(0.025, 0.025, 1.15, 4).rotateX(-0.7).translate(side * 0.48, 0.65, -0.05), dark),
-    ]),
-  ]);
+  material.colorNode = varying(attribute<'vec3'>('aCoat', 'vec3')).mul(varying(positionGeometry.y.mul(0.4).add(0.6)));
+  const geometry = mergeGeometries([new CapsuleGeometry(0.3, 0.75, 2, 6).translate(0, 0.75, 0), new BoxGeometry(0.5, 0.08, 1.9)].map((part) => part.toNonIndexed()));
   const coats = ['#e2483d', '#f0b13a', '#36b3a0', '#e873a8', '#4a86e0', '#f2f2f2'].map((color) => new Color(color));
   geometry.setAttribute('aCoat', new InstancedBufferAttribute(new Float32Array(Array.from({ length: SKIERS }, (_, i) => coats[i % coats.length]!.toArray()).flat()), 3));
   const skiers = new InstancedMesh(geometry, material, SKIERS);

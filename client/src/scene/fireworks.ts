@@ -346,8 +346,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
 
   /** Finds a place below the panels and above the water, and answers with the size there of a burst that fills it. */
   function aim({ width, height }: Viewport, target: Vector3, camera: PerspectiveCamera): number {
-    // Before a mountainside they have to be bigger to be seen.
-    const radius = Math.min(height * 0.125, width * 0.17) * (setting.valley ? 1.45 : 1);
+    const radius = Math.min(height * 0.125, width * 0.17);
     const places = setting.bursts.map((column) => {
       const x = width * column;
       const above = panels.filter(({ left, right, top }) => left < x + radius && right > x - radius && top < height / 2);
