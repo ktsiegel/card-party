@@ -195,7 +195,7 @@ test('marks what you know about your own cards, and the same after coming back',
   expect(touched).toBeGreaterThan(0);
 });
 
-test('shows a teammate’s whole hand as they know it, for as long as it has the card that you point at', () => {
+test('shows a teammate’s whole hand as they know it, for as long as it has the card that you hold down', () => {
   const game = store();
   const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
   const [mark, warn] = [vi.spyOn(set, 'mark'), vi.spyOn(set, 'warn')];

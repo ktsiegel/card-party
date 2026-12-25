@@ -23,7 +23,9 @@ interface Target {
  * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now. Pointing at
  * a turn marks the cards of its clue, or the one that was played or discarded. Pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
- * something about it too. Its whole hand then shows what its holder knows. A click or a tap keeps that until the next, or until Escape.
+ * something about it too. A click or a tap keeps that until the next, or until Escape.
+ *
+ * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
  *
  * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
  * which draws the discards and the turns that this marks.
@@ -61,7 +63,6 @@ export function showClues(
       : card !== undefined ? [[card], 'picked']
       : [[], 'clued'];
     pointer.look(orders, how);
-    empathize(card);
     for (const face of discards.querySelectorAll('canvas')) {
       const marked = orders.includes(Number(face.dataset.order));
       for (const name of ['clued', 'picked'] as const) {
@@ -192,6 +193,13 @@ export function showClues(
     }
   });
   document.documentElement.addEventListener('pointerleave', () => hover(undefined));
+  addEventListener('pointerdown', (event) => {
+    // A second finger is there to zoom.
+    const pressed = event.isPrimary && event.button === 0;
+    empathize(pressed ? targetOf(event, event.pointerType === 'mouse' ? 0 : REACH)?.card : undefined);
+  });
+  // The last is for a button that is let go in another window.
+  for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => empathize());
   // On an iPhone or iPad, a tap makes a click only on an element with a listener of its own.
   for (const tapped of [canvas, discards]) {
     tapped.addEventListener('click', () => {});

@@ -343,6 +343,29 @@ test('a tap keeps the nearest card, and another tap on it, elsewhere or Escape l
   expect(pointed()).toEqual([[], 'clued']);
 });
 
+test('a teammate’s view of their hand shows only while a card is held down', () => {
+  const { mouse, canvas, pointer } = open();
+  say(start(moves.slice(0, 20).flat()));
+  empathize.mockClear();
+  const press = (pointerType: string, how: object = {}) =>
+    page.get('pointerdown')!({ target: canvas, pointerType, clientX: 1, clientY: 2, isPrimary: true, button: 0, ...how });
+  pointer.at.mockReturnValue(3);
+  mouse('pointermove', canvas);
+  mouse('click', canvas);
+  expect(empathize).not.toHaveBeenCalled();
+  for (const [pointerType, end] of [['mouse', 'pointerup'], ['touch', 'pointercancel'], ['mouse', 'blur']] as const) {
+    press(pointerType);
+    expect(empathize.mock.lastCall).toEqual([3]);
+    page.get(end)!({});
+    expect(empathize.mock.lastCall).toEqual([]);
+  }
+  press('mouse', { button: 2 });
+  expect(empathize.mock.lastCall).toEqual([undefined]);
+  press('touch');
+  press('touch', { isPrimary: false }); // To zoom.
+  expect(empathize.mock.lastCall).toEqual([undefined]);
+});
+
 test('the mouse on a card lists only its clues, and then the list is as it was', () => {
   const { mouse, canvas, pointer, panel, summary, inSight } = open();
   say(start(moves.slice(0, 43).flat()));
@@ -353,7 +376,6 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
-    expect(empathize).toHaveBeenLastCalledWith(3);
     expect([panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([true, 0, '90px']); // The turns below it stay in place.
     panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
     vi.advanceTimersByTime(200);
@@ -364,7 +386,6 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     mouse('pointermove', canvas); // Still moving, off the cards.
     vi.advanceTimersByTime(60);
     expect([inSight(), panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([all, wasOpen, 120, '']);
-    expect(empathize).toHaveBeenLastCalledWith(undefined);
   }
   // The heading does the same for a card that was tapped.
   pointer.at.mockReturnValueOnce(3);
