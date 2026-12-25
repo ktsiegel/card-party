@@ -494,6 +494,10 @@ test('a click on a player filters the clues, and another one, the pill or Escape
   people.at.mockReturnValueOnce(0);
   mouse('pointermove', canvas);
   expect([inSight(), canvas.style.cursor]).toEqual([all, 'pointer']);
+  canvas.style.cursor = 'grab'; // On a card that can be dragged.
+  mouse('pointermove', canvas);
+  expect(canvas.style.cursor).toBe('grab');
+  canvas.style.cursor = '';
 
   // A clue points at its cards and leaves the filter. A card is in front of whoever holds it, and takes over.
   click(0);

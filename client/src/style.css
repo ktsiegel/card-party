@@ -2068,6 +2068,22 @@ body:has(#watching.you:not([hidden])) #leave {
   display: block;
   font-size: 0.6875rem;
 }
+/* While you drag a card, on the panel's own edge. card-drag.ts sets these. */
+#discards.drop {
+  border-color: transparent;
+  outline: 2px dashed #ffcf87;
+  outline-offset: -1px;
+}
+#discards.refused {
+  outline-color: rgb(244 234 216 / 0.35);
+}
+#discards.over:not(.refused) {
+  background: rgb(255 207 135 / 0.25);
+}
+/* The card is in the picture, so it shows through them. */
+#discards.over > * {
+  opacity: 0.25;
+}
 #corner button {
   height: 2.75rem;
   padding: 0 0.7rem;
@@ -2511,6 +2527,10 @@ body:has(#lobby:not([hidden])) #restart-note {
 }
 #card-note[hidden] {
   display: none;
+}
+/* While a card is dragged, it would cover the stacks. */
+body:has(#discards.drop) #card-note {
+  visibility: hidden;
 }
 /* Points at the card. */
 #card-note::after {

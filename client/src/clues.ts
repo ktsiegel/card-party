@@ -239,7 +239,9 @@ export function showClues(
   addEventListener('pointermove', (event) => {
     if (event.pointerType === 'mouse') {
       const target = targetOf(event, 0);
-      canvas.style.cursor = event.target === canvas && target ? 'pointer' : '';
+      if (canvas.style.cursor !== 'grab') { // A card that can be dragged, see card-drag.ts.
+        canvas.style.cursor = event.target === canvas && target ? 'pointer' : '';
+      }
       hover(target);
     }
   });

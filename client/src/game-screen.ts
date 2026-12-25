@@ -3,6 +3,7 @@
 import { CardStatus } from '@hanabi-live/game';
 import { showAvatarActions } from './avatar-actions.ts';
 import { showCardActions } from './card-actions.ts';
+import { showCardDrag } from './card-drag.ts';
 import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
@@ -19,6 +20,7 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
+import { makeDropMark } from './scene/drop-mark.ts';
 import { LIFETIME, makeFireworks, RISE } from './scene/fireworks.ts';
 import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
@@ -111,6 +113,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const clueArrows = makeClueArrows(scene, hands, pointer);
   const notes = makeNotes(connection);
   const noteTags = makeNoteTags(hands, notes);
+  const dropMark = makeDropMark();
+  scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
   const rehearse = makeRehearsal(scene, table, seats);
@@ -397,7 +401,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
-  showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  showCardDrag(now, scene, hands, table, canvas, cardMoves, discards, dropMark);
   showPanels(landed, discards, turns, find('clues-left'), seen);
   const cardNotes = showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note'));
   showClues(landed, clues, turns, discards, canvas, pointer, {

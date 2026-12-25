@@ -611,3 +611,49 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
   expect(x).toBe(0); // In the middle of the table, and not with the discards.
   expect(y).toBeLessThan(TABLE_TOP - 0.5); // Out of sight.
 });
+
+test('a card that is carried stays where it is held, then goes back to its place or on from there', () => {
+  const game = store();
+  say(started(7));
+  show(game());
+  frame(1280, 800);
+  const order = game().state.hands[YOU]![1]!;
+  const card = hands.find(order)!;
+  const [home, held] = [card.position.clone(), new Vector3(0, 3, 0)];
+  const place = () => new Matrix4().compose(held, card.quaternion, card.scale);
+  hands.carry(order, place());
+  vi.advanceTimersByTime(FLIGHT);
+  frame(1280, 800);
+  expect([card.position.equals(held), hands.moving]).toEqual([true, false]);
+  hands.carry(order);
+  expect(hands.moving).toBe(true);
+  // Picked up again on its way.
+  vi.advanceTimersByTime(FLIGHT / 2);
+  frame(1280, 800);
+  hands.carry(order, place());
+  expect(hands.moving).toBe(false);
+  hands.carry(order);
+  vi.advanceTimersByTime(FLIGHT);
+  frame(1280, 800);
+  expect(card.position.equals(home)).toBe(true);
+  hands.carry(99_999, place()); // Not in a hand.
+});
+
+test('your card that is discarded while it is carried lands at once, where it was held', () => {
+  const landed = vi.fn();
+  ({ camera, cards, table, hands, show, frame } = makeScene(landed));
+  const game = store();
+  const move = recorded.moves.findIndex(({ events }) => events.some((event) => event.type === 'discard' && event.playerIndex === YOU));
+  say(started(move - 1));
+  show(game());
+  frame(1280, 800);
+  const { order } = recorded.moves[move]!.events.find(({ type }) => type === 'discard') as unknown as { order: number };
+  const { quaternion, scale } = hands.find(order)!;
+  const held = new Vector3(-2, 3, 0);
+  hands.carry(order, new Matrix4().compose(held, quaternion, scale));
+  say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+  show(game());
+  expect(hands.leaving.size).toBe(0);
+  const at = held.project(camera);
+  expect(landed).toHaveBeenCalledExactlyOnceWith(order, expect.objectContaining({ x: expect.closeTo(((at.x + 1) / 2) * 1280), y: expect.closeTo(((1 - at.y) / 2) * 800) }));
+});
