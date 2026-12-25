@@ -312,6 +312,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         pinch.showWhole();
         if (game) pinch.showHint();
       }
+      bomb.secret = !!game?.variant.throwItInAHole;
       // The blast shakes the camera more from close by.
       if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });

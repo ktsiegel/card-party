@@ -124,6 +124,7 @@ if (stage) {
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
+  bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);

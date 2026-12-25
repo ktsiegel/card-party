@@ -19,7 +19,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, pa
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
-  bomb: { strikes: 0, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
+  bomb: { strikes: 0, secret: false, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
   seat: vi.fn(),
@@ -190,6 +190,16 @@ test('the end waits for the bomb, but not when coming back to a finished game', 
   step(0);
   expect(bomb.strike).toHaveBeenCalledOnce();
   expect(parts.ending.view().game).toBe(connection.view().game);
+});
+
+test('the bomb hides the lives left in "Throw It in a Hole" only', () => {
+  const rules = { ...recorded.rules, variant: { ...recorded.rules.variant, throwItInAHole: true } };
+  say(start(rules, moves[0]));
+  step(0);
+  expect(bomb.secret).toBe(true);
+  say(startAt(0));
+  step(0);
+  expect(bomb.secret).toBe(false);
 });
 
 test('the end never shows before the bomb when several strikes come at once', () => {

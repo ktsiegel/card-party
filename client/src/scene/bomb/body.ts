@@ -11,8 +11,9 @@ import {
   Vector2,
   Vector3,
 } from 'three/webgpu';
-import { mix, normalView, positionGeometry, positionViewDirection, smoothstep, uniform, uv, vec3, vec4 } from 'three/tsl';
+import { color, cross, mix, modelViewMatrix, normalView, positionGeometry, positionViewDirection, smoothstep, texture, uniform, uv, vec2, vec3, vec4 } from 'three/tsl';
 import { type Float, noise, ON_TABLE, UNREFLECTED } from '../shared';
+import { makePicture } from '../stack-signs';
 
 /** Up out of the collar, over in an arch, then once round in a loop that faces the camera. */
 const fuseCurve = new CatmullRomCurve3([
@@ -27,17 +28,47 @@ const fuseCurve = new CatmullRomCurve3([
 const FUSE_STEPS = 160;
 const FUSE_SIDES = 8;
 
+/** What can be painted on the ball: how many lives are left, or that nobody knows. */
+const LIVES = '0123?';
+/** The pixels of each of them, across and down. */
+const CELL = 256;
+/** How large they are and how far below the middle, clear of the collar, if the ball's radius is 1. */
+const PAINTED = { size: 1.75, y: -0.22 };
+
+/** The lives in cream paint, always upright and turned to the camera. `share` is how much of the ball's surface is paint. */
+function makeLives() {
+  const { map, context } = makePicture(CELL * LIVES.length, CELL);
+  context.font = `900 ${CELL * 0.86}px system-ui, sans-serif`;
+  context.textAlign = 'center';
+  context.fillStyle = '#fff';
+  [...LIVES].forEach((each, i) => context.fillText(each, CELL * (i + 0.5), CELL * 0.81));
+  const which = uniform(3);
+  const scale = uniform(1);
+  const toCamera = modelViewMatrix.mul(vec4(0, 0, 0, 1)).xyz.negate().normalize();
+  const right = cross(vec3(0, 1, 0), toCamera).normalize();
+  const up = cross(toCamera, right);
+  const at = vec2(normalView.dot(right), normalView.dot(up).sub(PAINTED.y)).div(scale.mul(PAINTED.size)).add(0.5);
+  const inside = at.x.sub(0.5).abs().max(at.y.sub(0.5).abs()).lessThan(0.49);
+  const share = texture(map, vec2(at.x.add(which).div(LIVES.length), at.y)).a.mul(inside.select(1, 0));
+  return { share, which, scale };
+}
+
 /** The bomb with its fuse, standing at the origin. The ball's radius is 1. */
 export function makeBody() {
   const heat = uniform(0);
-  const iron = new MeshStandardNodeMaterial({ color: '#0d0f14' });
+  const iron = new MeshStandardNodeMaterial();
   const facing = normalView.dot(positionViewDirection).clamp(0, 1);
   // Night sky caught at the edge and one soft window of light, as on polished cast iron.
   const sheen = vec3(0.06, 0.1, 0.17).mul(facing.oneMinus().pow(3));
   const spot = smoothstep(0.9, 1, normalView.dot(vec3(-0.45, 0.58, 0.68))).pow(2).mul(0.3);
   iron.roughnessNode = noise(positionGeometry.xy.mul(0.7)).r.sub(0.5).mul(0.35).add(0.42);
-  iron.emissiveNode = sheen.add(vec3(1, 0.8, 0.58).mul(spot)).add(vec3(0.95, 0.1, 0.012).mul(heat).mul(facing.pow(2.5)));
+  const lives = makeLives();
+  iron.colorNode = mix(color('#0d0f14'), color('#f8eed6'), lives.share);
+  // It shines a little by itself, to be read at night.
+  const paintGlow = vec3(0.62, 0.52, 0.36).mul(lives.share);
+  iron.emissiveNode = sheen.add(paintGlow).add(vec3(1, 0.8, 0.58).mul(spot)).add(vec3(0.95, 0.1, 0.012).mul(heat).mul(facing.pow(2.5)));
   const ball = new Mesh(new SphereGeometry(1, 36, 24), iron);
+  ball.userData = { lives: lives.which };
 
   const brass = new MeshStandardNodeMaterial({ color: '#8a5a22', roughness: 0.45, metalness: 0.35, emissive: '#3a1f08', emissiveIntensity: 0.5 });
   const profile = [[0, 0.9], [0.36, 0.9], [0.4, 0.96], [0.4, 1.02], [0.33, 1.05], [0.3, 1.16], [0.35, 1.2], [0.35, 1.27], [0.3, 1.3], [0.17, 1.3], [0.15, 1.2], [0, 1.2]];
@@ -78,6 +109,11 @@ export function makeBody() {
     collar,
     /** How much it glows from within, from 0 to 1. */
     heat,
+    /** Paints how many lives are left on it, or a question mark, at `scale` times the usual size. */
+    paint(count: number | undefined, scale: number): void {
+      lives.which.value = count ?? LIVES.indexOf('?');
+      lives.scale.value = scale;
+    },
     /** Cuts the fuse to a share of its length. */
     cut(length: number): void {
       left.value = length;
