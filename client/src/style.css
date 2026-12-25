@@ -1502,6 +1502,68 @@ body {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
+/* Looking back at an earlier turn, in the place of giving a clue. */
+#past {
+  --option: 2.1rem;
+  grid-area: 1 / 2;
+  box-sizing: border-box;
+  padding: 0.4rem 0.6rem 0.5rem;
+  border: 1px solid #ffcf87;
+  border-radius: 0.6rem;
+  background: rgb(6 11 26 / 0.8);
+  line-height: 1.2;
+  text-align: center;
+  pointer-events: auto;
+}
+#past p {
+  margin: 0 0 0.4rem;
+  color: #ffcf87;
+}
+#past div {
+  display: flex;
+  justify-content: center;
+  gap: 0.4rem;
+}
+#past button {
+  min-width: 2.75rem;
+  height: var(--option);
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: rgb(255 255 255 / 0.14);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  /* Quick taps don't zoom the page. */
+  touch-action: manipulation;
+}
+#past button:last-child {
+  background: #ffcf87;
+  color: #060b1a;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#past button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+#past button:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+/* A frame round the whole picture, so that nobody takes it for the table as it is now. */
+body:has(#past:not([hidden]))::after {
+  position: fixed;
+  inset: 0;
+  border: 3px solid #ffcf87;
+  box-shadow: inset 0 0 3rem rgb(255 207 135 / 0.35);
+  pointer-events: none;
+  content: '';
+}
+/* The score is there again afterwards. */
+body:has(#past:not([hidden])) #ending {
+  display: none;
+}
 #clues,
 #turns {
   width: min(18.5rem, 100%);
@@ -1675,7 +1737,7 @@ body {
 }
 /* The one that points at its cards, or else the newest turn. */
 :is(#clues, #turns) [aria-pressed='true'],
-#turns ol:not(:has([aria-pressed='true'])) li:last-child {
+#panels:not(:has(#past:not([hidden]))) #turns ol:not(:has([aria-pressed='true'])) li:last-child {
   background: rgb(255 207 135 / 0.25);
 }
 :is(#clues, #turns) small {
@@ -1932,7 +1994,7 @@ body:has(#watching.you:not([hidden])) #leave {
   #moves button {
     height: 2.75rem;
   }
-  #giving {
+  :is(#giving, #past) {
     --option: 2.75rem;
   }
   #giving summary {
@@ -1992,12 +2054,16 @@ body:has(#watching.you:not([hidden])) #leave {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
   /* While giving a clue is only one line, the others take its room. `low` leaves that to fireworks. */
-  #panels:not(.low, :has(#giving details[open]:not([hidden]))) {
+  #panels:not(.low, :has(#giving details[open]:not([hidden]), #past:not([hidden]))) {
     --side: calc(max(6.5rem, 43dvh - 13rem) + var(--room, 9.5rem));
   }
   /* The button makes that line higher. */
   #panels:has(#ding:not([hidden])) {
     --room: 8.2rem;
+  }
+  /* Looking back has a row of buttons below its line. */
+  #panels:has(#past:not([hidden])) {
+    --side: calc(max(6.5rem, 43dvh - 13rem) + 5.75rem);
   }
   #discards {
     max-width: 100%;
@@ -2005,7 +2071,7 @@ body:has(#watching.you:not([hidden])) #leave {
   #history {
     grid-area: 1 / 2;
   }
-  #giving {
+  :is(#giving, #past) {
     grid-area: 2 / 1 / 3 / -1;
     justify-self: center;
   }

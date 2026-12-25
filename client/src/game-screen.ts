@@ -12,7 +12,8 @@ import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
 import { makeNotes } from './notes.ts';
-import { isAway, landingTime, showPanels } from './panels.ts';
+import { isAway, landingTime, showPanels, showTurns } from './panels.ts';
+import { pastOf, showPast } from './past.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
@@ -85,6 +86,8 @@ function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avata
 const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
   state.playStacks.findIndex((stack) => stack.length === variant.stackSize && stack.at(-1) === order);
 
+const isOver = (game: Game | undefined): boolean => !!game?.state.log.some(({ type }) => type === 'gameOver');
+
 /**
  * The cards of the latest moves that lowered the best score that was still possible: the last of their kind, and still
  * needed. Only those that everyone saw, so none that went into the hole.
@@ -122,15 +125,20 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const rain = makeRain(scene);
   const rehearse = makeRehearsal(scene, table, seats);
 
-  /** At once, for your own moves. */
+  /** The game as it is now, at once. */
   const now = makeFeed();
+  /** The one on the table, at once, for your own moves. It can be from an earlier turn, see `lookBack`. */
+  const laid = makeFeed();
   /** Without the discards that haven't left the picture yet. Those that the bomb blows up with the table never do. */
   const landed = makeFeed();
   /** Only a game that is over, once nothing moves any more. */
   const ended = makeFeed();
   const unfinished: View = { status: 'connected' };
 
+  /** The one on the table: `live`, or `past` while the player looks back. */
   let game: Game | undefined;
+  let live: Game | undefined;
+  let past: Game | undefined;
   /** What the seats show, as text to compare. */
   let seated = '[]';
   /** The same for the lobby. */
@@ -257,7 +265,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   let shown: { view: View; leaving: string } | undefined;
   function showLanded(): void {
-    const view = now.view();
+    const view = laid.view();
     const leaving = [...hands.leaving.keys()].join();
     if (view === shown?.view && leaving === shown.leaving) return;
     shown = { view, leaving };
@@ -312,36 +320,31 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       refuse(true);
     }
     handled = view.latest;
-    if (next !== game) {
+    if (next !== live) {
       // It got lost with the connection, which came back to the same turn.
-      const vanished = moving && !!next && next.number === game?.number && next.state.turn.turnNum === game.state.turn.turnNum;
+      const vanished = moving && !!next && next.number === live?.number && next.state.turn.turnNum === live.state.turn.turnNum;
       moving = refused = false;
       if (vanished) refuse(true);
       // Also after coming back to the same game.
-      const another = next?.metadata !== game?.metadata;
-      if (!another && game && next) hear(game, next);
-      game = next;
+      const another = next?.metadata !== live?.metadata;
+      if (past && (another || isOver(next))) {
+        // Back to before the last move first, so that everyone sees the end.
+        past = undefined;
+        lay(live);
+      }
+      if (!another && live && next) hear(live, next);
+      live = next;
+      lay(past ?? live);
       if (another) {
         wait = burning = 0;
         lost = [];
-        seen.clear();
-        sad = blast = false;
-        feeling = undefined;
+        sad = false;
         sounds.hush();
         winShow.stop();
-        rain.stop();
-        bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();
         pinch.showWhole();
         if (game) pinch.showHint();
       }
-      bomb.secret = !!game?.variant.throwItInAHole;
-      // The blast shakes the camera more from close by.
-      if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
-      hands.show(game && { game, cards: cardsFor(game) });
-      clueArrows.show(game);
-      noteTags.show(game);
-      showPieces();
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
     const animals = game ? animalsOf(game, view.room) : [];
@@ -355,7 +358,37 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     seats.setTurn(game && current !== undefined ? seatFrom(game.seat, current, game.players.length) : undefined);
     report();
     makeWay();
-    now.show({ ...view, game });
+    now.show({ ...view, game: live });
+    laid.show({ ...view, game });
+  }
+
+  /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once. */
+  function lay(next: Game | undefined): void {
+    if (next === game) return;
+    const another = next?.metadata !== game?.metadata;
+    game = next;
+    if (another) {
+      seen.clear();
+      blast = false;
+      feeling = undefined;
+      rain.stop();
+      bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
+    }
+    bomb.secret = !!game?.variant.throwItInAHole;
+    // The blast shakes the camera more from close by.
+    if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
+    hands.show(game && { game, cards: cardsFor(game) });
+    clueArrows.show(game);
+    noteTags.show(game);
+    showPieces();
+  }
+
+  /** Shows the table as it was after so many turns, or as it is now. Moves that come in meanwhile wait, but not the last one. */
+  function lookBack(turns?: number): void {
+    past = live && turns !== undefined && turns < live.earlier.length ? pastOf(live, turns) : undefined;
+    lay(past ?? live);
+    update();
+    showLanded();
   }
 
   scene.onFrame((frame) => {
@@ -389,8 +422,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     wait -= frame.delta;
     burning -= frame.delta;
     makeWay();
-    const over = game?.state.log.some(({ type }) => type === 'gameOver');
-    const done = over && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
+    // The end waits while someone looks back, and once it is there, style.css hides it.
+    if (past) return;
+    const done = isOver(game) && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
     ended.show(done ? now.view() : unfinished);
     if (done && sad) sounds.play('imperfect-end');
     if (done) sad = false;
@@ -405,10 +439,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
-  const player = { ...now, send: sendMove };
+  const player = { ...laid, send: sendMove };
   const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showCardDrag(now, scene, hands, table, canvas, cardMoves, discards, dropMark);
-  showPanels(landed, discards, turns, find('clues-left'), seen);
+  showCardDrag(laid, scene, hands, table, canvas, cardMoves, discards, dropMark);
+  showPanels(landed, discards, find('clues-left'), seen);
+  showTurns(now, turns);
+  showPast(laid, now, find('past'), turns, lookBack);
   const cardNotes = showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note'));
   showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, {
     at(x, y, reach) {
