@@ -23,7 +23,7 @@ class FakeElement {
   readonly dataset: Record<string, string> = {};
   offsetHeight = 90;
   readonly parentElement = { offsetHeight: 150 };
-  readonly style = { minHeight: '', setProperty() {} };
+  readonly style = { minHeight: '', cursor: '', setProperty() {} };
   readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
   readonly classList = {
@@ -109,22 +109,26 @@ const empathize = vi.fn();
 function open(change = (view: View) => view) {
   const discards = new FakeElement('div', new FakeElement('div'));
   const summary = new FakeElement('summary');
-  const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'p', 'ol'].map((tag) => new FakeElement(tag)));
+  const clear = new FakeElement('button');
+  clear.classes.add('clear');
+  const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'p'].map((tag) => new FakeElement(tag)), clear, new FakeElement('ol'));
   panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
   const turns = new FakeElement('details', new FakeElement('ol'));
   const canvas = new FakeElement('canvas');
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
+  const notes = { show: vi.fn() };
+  const people = { at: vi.fn(), highlight: vi.fn() };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, turns as never, new FakeElement('div') as never, new Map());
-  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize);
+  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize, people, notes);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
   const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2, preventDefault() {} });
   return {
-    connection, panel, turns, summary, canvas, pointer, discards, list, choice, mouse,
+    connection, notes, panel, turns, summary, canvas, pointer, people, clear, discards, list, choice, mouse,
     pick(order?: number) {
       choice.value = `${order ?? ''}`;
       choice.listeners.get('change')!({});
@@ -135,7 +139,7 @@ function open(change = (view: View) => view) {
     /** The numbers of the clues that are in sight, or only of those that stand out. */
     inSight: (name?: string) => list.children.flatMap(({ hidden, classes }, i) => (hidden || (name && !classes.has(name)) ? [] : i)),
     /** The names of all cards, by their order in the deck. */
-    names: () => new Map(choice.options.slice(1).map((option) => [Number(option.value), clean(option.text)])),
+    names: () => new Map(choice.options.filter(({ value }) => value && !value.startsWith('player')).map((option) => [Number(option.value), clean(option.text)])),
     status: () => status.text,
     pointed: () => pointer.look.mock.lastCall,
     marked: (name: string) => discards.querySelectorAll('canvas').flatMap(({ classes, dataset }) => (classes.has(name) ? Number(dataset.order) : [])),
@@ -184,7 +188,7 @@ function when(list: unknown, type: string, order: number): number | undefined {
   return at < 0 ? undefined : at;
 }
 /** Checks each clue, each turn and each card against the events. */
-function check(list: unknown, { row, turns, mouse, pointed, marked, pick, inSight, status, names, lines, discards }: ReturnType<typeof open>) {
+function check(list: unknown, { row, turns, connection, canvas, pointer, people, mouse, pointed, marked, pick, inSight, status, names, lines, discards }: ReturnType<typeof open>) {
   const clues = cluesIn(list);
   expect(lines()).toHaveLength(clues.length);
   const discarded = discards.querySelectorAll('canvas').map(({ dataset }) => Number(dataset.order));
@@ -218,9 +222,25 @@ function check(list: unknown, { row, turns, mouse, pointed, marked, pick, inSigh
     expect(marked('picked')).toEqual(discarded.filter((other) => other === order));
     // A discard that is marked is in sight.
     for (const face of discards.querySelectorAll('.picked')) expect(face.scrollIntoView).toHaveBeenCalled();
+    expect(inSight()).toEqual(own);
+    expect(status()).toBe(own.length ? `Clues that touched this card: ${own.length}` : 'No clues have touched this card');
+    // Under the mouse, also those that say something about it without touching it.
+    pick();
+    pointer.at.mockReturnValueOnce(order);
+    mouse('pointermove', canvas);
     expect([inSight(), inSight('touches')]).toEqual([inHand, own]);
     expect(status()).toBe(inHand.length ? `Clues that touched this card: ${own.length} of ${inHand.length}` : 'No clues while this card was in hand');
   }
+  pick();
+  const { game } = connection.view();
+  game!.players.forEach((name, seat) => {
+    people.at.mockReturnValueOnce(seat);
+    mouse('click', canvas);
+    const given = clues.flatMap(({ receiverIndex }, i) => (receiverIndex === seat ? i : []));
+    const who = seat === game!.seat ? 'you' : name;
+    expect([inSight(), people.highlight.mock.lastCall]).toEqual([given, [seat]]);
+    expect(status().replace(/[\u2068\u2069]/g, '')).toBe(given.length ? `Clues given to ${who}: ${given.length}` : `No clues given to ${who} yet`);
+  });
   pick();
   expect(inSight()).toHaveLength(clues.length);
 }
@@ -418,6 +438,30 @@ test('a clue in the list of a card points to all its cards, without losing the c
   expect([pointed(), row(index).attributes.get('aria-pressed')]).toEqual([[[orders[0]], 'picked'], 'false']);
 });
 
+test('the mouse on a card shows its note, and a click or a tap also offers to write it', () => {
+  const { mouse, canvas, pointer, notes, choice } = open();
+  say(start(moves.slice(0, 20).flat()));
+  pointer.at.mockReturnValue(3);
+  mouse('pointermove', canvas);
+  expect(notes.show).toHaveBeenLastCalledWith(3, false);
+  mouse('click', canvas);
+  expect(notes.show).toHaveBeenLastCalledWith(3, true);
+  // Let go by another click, but the mouse is still there.
+  mouse('click', canvas);
+  mouse('pointermove', canvas);
+  expect(choice.value).toBe('');
+  expect(notes.show).toHaveBeenLastCalledWith(3, false);
+  pointer.at.mockReturnValue(undefined);
+  mouse('pointermove', canvas);
+  expect(notes.show).toHaveBeenLastCalledWith(undefined, false);
+
+  pointer.at.mockReturnValue(3);
+  mouse('click', canvas, 'touch');
+  expect(notes.show).toHaveBeenLastCalledWith(3, true);
+  mouse('click', canvas, 'touch');
+  expect(notes.show).toHaveBeenLastCalledWith(undefined, false);
+});
+
 test('a turn points to its cards under the mouse or the focus, and a click keeps that', () => {
   const { mouse, pick, pointed, choice, turns, canvas, connection } = open();
   say(start(moves.slice(0, 25).flat()));
@@ -450,4 +494,63 @@ test('a turn points to its cards under the mouse or the focus, and a click keeps
   mouse('click', row(22), 'touch');
   say(start(moves[0]));
   expect(pointed()).toEqual([[], 'clued']);
+});
+
+test('a click on a player filters the clues, and another one, the pill or Escape clears that', () => {
+  const { mouse, canvas, pointer, people, pointed, choice, clear, inSight, row, connection } = open();
+  say(start(moves.slice(0, 25).flat()));
+  const all = inSight();
+  const click = (who?: number, card?: number) => {
+    people.at.mockReturnValueOnce(who);
+    pointer.at.mockReturnValueOnce(card);
+    mouse('click', canvas);
+  };
+  expect(clear.hidden).toBe(true);
+  for (const letGo of [() => click(0), () => clear.listeners.get('click')!({}), () => page.get('keydown')!({ key: 'Escape' }), () => click()]) {
+    click(0);
+    expect(inSight().length).toBeGreaterThan(0);
+    expect(inSight().length).toBeLessThan(all.length);
+    expect([clear.hidden, choice.value, people.highlight.mock.lastCall, pointed()]).toEqual([false, 'player 0', [0], [[], 'clued']]);
+    letGo();
+    expect([inSight(), clear.hidden, choice.value, people.highlight.mock.lastCall]).toEqual([all, true, '', [undefined]]);
+  }
+  // The mouse on them shows only that they can be clicked.
+  people.at.mockReturnValueOnce(0);
+  mouse('pointermove', canvas);
+  expect([inSight(), canvas.style.cursor]).toEqual([all, 'pointer']);
+  canvas.style.cursor = 'grab'; // On a card that can be dragged.
+  mouse('pointermove', canvas);
+  expect(canvas.style.cursor).toBe('grab');
+  canvas.style.cursor = '';
+
+  // A clue points at its cards and leaves the filter. A card is in front of whoever holds it, and takes over.
+  click(0);
+  const [first] = inSight();
+  mouse('click', row(first!));
+  expect([choice.value, pointed()![1], row(first!).attributes.get('aria-pressed')]).toEqual(['player 0', 'clued', 'true']);
+  const card = connection.view().game!.state.hands[0]![0]!;
+  click(0, card);
+  expect([choice.value, people.highlight.mock.lastCall, pointed()]).toEqual([`${card}`, [undefined], [[card], 'picked']]);
+  click(0);
+  say(start(moves[0]));
+  expect([clear.hidden, people.highlight.mock.lastCall]).toEqual([true, [undefined]]);
+});
+
+test('a card that was let go stays so until the mouse leaves it', () => {
+  const { mouse, canvas, pointer, pointed, clear } = open();
+  say(start(moves.slice(0, 25).flat()));
+  const on = (type: string, card?: number) => {
+    pointer.at.mockReturnValueOnce(card);
+    mouse(type, canvas);
+  };
+  on('pointermove', 3);
+  on('click', 3);
+  on('pointermove', 3);
+  expect([pointed(), clear.hidden]).toEqual([[[3], 'picked'], false]);
+  on('click', 3);
+  on('pointermove', 3);
+  expect([pointed(), clear.hidden]).toEqual([[[], 'clued'], true]);
+  on('pointermove');
+  on('pointermove', 3);
+  expect([pointed(), clear.hidden]).toEqual([[[3], 'picked'], true]);
 });
