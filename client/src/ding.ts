@@ -3,6 +3,8 @@
 import { type Connection, isYou } from './connection.ts';
 import { isolate } from './element.ts';
 import { isAway } from './panels.ts';
+import type { Seats } from './scene/animals/seats.ts';
+import type { GameScene } from './scene/scene.ts';
 import type { Sounds } from './sound.ts';
 
 /** How long a turn has to last before the button shows, in milliseconds. The server drops a ding that comes sooner (`PATIENCE` in live.rs). */
@@ -14,7 +16,7 @@ const NOTE = 3000;
 
 /**
  * Lets the players ding whoever's turn it is, once they have waited for a while, unless it's their own turn or that player is away. Everyone hears it, and `box`
- * says who it was. For the one who is dinged, that stays until they dismiss it or play. They also hear it in a hidden tab,
+ * says who it was. The button is a bell beside their name, see `followName`. For the one who is dinged, that stays until they dismiss it or play. They also hear it in a hidden tab,
  * and the tab's title tells them.
  */
 export function showDing(
@@ -23,7 +25,6 @@ export function showDing(
   box: HTMLElement,
   sounds: Pick<Sounds, 'play' | 'call'>,
 ): void {
-  const label = button.querySelector('span')!;
   const [note, dismiss] = [box.querySelector('p')!, box.querySelector('button')!];
   const { title } = document;
   let handled = connection.view().latest;
@@ -83,12 +84,15 @@ export function showDing(
     if (resting) waiting = setTimeout(update, left);
     const done = resting && dinged === turn;
     button.hidden = !game || !!game.watching || current === undefined || isYou(game, current) || isAway(game.players[current]!, room) || (resting && !done);
-    const text = done ? 'Dinged' : 'Ding';
-    if (label.textContent !== text) label.textContent = text;
+    const name = game && current !== undefined ? isolate(game.players[current]!) : '';
+    const text = `${done ? 'Dinged' : 'Ding'} ${name}`;
+    button.setAttribute('aria-label', text);
+    button.title = text;
     button.setAttribute('aria-disabled', `${resting || status !== 'connected'}`);
   }
 
-  button.addEventListener('click', () => {
+  button.addEventListener('click', (event) => {
+    event.stopPropagation(); // It isn't on the table, whose cards can be filtered.
     const to = connection.view().game?.state.turn.currentPlayerIndex;
     if (wait() <= 0 && typeof to === 'number') connection.send({ type: 'ding', to });
   });
@@ -98,4 +102,15 @@ export function showDing(
   });
   connection.subscribe(update);
   update();
+}
+
+/** Keeps the bell beside the name over the table of whoever's turn it is, as the camera moves. `seat` is clockwise from you. */
+export function followName(button: HTMLElement, { onFrame }: Pick<GameScene, 'onFrame'>, seats: Pick<Seats, 'beside'>, seat: () => number | undefined): void {
+  onFrame(() => {
+    if (button.hidden) return;
+    const place = seat();
+    const at = place === undefined ? undefined : seats.beside(place, button.offsetWidth);
+    button.style.visibility = at ? '' : 'hidden';
+    if (at) button.style.translate = `calc(${at.x}px - 50%) calc(${at.y}px - 50%)`;
+  });
 }

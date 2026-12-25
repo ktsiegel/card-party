@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import type { View } from './connection.ts';
-import { AGAIN, PATIENCE, showDing } from './ding.ts';
+import { AGAIN, followName, PATIENCE, showDing } from './ding.ts';
 
 let page: { hidden: boolean; title: string; addEventListener(type: string, listener: () => void): void };
 let turnTo: (hidden: boolean) => void;
@@ -27,12 +27,13 @@ afterEach(() => {
 /** A game of 3 with the player in seat 1, while it's Ana's turn. */
 function open() {
   const attributes = new Map<string, string>();
-  const [label, note] = [{ textContent: '' }, { textContent: '' }];
+  const note = { textContent: '' };
   let dismiss = () => {};
   const cross = { hidden: true, addEventListener: (_: string, listener: () => void) => (dismiss = listener) };
   const box = { you: false, classList: { toggle: (_: string, on: boolean) => (box.you = on) }, querySelector: (tag: string) => (tag === 'p' ? note : cross) };
-  let click = () => {};
-  const button = { hidden: true, querySelector: () => label, setAttribute: (name: string, value: string) => attributes.set(name, value), addEventListener: (_: string, listener: () => void) => (click = listener) };
+  let click: (event: object) => void = () => {};
+  const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
+  const button = { hidden: true, title: '', setAttribute: (name: string, value: string) => attributes.set(name, value), addEventListener: (_: string, listener: (event: object) => void) => (click = listener) };
   const game = (current: number | null, turnNum = 0, more = {}) => ({ number: 1, seat: 1, players: ['Ana', 'Ben', 'Cleo'], state: { turn: { currentPlayerIndex: current, turnNum } }, ...more });
   let view = { status: 'connected', game: game(0) } as unknown as View;
   let listener = () => {};
@@ -44,7 +45,7 @@ function open() {
     listener();
   };
   const ding = (seat: number, to: number) => change({ latest: { type: 'dinged', seat, to } });
-  return { button, label, box, cross, dismiss: () => dismiss(), send, sounds, game, change, ding, click: () => click(), off: () => attributes.get('aria-disabled') === 'true', text: () => note.textContent.replace(/[\u2068\u2069]/g, '') };
+  return { button, label: () => clean(attributes.get('aria-label')!), box, cross, dismiss: () => dismiss(), send, sounds, game, change, ding, click: () => click({ stopPropagation() {} }), off: () => attributes.get('aria-disabled') === 'true', text: () => clean(note.textContent) };
 }
 
 test('the button is there on the turns of the others, while they are here', () => {
@@ -86,14 +87,14 @@ test('it dings whoever’s turn it is, and then rests for everyone', () => {
   click();
   expect(send.mock.calls).toEqual([[{ type: 'ding', to: 0 }]]);
   ding(2, 0); // Cleo was faster.
-  expect([text(), label.textContent, off(), button.hidden]).toEqual(['Cleo dinged Ana', 'Dinged', true, false]);
+  expect([text(), label(), off(), button.hidden]).toEqual(['Cleo dinged Ana', 'Dinged Ana', true, false]);
   change({ room: { players: [] } }); // Something else, with the same `latest`.
   expect([sounds.play.mock.calls, sounds.call.mock.calls]).toEqual([[['ding']], []]);
   vi.advanceTimersByTime(AGAIN - 1);
   click();
-  expect([label.textContent, off(), send.mock.calls.length]).toEqual(['Dinged', true, 1]);
+  expect([label(), off(), send.mock.calls.length]).toEqual(['Dinged Ana', true, 1]);
   vi.advanceTimersByTime(1);
-  expect([label.textContent, off()]).toEqual(['Ding', false]);
+  expect([label(), off()]).toEqual(['Ding Ana', false]);
   click();
   ding(1, 0);
   // Also in the next turn, however long that lasts.
@@ -103,7 +104,7 @@ test('it dings whoever’s turn it is, and then rests for everyone', () => {
   click();
   expect([button.hidden, send.mock.calls.length]).toEqual([true, 2]);
   vi.advanceTimersByTime(1);
-  expect([button.hidden, label.textContent, off()]).toEqual([false, 'Ding', false]);
+  expect([button.hidden, label(), off()]).toEqual([false, 'Ding Cleo', false]);
   click();
   expect(send).toHaveBeenLastCalledWith({ type: 'ding', to: 2 });
 });
@@ -137,4 +138,20 @@ test('in a hidden tab, the title calls you until you are back', () => {
   expect(page.title).toBe('🔔 Your turn! Hanabi');
   turnTo(false);
   expect([page.title, text()]).toEqual(['Hanabi', 'Ana dinged you. It’s your turn!']);
+});
+
+test('the bell stays beside the name of whoever’s turn it is', () => {
+  let frame = () => {};
+  const bell = { hidden: false, offsetWidth: 30, style: { visibility: '', translate: '' } };
+  let [seat, place]: [number | undefined, { x: number; y: number } | undefined] = [2, { x: 100, y: 50 }];
+  const beside = vi.fn(() => place);
+  followName(bell as never, { onFrame: (step: () => void) => (frame = step) } as never, { beside }, () => seat);
+  frame();
+  expect([beside.mock.lastCall, bell.style.translate, bell.style.visibility]).toEqual([[2, 30], 'calc(100px - 50%) calc(50px - 50%)', '']);
+  place = undefined; // Zoomed in on something else.
+  frame();
+  expect(bell.style.visibility).toBe('hidden');
+  [seat, place] = [undefined, { x: 1, y: 1 }]; // Looking back.
+  frame();
+  expect(bell.style.visibility).toBe('hidden');
 });

@@ -48,6 +48,9 @@ const PLAYER = 'player ';
  *
  * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
  *
+ * `filtering` hears when the clues of one card or player take the place of the whole list, and when that is over, before
+ * the list scrolls.
+ *
  * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
  * which draws the discards and the turns that this marks.
  */
@@ -61,6 +64,7 @@ export function showClues(
   empathize: Hands['empathize'],
   people: People,
   notes: CardNotes,
+  filtering: (on: boolean) => void = () => {},
 ): void {
   const list = panel.querySelector('ol')!;
   const [back, next] = panel.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
@@ -107,8 +111,6 @@ export function showClues(
       row.setAttribute('aria-pressed', `${Number(row.dataset.turn) === (turn ?? (game?.past ? lastTurn(game) : undefined))}`);
     }
 
-    // What is below the list stays where it is while someone passes over the cards.
-    const [height, withTurns] = [panel.offsetHeight, panel.parentElement!.offsetHeight];
     people.highlight(held.player);
     people.time(over ?? held.player);
     clear.hidden = held.card === undefined && held.player === undefined;
@@ -116,6 +118,7 @@ export function showClues(
     if (option && option !== listed) {
       if (!listed) {
         whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
+        filtering(true);
       }
       panel.open = true;
     }
@@ -133,10 +136,6 @@ export function showClues(
     });
     list.classList.toggle('filtered', !!option);
     list.classList.toggle('one', card !== undefined && !picked);
-    if (option && !listed) {
-      // In small windows it takes the place of the turns too.
-      panel.style.minHeight = `${turns.offsetHeight ? height : withTurns}px`;
-    }
     choice.value = option;
     const name = target === undefined ? '' : isYou(game!, target) ? 'you' : isolate(game!.players[target]!);
     status.classList.toggle('player', target !== undefined);
@@ -149,7 +148,7 @@ export function showClues(
     if (option !== listed) {
       if (!option) {
         panel.open = whole.open;
-        panel.style.minHeight = '';
+        filtering(false);
       }
       const toNewest = option ? target !== undefined : whole.atNewest;
       panel.scrollTop = toNewest ? panel.scrollHeight : option ? 0 : whole.top;

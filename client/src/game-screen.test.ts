@@ -52,7 +52,7 @@ vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues: (...all: unknown[]) => (parts.people = all[7] as People) }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
-vi.mock('./ding.ts', () => ({ showDing() {} }));
+vi.mock('./ding.ts', () => ({ followName() {}, showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./snowball.ts', () => ({ showSnowball: (_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown) => (parts.thrown = thrown) }));
@@ -97,7 +97,7 @@ let sent: object[];
 let connection: Connection;
 /** The panels at the top. Giving a clue is one line on someone else’s turn. */
 const [discards, clues, turns, details] = [{ hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }];
-const at = (left: number, bottom: number) => ({ left, top: 16, right: left + 200, bottom });
+const at = (left: number, bottom: number) => ({ left, top: 16, right: left + 200, bottom, width: 200 });
 const panels: Record<string, Pick<HTMLElement, 'hidden'> & { querySelector?: () => { hidden: boolean }; getBoundingClientRect: () => ReturnType<typeof at> }> = {
   '#discards': Object.assign(discards, { getBoundingClientRect: () => at(0, 60) }),
   '#clues': Object.assign(clues, { getBoundingClientRect: () => at(800, 60) }),
@@ -143,8 +143,9 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
-  vi.stubGlobal('matchMedia', () => ({ matches: false }));
-  const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
+  const button = { addEventListener() {}, setAttribute() {} };
+  const element = { hidden: true, dataset: {}, querySelectorAll: () => [button, button, button], classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => at(700, 40) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
@@ -611,9 +612,9 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
     step(0);
     return [arrange, settle].map((mock) => mock.mock.lastCall![0]);
   };
-  const longest = [at(0, 256), at(800, 256)];
+  const longest = [0, 800].map((left) => ({ left, top: 16, right: left + 200, bottom: 256 }));
   expect(seen(true)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 50)], expect.objectContaining({ panels: longest })]);
-  const moon = expect.objectContaining({ panels: [...longest, at(400, 150)] });
+  const moon = expect.objectContaining({ panels: [...longest, { left: 400, top: 16, right: 600, bottom: 150 }] });
   expect(seen(false)).toEqual([[at(0, 60), at(800, 60), at(800, 90), at(400, 150)], moon]);
   top = 90;
   expect(seen(false)[1]).toEqual(moon); // What is above it is covered as well.
@@ -630,8 +631,20 @@ test('the moon keeps clear of the turns too where they are beside the clues', ()
   const beside = vi.spyOn(panels['#turns']!, 'getBoundingClientRect').mockReturnValue(at(1008, 40));
   window.dispatchEvent(new Event('resize'));
   step(0);
-  expect(settle.mock.lastCall![0].panels[1]).toEqual({ ...at(800, 256), right: 1208 });
+  expect(settle.mock.lastCall![0].panels[1]).toEqual({ left: 800, top: 16, right: 1208, bottom: 256 });
   beside.mockRestore();
+});
+
+test('the moon keeps clear of the tabs of the clues and turns, even folded up', () => {
+  say(startAt(0));
+  for (const panel of Object.values(panels)) panel.hidden = false;
+  const nowhere = { left: 0, top: 0, right: 0, bottom: 0, width: 0 };
+  const folded = ['#clues', '#turns'].map((id) => vi.spyOn(panels[id]!, 'getBoundingClientRect').mockReturnValue(nowhere));
+  window.dispatchEvent(new Event('resize'));
+  step(0);
+  expect(settle.mock.lastCall![0].panels[1]).toEqual({ left: 700, top: 16, right: 900, bottom: 256 });
+  expect(arrange.mock.lastCall![0]).not.toContain(nowhere); // Or a corner of the sky would have no fireworks.
+  for (const list of folded) list.mockRestore();
 });
 
 test('giving a clue waits until the firework of a completed stack is out', () => {
