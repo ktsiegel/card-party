@@ -21,10 +21,11 @@ export interface Manner {
  * How far each part of a pose goes. Everything is 0 at rest. `shrug` brings the shoulders up and forward, with the head sunk between them,
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
+ * `cross` brings the brows down, `curse` lets signs fly from the mouth,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
-  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears',
+  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse',
   'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'tap', 'back', 'pep',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -62,6 +63,8 @@ const WEEP: Pose = {
   hands: 'face', elbows: -1, shrug: 1, squash: -0.04, nod: 0.34, lean: 0.04, shut: 1, wail: 1, tears: 1, pep: 0.3, speed: 14,
   shake: [['squash', 0.08, 2.8], ['shrug', 0.12, 2.8], ['nod', 0.07, 2.8], ['tilt', 0.1, 0.7]],
 };
+/** Leaning over the table, to tell someone off. */
+const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep: 1, speed: 16 };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -136,6 +139,18 @@ export const MOVES: Record<AvatarAction, Action> = {
     poses: [
       [0, { hands: 'out', flat: 1, speed: 20 }],
       [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
+    ],
+  },
+  angry: {
+    still: 1,
+    end: 3.2,
+    poses: [
+      [0, { hands: 'low', squash: 0.12, nod: 0.16, cross: 1, flat: 1 }],
+      // Shakes a fist, draws breath, and then really lets go.
+      [0.25, { ...RANT, hands: ['hip', 'high'], shake: [['lift', 0.16, 4.2], ['turn', 0.16, 2.1], ['nod', 0.08, 4.2]] }],
+      [1.25, { hands: 'low', cross: 1, flat: 1, squash: -0.07, lean: -0.1, nod: -0.16 }],
+      [1.5, { ...RANT, hands: 'high', jump: 0.35, wail: 1, shake: [['lift', 0.2, 4.2], ['tilt', 0.14, 2.1], ['turn', 0.12, 4.2]] }],
+      [2.65, { ...AKIMBO, cross: 1, nod: -0.2, turn: 0.35, shut: 0.3 }],
     ],
   },
 };

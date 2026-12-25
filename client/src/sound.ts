@@ -1,19 +1,24 @@
 // Everything that can be heard. The recordings are in sounds/, one file for each name here.
 
 import { useStorage } from './connection';
+import type { Avatar, AvatarAction } from './messages';
 
 /**
  * Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter.
  * `danger-discard` is for a card that was still needed and had no copy left. A game that ends without the highest score has
  * `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for someone who may have forgotten
- * that it's their turn. The last seven are the animals' actions, and last as long.
+ * that it's their turn. The rest are the animals' actions, and last as long. Each animal is angry in its own voice.
  */
 export const EFFECTS = [
   'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
+  'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
+
+/** Undefined if it depends on the animal, and that isn't known. */
+export const soundOf = (action: AvatarAction, avatar: Avatar | undefined): Effect | undefined => (action === 'angry' ? avatar && `angry-${avatar}` : action);
 
 /** Heard over and over until turned off: how many seconds one round takes, and how loud it is from 0 to 1. */
 export const LOOPS = {
