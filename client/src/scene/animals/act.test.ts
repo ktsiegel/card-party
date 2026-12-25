@@ -204,7 +204,7 @@ test.each(AVATARS)('%s faces the table again after a dance that turns it round, 
       update(0);
       play(id);
       run(cut);
-      if (cut > 60) expect(most).toBeGreaterThan(id === 'spin' ? 5 : 3);
+      if (cut > 60) expect(most).toBeGreaterThan(id === 'spin' ? 5 : 2);
       if (cut < 400) play('nope');
       run(90);
       expect(Math.cos(root.rotation.y)).toBeGreaterThan(0.999);

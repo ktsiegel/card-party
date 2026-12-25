@@ -55,6 +55,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const arms = rig.arms.map((arm) => ({ ...arm, spot: 'chin' as Spot, press: 0, spread: 0, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * arm.side) }));
   const loose = rig.ends.map((end) => ({ ...end, aim: new Vector3(), at: new Vector3(NaN), speed: new Vector3() }));
 
+  /** Where the feet are from side to side. */
+  const stance = feet.map(({ position }) => position.x);
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(head.position).add(new Vector3(...HEART));
@@ -116,6 +118,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     bentUp: () => new Vector3(shoulder.x + upper.length(), shoulder.y + lower.length(), 0.2),
     bentDown: () => new Vector3(shoulder.x + upper.length(), shoulder.y - lower.length(), 0.2),
     ahead: () => new Vector3(shoulder.x + 0.05, shoulder.y + 0.1, belly + 0.4),
+    // On the thighs, which stay where they are while the chest bends over them.
+    knees: () => new Vector3(Math.abs(stance[0]!) * 1.5, 0.54, 0.16).sub(chest.position).applyQuaternion(chest.quaternion.clone().invert()),
     // To the other shoulder, one arm above the other.
     across: (side) => new Vector3(-0.16, shoulder.y + 0.05 * side, belly + 0.12),
     // Both hands swing to one side together, while the hips go to the other: out from its own side, almost straight, or across the body.
@@ -236,6 +240,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         goal[SLOTS.turn]! -= turn;
         continue;
       } else if (still) continue;
+      if (channel === 'rump') {
+        // Up at once, held for a moment, and down more loosely.
+        const beat = (since * rate) % 1;
+        goal[SLOTS.rump]! += reach * (smoothstep(beat, 0, 0.12) - 1.3 * smoothstep(beat, 0.4, 0.85) + 0.3 * smoothstep(beat, 0.85, 1));
+        continue;
+      }
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
     flossing += (+(pose.hands === 'floss' && !still) - flossing) * (1 - Math.exp(-delta * 14));
@@ -428,14 +438,18 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
         foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
         foot.rotation.x = height * 0.5 + step * 3 - toes;
+        const dip = now('dip');
+        foot.position.x = stance[i]! * (1 + 0.4 * dip);
+        foot.rotation.y = Math.sign(stance[i]!) * 0.45 * dip;
       });
       chest.rotation.set(now('lean') + 0.06 * drop, now('twist') - now('turn') * 0.2 + 0.3 * twisting * roll4, 0);
       // Arms too short to dance leave it all to the hips.
       const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1) + 0.15 * swaying * sway;
-      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.23 + now('rump') * 0.05, -0.12 * now('rump'));
-      hips.rotation.set(now('lean') * 0.4 + now('rump') * 0.45, chest.rotation.y * 0.4, swing * 1.5);
+      const [rump, dip] = [now('rump'), now('dip')];
+      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.23 + 0.03 * dip + 0.09 * rump, -0.14 * dip - 0.06 * rump);
+      hips.rotation.set(now('lean') * 0.4 + 0.5 * rump, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
-      chest.position.x = -swing * 0.3;
+      chest.position.set(-swing * 0.3, HEART[1] - GROUND[1] + 0.03 * dip, -0.05 * dip);
       chest.rotation.z = -swing * 0.9;
       const jiggle = 1 + (wobbled - total) * (manner.jiggle ?? 0) * 0.5;
       hips.scale.set(jiggle, 1, jiggle);

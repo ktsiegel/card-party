@@ -22,17 +22,17 @@ export interface Manner {
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
- * `rump` sticks it out behind,
+ * `rump` tips the hips back and up, or below 0 tucks them in, while the chest stays where it is, and `dip` goes deep into the knees, with the feet wide,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'tap', 'back', 'pep',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'tap', 'back', 'pep',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -87,8 +87,10 @@ const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36
 const MACHINE: Pose = { flat: 1, elbows: 1, squash: -0.04, speed: 30, stiff: true };
 /** What the head and body do from beat to beat while the arms go through the macarena. */
 const GROOVE: Pose = { joy: 0.6, speed: 24, shake: [['hips', 0.06, 1.67], ['squash', 0.03, 3.33]] };
-/** Its back to the table. The cards hide what matters from friends, so the whole back bounces and sways along. */
-const SHOW_OFF: Pose = { hands: 'low', rounds: 0.5, back: 0.38, lean: 0.5, nod: -0.3, joy: 1, laugh: 1, speed: 26 };
+/** Bent low over its knees with its side and back to the table, and still but for the hips. It looks back over its shoulder, as the cards hide the rest from friends. */
+const SHOW_OFF: Pose = { hands: 'knees', elbows: 0.7, rounds: 0.35, back: 0.28, dip: 1, lean: 1.05, nod: -0.75, joy: 1, laugh: 1, speed: 60 };
+/** How far the hips pop, and how often a second. */
+const POPS: Pose['shake'] = [['rump', 1, 3.33]];
 /** How far the hips go to each side in a floss. */
 export const FLOSS_HIPS = 0.17;
 /** When the club comes down to the ground. */
@@ -253,10 +255,11 @@ export const MOVES: Record<AvatarAction, Action> = {
     end: 3.5,
     poses: [
       [0, { hands: 'low', squash: 0.1, joy: 0.6, speed: 16 }],
-      [0.1, { ...SHOW_OFF, lean: 0.05, nod: 0, speed: 16 }],
-      [0.45, { ...SHOW_OFF, rump: 0.4, shake: [['rump', 0.8, 3.33], ['hips', 0.08, 1.67], ['squash', 0.09, 3.33]] }],
+      [0.1, { ...SHOW_OFF, rounds: 0.39, speed: 16 }],
+      [0.6, { ...SHOW_OFF, rounds: 0.39, turn: -0.6, shake: POPS }],
       // A look over the shoulder, to see whether everyone is watching.
-      [1.6, { ...SHOW_OFF, rump: 0.4, turn: 0.9, twist: 0.25, shake: [['rump', 0.8, 3.33], ['hips', 0.1, 1.67], ['squash', 0.09, 3.33]] }],
+      [1.2, { ...SHOW_OFF, turn: -1.2, twist: -0.2, shake: POPS }],
+      [2.4, { ...SHOW_OFF, turn: -1.2, twist: -0.2, rump: 1.3 }],
       [2.85, { hands: 'low', rounds: 1, back: 0.38, joy: 1, laugh: 1, speed: 16 }],
       [3.2, { ...AKIMBO, flat: 0, rounds: 1, joy: 1, laugh: 1, tilt: 0.2 }],
     ],
