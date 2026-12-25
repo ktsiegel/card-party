@@ -199,7 +199,9 @@ pub enum ClientMessage {
     },
     /// Everything that the sender's animal wears. It takes off what isn't there.
     ChooseOutfit {
+        #[serde(skip_serializing_if = "Option::is_none")]
         hat: Option<Hat>,
+        #[serde(skip_serializing_if = "Option::is_none")]
         shirt: Option<Shirt>,
     },
     /// Host only.
