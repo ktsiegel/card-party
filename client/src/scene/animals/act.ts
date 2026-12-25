@@ -252,7 +252,6 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     const drag = still || pose.stiff ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
       speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
-      if (i === SLOTS.rise) speed[i] = MathUtils.clamp(speed[i]!, -2, 2); // Or it would shoot up.
       at[i]! += speed[i]! * delta;
     }
     // Turns evenly, and slows down just in time. Once an action is over, the nearest way back is the right one.
@@ -401,7 +400,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const { height, total } = squash();
       const pep = now('pep');
       const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
-      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + Math.max(0, now('rise'));
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
       root.position.z = -now('back');
       root.rotation.set(0, turned * Math.PI * 2, roll);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);

@@ -22,12 +22,12 @@ export interface Manner {
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
- * `rump` sticks it out behind, `rise` lifts it off the ground,
+ * `rump` sticks it out behind,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'rise', 'tap', 'back', 'pep',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'tap', 'back', 'pep',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
@@ -87,8 +87,8 @@ const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36
 const MACHINE: Pose = { flat: 1, elbows: 1, squash: -0.04, speed: 30, stiff: true };
 /** What the head and body do from beat to beat while the arms go through the macarena. */
 const GROOVE: Pose = { joy: 0.6, speed: 24, shake: [['hips', 0.06, 1.67], ['squash', 0.03, 3.33]] };
-/** Its back to the table, and up high enough for what matters to show over the cards. */
-const SHOW_OFF: Pose = { hands: 'low', rounds: 0.5, back: 0.38, rise: 0.62, lean: 0.5, nod: -0.3, joy: 1, laugh: 1, speed: 26 };
+/** Its back to the table. The cards hide what matters from friends, so the whole back bounces and sways along. */
+const SHOW_OFF: Pose = { hands: 'low', rounds: 0.5, back: 0.38, lean: 0.5, nod: -0.3, joy: 1, laugh: 1, speed: 26 };
 /** How far the hips go to each side in a floss. */
 export const FLOSS_HIPS = 0.17;
 /** When the club comes down to the ground. */
@@ -253,23 +253,12 @@ export const MOVES: Record<AvatarAction, Action> = {
     end: 3.5,
     poses: [
       [0, { hands: 'low', squash: 0.1, joy: 0.6, speed: 16 }],
-      [0.1, { ...SHOW_OFF, rise: 0.3, lean: 0.05, nod: 0, speed: 16 }],
-      [0.45, { ...SHOW_OFF, rump: 0.4, shake: [['rump', 0.8, 3.33], ['rise', 0.06, 3.33], ['squash', 0.05, 3.33]] }],
+      [0.1, { ...SHOW_OFF, lean: 0.05, nod: 0, speed: 16 }],
+      [0.45, { ...SHOW_OFF, rump: 0.4, shake: [['rump', 0.8, 3.33], ['hips', 0.08, 1.67], ['squash', 0.09, 3.33]] }],
       // A look over the shoulder, to see whether everyone is watching.
-      [1.6, { ...SHOW_OFF, rump: 0.4, turn: 0.9, twist: 0.25, shake: [['rump', 0.8, 3.33], ['rise', 0.06, 3.33], ['hips', 0.08, 1.67], ['squash', 0.05, 3.33]] }],
+      [1.6, { ...SHOW_OFF, rump: 0.4, turn: 0.9, twist: 0.25, shake: [['rump', 0.8, 3.33], ['hips', 0.1, 1.67], ['squash', 0.09, 3.33]] }],
       [2.85, { hands: 'low', rounds: 1, back: 0.38, joy: 1, laugh: 1, speed: 16 }],
       [3.2, { ...AKIMBO, flat: 0, rounds: 1, joy: 1, laugh: 1, tilt: 0.2 }],
-    ],
-  },
-  // One animal's part in the wave that goes round the table.
-  cheer: {
-    onBeat: true,
-    still: 1,
-    end: 1.1,
-    poses: [
-      [0, { hands: 'low', squash: 0.16, nod: 0.12, joy: 0.6, speed: 20 }],
-      [0.13, { hands: 'high', squash: -0.14, nod: -0.16, joy: 1, laugh: 1, pep: 1, speed: 17 }],
-      [0.65, { hands: 'low', squash: 0.06, joy: 1, speed: 12 }],
     ],
   },
 };

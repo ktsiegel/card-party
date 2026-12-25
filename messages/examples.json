@@ -45,7 +45,6 @@
     {"type": "avatarAction", "action": "spin"},
     {"type": "avatarAction", "action": "macarena"},
     {"type": "avatarAction", "action": "twerk"},
-    {"type": "avatarAction", "action": "cheer"},
     {"type": "ding", "to": 1},
     {"type": "restart", "game": 4294967295},
     {"type": "returnToLobby", "game": 1},

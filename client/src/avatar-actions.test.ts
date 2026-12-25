@@ -74,7 +74,7 @@ test('there is a button for each action, while there is a game', () => {
   const { panel, change, game } = open();
   // One label has an invisible space to break at.
   const labels = buttons.map(({ text }) => text.replace('\u200b', '').toLowerCase());
-  expect(labels).toEqual([...avatarActionSchema.options.filter((action) => !DANCES.includes(action)), ...DANCES.slice(0, -1), 'the wave']);
+  expect(labels).toEqual([...avatarActionSchema.options.filter((action) => !DANCES.includes(action)), ...DANCES]);
   expect(panel.hidden).toBe(true);
   change({ game });
   expect(panel.hidden).toBe(false);
@@ -144,15 +144,4 @@ test('the dances are in a list, which goes away once one is picked, or something
   list.children[0]!.fire('keydown', { key: 'Escape' });
   expect(shown()).toBe(false);
   expect(dance.focus).toHaveBeenCalled();
-});
-
-test('the wave goes round the table twice, clockwise from the player who starts it', () => {
-  const { act, change, game } = open();
-  change({ game });
-  change({ latest: { type: 'avatarAction', seat: 1, action: 'cheer' } });
-  expect(act.mock.calls).toEqual([[3, 'cheer']]);
-  vi.advanceTimersByTime(700);
-  expect(act.mock.calls).toEqual([[3, 'cheer'], [0, 'cheer'], [1, 'cheer']]);
-  vi.advanceTimersByTime(10_000);
-  expect(act.mock.calls.map(([place]) => place)).toEqual([3, 0, 1, 2, 3, 0, 1, 2]);
 });

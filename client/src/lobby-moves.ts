@@ -1,6 +1,5 @@
 // The lobby's animals act too. While one does, it is drawn live in the place of its picture. lobby.ts has the buttons.
 
-import { playAction } from './avatar-actions.ts';
 import type { Connection, View } from './connection.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
 import { type Portraits, ROOM } from './scene/animals/portraits.ts';
@@ -44,15 +43,10 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     const view = connection.view();
     if (view.latest === handled) return;
     handled = view.latest;
-    const players = view.latest?.type === 'avatarAction' ? roomOf(view)?.players : undefined;
-    if (view.latest?.type !== 'avatarAction' || !players) return;
-    playAction(view.latest.action, view.latest.seat, players.length, (seat, action) => {
-      // By the time that the wave gets to someone, they may have left.
-      const player = roomOf(connection.view())?.players[seat];
-      if (!player?.holdsSeat || broken) return;
-      const { canvas = document.createElement('canvas') } = acts.get(player.avatar) ?? {};
-      acts.set(player.avatar, { canvas, action, elapsed: 0 });
-    });
+    const player = view.latest?.type === 'avatarAction' ? roomOf(view)?.players[view.latest.seat] : undefined;
+    if (view.latest?.type !== 'avatarAction' || !player?.holdsSeat || broken) return;
+    const { canvas = document.createElement('canvas') } = acts.get(player.avatar) ?? {};
+    acts.set(player.avatar, { canvas, action: view.latest.action, elapsed: 0 });
   });
 
   /** Puts what was just drawn over the picture in a seat. */

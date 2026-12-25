@@ -20,12 +20,9 @@ const LABELS: Record<AvatarAction, string> = {
   spin: 'Spin',
   macarena: 'Macarena',
   twerk: 'Twerk',
-  cheer: 'The wave',
 };
 /** These are in a list of their own, behind one button. */
-export const DANCES: readonly AvatarAction[] = ['floss', 'robot', 'spin', 'macarena', 'twerk', 'cheer'];
-/** The wave goes round the table this many times, and takes this many milliseconds from one player to the next. */
-const WAVE = { rounds: 2, step: 350 };
+export const DANCES: readonly AvatarAction[] = ['floss', 'robot', 'spin', 'macarena', 'twerk'];
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
 /** Players with these names swing a golf club now and then, whether they want to or not. */
@@ -71,13 +68,6 @@ export function makeMoveButtons(connection: Pick<Connection, 'send'>): HTMLEleme
   return [...avatarActionSchema.options.filter((action) => !DANCES.includes(action)).map(make), dances];
 }
 
-/** Has `act` play an action of the player at a place among `count`. The wave goes on from there to everyone, clockwise. */
-export function playAction(action: AvatarAction, place: number, count: number, act: (place: number, action: AvatarAction) => void): void {
-  act(place, action);
-  if (action !== 'cheer') return;
-  for (let i = 1; i < count * WAVE.rounds; i++) setTimeout(() => act((place + i) % count, action), i * WAVE.step);
-}
-
 /**
  * Lets the player act while there is a game. `act` runs for everyone's actions, also the player's own once the server has
  * passed it on, with their place at the table, clockwise from the player.
@@ -97,7 +87,7 @@ export function showAvatarActions(
     handled = latest;
     if (game && latest?.type === 'avatarAction') {
       const { length } = game.players;
-      playAction(latest.action, (latest.seat - game.seat + length) % length, length, act);
+      act((latest.seat - game.seat + length) % length, latest.action);
     }
   };
   connection.subscribe(update);

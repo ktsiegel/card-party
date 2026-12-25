@@ -148,21 +148,3 @@ test('if drawing fails, the pictures stay and the scene goes on', () => {
   expect(page.pictures[0]!.child).toBeUndefined();
   expect(page.portraits.draw).toHaveBeenCalledOnce();
 });
-
-test('the wave goes on to everyone who still has a place', () => {
-  vi.useFakeTimers();
-  const table = open();
-  const { run, portraits } = table;
-  run(2);
-  table.act(0, 'cheer');
-  run(0.1);
-  expect(portraits.play.mock.calls).toEqual([['fox', 'cheer']]);
-  vi.advanceTimersByTime(350);
-  run(0.1);
-  expect(portraits.play.mock.calls).toEqual([['fox', 'cheer'], ['bear', 'cheer']]);
-  // Nobody holds the third place.
-  vi.advanceTimersByTime(350);
-  run(0.1);
-  expect(portraits.play).toHaveBeenCalledTimes(2);
-  vi.useRealTimers();
-});
