@@ -96,6 +96,33 @@ test.each(avatarSchema.options)('the golf club of the %s touches nothing, and it
   expect(dock).toBeGreaterThan(0);
 });
 
+test.each(avatarSchema.options)('the %s stays on the dock and out of the table while it turns round, in any seat', (avatar) => {
+  const animal = makeAnimal(ANIMALS[avatar](), 0);
+  const { bones } = animal.body.skeleton;
+  animal.body.updateMatrixWorld(true);
+  const top = new Box3().setFromObject(animal.body).max.y;
+  const bone = animal.body.geometry.getAttribute('skinIndex');
+  // Some points all over it, without the club, tears and curses.
+  const chosen = Array.from({ length: Math.floor(bone.count / 53) }, (_, i) => i * 53).filter((i) => bone.getX(i) < 14 || bone.getX(i) > 25);
+  const feet: Vector3[] = [];
+  const points: Vector3[] = [];
+  let frame = 0;
+  for (const dance of ['spin', 'twerk'] as const) {
+    animal.play(dance);
+    for (let i = 0; i < 240; i++) {
+      animal.update({ seconds: ++frame / 60, delta: 1 / 60, still: false });
+      if (i % 5) continue;
+      animal.body.updateMatrixWorld(true);
+      feet.push(...[4, 5].map((foot) => bones[foot]!.getWorldPosition(new Vector3())));
+      points.push(...chosen.map((point) => animal.body.getVertexPosition(point, new Vector3())));
+    }
+  }
+  const { least, dock } = around(top, points, feet);
+  // The tip of a long tail may just brush its edge.
+  expect(least.table).toBeGreaterThan(-0.1);
+  expect(dock).toBeGreaterThan(0);
+});
+
 test.each(avatarSchema.options)('the paws of the %s touch nothing as it flosses, in any seat', (avatar) => {
   const { body, play, update } = makeAnimal(ANIMALS[avatar](), 0);
   body.updateMatrixWorld(true);
