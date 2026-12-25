@@ -62,7 +62,7 @@ export interface View {
    * compare it with the last one you handled.
    */
   readonly latest?:
-    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'restarted' | 'returnedToLobby' | 'error'>
+    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'dinged' | 'restarted' | 'returnedToLobby' | 'error'>
     | undefined;
 }
 
@@ -241,6 +241,7 @@ export function connect(
         }
         return { game: applyEvents(view.game, message.events), latest: message };
       case 'avatarAction':
+      case 'dinged':
       case 'restarted':
         return { latest: message };
       case 'returnedToLobby':

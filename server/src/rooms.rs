@@ -56,6 +56,7 @@
 //! - `join` limits guesses at codes. Don't answer in any other way whether a code exists.
 
 use crate::join_limiter::{Blocked, JoinLimiter};
+use crate::limits::{Allowance, Limit};
 use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, MAX_WATCHERS, Name, Place, Recipe, RoomCode, RoomPlayer,
     SeatToken, ServerMessage, Setting,
@@ -78,6 +79,11 @@ pub const EMPTY_FINISHED: Duration = Duration::from_secs(10 * 60);
 pub const HOLD: Duration = Duration::from_secs(60);
 /// How long after a start, or an attempt to restart, the game can be restarted. Going back to the lobby never waits.
 pub const RESTART_COOLDOWN: Duration = Duration::from_secs(5);
+/// How often the players of a room, all together, can ding someone. `ding.ts` waits as long.
+const DINGS: Limit = Limit {
+    burst: 1,
+    refill: Duration::from_secs(10),
+};
 
 const AVATARS: [Avatar; 10] = [
     Avatar::Penguin,
@@ -195,6 +201,8 @@ pub struct Room<G> {
     number: u32,
     /// When the last connected player left. Only matters while nobody is connected.
     emptied: Instant,
+    /// Of all players together, so that nobody is dinged by one after the other.
+    dings: Allowance,
 }
 
 impl<G> Room<G> {
@@ -390,6 +398,7 @@ impl<G> Rooms<G> {
             game: None,
             number: 0,
             emptied: now,
+            dings: Allowance::new(now),
         };
         self.rooms.insert(code.clone(), room);
         self.add_player(code, name, now)
@@ -689,6 +698,12 @@ impl<G> Rooms<G> {
         Ok(index(room.seat(connection)?))
     }
 
+    /// Whether a player may ding another now. If so, it counts for the whole room.
+    pub fn take_ding(&mut self, connection: &Connection, now: Instant) -> Result<bool> {
+        let (room, _) = self.seat_mut(connection)?;
+        Ok(room.dings.take(DINGS, now))
+    }
+
     /// Only to send everyone in a room a change, for example after a `disconnect`. Never answer a
     /// browser with it.
     pub fn room_by_code(&self, code: &RoomCode) -> Option<&Room<G>> {
@@ -750,6 +765,7 @@ impl<G> Rooms<G> {
                         state: rebuild(saved)?,
                     }),
                     emptied: now,
+                    dings: Allowance::new(now),
                 })
             });
             match (RoomCode::try_from(code.clone()), room) {
