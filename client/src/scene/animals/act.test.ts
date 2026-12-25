@@ -164,10 +164,19 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, 
   const hands = [9, 13].map((bone) => body.skeleton.bones[bone]!.position);
   const { clay } = ANIMALS[name]();
   let crossed = 0;
+  /** Where each hand was a frame ago, and how far it moved to get there. */
+  const before = hands.map((hand) => ({ at: hand.clone(), moved: new Vector3() }));
   update(0);
   play('floss');
   for (let frame = 1; frame <= 180; frame++) {
     update(frame / 60);
+    before.forEach((last, i) => {
+      const moved = hands[i]!.clone().sub(last.at);
+      // Any more, and it twitches, such as when the arms trade places.
+      if (frame > 3) expect(moved.distanceTo(last.moved)).toBeLessThan(0.3);
+      last.at.copy(hands[i]!);
+      last.moved.copy(moved);
+    });
     if (frame < 30) continue;
     const [one, other] = hands as [Vector3, Vector3];
     if (one.x < 0 || other.x > 0) crossed++;

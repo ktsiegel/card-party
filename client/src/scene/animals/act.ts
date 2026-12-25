@@ -403,8 +403,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         // A top speed smooths the moment a hand slips from one side of the body to another.
         // On the club, both hands go exactly where the swing does.
         const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1));
-        // A hand behind the body comes round its own side, not through it: first out, then forward.
-        if (each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
+        // A hand behind the body comes round its own side, not through it: first out, then forward. Flossing does that anyway.
+        if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
         if (each.press > 0.001) to.lerp(against(each.spot, each), each.press);
         each.hand.add(to.sub(each.hand).clampLength(0, (still ? 3 : 11) * delta));
