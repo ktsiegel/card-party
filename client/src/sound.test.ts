@@ -156,6 +156,14 @@ test('the same sound many times at once plays once', async () => {
   expect(started.map(({ at }) => at)).toEqual([10, 10.2]);
 });
 
+test('the same sound can be asked for now and again later', async () => {
+  const { sounds } = setUp();
+  await tap();
+  sounds.play('sob');
+  sounds.play('sob', 3);
+  expect(started.map(({ at }) => at)).toEqual([10, 13]);
+});
+
 test('the button turns everything off and on, and is remembered', async () => {
   const { button, sounds } = setUp();
   sounds.loop('lake', true);
@@ -256,8 +264,9 @@ test('a new game ends the effects of the last one, but not the ambience', async 
   sounds.loop('lake', true);
   await tap();
   sounds.play('win-music');
+  sounds.play('sob', 3);
   sounds.hush();
-  expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0]);
+  expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0, 0]);
 });
 
 test('a sound that fails to load is only missing', async () => {
