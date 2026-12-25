@@ -3,6 +3,7 @@ import animals from './animals.webp';
 import { connect } from './connection';
 import { showFeedback } from './feedback';
 import { showLobby } from './lobby';
+import { showOptions } from './options';
 import { stopPullToRefresh } from './pull-to-refresh';
 import { makeSounds } from './sound';
 import { showStartScreen } from './start-screen';
@@ -18,6 +19,7 @@ const startOver = showStartScreen(connection, document.querySelector<HTMLElement
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
 const find = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
 showFeedback(connection, { start: find('feedback-start'), game: find('feedback-game') }, document.querySelector<HTMLDialogElement>('#feedback')!);
+showOptions(connection, { start: find('options-start'), game: find('options-game') }, document.querySelector<HTMLDialogElement>('#options')!);
 // The sounds would slow down the table, which everyone waits for.
 const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!, table);
 

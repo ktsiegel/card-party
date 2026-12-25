@@ -18,6 +18,9 @@
         <button id="feedback-game" class="feedback" type="button" aria-label="Send feedback" aria-haspopup="dialog" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
         </button>
+        <button id="options-game" class="open-options" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
+        </button>
       </div>
     </div>
     <dialog id="how-panel" aria-labelledby="how-title" closedby="any">
@@ -262,6 +265,18 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11h-9l-4 4v-4H4zM8 9h8M8 12h5" /></svg>
       <span>Feedback</span>
     </button>
+    <button id="options-start" class="open-options" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
+    </button>
+    <dialog id="options" aria-labelledby="options-title" closedby="any">
+      <h2 id="options-title">Settings</h2>
+      <fieldset>
+        <legend>Viewing angle</legend>
+        <label><input type="radio" name="angle" value="high" /><span>From above<small>Cards on the table are easier to read.</small></span></label>
+        <label><input type="radio" name="angle" value="low" /><span>From the side<small>You see more of the scenery.</small></span></label>
+      </fieldset>
+      <button class="close" type="button">Close</button>
+    </dialog>
     <dialog id="feedback" aria-labelledby="feedback-title" closedby="any">
       <form>
         <h2 id="feedback-title">Send feedback</h2>
