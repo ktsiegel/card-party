@@ -238,7 +238,7 @@ const heard = () => hear.mock.calls.splice(0).map(([effect]) => effect as string
 test('every move is heard, and a win has its own music', () => {
   say(startAt(0));
   step(ARRIVED);
-  expect(heard()).toEqual([]);
+  expect(heard()).toEqual(['deal']);
   const sounds = moves.slice(1).map((move) => {
     say(goOn(move));
     const atOnce = heard();
@@ -297,6 +297,18 @@ test('every move is heard, and a win has its own music', () => {
       "card-draw - card-play win-fireworks win-music yay",
     ]
   `);
+});
+
+test('the deal is heard when a game starts or restarts, but not on coming back to one', () => {
+  const game = (number: number, move: number) => say({ ...startAt(move), game: number } as ServerMessage);
+  game(7, 0);
+  expect(heard()).toEqual(['deal']);
+  game(7, 0);
+  expect(heard()).toEqual([]);
+  game(8, 0);
+  expect(heard()).toEqual(['deal']);
+  game(9, 5);
+  expect(heard()).toEqual([]);
 });
 
 test('a game that ends without a blast or the highest score has sad music', () => {

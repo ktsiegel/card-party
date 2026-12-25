@@ -333,6 +333,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lay(live);
       }
       if (!another && live && next) hear(live, next);
+      const dealt = !!next && next.number !== live?.number && next.state.turn.turnNum === 0;
       live = next;
       lay(past ?? live);
       if (another) {
@@ -340,6 +341,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lost = [];
         sad = false;
         sounds.hush();
+        // Tells everyone that a new game has started, also after a restart, which looks much the same.
+        if (dealt) sounds.play('deal');
         winShow.stop();
         layTable();
         pinch.showWhole();
