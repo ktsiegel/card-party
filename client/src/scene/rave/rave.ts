@@ -44,6 +44,7 @@ export const makeRave: MakeSetting = () => {
     group,
     darkWood: table.darkWood,
     table: table.parts,
+    metalTable: true,
     landing: { water: -0.4, deck: { left: -17, right: 17, back: -12, front: 14 }, posts: [] },
     bursts: [0.4, 0.6, 0.46, 0.54],
     farthest: 17,

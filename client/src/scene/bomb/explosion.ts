@@ -74,6 +74,7 @@ const CHIPS = 34;
 const MOST_LOOSE = 60;
 const chip = new BoxGeometry(1, 0.12, 0.2);
 const chipWood = new MeshStandardNodeMaterial({ color: '#8a5426', roughness: 0.9, emissive: '#8a5426', emissiveIntensity: 0.05 });
+const chipMetal = new MeshStandardNodeMaterial({ color: '#8d919d', roughness: 0.55, emissive: '#8d919d', emissiveIntensity: 0.05 });
 
 function setUp<Kind extends Mesh>(mesh: Kind): Kind {
   mesh.castShadow = mesh.receiveShadow = true;
@@ -135,12 +136,12 @@ function launch({ p, v, w, half, mass, flutter }: Block, lift: number, swims: bo
   w.set(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).normalize().multiplyScalar((2 + random() * 5) * (1.2 - 0.5 * heft));
 }
 
-export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landing'>, { loose, animals }: Around): Explosion {
+export function makeExplosion({ table, landing, metalTable }: Pick<Setting, 'table' | 'landing' | 'metalTable'>, { loose, animals }: Around): Explosion {
   const top = table[0]!;
   const blast = uniform(new Vector3());
   const age = uniform(0);
-  const woods = table.map((part) => (part === top ? brokenWood(top, blast, age) : openWood(part)));
-  const chips = new InstancedMesh(chip, chipWood, CHIPS);
+  const woods = table.map((part) => (part === top ? brokenWood(top, blast, age, metalTable) : openWood(part)));
+  const chips = new InstancedMesh(chip, metalTable ? chipMetal : chipWood, CHIPS);
   /** Copies of the loose things. */
   const strewn = new Group();
   const fire = makeFire(landing);

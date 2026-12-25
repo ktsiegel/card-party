@@ -97,8 +97,8 @@ export function openWood(part: Mesh): Material {
   return wood;
 }
 
-/** The tabletop's wood, which keeps its grain as the pieces turn, burnt near the blast and raw where it snapped. */
-export function brokenWood(top: Mesh, blast: Vec3, age: Float): Material {
+/** The tabletop's wood or metal, which keeps its grain as the pieces turn, burnt near the blast and raw where it snapped. */
+export function brokenWood(top: Mesh, blast: Vec3, age: Float, isMetal = false): Material {
   const wood = (top.material as MeshStandardNodeMaterial).clone();
   // Its shader asks where in the world the wood is and which way it faces. Answer as before the blast.
   const asBefore = new Map<Node, () => Node>([[positionWorld, () => positionGeometry], [normalWorldGeometry, () => normalGeometry]]);
@@ -109,7 +109,8 @@ export function brokenWood(top: Mesh, blast: Vec3, age: Float): Material {
   const grain = vec3((wood.colorNode ?? vec3(0.2)) as Vec3);
   const splinters = noise(at.xy.mul(vec2(0.35, 1.7)).add(at.z.mul(0.21))).r;
   const snapped = smoothstep(0.25, 0.4, normalGeometry.x.abs());
-  const raw = mix(grain, mix(vec3(0.2, 0.085, 0.03), vec3(0.62, 0.36, 0.17), splinters), snapped);
+  const inside = isMetal ? mix(vec3(0.16, 0.17, 0.2), vec3(0.5, 0.52, 0.58), splinters) : mix(vec3(0.2, 0.085, 0.03), vec3(0.62, 0.36, 0.17), splinters);
+  const raw = mix(grain, inside, snapped);
   // Burnt black near the bomb, in patches, with embers that die down along the edge of the burn.
   const fromBlast = at.xz.sub(blast.xz).length();
   const patches = noise(at.xz.mul(0.23).add(at.y.mul(0.4))).r.sub(0.5);

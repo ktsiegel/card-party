@@ -62,6 +62,8 @@ export interface Setting {
   darkWood: MeshStandardNodeMaterial;
   /** The table's parts, tabletop first, for the bomb to break. */
   table: Mesh[];
+  /** Whether the table is metal instead of wood, so that it breaks into metal. */
+  metalTable?: boolean;
   landing: Landing;
   /** Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. */
   bursts: readonly number[];
