@@ -2,10 +2,10 @@
 
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
-  MeshBasicNodeMaterial, MeshStandardNodeMaterial, Shape, SphereGeometry, Sprite, SpriteNodeMaterial, TubeGeometry, Vector2, Vector3,
+  MeshBasicNodeMaterial, MeshStandardNodeMaterial, Shape, SphereGeometry, Sprite, SpriteNodeMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three/webgpu';
 import { attribute, exp, float, mix, normalize, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Float, noise, seededRandom, time } from '../shared';
 import { DUSK, FIRE, LODGE, snowAt, warmth } from './terrace';
 
@@ -49,7 +49,8 @@ function slab(wide: number, deep: number, thick: number, seed: number): BufferGe
       outline.push(new Vector2(((fromX + ((toX - fromX) * i) / 12) * wide * waver) / 2, ((fromY + ((toY - fromY) * i) / 12) * deep * waver) / 2));
     }
   }
-  return new ExtrudeGeometry(new Shape(outline), { depth: thick * 0.4, bevelThickness: thick * 0.3, bevelSize: thick * 0.45, bevelSegments: 4 }).rotateX(-Math.PI / 2);
+  const shape = new ExtrudeGeometry(new Shape(outline), { depth: thick * 0.4, bevelThickness: thick * 0.3, bevelSize: thick * 0.45, bevelSegments: 4 });
+  return toCreasedNormals(shape.rotateX(-Math.PI / 2), 1.2);
 }
 
 function makeLodge(): Mesh {
@@ -59,7 +60,19 @@ function makeLodge(): Mesh {
   const rise = (wide / 2) * Math.tan(slope);
   const front = new Shape([new Vector2(-wide / 2, 0), new Vector2(wide / 2, 0), new Vector2(wide / 2, wall), new Vector2(0, wall + rise), new Vector2(-wide / 2, wall)]);
   parts.push(paint(new ExtrudeGeometry(front, { depth: deep, bevelEnabled: false }).translate(0, 0, -deep), '#5a3018', 0, 1));
-  parts.push(paint(box(wide + 0.15, 0.75, 0.2, 0, 0.3, 0.02), '#5d5a63', 0, 0));
+  // Its foot is of stones, in three rows.
+  const pick = seededRandom(12);
+  parts.push(paint(box(wide + 0.1, 0.74, 0.16, 0, 0.3, 0.02), '#2f2d36'));
+  for (let row = 0; row < 3; row++) {
+    for (let x = -wide / 2 - (row % 2) * 0.12; x < wide / 2 + 0.05; ) {
+      const long = 0.34 + pick() * 0.34;
+      if (Math.abs(x + long / 2) - long / 2 > 0.62) {
+        const stone = new IcosahedronGeometry(0.5, 2).scale(long * 1.08, 0.27, 0.16).translate(x + long / 2, 0.1 + row * 0.235, 0.09);
+        parts.push(paint(stone, ['#77727c', '#625e69', '#8a8288', '#6b6a78'][Math.floor(pick() * 4)]!));
+      }
+      x += long;
+    }
+  }
   const long = wide / 2 / Math.cos(slope) + 0.9;
   for (const side of [-1, 1]) {
     const lay = (shape: BufferGeometry, up: number): BufferGeometry =>
@@ -67,22 +80,54 @@ function makeLodge(): Mesh {
     parts.push(paint(lay(new BoxGeometry(long, 0.16, deep + 1.9), 0.08), '#2c1a10', 0, 0));
     parts.push(paint(lay(slab(long + 0.02, deep + 1.8, 0.5, 4 + side), 0.3), SNOW));
   }
+  parts.push(paint(box(0.13, 0.7, 0.1, 0, wall + rise - 0.2, 1.44), '#6e3a1e'));
   // Windows, with the evening's warmth behind them.
   const pane = (x: number, y: number, w: number, h: number): void => {
     parts.push(paint(box(w + 0.22, h + 0.22, 0.08, x, y, 0.05), '#2a160b'));
     parts.push(paint(box(w, h, 0.06, x, y, 0.09), '#ff9a3c', 1.15));
+    // Curtains drawn aside, and it is brighter by the lamp inside.
+    for (const side of [-1, 1]) {
+      const cloth = new Shape([new Vector2(side * (w / 2), -h / 2), new Vector2(side * (w / 2), h / 2), new Vector2(side * w * 0.04, h / 2), new Vector2(side * w * 0.26, h * 0.12), new Vector2(side * w * 0.36, -h / 2)]);
+      parts.push(paint(new ExtrudeGeometry(cloth, { depth: 0.012, bevelEnabled: false }).translate(x, y, 0.122), '#e0642c', 0.72));
+    }
+    parts.push(paint(box(w, h * 0.09, 0.02, x, y + h * 0.46, 0.13), '#c2461f', 0.6));
     parts.push(paint(box(0.06, h, 0.08, x, y, 0.1), '#2a160b'), paint(box(w, 0.06, 0.08, x, y, 0.1), '#2a160b'));
     parts.push(paint(slab(w + 0.3, 0.22, 0.14, x * 10 + 50).translate(x, y - h / 2 - 0.06, 0.18), SNOW));
-    for (const side of [-1, 1]) parts.push(paint(box(0.34, h + 0.1, 0.07, x + side * (w / 2 + 0.3), y, 0.08), '#7c2a22'));
+    for (const side of [-1, 1]) {
+      const at = x + side * (w / 2 + 0.32);
+      parts.push(paint(box(0.36, h + 0.1, 0.05, at, y, 0.07), '#8a2f25'));
+      // Slats in a frame.
+      for (const edge of [-0.155, 0.155]) parts.push(paint(box(0.05, h + 0.1, 0.05, at + edge, y, 0.1), '#a63c2e'));
+      const slats = Math.round((h + 0.1) / 0.15);
+      for (let i = 0; i <= slats; i++) parts.push(paint(box(0.28, 0.05, 0.05, at, y - (h + 0.05) / 2 + (i / slats) * (h + 0.05), 0.095), '#a63c2e'));
+    }
   };
   pane(-2.1, 1.55, 1.15, 1);
   pane(2.1, 1.55, 1.15, 1);
   pane(0, 3.85, 1.2, 0.95);
-  parts.push(paint(box(1.05, 2, 0.1, 0, 1, 0.06), '#33190c', 0, 1), paint(box(0.5, 0.5, 0.06, 0, 1.45, 0.12), '#ff9a3c', 1));
+  // The door, with a frame, a step, a wreath and a lantern on each side.
+  parts.push(paint(box(1.1, 2.05, 0.1, 0, 1.02, 0.06), '#a5532a', 0, 1), paint(box(0.1, 0.1, 0.1, 0.4, 0.98, 0.14), '#e8b04a', 0.25));
+  for (const side of [-1, 1]) parts.push(paint(box(0.15, 2.2, 0.16, side * 0.62, 1.08, 0.08), '#d9a066'));
+  parts.push(paint(box(1.6, 0.17, 0.2, 0, 2.16, 0.09), '#d9a066'), paint(slab(1.55, 0.2, 0.12, 33).translate(0, 2.27, 0.12), SNOW));
+  parts.push(paint(box(1.7, 0.16, 0.7, 0, 0.06, 0.45), '#77727c'));
+  parts.push(paint(new TorusGeometry(0.2, 0.065, 8, 20).translate(0, 1.5, 0.16), '#2f7a48', 0.08));
+  for (let i = 0; i < 6; i++) parts.push(paint(new SphereGeometry(0.032, 8, 6).translate(Math.cos(i * 1.047) * 0.2, 1.5 + Math.sin(i * 1.047) * 0.2, 0.225), '#e0392b', 0.2));
+  for (const side of [-1, 1]) {
+    parts.push(paint(box(0.17, 0.27, 0.17, side * 0.92, 1.72, 0.18), '#ffb050', 1.7), paint(new ConeGeometry(0.17, 0.13, 4).rotateY(Math.PI / 4).translate(side * 0.92, 1.92, 0.18), '#1d1614'), paint(box(0.2, 0.04, 0.2, side * 0.92, 1.57, 0.18), '#1d1614'));
+  }
   // A balcony under the gable.
   parts.push(paint(box(5, 0.14, 1, 0, 2.78, 0.5), '#3a2010'), paint(box(5, 0.1, 0.1, 0, 3.4, 0.98), '#3a2010'), paint(slab(5, 0.16, 0.12, 71).translate(0, 3.44, 0.98), SNOW));
   for (let i = 0; i <= 16; i++) parts.push(paint(box(0.14, 0.56, 0.05, -2.45 + (i / 16) * 4.9, 3.1, 0.98), '#4a2814'));
-  parts.push(paint(box(0.9, 1.5, 0.9, 2.1, wall + rise - 0.35, -3.6), '#4c4a55'), paint(slab(1, 1, 0.3, 90).translate(2.1, wall + rise + 0.42, -3.6), SNOW));
+  parts.push(paint(new CapsuleGeometry(0.3, deep + 1.3, 6, 14).rotateX(Math.PI / 2).scale(1, 0.8, 1).translate(0, wall + rise + 0.34, -deep / 2 + 0.35), SNOW));
+  for (let row = 0; row < 6; row++) {
+    for (let i = 0; i < 12; i++) {
+      // Three on each of its sides, every other row moved along.
+      const [side, along] = [Math.floor(i / 3), ((i % 3) - 1 + (row % 2 ? 0.25 : -0.2)) * 0.29];
+      const stone = new IcosahedronGeometry(0.5, 1).scale(0.31, 0.25, 0.14).translate(along, wall + rise - 0.9 + row * 0.235, 0.45).rotateY((side * Math.PI) / 2).translate(2.1, 0, -3.6);
+      parts.push(paint(stone, ['#77727c', '#625e69', '#8a8288', '#6b6a78'][Math.floor(pick() * 4)]!));
+    }
+  }
+  parts.push(paint(box(0.86, 1.5, 0.86, 2.1, wall + rise - 0.35, -3.6), '#2f2d36'), paint(slab(1, 1, 0.3, 90).translate(2.1, wall + rise + 0.42, -3.6), SNOW));
   const random = seededRandom(3);
   for (let i = 0; i < 26; i++) {
     const side = i % 2 ? 1 : -1;
@@ -109,10 +154,12 @@ function makeStrings(): Mesh {
     parts.push(paint(new SphereGeometry(0.42, 12, 6).scale(1, 0.45, 1).translate(post.x, y, post.z), SNOW));
     return new Vector3(post.x, y + tall - 0.12, post.z);
   });
-  const ends = [new Vector3(-13, 4.6, -9.2), ...tops, new Vector3(18.5, 4.4, -9.5)];
+  // From a beam at the peak of the lodge's gable.
+  const gable = new Vector3(0, 4.98, 1.52).applyAxisAngle(new Vector3(0, 1, 0), LODGE.turn).add(new Vector3(LODGE.x, 0, LODGE.z));
+  const ends = [gable, ...tops, new Vector3(18.5, 4.4, -9.5)];
   ends.slice(1).forEach((to, i) => {
     const from = ends[i]!;
-    const at = (share: number): Vector3 => from.clone().lerp(to, share).add(new Vector3(0, -4 * share * (1 - share) * 0.75, 0));
+    const at = (share: number): Vector3 => from.clone().lerp(to, share).add(new Vector3(0, -4 * share * (1 - share) * (i ? 0.75 : 0.35), 0));
     parts.push(paint(new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 9 }, (_, j) => at(j / 8))), 20, 0.014, 4), '#15100e'));
     const bulbs = Math.round(from.distanceTo(to) / 0.72);
     for (let j = 1; j < bulbs; j++) parts.push(paint(new SphereGeometry(0.075, 8, 6).scale(1, 1.25, 1).translate(...at(j / bulbs).add(new Vector3(0, -0.11, 0)).toArray()), '#ffa14a', 1.7));
@@ -212,9 +259,15 @@ function makeFire(): Group {
     const stone = new IcosahedronGeometry(0.26 + random() * 0.09, 1).scale(1, 0.75, 1).rotateY(random() * 6);
     parts.push(paint(stone.translate(Math.cos(angle) * 1.05, 0.1, Math.sin(angle) * 1.05), i % 3 ? '#3a3a45' : '#4b4a55'));
   }
-  for (let i = 0; i < 5; i++) {
-    const log = new CylinderGeometry(0.1, 0.12, 1.25, 9).translate(0, 0.42, 0).rotateZ(0.85).rotateY((i / 5) * Math.PI * 2 + 0.3);
-    parts.push(paint(log.translate(0, 0.12, 0), i % 2 ? '#3a1e10' : '#4b2815', 0.12));
+  // They lean on each other, over the embers.
+  for (let i = 0; i < 6; i++) {
+    const tall = 1.05 + random() * 0.25;
+    const log = new CylinderGeometry(0.085, 0.115, tall, 9).translate(0, tall / 2, 0).rotateZ(0.52 + random() * 0.1);
+    parts.push(paint(log.translate(0.52, 0.04, 0).rotateY((i / 6) * Math.PI * 2 + 0.3 + random() * 0.3), i % 2 ? '#3a1e10' : '#4b2815', 0.12));
+  }
+  for (let i = 0; i < 16; i++) {
+    const [angle, out] = [i * 2.4, 0.7 * Math.sqrt(i / 16)];
+    parts.push(paint(new IcosahedronGeometry(0.07 + random() * 0.05, 0).translate(Math.cos(angle) * out, 0.07, Math.sin(angle) * out), i % 3 ? '#ff5a14' : '#2a1712', i % 3 ? 1.1 : 0));
   }
   const pit = new Mesh(merged(parts), propMaterial());
 
@@ -228,14 +281,14 @@ function makeFire(): Group {
     const reach = up.add(0.1).clamp(0, 1).pow(0.45).mul(up.oneMinus().max(0).pow(0.85)).mul(wide);
     return off.div(reach.max(0.001)).oneMinus().max(0).mul(up.lessThan(1).select(float(1), float(0)));
   };
-  const heat = tongue(0, 0.95, 0.24, 0.3, 0.1).max(tongue(-0.17, 0.66, 0.16, 0.38, 0.4)).max(tongue(0.18, 0.72, 0.17, 0.34, 0.7));
+  const heat = tongue(0, 0.92, 0.3, 0.3, 0.1).max(tongue(-0.2, 0.62, 0.2, 0.38, 0.4)).max(tongue(0.21, 0.7, 0.21, 0.34, 0.7)).max(tongue(-0.31, 0.36, 0.13, 0.42, 0.25)).max(tongue(0.33, 0.4, 0.13, 0.4, 0.9));
   const body = smoothstep(0.02, 0.22, heat);
   material.colorNode = mix(mix(vec3(0.9, 0.1, 0.015), vec3(1.5, 0.5, 0.06), smoothstep(0.05, 0.4, heat)), vec3(1.9, 1.35, 0.55), smoothstep(0.35, 0.8, heat.sub(at.y.mul(0.25))));
   material.opacityNode = body.mul(smoothstep(0, 0.06, at.y)).mul(0.95);
   const flame = new Sprite(material);
   flame.center.set(0.5, 0);
   flame.position.set(0, 0.1, 0);
-  flame.scale.set(2.1, 2.5, 1);
+  flame.scale.set(2.3, 2.1, 1);
 
   const halo = new SpriteNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   halo.colorNode = vec3(1, 0.42, 0.13).mul(exp(uv().sub(0.5).length().mul(-9)).sub(0.011).max(0)).mul(0.2);
