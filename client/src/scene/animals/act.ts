@@ -3,7 +3,7 @@
 import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { AvatarAction } from '../../messages';
 import type { Frame } from '../setting';
-import { type Action, type Channel, CHANNELS, MOVES, type Place, type Pose } from './moves';
+import { type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
 
 const { smoothstep } = MathUtils;
@@ -14,6 +14,8 @@ const UP = new Vector3(0, 1, 0);
 const LONGEST = 4 / 3;
 /** The same for a hand that is held against the head, which comes down to meet it instead. */
 const NATURAL = 1.2;
+/** How far flossing turns the chest, which brings one shoulder forward and the other back, so that neither arm has to twist. */
+const SHOULDERS = 0.32;
 /** How far a hand sinks into fur that it touches. */
 const SUNK = 0.012;
 /** Where each channel is among the springs. */
@@ -22,8 +24,12 @@ const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as 
 export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
-  /** Starts an action at the next update, blending from whatever the animal is doing. */
-  play(action: AvatarAction): void;
+  /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
+  play(action: AvatarAction, long?: boolean): void;
+  /** Ends what it is doing, and it goes back to rest. */
+  rest(): void;
+  /** Whether it is acting out a sob. */
+  crying(): boolean;
   /** Answers whether it does more than breathe and look around. */
   update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): boolean;
 }
@@ -73,11 +79,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   // At the side, a little to the front.
   const onHip = clay.body.touch(0, 0.4, 1.4);
   onHip.addScaledVector(clay.body.normal(onHip), fist);
-  // Flossing arms go round the body, wherever it is widest.
-  const girth = { side: clay.body.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.2, back: 0.2 - clay.body.touch(0, 0.4, Math.PI).z };
-  /** Where the arms are in their swing from one side, -1, to the other, and which passes in front. */
-  let beat = 0;
-  const inFront = { 1: 1, [-1]: -1 };
+  /** How far out the hands have to be to go round the body, wherever it is widest. */
+  const girth = { side: clay.body.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.15, back: 0.14 - clay.body.touch(0, 0.4, Math.PI).z };
+  /** Which arms cross the body in front in a floss. The other goes behind it. */
+  const inFront = { 1: true, [-1]: true };
+  /** From 0 to 1 as it starts to floss. */
+  let flossing = 0;
   const nearHead = (spot: Spot): Vector3 => {
     const point = spots[spot]();
     return point.addScaledVector(clay.head.normal(point), 0.1);
@@ -101,12 +108,17 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
+    // Both hands swing to one side together, while the hips go to the other: out from its own side, almost straight, or across the body.
+    // The one behind stops at its own hip, as no shoulder gets it any further, and the hips slide in front of it instead.
     floss: (side) => {
-      const round = ((1 - beat * side) / 2) * 2.3;
-      const way = inFront[side as 1 | -1];
-      // Low past the body, and flung up at each side, to show over the cards.
-      const out = Math.cos(round) * (girth.side + 0.16 * beat ** 2);
-      return new Vector3(out, 0.45 + 0.5 * beat ** 2, Math.sin(round) * (way > 0 ? girth.front : -girth.back));
+      const own = MathUtils.clamp((-now('hips') / FLOSS_HIPS) * side, -1, 1);
+      const front = inFront[side as 1 | -1];
+      const across = 1 - smoothstep(own, -1, 0.6);
+      const round = across * (front ? 1.5 : 1.1);
+      const length = upper.length() + lower.length();
+      const wide = Math.max(girth.side - 0.05, shoulder.x + length * 0.76);
+      const low = shoulder.y - length * 0.7;
+      return new Vector3(Math.cos(round) * wide, low - (front ? 0.02 : 0.1) * across, Math.sin(round) * (front ? girth.front : -girth.back));
     },
   };
   const placeHand = (place: Place, side: number): Vector3 => {
@@ -161,6 +173,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** For someone who prefers reduced motion. Then the scene's clock stands still, but not the springs. */
   let still = false;
   let action: Action | undefined;
+  let sobbing = false;
   let elapsed = 0;
   let hops = 0;
   let stride = 0;
@@ -188,14 +201,26 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     if (still) goal[SLOTS.jump] = goal[SLOTS.pep] = 0;
     for (const [channel, reach, rate] of pose.shake ?? []) {
       if (channel === 'hips') {
-        beat = -wave(rate) * gentle;
-        // Every third swing the arms trade places, each while it is out at its own side.
-        const trade = Math.floor((since * rate * 2) / 3) % 2 ? -1 : 1;
-        if (beat > 0.6) inFront[1] = trade;
-        if (beat < -0.6) inFront[-1] = -trade;
+        // Quick from side to side, with a short stop at each.
+        const sway = Math.sin((Math.PI / 2) * wave(rate));
+        goal[SLOTS.hips]! += reach * sway * gentle;
+        if (still) continue;
+        // One arm goes in front and one behind, and every third swing they trade places, both in front.
+        // So each arm goes behind once in every three times that it crosses, which it settles while out at its own side.
+        const swings = since * rate * 2 - 0.5;
+        const own = -now('hips') / reach;
+        if (flossing < 0.1) inFront[1] = inFront[-1] = true;
+        if (own > 0.6) inFront[1] = (2 * Math.ceil(swings / 2)) % 3 !== 1;
+        if (own < -0.6) inFront[-1] = (2 * Math.ceil((swings - 1) / 2) + 1) % 3 !== 1;
+        // The shoulder of an arm that crosses in front comes forward, and of one behind goes back. The head doesn't turn with them.
+        const turn = SHOULDERS * (own > 0 === inFront[own > 0 ? -1 : 1] ? 1 : -1);
+        goal[SLOTS.twist]! += turn;
+        goal[SLOTS.turn]! -= turn;
+        continue;
       } else if (still) continue;
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
+    flossing += (+(pose.hands === 'floss' && !still) - flossing) * (1 - Math.exp(-delta * 14));
     arms.forEach((arm, i) => {
       const { side } = arm;
       let place = typeof pose.hands === 'object' ? pose.hands[i]! : (pose.hands ?? 'rest');
@@ -275,7 +300,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     // In front of a bowed head, they go round its cheeks.
     const cheek = offHead(line.clone().multiplyScalar(forward).add(from));
     const way = square(elbows > 0 ? new Vector3(0.8, -0.6, 0.1) : clay.head.normal(cheek).applyQuaternion(head.quaternion));
-    const bend = square(square(upper.clone()).lerp(way, out));
+    // A flossing elbow points out, and back unless the hand is behind already, as that is the only way that one folds.
+    const back = 0.6 * smoothstep(line.z, -1.1, 0);
+    const bend = square(square(square(upper.clone()).lerp(way, out)).lerp(square(new Vector3(0.6, -0.3, -back)), flossing));
     const middle = line.clone().multiplyScalar(forward).addScaledVector(bend, Math.sqrt(Math.max(0, a * a - forward * forward)));
     middle.multiplyScalar(longer).add(from);
     const end = line.multiplyScalar(length * longer).add(from);
@@ -284,14 +311,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(from).clampLength(0, a * most).add(from);
     middle.lerp(wide, akimbo);
     // An arm swinging past the belly bends round it.
-    const buried = 0.13 - clay.body.distance(middle);
-    if (buried > 0) middle.addScaledVector(clay.body.normal(middle), buried * smoothstep(Math.abs(now('hips')) + press, 0, 0.05));
+    const buried = MathUtils.lerp(0.13, 0.08, flossing) - clay.body.distance(middle);
+    if (buried > 0) middle.addScaledVector(clay.body.normal(middle), buried * Math.min(1, flossing + press * 20));
     // An arm far too short flails beside whatever it can't get to.
     const short = Math.max(out, akimbo) * smoothstep(wanted / most, 1, 1.2);
     end.x += (0.2 + 0.15 * press) * short;
     end.y += 0.1 * short * Math.sin(clock * 24 + arm.side);
     // The elbow lags a little, which hides the moment an arm passes straight and bends the other way.
-    arm.bend.lerp(middle, 1 - Math.exp(-delta * 18));
+    arm.bend.lerp(middle, MathUtils.lerp(1 - Math.exp(-delta * 18), 1, flossing));
     arm.bend.sub(from).clampLength(0, a * most).add(from);
     end.sub(arm.bend).clampLength(0, b * most).add(arm.bend);
     arm.lay(arm.bend, end, from, larger(arm));
@@ -328,11 +355,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
   return {
     body,
-    play(id) {
-      action = moves[id];
+    crying: () => sobbing && !!action && elapsed < action.end,
+    play(id, long) {
+      action = long ? longer(moves[id]) : moves[id];
+      sobbing = id === 'sob';
       elapsed = 0;
       rested = 0;
     },
+    rest: () => (action = undefined),
     update(frame) {
       const { seconds, delta } = frame;
       still = frame.still;
@@ -392,10 +422,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       if (rested > 1 && !(action && elapsed < action.end)) return false;
       arms.forEach((each, i) => {
         // A top speed smooths the moment a hand slips from one side of the body to another.
-        // On the club, both hands go exactly where the swing does.
-        const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1));
+        // On the club, both hands go exactly where the swing does, and in a floss where the hips do.
+        const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1)).lerp(placeHand('floss', each.side), flossing);
         // A hand behind the body comes round its own side, not through it: first out, then forward.
-        if (each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
+        if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
         if (each.press > 0.001) to.lerp(against(each.spot, each), each.press);
         each.hand.add(to.sub(each.hand).clampLength(0, (still ? 3 : 11) * delta));
