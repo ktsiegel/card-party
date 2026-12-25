@@ -56,6 +56,7 @@ export function hippo(): Parts {
       ...ears(ear, [0.34, 1.75, -0.05], [0.43, 1.94, -0.05], -0.35),
       { part: body.join(limb(skin, [[0, 0.34, -0.48], [0.03, 0.26, -0.64], [0.1, 0.32, -0.74]], [0.05, 0.04, 0.05])), on: 'hips', pivot: [0, 0.34, -0.48], tip: [0.1, 0.32, -0.74], wag: 0.25 },
     ],
+    hat: { half: 0.34, up: 0.04, forward: -0.08, tip: -0.12, glasses: 0.02 },
     cover: -0.03,
     // Heavy: slow to start, and it shakes the dock when it lands.
     manner: { pace: 0.78, bounce: 1, hop: 0.6, weight: 1.65, waddle: 0.05, jiggle: 1 },

@@ -993,6 +993,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
     let seat = |(n, token): (usize, &String)| SavedSeat {
         name: Name::try_from(format!("P{n}")).unwrap(),
         avatar: Avatar::Fox,
+        hat: None,
         token: TokenHash::new(&SeatToken::try_from(token.clone()).unwrap()),
     };
     let variant = CuratedVariant::find(recipe).unwrap().engine_variant();
@@ -1073,6 +1074,11 @@ fn the_lobby_is_the_same_for_everyone() {
             json!({ "type": "chooseAvatar", "avatar": free }),
             "/players/0/avatar",
             free,
+        ),
+        (
+            json!({ "type": "chooseHat", "hat": "earmuffs" }),
+            "/players/0/hat",
+            "earmuffs",
         ),
         (
             json!({ "type": "chooseVariant", "variant": "r-y-g-b-ra" }),

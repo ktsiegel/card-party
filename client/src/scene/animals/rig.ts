@@ -1,7 +1,9 @@
 import { Bone, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Hat } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
 import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
+import { type HatFit, makeHat, showsHair } from './hats';
 import { felt } from './material';
 import type { Act, Action, Manner } from './moves';
 
@@ -42,6 +44,10 @@ export interface Parts {
   /** The trunk first. */
   body: BufferGeometry[];
   head: BufferGeometry[];
+  /** The hair on top of its head, which a hat hides. */
+  tuft?: BufferGeometry[];
+  /** How it wears a hat, if not in the usual way. */
+  hat?: HatFit;
   /** Where the eye at +x is, and its size. */
   eye: Point;
   /** What else moves in its face. All of these have expressions. */
@@ -169,7 +175,7 @@ function makeCurses(): BufferGeometry[][] {
 }
 
 /** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears and the curses are out of sight. */
-export function makeRig({ body: trunk, head: skull, clay, eye, face: features, arm, loose }: Parts) {
+export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose }: Parts) {
   const shoulder = new Vector3(...arm.shoulder);
   const hand = new Vector3(...arm.hand);
   const elbow = new Vector3(...arm.elbow);
@@ -189,19 +195,20 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
       return [[CHEST, 1 - free], [first + 1, free * bending], [first + 3, free * held], [first + (past > 0 ? 2 : 0), free * (1 - bending - held)]];
     });
 
-  // One mesh and one skeleton for everything but the face.
-  const skin = mergeGeometries([
-    ...trunk.map((part, i) =>
-      tie(part, ({ x, y }) => {
-        const legs = 1 - smoothstep(y, 0.05 - LEGS, 0.05);
-        const top = smoothstep(y, 0.2, 0.7);
-        // The first part is the trunk, and stays down when the feet lift.
-        return [[i ? (x > 0 ? FOOT : OTHER_FOOT) : ROOT, legs], [HIPS, 1 - legs - top], [CHEST, top]];
-      }),
-    ),
-    ...arm.parts.map((part) => tieArm(mirror(part), -1, OTHER_ARM)),
-    ...arm.parts.map((part) => tieArm(part, 1, ARM)),
-    ...skull.map((part) => tie(part, () => [[HEAD, 1]])),
+  const tieArms = (part: BufferGeometry) => [tieArm(mirror(part), -1, OTHER_ARM), tieArm(part, 1, ARM)];
+  /** The trunk, and what is on it, stays down when the feet lift. */
+  const tieBody = (part: BufferGeometry, isTrunk = true) =>
+    tie(part, ({ x, y }) => {
+      const legs = 1 - smoothstep(y, 0.05 - LEGS, 0.05);
+      const top = smoothstep(y, 0.2, 0.7);
+      return [[isTrunk ? ROOT : x > 0 ? FOOT : OTHER_FOOT, legs], [HIPS, 1 - legs - top], [CHEST, top]];
+    });
+  const tieHead = (part: BufferGeometry) => tie(part, () => [[HEAD, 1]]);
+
+  const bare = [
+    ...trunk.map((part, i) => tieBody(part, i === 0)),
+    ...arm.parts.flatMap(tieArms),
+    ...skull.map(tieHead),
     ...loose.map(({ part, on, pivot, tip }, i) => {
       const parent = on === 'head' ? HEAD : HIPS;
       const from = new Vector3(...pivot);
@@ -214,7 +221,10 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
     ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
     ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
     ...makeCurses().flatMap((sign, i) => sign.map((part) => tie(part, () => [[CURSE + i, 1]]))),
-  ]);
+  ];
+  const hair = tuft.map(tieHead);
+  /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
+  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, eye, fit).map(tieHead) : []), ...(hat && !showsHair(hat) ? [] : hair)]);
 
   const bones: Bone[] = [];
   const inverses: Matrix4[] = [];
@@ -278,7 +288,7 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
     return { on, bone: bone(pivot, parent, from), pivotAt, line, twitch, wag };
   });
 
-  const body = new SkinnedMesh(skin, felt);
+  const body = new SkinnedMesh(sew(), felt);
   body.add(root);
   body.bind(new Skeleton(bones, inverses), new Matrix4());
   root.position.y = 0; // Stands on the origin from the start.
@@ -292,5 +302,11 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
     mesh.layers.set(UNREFLECTED);
     mesh.layers.enable(ON_TABLE);
   }
-  return { body, face, root, hips, chest, head, feet, arms, club, tears, curses, ends, shoulder, elbow, hand };
+  /** Puts this hat on, or takes it off. */
+  function wear(hat?: Hat): void {
+    body.geometry.dispose();
+    body.geometry = sew(hat);
+    Object.assign(body, { boundingBox: null, boundingSphere: null }); // Three.js only works them out once.
+  }
+  return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, ends, shoulder, elbow, hand };
 }

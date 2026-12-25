@@ -32,7 +32,9 @@ export function bear(): Parts {
       head.mesh(43),
       head.dot(NOSE, 0, 1.36, [0.095, 0.068, 0.06]),
       ...both(head.blush(0, 1.27, 0.75)),
-      // A soft cowlick.
+    ],
+    // A soft cowlick.
+    tuft: [
       ...[-0.05, 0.07].map((x) => head.join(limb(fur, [[x * 0.5, 1.86, 0.06], [x, 1.98, 0.08], [x * 2 + 0.03, 2.02, 0.14]], [0.09, 0.075, 0.045]))),
     ],
     eye: [0.25, 1.48, 0.106],
