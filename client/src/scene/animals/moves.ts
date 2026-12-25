@@ -21,17 +21,17 @@ export interface Manner {
  * How far each part of a pose goes. Everything is 0 at rest. `shrug` brings the shoulders up and forward, with the head sunk between them,
  * `elbows` sticks them out, to show from behind, or below 0 tucks them in before the chest,
  * `akimbo` holds them as wide as they go, for hands on hips,
- * `cross` brings the brows down, `curse` lets signs fly from the mouth,
+ * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
  */
 export const CHANNELS = [
-  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse',
+  'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
   'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'tap', 'back', 'pep',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'side' | 'grip' | 'floss';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'brow' | 'chin' | 'side' | 'grip' | 'floss';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -65,6 +65,8 @@ const WEEP: Pose = {
 };
 /** Leaning over the table, to tell someone off. */
 const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep: 1, speed: 16 };
+/** Hunched up and trembling, with an eye out for whatever is coming. */
+const FRET: Pose = { hands: 'low', worry: 1, sweat: 1, flat: 1, shrug: 0.8, squash: 0.06, lean: -0.06, pep: 0.2, speed: 16 };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -153,6 +155,19 @@ export const MOVES: Record<AvatarAction, Action> = {
       [2.65, { ...AKIMBO, cross: 1, nod: -0.2, turn: 0.35, shut: 0.3 }],
     ],
   },
+  sweat: {
+    still: 1,
+    end: 3.2,
+    poses: [
+      [0, { hands: 'out', worry: 1, flat: 1, squash: -0.07, nod: -0.1, speed: 18 }],
+      [0.2, { ...FRET, shake: [['turn', 0.42, 0.95], ['tilt', 0.05, 8], ['squash', 0.02, 8]] }],
+      // Wipes its brow, from one side to the other and back.
+      [1.35, { ...FRET, hands: ['low', 'brow'], elbows: -1, shrug: 1, nod: 0.24, shut: 0.75, speed: 14, shake: [['sway', 0.13, 1.3]] }],
+      [2.25, { hands: ['low', 'out'], worry: 1, sweat: 0.6, flat: 1, speed: 20 }],
+      // Phew.
+      [2.45, { hands: 'low', worry: 1, shut: 1, wail: 0.35, squash: 0.1, nod: 0.14, tilt: 0.1, speed: 8 }],
+    ],
+  },
 };
 
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
@@ -203,5 +218,17 @@ const WHOLE_BODY_WAVE: Action = {
   ],
 };
 
+/** A sweat for arms too short to wipe any brow: it shakes the drops off, like a wet dog. */
+const SHAKE_OFF: Action = {
+  still: 1,
+  end: 3.2,
+  poses: [
+    MOVES.sweat.poses[0]!,
+    MOVES.sweat.poses[1]!,
+    [1.35, { ...FRET, hands: 'out', nod: 0.12, shut: 1, speed: 20, shake: [['turn', 0.5, 3.4], ['tilt', 0.2, 3.4], ['twist', 0.15, 3.4]] }],
+    MOVES.sweat.poses[4]!,
+  ],
+};
+
 /** How an animal does these with arms that reach nothing. */
-export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE };
+export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE, sweat: SHAKE_OFF };

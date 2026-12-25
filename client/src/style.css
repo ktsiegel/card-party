@@ -1186,13 +1186,17 @@ body {
 }
 #moves div {
   display: grid;
-  grid-template-columns: repeat(8, auto);
+  grid-auto-flow: column;
   gap: 0.27rem;
   padding: 0 0.4rem 0.4rem;
 }
 @media (min-width: 781px) and (max-width: 860px) and (min-height: 501px) {
   #moves {
-    font-size: 0.875rem;
+    --around: 0.12rem;
+    font-size: 0.8125rem;
+  }
+  #moves div {
+    gap: 0.2rem;
   }
 }
 #moves button {
@@ -1785,7 +1789,14 @@ body:has(#watching.you:not([hidden])) #leave {
   #history > details > summary {
     padding-block: 0.18rem;
   }
-  /* The heading in front of the buttons. */
+  /* The heading in front of the buttons, where there is only room for its arrow. */
+  #moves[open] summary {
+    width: 1.5rem;
+    font-size: 0;
+  }
+  #moves[open] summary::after {
+    font-size: 0.875rem;
+  }
   #moves summary {
     position: absolute;
     top: 0;
@@ -1802,8 +1813,8 @@ body:has(#watching.you:not([hidden])) #leave {
   }
   #moves div {
     gap: 0.2rem;
-    margin-left: 3.8rem;
-    padding: 0;
+    margin-left: 1.5rem;
+    padding: 0 0.15rem 0 0;
   }
   #moves:not([open]) {
     width: 3.8rem;
@@ -1897,7 +1908,12 @@ body:has(#watching.you:not([hidden])) #leave {
     min-height: 2.25rem;
   }
 }
-/* Six colors and eight moves in a row on narrow phones. */
+/* Six colors and nine moves in a row on narrow phones. */
+@media (max-width: 400px) {
+  #moves {
+    font-size: 0.8125rem;
+  }
+}
 @media (max-width: 370px) {
   #moves {
     font-size: 0.75rem;
