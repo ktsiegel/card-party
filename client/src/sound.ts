@@ -7,13 +7,14 @@ import type { Avatar, AvatarAction } from './messages';
  * Heard once. `deal` is for a new game. The firework bursts when the one in the picture does. The fuse is for a wrong
  * card, as it burns shorter. `danger-discard` is for a card that was still needed and had no copy left. A game that ends
  * without the highest score has `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for
- * someone who may have forgotten that it's their turn. The rest are the animals' actions, and last as long. Each animal is
+ * someone who may have forgotten that it's their turn. The three with `snowball-` are for one that an animal makes, throws and hits another with. The rest are the animals' actions, and last as long. Each animal is
  * angry in its own voice.
  */
 export const EFFECTS = [
   'deal', 'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
+  'snowball-scoop', 'snowball-throw', 'snowball-hit',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
@@ -25,6 +26,7 @@ export const soundOf = (action: AvatarAction, avatar: Avatar | undefined): Effec
 export const LOOPS = {
   lake: { seconds: 170, volume: 0.35 },
   river: { seconds: 170, volume: 0.35 },
+  snow: { seconds: 170, volume: 0.35 },
 } as const;
 export type Loop = keyof typeof LOOPS;
 
@@ -39,7 +41,7 @@ const FADE = 1.5;
 const TOO_SOON = 0.08;
 /** Coming back to the tab, the sound takes a moment to go on. What plays within this many milliseconds waits for it. */
 const WAKING = 500;
-/** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
+/** The rate of the loops' files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
 const LOOP_RATE = 24_000;
 const MUTED_KEY = 'hanabi-muted';
 

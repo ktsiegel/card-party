@@ -122,7 +122,7 @@ if (stage) {
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
-  if (place !== 'snow') sounds.loop(place, true);
+  sounds.loop(place, true);
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));

@@ -45,6 +45,7 @@ export async function showTable(connection: Connection, sounds: Sounds, message:
     }
     sounds.loop('lake', shown === 'nightLake');
     sounds.loop('river', shown === 'river');
+    sounds.loop('snow', shown === 'snow');
     canvas.setAttribute('aria-label', view.setting.description);
   };
   connection.subscribe(showSetting);
