@@ -12,6 +12,7 @@ const LABELS: Record<AvatarAction, string> = {
   hmm: 'Hmm',
   floss: 'Floss',
   angry: 'Angry',
+  sweat: 'Sweat',
   // Where there is little room, it breaks in two at the invisible space.
   facepalm: 'Face\u200bpalm',
 };

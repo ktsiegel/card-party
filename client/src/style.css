@@ -1561,6 +1561,46 @@ body {
   color: #ffcf87;
   text-align: center;
 }
+/* As blue as the name of that player over the table. */
+#clues p.player {
+  color: #7cc4ff;
+}
+/* Stays in sight below the heading, however long the list is. */
+#clues > .filter {
+  position: sticky;
+  z-index: 1;
+  top: 2.05rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem 0.6rem;
+  background: #0b1226;
+}
+#clues .clear {
+  position: relative;
+  width: auto;
+  height: 1.75rem;
+  margin: 0.2rem 0 0.3rem;
+  padding: 0 0.8rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.16);
+  font-size: 0.875rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
+}
+#clues .clear[hidden] {
+  display: none;
+}
+/* Fingers need more. */
+#clues .clear::before {
+  position: absolute;
+  inset: -0.4rem -0.5rem;
+  content: '';
+}
+#clues .clear::after {
+  content: ' ✕' / '';
+}
 #history > details[open] {
   container-type: inline-size;
 }
@@ -1625,8 +1665,8 @@ body {
     grid-template-columns: fit-content(40%) auto minmax(0, 1fr) auto;
   }
 }
-/* For one card: the clues that touched it have a bar and bold names, and the others are fainter. */
-#clues .touches button {
+/* With the mouse on a card: the clues that touched it have a bar and bold names, and the others are fainter. */
+#clues .one .touches button {
   box-shadow: inset 0.25rem 0 #ffcf87;
   font-weight: 700;
 }
@@ -1730,12 +1770,12 @@ body:has(#watching.you:not([hidden])) #leave {
 }
 /* Where the turns are below the clues, the two share the room, so that they cover no names. */
 @media (max-width: 1239px), (max-height: 500px) {
-  #clues[open]:not(:has(.one)):has(+ #turns[open]),
-  #clues[open]:not(:has(.one)) + #turns[open] {
+  #clues[open]:not(:has(.filtered)):has(+ #turns[open]),
+  #clues[open]:not(:has(.filtered)) + #turns[open] {
     max-height: calc((var(--side) - var(--gap)) / 2);
   }
   /* The clues of one card need more. Only the heading of the turns stays meanwhile. */
-  #clues:has(.one) + #turns[open] {
+  #clues:has(.filtered) + #turns[open] {
     max-height: calc(var(--heading) - var(--gap));
   }
 }
@@ -1833,11 +1873,22 @@ body:has(#watching.you:not([hidden])) #leave {
     width: 0.45rem;
   }
   /* Leaves room for a card's clues, until another tap brings the whole list back. */
-  #clues[open]:has(.one) {
+  #clues[open]:has(.filtered) {
     max-height: var(--side);
   }
-  #clues[open]:has(.one) summary,
-  #clues[open]:has(.one) + #turns {
+  #clues > .filter {
+    top: 0;
+  }
+  /* The name over the table and the rows say it too. A screen reader still does. */
+  #clues:has(.clear:not([hidden])):has(li:not([hidden])) p {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  #clues[open]:has(.filtered) summary,
+  #clues[open]:has(.filtered) + #turns {
     display: none;
   }
   /* Closed, the turns are beside the heading of the clues, which leaves the list more room. */
@@ -2498,7 +2549,7 @@ body:has(#lobby:not([hidden])) #restart-note {
     inset: 3.75rem auto auto calc(0.75rem + var(--safe-left));
   }
 }
-#feedback {
+:is(#feedback, #write-note) {
   box-sizing: border-box;
   width: min(28rem, 100% - 1.5rem);
   max-height: calc(100% - 1.5rem);
@@ -2509,18 +2560,18 @@ body:has(#lobby:not([hidden])) #restart-note {
   background: #0b1226;
   color: inherit;
 }
-#feedback::backdrop {
+:is(#feedback, #write-note)::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
-#feedback h2 {
+:is(#feedback, #write-note) h2 {
   margin: 0 0 0.35rem;
   font-size: 1.25rem;
   line-height: 1.3;
 }
-#feedback p {
+:is(#feedback, #write-note) p {
   margin: 0 0 0.75rem;
 }
-#feedback textarea {
+:is(#feedback, #write-note) textarea {
   box-sizing: border-box;
   display: block;
   width: 100%;
@@ -2537,12 +2588,12 @@ body:has(#lobby:not([hidden])) #restart-note {
   min-height: 1.5rem;
   margin: 0.35rem 0;
 }
-#feedback form div {
+:is(#feedback, #write-note) form div {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
-#feedback button {
+:is(#feedback, #write-note) button {
   height: 2.9rem;
   padding: 0 1.25rem;
   border: 1px solid rgb(255 207 135 / 0.5);
@@ -2552,26 +2603,107 @@ body:has(#lobby:not([hidden])) #restart-note {
   cursor: pointer;
   font: inherit;
 }
-#feedback form button:not(.close) {
+:is(#feedback, #write-note) form button:not(.close) {
   border-color: transparent;
   background: #ffcf87;
   color: #060b1a;
   font-weight: 600;
 }
-#feedback :is(textarea, button):focus-visible {
+:is(#feedback, #write-note) :is(textarea, button):focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
 /* A phone on its side: at the top, as the keyboard covers the rest. */
 @media (max-height: 480px) {
-  #feedback {
+  :is(#feedback, #write-note) {
     width: min(36rem, 100% - 1.5rem);
     margin-top: 0.5rem;
     padding: 0.75rem 1rem;
   }
-  #feedback textarea {
+  :is(#feedback, #write-note) textarea {
     height: 4rem;
   }
+}
+#write-note {
+  width: min(24rem, 100% - 1.5rem);
+}
+#write-note h2 {
+  overflow-wrap: anywhere;
+}
+#write-note textarea {
+  margin-bottom: 0.75rem;
+}
+/* Light, so that the card and its clues can still be seen. */
+#write-note::backdrop {
+  background: rgb(0 0 0 / 0.3);
+}
+/* Above a card. The mouse goes through it. */
+#card-note {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: min(16rem, 100vw - 1rem);
+  padding: 0.3rem 0.6rem;
+  border-radius: 0.5rem;
+  background: #fff3c4;
+  box-shadow: 0 0.1rem 0.6rem rgb(0 0 0 / 0.5);
+  color: #2a1608;
+  font-size: 0.9375rem;
+  line-height: 1.3;
+  pointer-events: none;
+}
+#card-note[hidden] {
+  display: none;
+}
+/* While a card is dragged, it would cover the stacks. */
+body:has(#discards.drop) #card-note {
+  visibility: hidden;
+}
+/* Points at the card. */
+#card-note::after {
+  position: absolute;
+  bottom: -0.3rem;
+  left: calc(var(--tip) - 0.35rem);
+  width: 0.7rem;
+  height: 0.7rem;
+  background: inherit;
+  content: '';
+  rotate: 45deg;
+}
+#card-note p {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+#card-note button {
+  position: relative;
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  pointer-events: auto;
+}
+/* Fingers need 44 pixels. */
+#card-note button::before {
+  position: absolute;
+  inset: -0.75rem -0.6rem;
+  content: '';
+}
+#card-note button:focus-visible {
+  outline: 2px solid #2a1608;
+  outline-offset: 2px;
 }
 #pinch-hint {
   /* Above the clues left. */

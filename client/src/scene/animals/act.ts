@@ -54,6 +54,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const stroke = (): number => MathUtils.clamp(now('lift'), -0.2, 0.08);
   const spots = {
     face: () => clay.head.touch(eye[0] * 0.78, eye[1] + cover + stroke()),
+    // Above the eyes. It wipes from side to side as it sways.
+    brow: () => clay.head.touch(eye[0] * 0.5 - MathUtils.clamp(now('sway'), -0.2, 0.2), eye[1] + cover + 0.09),
     // Between the eyes, for a single paw to cover most of both.
     palm: () => clay.head.touch(eye[0] * 0.18, eye[1] + cover + stroke()),
     chin: () => clay.head.hit(new Vector3(0.1, 0.55 + stroke(), 1.1), new Vector3(0, 0.62, -0.78)),
@@ -89,6 +91,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     wave: () => new Vector3(shoulder.x + 0.95, 1.42, 0.12),
     out: () => new Vector3(shoulder.x + 0.5, 0.95, 0.3),
     face: () => nearHead('face'),
+    brow: () => nearHead('brow'),
     palm: () => nearHead('palm'),
     chin: () => nearHead('chin'),
     side: () => nearHead('side'),
@@ -382,7 +385,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const wobble = 1 + (0.12 + 0.3 * Math.sin(t * 19)) * moving;
       const flat = MathUtils.clamp(now('flat'), 0, 1);
       const laugh = MathUtils.clamp(now('laugh'), 0, 1);
-      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail), MathUtils.clamp(now('cross'), 0, 1)];
+      face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail), MathUtils.clamp(now('cross'), 0, 1), MathUtils.clamp(now('worry'), 0, 1)];
 
       // The rest is for the arms and what they hold.
       if (rested > 1 && !(action && elapsed < action.end)) return;
@@ -413,14 +416,31 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       club.scale.setScalar(clubSize);
 
       const crying = MathUtils.clamp(now('tears'), 0, 1);
+      const sweating = MathUtils.clamp(now('sweat'), 0, 1);
       tears.forEach((tear, i) => {
         const side = i % 2 ? 1 : -1;
+        // The same drops are tears or sweat, and out of sight as they change from one to the other.
+        if (sweating > crying) {
+          const gone = (moving * t * (i < 2 ? 0.8 : 1.5) + i * 0.29) % 1;
+          if (i < 2) {
+            // Two roll down beside the eyes.
+            tear.position.copy(clay.head.touch(0, eye[1] + 0.22 - 0.6 * gone, side * 0.85)).sub(neck);
+            tear.quaternion.identity();
+          } else {
+            // The others fly off the brow.
+            const [out, up] = [0.5 + 0.1 * (i % 3), 0.75 + 0.15 * (i % 3)];
+            tear.position.set(side * (0.42 + gone * out), eye[1] - NECK[1] + 0.3 + gone * up - gone * gone * 0.9, 0.25);
+            tear.quaternion.setFromUnitVectors(UP, new Vector3(-side * out, 1.8 * gone - up, 0).normalize());
+          }
+          tear.scale.setScalar((sweating - crying) * Math.sin(Math.PI * gone) ** 0.4);
+          return;
+        }
         // Each spurts from an eye and falls, at its own time and pace.
         const fall = (moving * t * (1.35 + 0.13 * (i % 3)) + i * 0.37) % 1;
         const [out, up] = [0.6 + 0.16 * (i % 3), 1.15 + 0.2 * ((i * 2) % 3)];
         tear.position.set(side * (eye[0] + 0.14 + fall * out), eye[1] - NECK[1] + 0.06 + fall * up - fall * fall * 2, 0.4 + fall * 0.12);
         tear.quaternion.setFromUnitVectors(UP, new Vector3(-side * out, 4 * fall - up, -0.12).normalize());
-        tear.scale.setScalar(crying * Math.sqrt(Math.sin(Math.PI * fall)));
+        tear.scale.setScalar((crying - sweating) * Math.sqrt(Math.sin(Math.PI * fall)));
       });
 
       const cursing = MathUtils.clamp(now('curse'), 0, 1);

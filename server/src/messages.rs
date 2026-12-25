@@ -144,6 +144,7 @@ pub enum AvatarAction {
     Hmm,
     Floss,
     Angry,
+    Sweat,
     Facepalm,
 }
 

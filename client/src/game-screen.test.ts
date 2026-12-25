@@ -38,6 +38,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
+vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./ding.ts', () => ({ showDing() {} }));
