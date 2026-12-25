@@ -381,7 +381,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
-  showClues(landed, clues, discards, canvas, pointer);
+  showClues(landed, clues, turns, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
