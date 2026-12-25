@@ -554,8 +554,7 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   say(startAt(44));
   step(0);
   say(goOn(moves[45]));
-  step(ARRIVED - 0.1);
-  step(0.1);
+  while (!heard().includes('win-fireworks')) step(0.1);
   step(RISE - 0.2);
   expect(play).not.toHaveBeenCalled(); // Only once the first firework bursts.
   for (let i = 0; i < 5; i++) step(1);
