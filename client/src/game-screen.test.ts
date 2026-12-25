@@ -440,6 +440,9 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   parts.act(1, 'wave');
   expect(play).toHaveBeenLastCalledWith(1, 'wave');
   expect(hear).toHaveBeenLastCalledWith('wave');
+  // Each is angry in its own voice.
+  parts.act(1, 'angry');
+  expect(hear).toHaveBeenLastCalledWith('angry-dog');
   // Someone who watches also sees when the player in front of them is away.
   const { seat: _, ...watched } = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
   say({ type: 'room', players: [cleo!, others[1]!, { ...others[0]!, connected: false }], watchers: ['Dan'], host: 1, variant: 'r', setting: 'river' }, watched);
