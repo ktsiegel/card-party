@@ -75,8 +75,8 @@ export interface Snowballs {
   stop(): void;
 }
 
-/** Call it after `makeSeats`. `heard` runs when one leaves the hand, and when it hits. */
-export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'throwAt' | 'snowball' | 'onFace'>, heard: (sound: 'throw' | 'hit') => void): Snowballs {
+/** Call it after `makeSeats`. `heard` runs when one leaves the hand, when it hits, and when it is shaken off. */
+export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'throwAt' | 'snowball' | 'onFace'>, heard: (sound: 'throw' | 'hit' | 'shake') => void): Snowballs {
   // White, blue in its own shadow, with an edge that catches the evening light.
   const material = new MeshBasicNodeMaterial();
   const up = normalWorldGeometry.y.mul(0.5).add(0.5);
@@ -144,7 +144,10 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
         seats.play(each.to, 'hit');
         heard('hit');
       }
-    } else each.hit += delta;
+    } else {
+      if (each.hit < SHAKES && each.hit + delta >= SHAKES) heard('shake');
+      each.hit += delta;
+    }
     const { hit } = each;
     ballOf.visible = hit === undefined;
     ballOf.position.copy(each.at);

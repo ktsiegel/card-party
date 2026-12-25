@@ -63,6 +63,7 @@ test('it stays in the hand until it is thrown, flies in an arc, and hits the fac
   expect([ball.visible, splat.visible]).toEqual([false, true]);
   expect(splat.position.distanceTo(FACE)).toBe(0);
   expect(run(4)).toBe(false);
+  expect(heard.mock.calls).toEqual([['throw'], ['hit'], ['shake']]);
   expect(effects.children.some(({ visible }) => visible)).toBe(false);
 });
 

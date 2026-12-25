@@ -8,14 +8,14 @@ import type { Avatar, AvatarAction } from './messages';
  * card, as it burns shorter. `danger-discard` is for a card that was still needed and had no copy left. A game that ends
  * without the highest score has `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for
  * someone who may have forgotten that it's their turn. `blind` is an "ooh" for playing a card that no clue touched. The
- * three with `snowball-` are for one that an animal makes, throws and hits another with. The rest are the animals' actions,
- * and last as long. Each animal is angry in its own voice.
+ * four with `snowball-` are for one that an animal makes, throws and hits another with, who shakes it off. The rest are
+ * the animals' actions, and last as long. Each animal is angry in its own voice.
  */
 export const EFFECTS = [
   'deal', 'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding', 'blind',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
-  'snowball-scoop', 'snowball-throw', 'snowball-hit',
+  'snowball-scoop', 'snowball-throw', 'snowball-hit', 'snowball-shake',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
