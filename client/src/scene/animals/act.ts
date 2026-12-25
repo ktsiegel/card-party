@@ -414,7 +414,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
       // Arms too short to dance leave it all to the hips.
       const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1);
-      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2 + now('rump') * 0.05, -0.12 * now('rump'));
+      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.23 + now('rump') * 0.05, -0.12 * now('rump'));
       hips.rotation.set(now('lean') * 0.4 + now('rump') * 0.45, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
       chest.position.x = -swing * 0.3;
