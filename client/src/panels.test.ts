@@ -192,27 +192,27 @@ test('the panels are right after every move, and after a reconnect', () => {
   const all = lines();
   expect(all).toMatchInlineSnapshot(`
     [
-      "1 Ana played Red 1",
-      "2 You played Blue 1",
-      "3 <b>Cleo</b> played Rainbow 1",
-      "4 Ana played Blue 2",
+      "1 Ana played Red 1 (blind)",
+      "2 You played Blue 1 (blind)",
+      "3 <b>Cleo</b> played Rainbow 1 (blind)",
+      "4 Ana played Blue 2 (blind)",
       "5 You told Ana 4 ×1",
-      "6 <b>Cleo</b> played Red 2",
-      "7 Ana played Rainbow 2",
-      "8 You played Red 3",
+      "6 <b>Cleo</b> played Red 2 (blind)",
+      "7 Ana played Rainbow 2 (blind)",
+      "8 You played Red 3 (blind)",
       "9 <b>Cleo</b> told Ana Blue ×1",
-      "10 Ana played Yellow 1",
-      "11 You played Rainbow 3",
-      "12 <b>Cleo</b> played Yellow 2",
+      "10 Ana played Yellow 1 (blind)",
+      "11 You played Rainbow 3 (blind)",
+      "12 <b>Cleo</b> played Yellow 2 (blind)",
       "13 Ana played Rainbow 4",
-      "14 You played Rainbow 5",
-      "15 <b>Cleo</b> played Yellow 3",
+      "14 You played Rainbow 5 (blind)",
+      "15 <b>Cleo</b> played Yellow 3 (blind)",
       "16 Ana told you Green ×1",
-      "17 You played Yellow 4",
-      "18 <b>Cleo</b> played Green 1",
-      "19 Ana played Green 2",
+      "17 You played Yellow 4 (blind)",
+      "18 <b>Cleo</b> played Green 1 (blind)",
+      "19 Ana played Green 2 (blind)",
       "20 You told Ana Yellow ×1",
-      "21 <b>Cleo</b> played Green 3",
+      "21 <b>Cleo</b> played Green 3 (blind)",
       "22 Ana played Yellow 5",
       "23 You told Ana Green ×3",
       "24 <b>Cleo</b> discarded Rainbow 2",
@@ -222,8 +222,8 @@ test('the panels are right after every move, and after a reconnect', () => {
       "28 Ana played Green 5",
       "29 You discarded Green 2",
       "30 <b>Cleo</b> told Ana Green ×2",
-      "31 Ana played Blue 3",
-      "32 You played Blue 4",
+      "31 Ana played Blue 3 (blind)",
+      "32 You played Blue 4 (blind)",
       "33 <b>Cleo</b> told you 2 ×1",
       "34 Ana failed to play Green 1",
       "35 You told Ana 3 ×2",
@@ -231,12 +231,12 @@ test('the panels are right after every move, and after a reconnect', () => {
       "37 Ana told you Blue ×3",
       "38 You discarded Red 2",
       "39 <b>Cleo</b> told you Red ×3",
-      "40 Ana played Blue 5",
+      "40 Ana played Blue 5 (blind)",
       "41 You discarded Blue 1",
       "42 <b>Cleo</b> told you 1 ×3",
-      "43 Ana played Red 4",
+      "43 Ana played Red 4 (blind)",
       "44 You discarded Red 1",
-      "45 <b>Cleo</b> played Red 5",
+      "45 <b>Cleo</b> played Red 5 (blind)",
     ]
   `);
 
@@ -406,7 +406,7 @@ test('says only what the server said', () => {
   const orders = [order(5), order(6)];
   say(start(moves.slice(0, 1), { variant: variant({ throwItInAHole: true }) }));
   say({ type: 'gameEvents', events: [{ type: 'play', playerIndex: 1, order: order(5) }] });
-  expect(lines()).toEqual(['1 You played ?']);
+  expect(lines()).toEqual(['1 You played ? (blind)']); // Everyone sees that no clue touched it.
 
   say(start(moves.slice(0, 1), { variant: variant({ duck: true }) }));
   say({ type: 'gameEvents', events: [{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders }] });

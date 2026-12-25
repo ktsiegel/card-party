@@ -203,6 +203,9 @@ function showCluesLeft(panel: HTMLElement, { state, variant }: Game): void {
   panel.replaceChildren(element('b', `${left}`), ` ${noun} left`, element('div', ...lanterns));
 }
 
+/** Whether someone played a card that no clue had touched. Everyone sees which cards are touched, so this gives nothing away, not even with hidden clues. */
+export const isBlindPlay = (entry: LogEntry): boolean => entry.type === 'play' && !entry.touched;
+
 /** A button, as the clue history points at the cards of a turn. Undefined for log entries that aren't one, such as the end of the game. */
 function turnRow(entry: LogEntry, index: number, game: Game): HTMLElement | undefined {
   if (entry.type !== 'clue' && entry.type !== 'play' && entry.type !== 'discard') {
@@ -231,7 +234,7 @@ function turnRow(entry: LogEntry, index: number, game: Game): HTMLElement | unde
   const card = game.shown[action.order];
   // In "Throw It in a Hole", you aren't told which card you played.
   const icons = card ? [suitIcon(card.suitIndex, game), element('b', getRankName(card.rank))] : [element('b', '?')];
-  return row([did], ...icons);
+  return row([did], ...icons, ...(isBlindPlay(entry) ? [element('em', '(blind)')] : []));
 }
 
 /** Their name, or `you` if it's your seat. `bdi` keeps a right-to-left name from reordering the rest of the line. */
