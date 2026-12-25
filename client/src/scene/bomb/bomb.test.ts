@@ -1,11 +1,15 @@
 import { BoxGeometry, BufferAttribute, CylinderGeometry, Group, InstancedBufferGeometry, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, PointLight, SkinnedMesh, Vector3 } from 'three/webgpu';
-import { expect, test, vi } from 'vitest';
+import { beforeEach, expect, test, vi } from 'vitest';
 import { LEVELS } from '../quality';
 import type { Frame, Setting } from '../setting';
 import { flash } from '../shared';
 import { makeBomb, STRIKES } from './bomb';
 
 const SPOT = { x: 3.3, z: 1.6, size: 0.36 };
+
+beforeEach(() => {
+  vi.stubGlobal('document', { createElement: () => ({ getContext: () => ({ fillText() {} }) }) });
+});
 
 function setUp(still = false) {
   const wood = new MeshStandardNodeMaterial();
@@ -66,7 +70,13 @@ function setUp(still = false) {
     const veil = bomb.group.children.find(({ renderOrder }) => renderOrder === 100)!;
     return veil.visible ? (veil.userData.dark as { value: number }).value : 0;
   };
-  return { setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
+  /** The number painted on the bomb, or 4 for the question mark. */
+  const lives = (): number => {
+    let found: number | undefined;
+    bomb.group.traverse(({ userData }) => (found ??= (userData.lives as { value: number } | undefined)?.value));
+    return found!;
+  };
+  return { lives, setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
 test('the pieces are made only after the first picture, and again after the table changes', () => {
@@ -100,6 +110,35 @@ test('each wrong card burns the fuse clearly shorter, and the third puts it out'
   expect(last).toBe(0);
   bomb.strike();
   expect(bomb.strikes).toBe(STRIKES);
+});
+
+test('the bomb says how many lives are left', () => {
+  const { bomb, run, lives } = setUp();
+  const seen = [];
+  for (let strikes = 0; strikes <= STRIKES; strikes++) {
+    if (strikes) bomb.strike();
+    run(0.1);
+    seen.push(lives());
+    run(1.2);
+  }
+  expect(seen).toEqual([3, 2, 1, 0]);
+  bomb.show(1);
+  run(0.1);
+  expect(lives()).toBe(2);
+});
+
+test('the bomb gives no number while wrong cards are secret, until they are told', () => {
+  const { bomb, run, lives } = setUp();
+  bomb.secret = true;
+  run(0.1);
+  expect(lives()).toBe(4);
+  bomb.strike();
+  run(0.1);
+  expect(lives()).toBe(2);
+  bomb.show(0);
+  bomb.secret = false;
+  run(0.1);
+  expect(lives()).toBe(3);
 });
 
 test('a second wrong card carries on from where the fuse is, and ends in the same place', () => {
