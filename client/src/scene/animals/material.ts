@@ -8,7 +8,7 @@ import { flash, type Float, type Vec2, type Vec3 } from '../shared';
  * lights, so that it can stop at the animals' bodies, never bleach an arm close to a lantern, and wrap softly.
  * Its `lightsNode` has to leave out the lights marked by `standIn`, or they would light it twice.
  */
-function makeFelt(): MeshStandardNodeMaterial {
+export function makeFelt(): MeshStandardNodeMaterial {
   const material = new MeshStandardNodeMaterial();
   const finish: Vec2 = attribute('finish', 'vec2');
   const base: Vec3 = attribute('color', 'vec3');
