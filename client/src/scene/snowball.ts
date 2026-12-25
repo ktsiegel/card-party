@@ -13,9 +13,11 @@ const RADIUS = 0.17;
 /** How fast one flies, how long it takes at least, and how high it rises for each unit of the way. */
 const [SPEED, SHORTEST, ARC] = [13, 0.34, 0.11];
 /** Crumbs that one bursts into, and seconds that they fly. */
-const [CRUMBS, FLY] = [34, 0.95];
+const [CRUMBS, FLY] = [52, 0.95];
 /** Seconds from the hit until the animal shakes its head, and until the last snow is off its face. */
-const [SHAKES, CLEAN] = [0.85, 1.7];
+const [SHAKES, CLEAN] = [0.75, 1.4];
+/** The head flings the snow off in as many bursts, one for each turn to a side. */
+const BURSTS = 6;
 /** Seconds until everything has fallen. */
 const OVER = CLEAN + FLY;
 /** So small that none of it shows, but it is still drawn. */
@@ -62,6 +64,8 @@ interface Throw {
   takes: number;
   at: Vector3;
   size: number;
+  /** Where the face was at the hit, and at each burst, as what flies off it doesn't turn with it any more. */
+  left: { at: Vector3; turn: Quaternion }[];
 }
 
 export interface Snowballs {
@@ -94,12 +98,17 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   effects.add(...all);
 
   const random = seededRandom(77);
-  /** Which way each crumb flies: out of the face with z, and how big it is. The first ones fly at once, the rest when the head shakes. */
+  /** Which way each crumb flies: out of the face with z, and how big it is. The first ones fly at once, and the rest in bursts when the head shakes. */
   const ways = Array.from({ length: CRUMBS }, (_, i) => {
     const round = random() * Math.PI * 2;
     const out = 0.5 + random() * 1.6;
-    const late = i >= CRUMBS * 0.68;
-    return { way: new Vector3(Math.cos(round) * out * (late ? 1.5 : 1), Math.sin(round) * out * 0.8 + 1.3, 0.3 + random() * 1.5), size: 0.025 + random() ** 2 * 0.06, late, spin: random() * 6 };
+    const burst = i < CRUMBS * 0.45 ? 0 : 1 + (i % BURSTS);
+    if (burst) {
+      // Out to the side that the head turns to.
+      const way = new Vector3((burst % 2 ? 1 : -1) * (1.6 + random() * 2), 0.5 + random() * 1.5, 0.5 + random() * 1.1);
+      return { way, size: 0.035 + random() ** 2 * 0.07, burst, spin: random() * 6 };
+    }
+    return { way: new Vector3(Math.cos(round) * out, Math.sin(round) * out * 0.8 + 1.3, 0.3 + random() * 1.5), size: 0.025 + random() ** 2 * 0.06, burst, spin: random() * 6 };
   });
 
   /** By who threw it. */
@@ -144,7 +153,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     if (hit === undefined) return true;
 
     // Spreads out as it lands, and is shaken off.
-    const stuck = MathUtils.smoothstep(hit, -0.02, 0.07) * (1 - MathUtils.smoothstep(hit, SHAKES + 0.1, CLEAN));
+    const stuck = MathUtils.smoothstep(hit, -0.02, 0.07) * (1 - MathUtils.smoothstep(hit, SHAKES + 0.05, CLEAN));
     splatOf.position.copy(face.position);
     splatOf.quaternion.copy(face.quaternion);
     splatOf.scale.copy(face.scale).multiplyScalar(Math.max(TINY, stuck));
@@ -152,10 +161,11 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     puff.scale.setScalar(face.scale.y * (0.5 + 1.7 * Math.sqrt(Math.min(1, hit / 0.5))));
     puff.thick.value = still ? 0 : 0.7 * (1 - MathUtils.smoothstep(hit, 0, 0.45));
     if (!still) {
-      ways.forEach(({ way, size: wide, late, spin }, i) => {
-        const age = hit - (late ? SHAKES + 0.1 + (i % 5) * 0.09 : 0);
+      ways.forEach(({ way, size: wide, burst, spin }, i) => {
+        const age = hit - (burst && SHAKES + 0.04 + ((burst - 1) * (CLEAN - SHAKES - 0.1)) / BURSTS);
         if (age <= 0 || age > FLY) return;
-        place.copy(way).multiplyScalar(face.scale.y * age * (1 - 0.3 * age)).applyQuaternion(face.quaternion).add(face.position);
+        const { at, turn: facing } = (each.left[burst] ??= { at: face.position.clone(), turn: face.quaternion.clone() });
+        place.copy(way).multiplyScalar(face.scale.y * age * (1 - 0.3 * age)).applyQuaternion(facing).add(at);
         place.y = Math.max(0.03, place.y - 3.6 * age * age);
         size.setScalar(face.scale.y * wide * (1 - MathUtils.smoothstep(age, FLY * 0.7, FLY)));
         crumbs.setMatrixAt(seat * CRUMBS + i, matrix.compose(place, turn.setFromAxisAngle(size.clone().normalize(), spin + age * 5), size));
@@ -188,7 +198,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   return {
     throwAt(seat, to) {
       seats.throwAt(seat, to);
-      throws.set(seat, { to, from: undefined, flown: 0, hit: undefined, takes: 0, at: new Vector3(), size: TINY });
+      throws.set(seat, { to, from: undefined, flown: 0, hit: undefined, takes: 0, at: new Vector3(), size: TINY, left: [] });
     },
     stop: () => throws.clear(),
   };

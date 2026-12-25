@@ -219,13 +219,14 @@ export const MOVES: Record<Act, Action> = {
   },
   hit: {
     still: 1,
-    end: 2.5,
+    end: 2.3,
     poses: [
       [0, { hands: 'out', squash: 0.16, nod: -0.4, lean: -0.2, back: 0.15, shut: 1, flat: 1, speed: 26 }],
       // Stands there with snow all over its face.
       [0.3, { hands: 'out', squash: 0.03, nod: 0.05, shut: 1, flat: 1, speed: 14 }],
-      [0.85, { hands: 'low', nod: 0.14, shut: 1, flat: 1, speed: 20, shake: [['turn', 0.5, 3.4], ['tilt', 0.18, 3.4], ['twist', 0.12, 3.4]] }],
-      [1.7, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
+      // As a wet dog does, fast enough to fling it off.
+      [0.75, { hands: 'low', nod: 0.16, squash: 0.05, shut: 1, flat: 1, speed: 38, shake: [['turn', 0.85, 5.4], ['tilt', 0.26, 5.4], ['twist', 0.2, 5.4]] }],
+      [1.5, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
     ],
   },
 };
