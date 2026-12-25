@@ -308,7 +308,7 @@ export function makeCrowd(): Crowd {
           if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
           // Room for the table, for whoever plays and for the cards in the picture.
           const beside = Math.abs(x) - table.x;
-          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -table.z - 2.7) continue;
+          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -table.z - 3.7) continue;
           if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < PERSONAL)) continue;
           // Half of them face the DJ, and the others each other, or us.
           const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;

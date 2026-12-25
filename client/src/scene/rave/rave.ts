@@ -1,7 +1,7 @@
 import { Group, HemisphereLight, SpotLight } from 'three/webgpu';
 import { BODIES, LAMPS, standIn } from '../animal-light';
 import type { Arrangement, MakeSetting } from '../setting';
-import { keepTime, power } from './beat';
+import { beat, cheer, keepTime, power } from './beat';
 import { makeCrowd } from './crowd';
 import { makeHall } from './hall';
 import { makeLights, palette } from './lights';
@@ -57,6 +57,7 @@ export const makeRave: MakeSetting = () => {
       table.arrange(arranged);
       seen = '';
     },
+    groove: () => ({ beats: beat.value, cheer: cheer.value }),
     celebrate: lights.celebrate,
     listen: (ask) => (position = ask),
     update({ delta, still }, shadows) {

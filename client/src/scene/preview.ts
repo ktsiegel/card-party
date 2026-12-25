@@ -215,5 +215,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, rain, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, next });
 }
