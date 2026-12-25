@@ -35,9 +35,10 @@ function setUp() {
   let [update, step] = [() => {}, () => {}];
   const connection = { view: () => view, subscribe: (listener: () => void) => (update = listener) };
   const scene = { camera: new PerspectiveCamera(), onFrame: (next: () => void) => (step = next) };
-  const { show, write } = showCardNotes(connection as never, scene as never, { find: (order) => cards.get(order) }, notes, part() as never, popover as never, dialog as never);
+  const { show } = showCardNotes(connection as never, scene as never, { find: (order) => cards.get(order) }, notes, part() as never, popover as never, dialog as never);
   return {
-    text, button, title, field, form, cancel, popover, dialog, cards, written, show, write,
+    text, button, title, field, form, cancel, popover, dialog, cards, written, show,
+    write: (order: number) => (show(order, true), button.fire('click')),
     step: () => step(),
     restart: () => ((view = newGame()), update()),
   };
@@ -71,16 +72,16 @@ test('a note shows above its card, and a picked card has a button to write one',
 });
 
 test('the pop-up saves with its button or Enter, and not with Cancel', () => {
-  const { title, field, form, cancel, dialog, written, write, show, button, text } = setUp();
-  expect([write(9), dialog.showModal.mock.calls.length]).toEqual([false, 0]);
-  expect(write(3)).toBe(true);
+  const { title, field, form, cancel, dialog, written, write, button, text } = setUp();
+  write(9); // Not in a hand.
+  expect(dialog.showModal).not.toHaveBeenCalled();
+  write(3);
   expect(title.textContent).toBe('Ana’s card 1: Red 3');
   field.value = ' she knows ';
   form.fire('submit');
   expect(written.get(3)).toBe('she knows');
 
-  show(1, true);
-  button.fire('click');
+  write(1);
   expect([title.textContent, field.value]).toEqual(['Your card 1', '']);
   field.value = 'not 5';
   field.fire('keydown', { key: 'Enter', shiftKey: true });

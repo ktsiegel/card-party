@@ -57,14 +57,17 @@
       <div id="history">
         <details id="clues" open hidden>
           <summary>Clues</summary>
-          <div role="group" aria-label="Clues for one card">
-            <button type="button" aria-label="Previous card">‹</button>
-            <select aria-label="Card">
-              <option value="">All cards</option>
+          <div role="group" aria-label="Clues for one card or player">
+            <button type="button" aria-label="Previous">‹</button>
+            <select aria-label="Card or player">
+              <option value="">All clues</option>
             </select>
-            <button type="button" aria-label="Next card">›</button>
+            <button type="button" aria-label="Next">›</button>
           </div>
-          <p role="status"></p>
+          <div class="filter">
+            <p role="status"></p>
+            <button class="clear" type="button" hidden>Clear filter</button>
+          </div>
           <ol></ol>
         </details>
         <details id="turns" hidden>

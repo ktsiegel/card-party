@@ -3,8 +3,8 @@ import { UNREFLECTED } from './shared';
 
 export interface Label {
   sprite: Sprite;
-  /** `lit` makes the letters gold, with a glow round them. */
-  write(text: string, lit?: boolean): void;
+  /** `lit` makes the letters gold, with a glow round them, and `picked` makes them blue. With both, they have a ring of each. */
+  write(text: string, lit?: boolean, picked?: boolean): void;
   /** How wide the text is, with its edge, as a multiple of the height of its capitals. */
   readonly wide: number;
   /** The height of capitals and digits: in the scene's units, or as a share of the distance if the label keeps its size. */
@@ -14,6 +14,8 @@ export interface Label {
 
 const FONT = 100;
 const CAPITALS = 0.72;
+const GOLD = { letters: '#ffd52e', glow: '#ffc21a' };
+const BLUE = { letters: '#7cc4ff', glow: '#2f8dff' };
 
 /**
  * Light lettering with a dark edge, that faces the camera and is never hidden. It has room for `letters` of them, and
@@ -33,24 +35,34 @@ export function makeLabel(letters: number, keepsSize = false): Label {
   let wide = 0;
   return {
     sprite,
-    write(text, lit = false) {
-      if (`${lit} ${text}` === written) return;
-      written = `${lit} ${text}`;
+    write(text, lit = false, picked = false) {
+      const now = `${lit} ${picked} ${text}`;
+      if (now === written) return;
+      written = now;
       const at = [width / 2, height * 0.53, width - FONT / 2] as const;
       context.clearRect(0, 0, width, height);
       context.font = `800 ${FONT}px system-ui, sans-serif`;
       context.textAlign = 'center';
       context.textBaseline = 'middle';
       context.lineJoin = 'round';
+      // The outer ring first. They end where the picture does.
+      if (lit && picked) {
+        for (const [color, wide] of [[BLUE.glow, 0.5], ['#0a0d1c', 0.36], [GOLD.glow, 0.32]] as const) {
+          context.strokeStyle = color;
+          context.lineWidth = FONT * wide;
+          context.strokeText(text, ...at);
+        }
+      }
+      const glowing = lit !== picked;
       context.lineWidth = FONT * 0.17;
-      context.shadowBlur = lit ? FONT * 0.24 : 0;
-      context.shadowColor = '#ffc21a';
+      context.shadowBlur = glowing ? FONT * 0.24 : 0;
+      context.shadowColor = (lit ? GOLD : BLUE).glow;
       context.strokeStyle = '#0a0d1c';
       // One glow over another, or it would be too faint to see over the lake.
-      for (let i = 0; i < (lit ? 4 : 1); i++) context.strokeText(text, ...at);
+      for (let i = 0; i < (glowing ? 4 : 1); i++) context.strokeText(text, ...at);
       wide = (Math.min(context.measureText(text).width, at[2]) + context.lineWidth) / (FONT * CAPITALS);
       context.shadowBlur = 0;
-      context.fillStyle = lit ? '#ffd52e' : '#fff3dc';
+      context.fillStyle = lit ? GOLD.letters : picked ? BLUE.letters : '#fff3dc';
       context.fillText(text, ...at);
       map.needsUpdate = true;
     },

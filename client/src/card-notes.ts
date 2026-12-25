@@ -20,8 +20,6 @@ export interface CardNotes {
    * keyboard, also gets a button to write one. Only cards in hands have notes.
    */
   show(order: number | undefined, picked: boolean): void;
-  /** Opens the pop-up. Returns false for a card that isn't in a hand. */
-  write(order: number): boolean;
 }
 
 export function showCardNotes(
@@ -69,14 +67,13 @@ export function showCardNotes(
     popover.style.setProperty('--tip', `${middle - left}px`);
   }
 
-  function write(order: number): boolean {
-    if (!game || !hands.find(order)) return false;
+  function write(order: number): void {
+    if (!game || !hands.find(order)) return;
     writing = order;
     title.textContent = cardNames(game).get(order) ?? '';
     field.value = notes.of(order);
     dialog.showModal();
     field.focus();
-    return true;
   }
 
   // The card stays picked, and typing does nothing to the table.
@@ -110,6 +107,5 @@ export function showCardNotes(
       [shown, picked] = [order, nowPicked];
       draw();
     },
-    write,
   };
 }
