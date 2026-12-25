@@ -18,6 +18,10 @@ const NATURAL = 1.2;
 const SHOULDERS = 0.32;
 /** How far a hand sinks into fur that it touches. */
 const SUNK = 0.012;
+/** How fast it turns round, in turns a second, and spins when it goes round more than once, and how quickly it gets there. */
+const TURN = 1.4;
+const SPIN = 2.1;
+const TURNING_UP = 12;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
 
@@ -59,6 +63,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const arms = rig.arms.map((arm) => ({ ...arm, spot: 'chin' as Spot, press: 0, spread: 0, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * arm.side) }));
   const loose = rig.ends.map((end) => ({ ...end, aim: new Vector3(), at: new Vector3(NaN), speed: new Vector3() }));
 
+  /** Where the feet are from side to side. */
+  const stance = feet.map(({ position }) => position.x);
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(head.position).add(new Vector3(...HEART));
@@ -116,6 +122,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
+    // Upper arms out, and the rest square to them.
+    bentUp: () => new Vector3(shoulder.x + upper.length(), shoulder.y + lower.length(), 0.2),
+    bentDown: () => new Vector3(shoulder.x + upper.length(), shoulder.y - lower.length(), 0.2),
+    ahead: () => new Vector3(shoulder.x + 0.05, shoulder.y + 0.1, belly + 0.4),
+    // On the thighs, which stay where they are while the chest bends over them.
+    knees: () => new Vector3(Math.abs(stance[0]!) * 1.5, 0.54, 0.16).sub(chest.position).applyQuaternion(chest.quaternion.clone().invert()),
+    // To the other shoulder, one arm above the other.
+    across: (side) => new Vector3(-0.16, shoulder.y + 0.05 * side, belly + 0.12),
     // Both hands swing to one side together, while the hips go to the other: out from its own side, almost straight, or across the body.
     // The one behind stops at its own hip, as no shoulder gets it any further, and the hips slide in front of it instead.
     floss: (side) => {
@@ -199,6 +213,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** The size of the club, which pops in and out. */
   let clubSize = 0;
   let clock = 0;
+  /** How far it has turned round, in whole turns, and how fast. */
+  let turned = 0;
+  let turning = 0;
   /** How far it has got into the music, from 0 to 1. */
   let grooving = 0;
   /** Everyone sways the other way from the last, and has their own idea of how much of what. */
@@ -238,6 +255,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         goal[SLOTS.turn]! -= turn;
         continue;
       } else if (still) continue;
+      if (channel === 'rump') {
+        // Up at once, held for a moment, and down more loosely.
+        const beat = (since * rate) % 1;
+        goal[SLOTS.rump]! += reach * (smoothstep(beat, 0, 0.12) - 1.3 * smoothstep(beat, 0.4, 0.85) + 0.3 * smoothstep(beat, 0.85, 1));
+        continue;
+      }
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
     flossing += (+(pose.hands === 'floss' && !still) - flossing) * (1 - Math.exp(-delta * 14));
@@ -256,12 +279,17 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       target.toArray(goal, handSlot(i));
     });
     const pace = still ? 4.4 : (pose.speed ?? 13) * manner.pace;
-    const drag = still ? 2 : damping;
+    const drag = still || pose.stiff ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
       speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
       at[i]! += speed[i]! * delta;
     }
-    elapsed += delta * tempo;
+    // Turns evenly, and slows down just in time. Once an action is over, the nearest way back is the right one.
+    const left = (still || !action || elapsed >= action.end ? Math.round(turned) : (pose.rounds ?? 0)) - turned;
+    const fastest = Math.sign(left) * Math.min((pose.rounds ?? 0) > 1 ? SPIN : TURN, Math.sqrt(1.6 * TURNING_UP * Math.abs(left)));
+    turning += MathUtils.clamp(fastest - turning, -TURNING_UP * delta, TURNING_UP * delta);
+    turned += turning * delta;
+    elapsed += delta * (action?.onBeat ? 1 : tempo);
     rested = goal.some((each, i) => Math.abs(each - at[i]!) + Math.abs(speed[i]!) > 0.001) ? 0 : rested + delta;
     // Hops start from the ground, and one that is interrupted still lands.
     hops = now('jump') > 0.03 ? hops + delta * 2.6 * tempo : 0;
@@ -272,7 +300,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
     const golfing = action === moves.golf && elapsed < action.end;
     // A swing that cuts off another first gets back to its start, or its club would sweep through whatever is near.
-    const ready = still || elapsed > 0.9 || Math.abs(now('swing')) < 0.3;
+    const ready = (still || elapsed > 0.9 || Math.abs(now('swing')) < 0.3) && Math.abs(turned) < 0.03;
     const shown = golfing && pose.grip === 1 && now('grip') > 0.9 && ready;
     clubSize += MathUtils.clamp(+shown - clubSize, -delta / 0.05, delta / 0.05);
   }
@@ -377,6 +405,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     action = long ? longer(moves[id]) : moves[id];
     sobbing = id === 'sob';
     elapsed = 0;
+    // A turn that is cut off goes on to face the table, or back to it.
+    turned -= Math.round(turned + turning * 0.1);
     rested = 0;
   }
 
@@ -450,9 +480,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
       root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
       root.position.z = -now('back');
-      root.rotation.z = roll;
-      // To the side that its target is on.
-      root.rotation.y = now('aim') * aim + now('aside') * (Math.sign(aim) || 1);
+      // Turned round in a dance, or to the side that its target is on.
+      root.rotation.set(0, turned * Math.PI * 2 + now('aim') * aim + now('aside') * (Math.sign(aim) || 1), roll);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.
@@ -461,14 +490,18 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
         foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
         foot.rotation.x = height * 0.5 + step * 3 - toes;
+        const dip = now('dip');
+        foot.position.x = stance[i]! * (1 + 0.4 * dip);
+        foot.rotation.y = Math.sign(stance[i]!) * 0.45 * dip;
       });
       chest.rotation.set(now('lean') + 0.06 * drop, now('twist') - now('turn') * 0.2 + 0.3 * twisting * roll4, 0);
       // Arms too short to dance leave it all to the hips.
       const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1) + 0.15 * swaying * sway;
-      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2, 0);
-      hips.rotation.set(now('lean') * 0.4, chest.rotation.y * 0.4, swing * 1.5);
+      const [rump, dip] = [now('rump'), now('dip')];
+      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.23 + 0.03 * dip + 0.09 * rump, -0.14 * dip - 0.06 * rump);
+      hips.rotation.set(now('lean') * 0.4 + 0.5 * rump, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
-      chest.position.x = -swing * 0.3;
+      chest.position.set(-swing * 0.3, HEART[1] - GROUND[1] + 0.03 * dip, -0.05 * dip);
       chest.rotation.z = -swing * 0.9;
       const jiggle = 1 + (wobbled - total) * (manner.jiggle ?? 0) * 0.5;
       hips.scale.set(jiggle, 1, jiggle);

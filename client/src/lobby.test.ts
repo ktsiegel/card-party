@@ -95,6 +95,7 @@ beforeEach(() => {
   address.hash = '';
   vi.stubGlobal('localStorage', { getItem: () => token, setItem() {}, removeItem() {} });
   vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('addEventListener', () => {}); // For a press beside the list of dances.
   vi.stubGlobal('location', address);
   vi.stubGlobal('navigator', {}); // Has no clipboard, as on a page without https.
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: () => new FakeElement() });
