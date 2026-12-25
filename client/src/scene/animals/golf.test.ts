@@ -55,12 +55,8 @@ function gaps(at: Vector3, { table, card, players, hands }: Layout, seat: number
   };
 }
 
-test.each(avatarSchema.options)('the golf club of the %s touches nothing, and its feet stay on the dock, in any seat', (avatar) => {
-  const { top, feet, points: moving } = swing(avatar, false);
-  const cut = [60, 80, 95, 130].flatMap((again) => swing(avatar, false, again).points);
-  const points = [...moving, ...swing(avatar, true).points, ...cut];
-  expect(moving.length).toBeGreaterThan(1000);
-  expect(points.length).toBeGreaterThan(moving.length * 5);
+/** The least gaps round some points of an animal, in any seat at any table, and how far its feet stay from the dock's edge. */
+function around(top: number, points: Vector3[], feet: Vector3[]): { least: Record<string, number>; dock: number } {
   const least: Record<string, number> = {};
   let dock = Infinity;
   for (const layout of LAYOUTS) {
@@ -79,6 +75,16 @@ test.each(avatarSchema.options)('the golf club of the %s touches nothing, and it
       }
     });
   }
+  return { least, dock };
+}
+
+test.each(avatarSchema.options)('the golf club of the %s touches nothing, and its feet stay on the dock, in any seat', (avatar) => {
+  const { top, feet, points: moving } = swing(avatar, false);
+  const cut = [60, 80, 95, 130].flatMap((again) => swing(avatar, false, again).points);
+  const points = [...moving, ...swing(avatar, true).points, ...cut];
+  expect(moving.length).toBeGreaterThan(1000);
+  expect(points.length).toBeGreaterThan(moving.length * 5);
+  const { least, dock } = around(top, points, feet);
   // Half the thickness of the club's head, and a little more round the table and the cards.
   expect(least.table).toBeGreaterThan(0.15);
   expect(least.raft).toBeGreaterThan(0.1);
@@ -111,14 +117,29 @@ test.each(avatarSchema.options)('the %s stays on the dock and out of the table w
       points.push(...chosen.map((point) => animal.body.getVertexPosition(point, new Vector3())));
     }
   }
-  for (const layout of LAYOUTS) {
-    layout.players.forEach(({ x, z, turn, size, below = Infinity, mirrored }, seat) => {
-      const scale = Math.min(size, below / (top * 1.09));
-      const place = (point: Vector3) => point.clone().multiply(new Vector3(mirrored ? -scale : scale, scale, scale)).applyAxisAngle(UP, turn).add(new Vector3(x, 0, z));
-      expect(Math.min(...feet.map(place).map((foot) => Math.min(foot.z - DECK.back, DECK.right - Math.abs(foot.x))))).toBeGreaterThan(0);
-      const table = points.map(place).map((point) => gaps(point, layout, seat).table!);
-      // The tip of a long tail may just brush its edge.
-      expect(Math.min(...table)).toBeGreaterThan(-0.1);
-    });
+  const { least, dock } = around(top, points, feet);
+  // The tip of a long tail may just brush its edge.
+  expect(least.table).toBeGreaterThan(-0.1);
+  expect(dock).toBeGreaterThan(0);
+});
+
+test.each(avatarSchema.options)('the paws of the %s touch nothing as it flosses, in any seat', (avatar) => {
+  const { body, play, update } = makeAnimal(ANIMALS[avatar](), 0);
+  body.updateMatrixWorld(true);
+  const top = new Box3().setFromObject(body).max.y;
+  const [paws, feet]: Vector3[][] = [[], []];
+  play('floss');
+  for (let frame = 1; frame < 190; frame++) {
+    update({ seconds: frame / 60, delta: 1 / 60, still: false });
+    body.updateMatrixWorld(true);
+    const at = (bone: number) => body.skeleton.bones[bone]!.getWorldPosition(new Vector3());
+    paws!.push(at(9), at(13));
+    feet!.push(at(4), at(5));
   }
+  const { least, dock } = around(top, paws!, feet!);
+  // The hippo's come nearest, and all of its paw is still outside the table.
+  expect(least.table).toBeGreaterThan(0.05);
+  expect(least.raft).toBeGreaterThan(0.15);
+  expect(least.cards).toBeGreaterThan(0.15);
+  expect(dock).toBeGreaterThan(0);
 });

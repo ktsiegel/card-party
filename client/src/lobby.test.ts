@@ -95,6 +95,7 @@ beforeEach(() => {
   address.hash = '';
   vi.stubGlobal('localStorage', { getItem: () => token, setItem() {}, removeItem() {} });
   vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('addEventListener', () => {}); // For a press beside the list of dances.
   vi.stubGlobal('location', address);
   vi.stubGlobal('navigator', {}); // Has no clipboard, as on a page without https.
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, createElement: () => new FakeElement() });
@@ -131,6 +132,16 @@ test('shows who is in, and changes as they come and go', () => {
   // Otherwise a screen reader would read out everyone each time.
   expect((part('#seats').children[0] as FakeElement).children[0]).toBe(first);
   expect(part('h1').focus).toHaveBeenCalledOnce();
+});
+
+test('everyone with a place has the moves for their animal', () => {
+  open(room(0, [ana, ben]));
+  const [nope] = part('#lobby-moves div').children as FakeElement[];
+  nope!.click();
+  expect(sent).toEqual([{ type: 'avatarAction', action: 'nope' }]);
+  expect(part('#lobby-moves').hidden).toBe(false);
+  say(room(undefined, [ana, ben], 0, ['Eve']));
+  expect(part('#lobby-moves').hidden).toBe(true);
 });
 
 test('only a free animal can be picked', () => {

@@ -70,8 +70,12 @@ export interface Seats {
   at(x: number, y: number, reach?: number): number | undefined;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
-  /** Makes a player's animal act, clockwise from you. */
-  play(seat: number, action: AvatarAction): void;
+  /** Makes a player's animal act, clockwise from you. `long` makes it last twice as long. */
+  play(seat: number, action: AvatarAction, long?: boolean): void;
+  /** Ends whatever they are all doing, for the next game. */
+  rest(): void;
+  /** Whether every animal is crying at this moment. */
+  allCry(): boolean;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
   solids(): Solid[];
 }
@@ -223,7 +227,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     if (!low && !upright) {
       const y = position.clone().sub(camera.position).dot(up) / depth / letters;
       const room = ((height / 2 - cornersEnd(height)) * edge * 2) / width - y - 0.5 - ARROW.gap - ARROW.bob;
-      if (fromMiddle < PANELS.wide / 2 || room > ARROW.large) size = ARROW.large;
+      // Those across the table are between the corners.
+      if (Math.abs(layout!.players[current!]!.turn) < 0.5 || room > ARROW.large) size = ARROW.large;
       else if (room > 1.2) size = room;
       else clear = !current;
     }
@@ -309,7 +314,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
-    play: (seat, action) => seated[seat]?.play(action),
+    play: (seat, action, long) => seated[seat]?.play(action, long),
+    rest: () => seated.forEach((animal) => animal.rest()),
+    allCry: () => seated.length > 0 && seated.every((animal) => animal.crying()),
     solids: () =>
       seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };

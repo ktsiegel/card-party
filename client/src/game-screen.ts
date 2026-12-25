@@ -18,6 +18,7 @@ import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
 import { showRules } from './rules-panel.ts';
+import { MOVES } from './scene/animals/moves.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
@@ -28,18 +29,20 @@ import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
+import { makeRain } from './scene/rain.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
+import { onViewingAngle } from './viewing-angle.ts';
 import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
-/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the tears after it. */
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the first tears after it. */
 const [FIREWORK, BLAST] = [4.5, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
@@ -121,6 +124,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
+  const rain = makeRain(scene);
   const rehearse = makeRehearsal(scene, table, seats);
 
   /** The game as it is now, at once. */
@@ -306,6 +310,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     });
     // In large windows the turns are beside the clues.
     sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
+    find('panels').classList.toggle('five', game.players.length === 5);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
@@ -338,6 +343,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lost = [];
         sad = false;
         sounds.hush();
+        seats.rest();
         winShow.stop();
         layTable();
         pinch.showWhole();
@@ -369,6 +375,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       seen.clear();
       blast = false;
       feeling = undefined;
+      rain.stop();
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
     }
     bomb.secret = !!game?.variant.throwItInAHole;
@@ -409,7 +416,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       blast = false;
       feeling = { action: 'sob', seconds: SHOCK };
     } else if (feeling && (feeling.seconds -= frame.delta) <= 0) {
-      act(feeling.action, ...game!.players.keys());
+      act(feeling.action, [...game!.players.keys()], feeling.action === 'sob');
       feeling = undefined;
     }
     scene.camera.position.add(bomb.shake);
@@ -427,11 +434,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with a sound that they share only once. */
-  function act(action: AvatarAction, ...places: number[]): void {
-    for (const place of places) seats.play(place, action);
+  /**
+   * Makes the animals in some places act, with a sound that they share only once. `long` makes it last twice as long, and the sound comes again.
+   * Once all of them cry, the sky does too, for as long.
+   */
+  function act(action: AvatarAction, places: number[], long = false): void {
+    for (const place of places) seats.play(place, action, long);
+    if (action === 'sob' && seats.allCry()) rain.pour(bomb.exploded, long);
     const animals = game ? animalsOf(game, connection.view().room) : [];
-    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) if (sound) sounds.play(sound);
+    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) {
+      if (!sound) continue;
+      sounds.play(sound);
+      if (long) sounds.play(sound, MOVES[action].end);
+    }
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
@@ -452,7 +467,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point);
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
-  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();
@@ -469,6 +484,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     asked = undefined;
     layTable();
   });
+  onViewingAngle(layTable);
   connection.subscribe(update);
   layTable();
   update();

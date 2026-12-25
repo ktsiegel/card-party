@@ -60,6 +60,13 @@ export interface Action {
   onBeat?: boolean;
 }
 
+/** The same action, twice as long. It stays that much longer in the pose at `still`, which is what it is about. */
+export const longer = ({ poses, still, end }: Action): Action => ({
+  still,
+  end: end * 2,
+  poses: poses.map(([seconds, pose], i) => [i > still ? seconds + end : seconds, pose]),
+});
+
 /** A step back from the table, for the club to swing in between. Any further, and some would step off the dock. */
 const ADDRESS: Pose = { hands: 'grip', grip: 1, back: 0.55, lean: 0.12, nod: 0.34 };
 const FOLLOW: Pose = { hands: 'grip', grip: 1, back: 0.55, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };
@@ -82,6 +89,8 @@ const MACHINE: Pose = { flat: 1, elbows: 1, squash: -0.04, speed: 30, stiff: tru
 const GROOVE: Pose = { joy: 0.6, speed: 24, shake: [['hips', 0.06, 1.67], ['squash', 0.03, 3.33]] };
 /** Its back to the table, and up high enough for what matters to show over the cards. */
 const SHOW_OFF: Pose = { hands: 'low', rounds: 0.5, back: 0.38, rise: 0.62, lean: 0.5, nod: -0.3, joy: 1, laugh: 1, speed: 26 };
+/** How far the hips go to each side in a floss. */
+export const FLOSS_HIPS = 0.17;
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -152,10 +161,12 @@ export const MOVES: Record<AvatarAction, Action> = {
   },
   floss: {
     still: 1,
-    end: 3.1,
+    end: 3.2,
     poses: [
-      [0, { hands: 'out', flat: 1, speed: 20 }],
-      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
+      // A step back from the table, which low hands would hit.
+      [0, { hands: 'out', back: 0.4, flat: 1, speed: 20 }],
+      [0.12, { hands: 'floss', back: 0.4, flat: 1, speed: 20, shake: [['hips', FLOSS_HIPS, 1.9], ['squash', 0.035, 3.8]] }],
+      [2.9, { hands: 'rest', back: 0.4, flat: 1 }],
     ],
   },
   angry: {
