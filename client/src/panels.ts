@@ -9,6 +9,8 @@ import { suitLook, suitOfColor } from './suits.ts';
 
 /** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
 const ROWS = [0.55, 0.75, 0.95];
+/** How large a card grows as it lands in the discards, and how long it takes to be back, in milliseconds. */
+const [GROWN, GROWING] = [1.7, 900];
 const SVG = 'http://www.w3.org/2000/svg';
 
 /** Keeps the panels showing the current game. They are hidden while there is none. */
@@ -29,6 +31,11 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     discards.hidden = turns.hidden = clues.hidden = !game;
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game);
+      // Not those that were there before this browser came to the game.
+      if (game.metadata === shown?.metadata) {
+        const before = shown.state.discardStacks.flat();
+        for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) growDiscard(discards, game, order);
+      }
     }
     if (game && game.state.log !== shown?.state.log) {
       list.replaceChildren(...game.state.log.flatMap((entry) => turnRow(entry, game) ?? []));
@@ -100,6 +107,20 @@ export function showDiscards(panel: HTMLElement, game: Game): void {
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
   panel.querySelector('div')!.replaceChildren(...groups);
   fitDiscards(panel, game);
+}
+
+/** A copy of a card grows and shrinks back over it. The card itself couldn't leave the panel, which scrolls. */
+function growDiscard(panel: HTMLElement, { shown, variant }: Game, order: number): void {
+  const face = Array.from(panel.querySelectorAll('canvas')).find((each) => each.dataset.order === `${order}`);
+  if (!face || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const { left, top, width } = face.getBoundingClientRect();
+  const copy = drawCard(variant, shown[order]!, Math.round(width * GROWN * Math.max(1, devicePixelRatio)));
+  copy.className = 'landing';
+  copy.ariaHidden = 'true';
+  Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
+  document.body.append(copy);
+  const small = { transform: 'none', easing: 'ease-in-out' };
+  copy.animate([small, { ...small, transform: `scale(${GROWN})`, offset: 0.35 }, small], GROWING).onfinish = () => copy.remove();
 }
 
 /** They look as big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */

@@ -1251,13 +1251,28 @@ body {
   height: auto;
   border-radius: 0.2rem;
 }
-#discards .newest {
-  outline: 2px solid #ffb45c;
-  box-shadow: 0 0 0.6rem 0.15rem #ff8a2c;
+/* The white line sets it apart from cards of any color. */
+#discards .newest,
+.landing {
+  position: relative;
+  box-shadow:
+    0 0 0 2px #fff,
+    0 0 0 5px #ff8800,
+    0 0 0.6rem 0.4rem rgb(255 106 0 / 0.85),
+    0 0 1.4rem 0.6rem rgb(255 77 0 / 0.6);
+}
+/* A card that lands there grows over the panels for a moment (panels.ts). */
+.landing {
+  position: fixed;
+  z-index: 2;
+  height: auto;
+  border-radius: 0.2rem;
+  pointer-events: none;
 }
 #discards .picked {
   position: relative;
   outline: 3px solid #fff;
+  box-shadow: none;
 }
 #discards .clued {
   position: relative;
@@ -1279,9 +1294,12 @@ body {
 #discards.many canvas {
   margin: calc(var(--above) * -1) 0 0 calc(var(--under) * -1);
 }
-/* All of the newest one's upper part shows. */
+/* All of the newest one's upper part shows, with its ring. It doesn't cover the numbers in the row below. */
+#discards.many .newest:not(.picked, .clued) {
+  position: static;
+}
 #discards.many .newest {
-  margin-right: var(--under);
+  margin-right: calc(var(--under) + 5px);
 }
 /* At the top center, between the discards and the clue history (C46). */
 #giving {

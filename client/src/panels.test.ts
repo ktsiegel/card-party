@@ -46,6 +46,19 @@ class FakeElement {
     const inside = this.children.flatMap((child) => (typeof child === 'string' ? [] : [child, child.querySelector(selector)]));
     return inside.find((child) => child?.tag === selector || child?.classes.has(selector.slice(1)));
   }
+  querySelectorAll(tag: string): FakeElement[] {
+    return this.children.flatMap((child) => (typeof child === 'string' ? [] : [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]));
+  }
+  getBoundingClientRect() {
+    return { left: 30, top: 40, width: 60 };
+  }
+  readonly animation = { onfinish() {} };
+  animate() {
+    return this.animation;
+  }
+  remove() {
+    onPage.delete(this);
+  }
   addEventListener(name: string, listener: () => void) {
     this.listeners.set(name, listener);
   }
@@ -86,6 +99,7 @@ const say = (...messages: ServerMessage[]) => messages.forEach((message) => sock
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 
 const onWindow = new Map<string, () => void>();
+const onPage = new Set<FakeElement>();
 const onSize = new Map<unknown, () => void>();
 
 function open() {
@@ -104,6 +118,7 @@ beforeEach(() => {
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 800);
   vi.stubGlobal('addEventListener', (name: string, listener: () => void) => onWindow.set(name, listener));
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   vi.stubGlobal('ResizeObserver', class {
     constructor(private readonly changed: () => void) {}
     observe(element: unknown) {
@@ -113,6 +128,7 @@ beforeEach(() => {
   vi.stubGlobal('localStorage', { getItem: () => null, setItem() {}, removeItem() {} });
   vi.stubGlobal('document', {
     hidden: false, addEventListener() {},
+    body: { append: (child: FakeElement) => onPage.add(child) },
     removeEventListener() {},
     createElement: (tag: string) => new FakeElement(tag),
     createElementNS: (_: string, tag: string) => new FakeElement(tag),
@@ -235,6 +251,31 @@ test('the panels are right after every move, and after a reconnect', () => {
 
   connection.forgetSeat();
   expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
+});
+
+test('a card grows for a moment as it lands in the discards, but not those that were there already', () => {
+  const { discards } = open();
+  onPage.clear();
+  // Rainbow 2 was discarded before, on turn 24.
+  say(start(moves.slice(0, 29)));
+  expect(discards.querySelectorAll('canvas')).toHaveLength(1);
+  expect(onPage.size).toBe(0);
+  const land = (from: number, to: number) => say({ type: 'gameEvents', events: moves.slice(from, to).flat() });
+  land(29, 30); // A discard.
+  const [copy] = onPage;
+  expect(copy).toMatchObject({ className: 'landing', ariaHidden: 'true', style: { left: '30px', top: '40px', width: '60px' } });
+  copy!.animation.onfinish();
+  expect(onPage.size).toBe(0);
+  land(30, 34);
+  expect(onPage.size).toBe(0);
+  land(34, 35); // A wrong card.
+  expect(onPage.size).toBe(1);
+
+  onPage.clear();
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  land(35, 39);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(4);
+  expect(onPage.size).toBe(0);
 });
 
 test('the discards are as big as your own cards, also after the window changes', () => {
