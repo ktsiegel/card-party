@@ -74,6 +74,8 @@ export interface Seats {
   play(seat: number, action: AvatarAction, long?: boolean): void;
   /** Ends whatever they are all doing, for the next game. */
   rest(): void;
+  /** Whether every animal is crying at this moment. */
+  allCry(): boolean;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
   solids(): Solid[];
 }
@@ -314,6 +316,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     },
     play: (seat, action, long) => seated[seat]?.play(action, long),
     rest: () => seated.forEach((animal) => animal.rest()),
+    allCry: () => seated.length > 0 && seated.every((animal) => animal.crying()),
     solids: () =>
       seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };
