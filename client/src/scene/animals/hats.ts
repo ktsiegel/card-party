@@ -472,6 +472,37 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
       }), [i ? 0.014 : 0.03, i ? 0.014 : 0.03])),
     ];
   },
+  visor(_, girth) {
+    const aqua: Paint = { color: '#4aa3b0', roughness: 0.85 };
+    const cream = '#fbf3e6';
+    const sun: Paint = { color: '#f3cc62', roughness: 0.7, glow: 0.05 };
+    const badge: Paint = { color: cream, roughness: 0.7, glow: 0.08 };
+    const [middle, high] = [0.12, 0.2];
+    /** How much lower the band is further back. */
+    const down = (around: number): number => 0.16 * (1 - Math.cos(around));
+    /** It leans in with the head, but not as much. */
+    const out = (around: number, y: number): number => MathUtils.lerp(girth(around, -down(around) - 0.05), girth(around, y - down(around)), 0.55) + 0.06;
+    const front = out(0, middle) + 0.06;
+    const bill = reshape(bead(sun, [0, 0, 0], [1.04, 0.075, 1.3], 44), (point) => {
+      point.y -= 0.28 * point.x ** 2 + 0.1 * Math.max(0, point.z) ** 1.6;
+    });
+    return [
+      // Open at the top, with piping along both edges.
+      repaint(smooth(reshape(paint(new TorusGeometry(1, 1, 16, 64).rotateX(Math.PI / 2), aqua), (point, normal) => {
+        const around = Math.atan2(point.x - normal.x, point.z - normal.z);
+        const outwards = normal.x * Math.sin(around) + normal.z * Math.cos(around);
+        const y = middle + high * Math.sign(normal.y) * Math.abs(normal.y) ** 0.7;
+        const away = out(around, y) + 0.065 * outwards;
+        point.set(Math.sin(around) * away, y - down(around), Math.cos(around) * away);
+      })), ({ x, y, z }) => [cream, (Math.abs(y + down(Math.atan2(x, z)) - middle) - high * 0.76) / 0.03]),
+      upright(smooth(repaint(bill, ({ x, z }) => [cream, (Math.hypot(x / 1.04, z / 1.3) - 0.93) / 0.03])).translate(0, 0.05, front - 0.08), 0.6),
+      // A little sun.
+      ...[
+        bead(badge, [0, 0, 0], [0.095, 0.095, 0.05], 16),
+        ...Array.from({ length: 8 }, (_, i) => bead(badge, [0, 0.145, 0], [0.024, 0.035, 0.03], 8).rotateZ((i / 8) * Math.PI * 2)),
+      ].map((part) => pinned(part, front + 0.01, 0.19, 0, 0.35)),
+    ];
+  },
   propeller() {
     const colors = ['#d0636a', '#f0c25c', '#6fa9d2', '#7fbb8b'];
     const [red, yellow, blue]: Paint[] = colors.map((color) => ({ color, roughness: 0.9 }));
@@ -548,8 +579,8 @@ interface Glasses {
   size: Point;
   /** The edge of the lens at +x, about 1 from its middle, `turn` radians round from its top. */
   edge: (turn: number) => [x: number, y: number];
-  /** How high the bars between the lenses are. */
-  bars: number[];
+  /** How high the bar between the lenses is. */
+  bar: number;
   /** Where the outside of the frame is, next to the lens's edge, if it isn't as thick all round. */
   brow?: (at: [x: number, y: number]) => [x: number, y: number];
   /** How much thicker the bar and the arms are than the frame, with a rivet at each corner. */
@@ -560,7 +591,7 @@ interface Glasses {
 const GLASSES = {
   // Thick frames, with a straight top that sweeps up at the corners, and lenses that get narrower further down.
   sunglasses: {
-    frame: { color: '#1d1c22', roughness: 0.16 }, lens: { color: '#27302e', roughness: 0.05 }, shine: '#dbe6e0', fade: '#66776f', rim: 0.03, size: [1.04, 0.98, 1], bars: [0.5], heavy: 1.9,
+    frame: { color: '#1d1c22', roughness: 0.16 }, lens: { color: '#27302e', roughness: 0.05 }, shine: '#dbe6e0', fade: '#66776f', rim: 0.03, size: [1.04, 0.98, 1], bar: 0.5, heavy: 1.9,
     edge(turn) {
       const [x, y] = [Math.sin(turn), Math.cos(turn)];
       const out = (Math.abs(x) ** 3 + Math.abs(y) ** 3) ** (-1 / 3);
@@ -570,24 +601,18 @@ const GLASSES = {
     brow: ([u, v]) => [u + 0.13 * Math.max(0, u) * smoothstep(v, -0.4, 0.9), v + 0.12 * smoothstep(v, 0, 0.8) + 0.05 * Math.max(0, u) * smoothstep(v, 0, 0.8)],
   },
   heartGlasses: {
-    frame: { color: '#d9485f', roughness: 0.3 }, lens: { color: '#f08aa6', roughness: 0.06, glow: 0.05 }, shine: '#ffe6ee', fade: '#d95c86', rim: 0.022, size: [1.1, 1.22, 1], bars: [0.28],
+    frame: { color: '#d9485f', roughness: 0.3 }, lens: { color: '#f08aa6', roughness: 0.06, glow: 0.05 }, shine: '#ffe6ee', fade: '#d95c86', rim: 0.022, size: [1.1, 1.22, 1], bar: 0.28,
     edge: (turn) => [1.02 * Math.sign(Math.sin(turn)) * Math.abs(Math.sin(turn)) ** 1.6, 0.2 + 0.92 * (Math.cos(turn) - 0.32 * Math.cos(2 * turn) - 0.13 * Math.cos(3 * turn) - 0.06 * Math.cos(4 * turn))],
   },
-  aviators: {
-    frame: { color: '#efb94e', roughness: 0.2, glow: 0.06 }, lens: { color: '#3c4a44', roughness: 0.05 }, shine: '#d5dfcf', fade: '#8a7a4c', rim: 0.018, size: [1.08, 1.18, 1], bars: [0.72, 0.3],
-    // A drop that hangs outwards.
-    edge(turn) {
-      const [x, y] = [Math.sin(turn), Math.cos(turn)];
-      const flat = y > 0 ? 0.78 * y ** 0.75 : y;
-      return [x * (1 + 0.1 * y) * (x < 0 && y < 0 ? 1 + 0.22 * y : 1) - 0.12 * Math.min(0, y), flat];
-    },
-  },
 } satisfies Partial<Record<Hat, Glasses>>;
+
+/** Whether the hair on top still shows. */
+export const showsHair = (hat: Hat): boolean => isGlasses(hat) || hat === 'visor';
 
 export const isGlasses = (hat: Hat): hat is keyof typeof GLASSES => hat in GLASSES;
 
 /** Glasses, over the eyes. They are made in place. */
-function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge, bars, brow = (at) => at, heavy }: Glasses, head: Clay, [x, y, size]: Point): BufferGeometry[] {
+function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge, bar, brow = (at) => at, heavy }: Glasses, head: Clay, [x, y, size]: Point): BufferGeometry[] {
   const eye = head.touch(x, y);
   // Turned a little to the side and up, like the face.
   const facing = head.normal(eye).lerp(FRONT, 0.45).setY(0.04).normalize();
@@ -613,12 +638,10 @@ function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge
   const beside = (turn: number, down = 0): Point => head.touch(0, y + 0.05 - down, turn).toArray();
   const thin = heavy ? 0.013 * heavy : Math.max(0.013, rim * 0.9);
   const arm = limb(frame, [at(wide * 0.98, high * 0.5), beside(1.1), beside(1.4), beside(1.55), beside(1.65, 0.02), beside(1.7, 0.06)], [thin, thin * (heavy ? 0.65 : 1)]);
+  const [inX, inY, inZ] = at(-wide * 0.92, high * bar);
   return [
     ...[...lenses, arm].flatMap(both), ...streaks(1), ...streaks(-1),
-    ...bars.map((bar) => {
-      const [inX, inY, inZ] = at(-wide * (bar > 0.5 ? 0.62 : 0.92), high * bar);
-      return limb(frame, [[inX, inY, inZ], [0, inY + 0.015, Math.max(inZ, head.touch(0, inY).z) + 0.03], [-inX, inY, inZ]], [thin, thin]);
-    }),
+    limb(frame, [[inX, inY, inZ], [0, inY + 0.015, Math.max(inZ, head.touch(0, inY).z) + 0.03], [-inX, inY, inZ]], [thin, thin]),
   ];
 }
 

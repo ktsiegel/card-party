@@ -143,7 +143,7 @@ pub enum Hat {
     SkiGoggles,
     Sunglasses,
     HeartGlasses,
-    Aviators,
+    Visor,
     Propeller,
     Duck,
 }
