@@ -99,14 +99,14 @@ export function showClues(
       row.setAttribute('aria-pressed', `${Number(row.dataset.turn) === turn}`);
     }
 
+    // What is below the list stays where it is while someone passes over the cards.
+    const [height, withTurns] = [panel.offsetHeight, panel.parentElement!.offsetHeight];
     people.highlight(held.player);
     clear.hidden = held.card === undefined && held.player === undefined;
 
     if (option && option !== listed) {
       if (!listed) {
         whole = { open: panel.open, top: panel.scrollTop, atNewest: isAtNewest() };
-        // What is below the list stays where it is while someone passes over the cards.
-        panel.style.minHeight = `${panel.offsetHeight}px`;
       }
       panel.open = true;
     }
@@ -124,6 +124,10 @@ export function showClues(
     });
     list.classList.toggle('filtered', !!option);
     list.classList.toggle('one', card !== undefined && !picked);
+    if (option && !listed) {
+      // In small windows it takes the place of the turns too.
+      panel.style.minHeight = `${turns.offsetHeight ? height : withTurns}px`;
+    }
     choice.value = option;
     const name = target === undefined ? '' : isYou(game!, target) ? 'you' : isolate(game!.players[target]!);
     status.classList.toggle('player', target !== undefined);
