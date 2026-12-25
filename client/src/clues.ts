@@ -100,7 +100,7 @@ export function showClues(
     }
 
     for (const row of turns.querySelectorAll('button')) {
-      row.setAttribute('aria-pressed', `${Number(row.dataset.turn) === turn}`);
+      row.setAttribute('aria-pressed', `${Number(row.dataset.turn) === (turn ?? (game?.past ? lastTurn(game) : undefined))}`);
     }
 
     // What is below the list stays where it is while someone passes over the cards.
@@ -164,6 +164,8 @@ export function showClues(
       [hovered, held, dismissed] = [undefined, {}, undefined];
       show(); // While the clues of the last game are still there.
       list.replaceChildren();
+      // Someone who looks back at a turn sees its cards marked.
+      if (now?.past) held = { turn: lastTurn(now) };
     }
     game = now;
     panel.hidden = !now;
@@ -325,6 +327,9 @@ function turnCards({ state }: Game, turn: number): readonly number[] {
   if (entry?.type === 'clue') return entry.action.orders;
   return entry?.type === 'play' || entry?.type === 'discard' ? [entry.action.order] : [];
 }
+
+/** The latest turn, by its place in the log, which also has the end of the game. */
+const lastTurn = ({ state }: Game): number => state.log.findLastIndex(({ type }) => type === 'clue' || type === 'play' || type === 'discard');
 
 function clueRow(clue: StateClue, index: number, game: Game): HTMLElement {
   const button = element(

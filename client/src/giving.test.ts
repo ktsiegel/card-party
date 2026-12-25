@@ -117,6 +117,13 @@ test('someone who watches gives no clues, also on the turn of the player in fron
   expect(details.hidden).toBe(false);
 });
 
+test('it makes way while someone looks back, also on your turn', () => {
+  const { change, panel, pointed } = open(gameAfter(4));
+  expect(panel.hidden).toBe(false);
+  change({ game: { ...gameAfter(4), past: 4 } });
+  expect([panel.hidden, pointed()]).toEqual([true, []]);
+});
+
 test('it waits while a firework is in the air', () => {
   const { hold, change, details, note } = open(gameAfter(3));
   hold(true);

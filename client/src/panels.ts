@@ -17,9 +17,49 @@ const [HELD, FLYING] = [350, 550];
 const [GROWN, GROWING] = [1.2, 450];
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Keeps the panels showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
-export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
+/** Keeps the discards and the clues left showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
+export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
   const coming = new Map<number, HTMLElement>();
+  let shown: Game | undefined;
+  const update = () => {
+    const { game } = connection.view();
+    if (game === shown) {
+      return;
+    }
+    discards.hidden = clues.hidden = !game;
+    if (game?.metadata !== shown?.metadata) {
+      for (const copy of coming.values()) copy.remove();
+      coming.clear();
+    }
+    if (game && game.state.discardStacks !== shown?.state.discardStacks) {
+      showDiscards(discards, game, coming);
+      // Not those that were there before this browser came to the game.
+      if (game.metadata === shown?.metadata) {
+        const before = shown.state.discardStacks.flat();
+        for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) flyDiscard(discards, game, order, seen.get(order), coming);
+      }
+    }
+    if (game && game.state.clueTokens !== shown?.state.clueTokens) {
+      showCluesLeft(clues, game);
+    }
+    shown = game;
+  };
+  const fit = () => {
+    if (shown) fitDiscards(discards, shown);
+  };
+  addEventListener('resize', fit);
+  onViewingAngle(() => {
+    if (shown) showDiscards(discards, shown, coming);
+  });
+  // On phones, their room depends on the panel for giving a clue.
+  const sizes = new ResizeObserver(fit);
+  for (const element of [discards, discards.parentElement!]) sizes.observe(element);
+  connection.subscribe(update);
+  update();
+}
+
+/** Keeps the list of turns showing the current game. It is hidden while there is none. */
+export function showTurns(connection: Pick<Connection, 'view' | 'subscribe'>, turns: HTMLDetailsElement): void {
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
   const isAtNewest = watchEnd(turns);
@@ -33,19 +73,7 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     }
     // Someone reading older turns stays where they are.
     const atNewest = isAtNewest();
-    discards.hidden = turns.hidden = clues.hidden = !game;
-    if (game?.metadata !== shown?.metadata) {
-      for (const copy of coming.values()) copy.remove();
-      coming.clear();
-    }
-    if (game && game.state.discardStacks !== shown?.state.discardStacks) {
-      showDiscards(discards, game, coming);
-      // Not those that were there before this browser came to the game.
-      if (game.metadata === shown?.metadata) {
-        const before = shown.state.discardStacks.flat();
-        for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) flyDiscard(discards, game, order, seen.get(order), coming);
-      }
-    }
+    turns.hidden = !game;
     if (game && game.state.log !== shown?.state.log) {
       const rows = game.state.log.flatMap((entry, i) => turnRow(entry, i, game) ?? []);
       // The rows of earlier turns stay, so that they keep the keyboard's focus.
@@ -53,25 +81,12 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
       if (kept) list.append(...rows.slice(kept));
       else list.replaceChildren(...rows);
     }
-    if (game && game.state.clueTokens !== shown?.state.clueTokens) {
-      showCluesLeft(clues, game);
-    }
     if (atNewest) {
       scrollToNewest();
     }
     shown = game;
   };
   turns.addEventListener('toggle', scrollToNewest);
-  const fit = () => {
-    if (shown) fitDiscards(discards, shown);
-  };
-  addEventListener('resize', fit);
-  onViewingAngle(() => {
-    if (shown) showDiscards(discards, shown, coming);
-  });
-  // On phones, their room depends on the panel for giving a clue.
-  const sizes = new ResizeObserver(fit);
-  for (const element of [discards, discards.parentElement!]) sizes.observe(element);
   connection.subscribe(update);
   update();
 }
@@ -207,6 +222,7 @@ function turnRow(entry: LogEntry, index: number, game: Game): HTMLElement | unde
       element('span', ...which),
     );
     button.setAttribute('type', 'button');
+    button.title = 'Look back at the table after this turn';
     button.dataset.turn = `${index}`; // For the clue history.
     return element('li', button);
   };

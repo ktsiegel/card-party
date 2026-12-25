@@ -6,7 +6,7 @@ import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds th
 import recorded from './connection.game.json';
 import { connect } from './connection.ts';
 import type { ServerMessage } from './messages.ts';
-import { showPanels } from './panels.ts';
+import { showPanels, showTurns } from './panels.ts';
 import { discardWidth } from './scene/table-view.ts';
 import { suitLook } from './suits.ts';
 
@@ -112,7 +112,8 @@ function open() {
   discards.append(new FakeElement('div'));
   turns.append(list);
   const connection = connect('wss://hanabi.test/socket');
-  showPanels(connection, discards as never, turns as never, clues as never, seen);
+  showPanels(connection, discards as never, clues as never, seen);
+  showTurns(connection, turns as never);
   enter();
   return { connection, discards, turns, clues, list, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
 }

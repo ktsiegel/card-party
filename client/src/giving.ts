@@ -95,7 +95,8 @@ export function showGiving(
   }
 
   function refresh(): void {
-    const current = game?.state.turn.currentPlayerIndex;
+    // Looking back takes its place.
+    const current = game?.past === undefined ? game?.state.turn.currentPlayerIndex : undefined;
     panel.hidden = current === undefined;
     const yourTurn = !!game && isYou(game, current);
     details.hidden = held || !yourTurn;
