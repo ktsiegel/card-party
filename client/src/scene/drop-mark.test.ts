@@ -41,7 +41,8 @@ test.each(ALL)('at %f with %i players, low %s, the area is the stacks and the ba
     const { across, deep } = stacksReach(layout, variant);
     const area = playArea(layout, variant);
     const { min, max } = new Box3().setFromPoints(area);
-    expect([min.x, max.x, max.z]).toEqual([-across, across, stacks + deep]);
+    expect([min.x, max.x]).toEqual([-across, across]);
+    expect(max.z).toBeGreaterThanOrEqual(stacks + deep);
     expect(min.z).toBeLessThanOrEqual(stacks - deep);
     // It has room for all of the stacks.
     area.forEach((corner, i) => {

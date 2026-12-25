@@ -3,6 +3,7 @@
 
 import type { Variant } from '@hanabi-live/game';
 import { BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicNodeMaterial, Path, Shape, ShapeGeometry, Vector2, Vector3 } from 'three/webgpu';
+import { CARD, RAISED } from './cards';
 import { RAIL, SPACING } from './hands';
 import type { Layout, Spot } from './layout';
 import { TABLE_TOP } from './setting';
@@ -28,8 +29,18 @@ function clip(corners: Vector3[], keep: (at: Vector3) => number): Vector3[] {
   });
 }
 
+/** Where on the table the line in front of the stacks goes: as you see it, halfway from them to the top of your cards. */
+function halfway({ hands, card, lean, camera }: Layout, stacksEnd: number): number {
+  const height = card * (RAISED + CARD.height * Math.cos(lean));
+  const back = hands[0]!.z - card * CARD.height * Math.sin(lean);
+  /** How far down you look to see something. */
+  const down = (z: number, up = 0): number => Math.atan2(camera.y - TABLE_TOP - up, camera.z - z);
+  return camera.z - (camera.y - TABLE_TOP) / Math.tan((down(stacksEnd) + down(back, height)) / 2);
+}
+
 /**
- * The corners of the area on the table: the stacks, and the bare table behind them, up to its edge or the hands there.
+ * The corners of the area on the table: the stacks, some of the table in front of them, and the bare table behind them,
+ * up to its edge or the hands there.
  * It is convex, and goes from the front left to the front right and on around.
  */
 export function playArea(layout: Layout, variant: Variant): Vector3[] {
@@ -50,8 +61,9 @@ export function playArea(layout: Layout, variant: Variant): Vector3[] {
     const end = Math.max(-across, Math.min(across, x - Math.sign(turn) * half * Math.cos(turn)));
     return z - (end - x) * Math.tan(turn) + ((RAIL.width / 2) * card + free) / Math.cos(turn);
   }));
+  const front = Math.max(stacks + deep, halfway(layout, stacks + deep) - GAP * card);
   const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([side, end]) =>
-    new Vector3(side! * across, TABLE_TOP, end! > 0 ? stacks + deep : Math.min(stacks - deep, back)));
+    new Vector3(side! * across, TABLE_TOP, end! > 0 ? front : Math.min(stacks - deep, back)));
   return sides.reduce((area, hand) => clip(area, (at) => before(hand, at)), corners);
 }
 

@@ -216,6 +216,18 @@ test.each([[390, 844], [820, 1180]])('at %i by %i, a card dropped on the bare ta
   expect(sent).toEqual([['play', CARD]]);
 });
 
+test.each([[1440, 900], [844, 390], [390, 844]].flatMap(([w, h]) => [2, 3, 4, 5].map((n) => [w!, h!, n] as const)))(
+  'at %i by %i with %i players, the area ends about halfway between the stacks and the top of your cards', (width, height, players) => {
+    make(width, height, players);
+    const layout = layoutFor(width / height, players, height <= 600);
+    const stacksEnd = onPage(new Vector3(0, TABLE_TOP, layout.stacks + stacksReach(layout, variant).deep)).y;
+    const cards = onPage(mesh.localToWorld(new Vector3(0, SIZE.height / 2, 0))).y;
+    // The line is a little further out than the area.
+    const line = onPage(new Vector3(0, TABLE_TOP, Math.max(...playArea(layout, variant).map(({ z }) => z)) + 0.09 * layout.card)).y;
+    expect(Math.abs((line - stacksEnd) / (cards - stacksEnd) - 0.5) * (cards - stacksEnd)).toBeLessThan(3);
+  },
+);
+
 test('a card dropped beside the area on a phone, where a teammate’s hand stands, isn’t played', () => {
   make(390, 844);
   const corners = playArea(layoutFor(390 / 844, 4), variant).map(onPage);
