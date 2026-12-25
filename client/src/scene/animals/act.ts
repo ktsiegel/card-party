@@ -24,6 +24,8 @@ export interface Animal {
   body: SkinnedMesh;
   /** Starts an action at the next update, blending from whatever the animal is doing. */
   play(action: AvatarAction): void;
+  /** Whether it is acting out a sob. */
+  crying(): boolean;
   update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): void;
 }
 
@@ -327,6 +329,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
   return {
     body,
+    crying: () => action === moves.sob && elapsed < action.end,
     play(id) {
       action = moves[id];
       elapsed = 0;

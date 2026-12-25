@@ -278,3 +278,18 @@ test('a picked name is written in blue, and also shows whose turn it is', () => 
   expect(new Set([plain, blue, gold]).size).toBe(3);
   expect(both).toBe(gold);
 });
+
+test('everyone cries only while all of their tears overlap', () => {
+  const { table, seats, frame } = start();
+  table.layout = layoutFor(1.6, 3);
+  expect(seats.allCry()).toBe(false);
+  seats.show(ALL.slice(0, 3));
+  frame();
+  seats.play(0, 'sob');
+  seats.play(1, 'sob');
+  expect(seats.allCry()).toBe(false);
+  seats.play(2, 'sob');
+  expect(seats.allCry()).toBe(true);
+  seats.play(1, 'yay');
+  expect(seats.allCry()).toBe(false);
+});
