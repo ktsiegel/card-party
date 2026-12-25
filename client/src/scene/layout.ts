@@ -29,6 +29,8 @@ export interface Layout {
   card: number;
   /** The middle of each hand, clockwise from yours. Cards look the way it is turned, and yours face away from you. */
   hands: Spot[];
+  /** How far cards in hands lean back, towards a camera that looks down on them, in radians. */
+  lean: number;
   /** The middle of the row of stacks is at 0 across, and here in depth. */
   stacks: number;
   /**
@@ -79,6 +81,7 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
 const FOUR_WIDE: Plan = {
   table: { x: 6.1, z: 2.5 },
   card: 1,
+  lean: 0,
   yours: { x: 1.15, z: 2.05 },
   sides: [{ x: -4.38, z: -0.7, turn: 0.745 }],
   far: -2.22,
@@ -135,10 +138,25 @@ const WIDE: Record<number, Plan> = {
   },
 };
 
+/**
+ * In windows with the height for it, the wide tables are seen from 14 degrees higher up, as cards that lie on the table
+ * are easier to read from there. The cards in hands lean back by as much, or they would look shorter.
+ */
+function fromAbove(plan: Plan, players: number): Plan {
+  const camera = players === 5 ? { y: 8, z: 8.18, aim: 0.01 } : { y: 8.97, z: 8.75, aim: 0.85 };
+  // From there the others reach further up the picture. The arrow at a name has to fit below the panels.
+  const [atSides, between] = players === 5 ? [2.64, 2.76] : [3.12, Infinity];
+  const sides = plan.sides.map((side) => ({ ...side, player: { ...side.player, below: Math.abs(side.turn) > 0.5 ? atSides : between } }));
+  // And you would sink out of it further back.
+  const you = { ...plan.you, z: plan.you.z - 0.6 };
+  return { ...plan, you, sides, opposite: { ...plan.opposite, below: 3.84 }, lean: 0.244, camera: { ...plan.camera, ...camera } };
+}
+
 /** Seen from higher up, so that the side hands can come further in without covering the far one. */
 const FOUR_NARROW: Plan = {
   table: { x: 5.1, z: 2.83 },
   card: 1,
+  lean: 0,
   yours: { x: 0.8, z: 2.3 },
   sides: [{ x: -3.36, z: -0.42, turn: 0.71 }],
   far: -2.46,
@@ -224,11 +242,17 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: 
   };
 }
 
-const [NARROW_LAYOUTS, WIDE_LAYOUTS] = [NARROW, WIDE].map((plans) => new Map([2, 3, 4, 5].map((players) => [players, layout(plans[players]!)]))) as [Map<number, Layout>, Map<number, Layout>];
+const makeLayouts = (planFor: (players: number) => Plan): Map<number, Layout> => new Map([2, 3, 4, 5].map((players) => [players, layout(planFor(players))]));
+const NARROW_LAYOUTS = makeLayouts((players) => NARROW[players]!);
+const WIDE_LAYOUTS = makeLayouts((players) => fromAbove(WIDE[players]!, players));
+const LOW_LAYOUTS = makeLayouts((players) => WIDE[players]!);
 
-/** `aspect` is the picture's width divided by its height. The same layout is always the same object. */
-export function layoutFor(aspect: number, players: number): Layout {
-  const found = (aspect < 1.1 ? NARROW_LAYOUTS : WIDE_LAYOUTS).get(players);
+/**
+ * `aspect` is the picture's width divided by its height. A wide table is seen from less high up if `low`, as on a phone
+ * held sideways, or the moves would cover your cards. The same layout is always the same object.
+ */
+export function layoutFor(aspect: number, players: number, low = false): Layout {
+  const found = (aspect < 1.1 ? NARROW_LAYOUTS : low ? LOW_LAYOUTS : WIDE_LAYOUTS).get(players);
   if (!found) throw new RangeError(`No table for ${players} players`);
   return found;
 }

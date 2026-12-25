@@ -2,6 +2,7 @@
 // index.html has its elements, and style.css its style.
 
 import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
+import { makeMoveButtons } from './avatar-actions.ts';
 import type { Connection, View } from './connection.ts';
 import { avatarSchema, type ErrorCode } from './messages.ts';
 import { element, isolate } from './element.ts';
@@ -43,6 +44,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const find = <E extends HTMLElement>(selector: string) => lobby.querySelector<E>(selector)!;
   const [title, code, back, welcome] = [find('h1'), find('h1 b'), find('#back'), find('#back span')];
   const [copy, link] = [find('#copy'), find<HTMLInputElement>('#link')];
+  const moves = find('#lobby-moves');
   const [animalPicker, waiting] = [find('#animals'), find('#no-place')];
   const [note, begin, sure, away] = [find('#waiting'), find('#begin'), find<HTMLDialogElement>('#sure'), find('#sure h2')];
 
@@ -56,6 +58,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
   const seats = Array.from({ length: MAX_PLAYERS }, () => element('li'));
   find('#seats').append(...seats);
+  find('#lobby-moves div').append(...makeMoveButtons(connection)); // lobby-moves.ts shows what they do.
   const animals = avatarSchema.options.map((animal) => {
     const button = element('button', picture(animal), ANIMALS[animal]);
     button.setAttribute('type', 'button');
@@ -105,7 +108,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     seats.forEach((seat, i) => showSeat(seat, room, i, remove));
     waiting.hidden = room.watchers.length === 0;
     waiting.textContent = `Waiting for a place: ${room.watchers.map(isolate).join(', ')}`;
-    animalPicker.hidden = !you;
+    animalPicker.hidden = moves.hidden = !you;
     for (const { animal, button } of animals) {
       const owner = room.players.find(({ avatar, holdsSeat }) => avatar === animal && holdsSeat);
       const taken = owner && owner !== you;
