@@ -236,7 +236,7 @@ impl Live {
             ClientMessage::ReturnToLobby { game } => {
                 // This changes the seats, too.
                 let index = self.rooms.seat(seat)?;
-                let returned = self.rooms.return_to_lobby(seat, game, now, &self.store);
+                let returned = self.rooms.return_to_lobby(seat, game, &self.store);
                 if returned.inspect_err(|refused| {
                     if *refused == Refused::Because(ErrorCode::ServerError) {
                         eprintln!("Couldn't go back to the lobby: the save can't be deleted");
