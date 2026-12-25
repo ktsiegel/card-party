@@ -1,4 +1,4 @@
-// A small sheet of paper on each card that you wrote a note about.
+// A small sheet of paper on each of your cards that you wrote a note about.
 
 import { CanvasTexture, Sprite, SpriteNodeMaterial, SRGBColorSpace } from 'three/webgpu';
 import type { Game } from '../connection';
@@ -8,7 +8,7 @@ import type { Hands } from './hands';
 import { retire, UNREFLECTED } from './shared';
 
 export interface NoteTags {
-  /** Marks the cards in hands that have a note. Call it after `show` of the hands, and when a note changes. */
+  /** Marks your cards that have a note. Call it after `show` of the hands, and when a note changes. */
   show(game?: Game): void;
 }
 
@@ -40,23 +40,19 @@ export function makeNoteTags(hands: Pick<Hands, 'find'>, notes: Pick<Notes, 'of'
   return {
     show(game) {
       for (const tag of tags) retire(tag);
-      if (!game) return void (tags = []);
-      const { state, seat, watching } = game;
-      tags = state.hands.flatMap((hand, player) =>
-        hand.flatMap((order) => {
-          const card = notes.of(order) ? hands.find(order) : undefined;
-          if (!card) return [];
-          const tag = new Sprite((material ??= makeMaterial()));
-          tag.scale.setScalar(SIZE);
-          tag.layers.set(UNREFLECTED);
-          // Where a card has the least: the upper right of your own, and the lower left of a front. Your own face away.
-          const own = player === seat;
-          const corner = CARD.width / 2 - 0.12;
-          tag.position.set(own && watching ? corner : -corner, (CARD.height / 2) * (own ? 1 : -1), 0);
-          card.add(tag);
-          return tag;
-        }),
-      );
+      if (!game || game.watching) return void (tags = []);
+      const { state, seat } = game;
+      tags = (state.hands[seat] as readonly number[]).flatMap((order) => {
+        const card = notes.of(order) ? hands.find(order) : undefined;
+        if (!card) return [];
+        const tag = new Sprite((material ??= makeMaterial()));
+        tag.scale.setScalar(SIZE);
+        tag.layers.set(UNREFLECTED);
+        // At the upper right, where the card has the least. It faces away.
+        tag.position.set(0.12 - CARD.width / 2, CARD.height / 2, 0);
+        card.add(tag);
+        return tag;
+      });
     },
   };
 }
