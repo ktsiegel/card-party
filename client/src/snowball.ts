@@ -1,4 +1,5 @@
-// The extra move in the snow: a button, then whom to throw at, who can also be picked in the picture. style.css has its style.
+// The extra moves in the snow. One is a button, then whom to throw at, who can also be picked in the picture. The other is to
+// duck. style.css has their style.
 
 import type { Connection } from './connection.ts';
 import { element, isolate } from './element.ts';
@@ -20,8 +21,10 @@ interface People {
 }
 
 /**
- * Adds a snowball to the panel with the moves, while there is a game in the snow. `thrown` runs for everyone's, also the
- * player's own once the server has passed it on, with both places at the table, clockwise from the player.
+ * Adds a snowball and a duck to the panel with the moves, while there is a game in the snow. `thrown` and `ducked` run for
+ * everyone's, also the player's own once the server has passed it on, with their places at the table, clockwise from the
+ * player. `quick` is one more button to duck. It takes the panel's place for as long as `warn` says that something comes
+ * at the player, as there is little time then, and on a phone the panel has no room for another word.
  */
 export function showSnowball(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
@@ -29,13 +32,19 @@ export function showSnowball(
   canvas: HTMLElement,
   people: People,
   thrown: (place: number, to: number) => void,
-): void {
-  const button = element('button', element('span', 'Snowball')) as HTMLButtonElement;
+  quick: HTMLButtonElement,
+  ducked: (place: number) => void,
+): { warn(coming: boolean): void } {
+  // Only a picture of one. Its name is for those who can't see that.
+  const button = element('button') as HTMLButtonElement;
   button.type = 'button';
   button.className = 'snowball';
-  button.title = 'Throw a snowball';
-  button.hidden = true;
-  panel.querySelector('div')!.append(button);
+  button.setAttribute('aria-label', 'Throw a snowball');
+  const duck = element('button', 'Duck') as HTMLButtonElement;
+  duck.type = 'button';
+  duck.className = 'duck';
+  button.hidden = duck.hidden = quick.hidden = true;
+  panel.querySelector('div')!.append(button, duck);
   const targets = element('div');
   targets.className = 'targets';
   targets.setAttribute('role', 'group');
@@ -47,6 +56,15 @@ export function showSnowball(
   /** The game in which a player is being picked. */
   let picking: number | undefined;
   let last = -Infinity;
+  let lastDuck = -Infinity;
+  for (const each of [duck, quick]) {
+    each.addEventListener('click', () => {
+      const now = performance.now();
+      if (now - lastDuck < TOO_SOON || !connection.send({ type: 'duck' })) return;
+      lastDuck = now;
+      quick.hidden = true;
+    });
+  }
 
   /** Everyone else, clockwise from the player. */
   const others = (): Seat[] => {
@@ -110,14 +128,29 @@ export function showSnowball(
 
   const update = (): void => {
     const { game, room, latest } = connection.view();
-    button.hidden = !game || !!game.watching || room?.setting !== 'snow';
+    button.hidden = duck.hidden = !game || !!game.watching || room?.setting !== 'snow';
     if (button.hidden || game!.number !== picking) stop();
     if (latest === handled) return;
     handled = latest;
-    if (!game || latest?.type !== 'snowball') return;
+    if (!game) return;
     const { length } = game.players;
-    thrown((latest.seat - game.seat + length) % length, (latest.to - game.seat + length) % length);
+    const place = (seat: number): number => (seat - game.seat + length) % length;
+    if (latest?.type === 'snowball') thrown(place(latest.seat), place(latest.to));
+    if (latest?.type === 'duck') ducked(place(latest.seat));
   };
   connection.subscribe(update);
   update();
+
+  let warned = false;
+  return {
+    warn(coming) {
+      const now = coming && !button.hidden;
+      if (now === warned) return;
+      warned = now;
+      quick.hidden = !now;
+      if (!now) return;
+      const { right, bottom } = panel.getBoundingClientRect();
+      Object.assign(quick.style, { right: `${innerWidth - right}px`, bottom: `${innerHeight - bottom}px` });
+    },
+  };
 }

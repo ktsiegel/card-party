@@ -22,6 +22,8 @@ const SUNK = 0.012;
 const TURN = 1.4;
 const SPIN = 2.1;
 const TURNING_UP = 12;
+/** How far down the body comes as the legs fold away under it. */
+const FOLDED = 0.2;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
 
@@ -38,6 +40,11 @@ export interface Animal {
   snowball(): { size: number; at: Vector3; thrown: boolean } | undefined;
   /** Sets `onto` where snow that hit its face sticks, in the body's own space, looking out of it. */
   onFace(onto: Object3D): void;
+  /**
+   * Whether a snowball at where its face was goes over its head, if it gets there in so many seconds. Undefined unless it
+   * ducks now.
+   */
+  under(soon: number): boolean | undefined;
   /** Ends what it is doing, and it goes back to rest. */
   rest(): void;
   /** Whether it is acting out a sob. */
@@ -145,8 +152,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     // In front of the feet, once it has bent down.
     snow: () => new Vector3(0.17, 0.08, belly + 0.32),
     pack: () => new Vector3(0.13, 0.72, belly + 0.24),
-    cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
-    thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
+    cocked: () => new Vector3(shoulder.x + 0.42, 1.5, -0.3),
+    thrown: () => new Vector3(0.12, 1.25, belly + 0.62),
   };
   const placeHand = (place: Place, side: number): Vector3 => {
     const point = places[place](side);
@@ -402,9 +409,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   }
 
   function play(id: Act, long?: boolean): void {
+    const { under } = moves[id];
+    // Whoever is down already and ducks again just stays there.
+    elapsed = under && action === moves[id] && elapsed > under[0] && elapsed < under[1] ? under[0] : 0;
     action = long ? longer(moves[id]) : moves[id];
     sobbing = id === 'sob';
-    elapsed = 0;
     // A turn that is cut off goes on to face the table, or back to it.
     turned -= Math.round(turned + turning * 0.1);
     rested = 0;
@@ -446,6 +455,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const matrix = root.matrix.clone().multiply(chest.matrix).multiply(head.matrix);
       onto.position.copy(point.sub(neck)).applyMatrix4(matrix);
       onto.quaternion.setFromRotationMatrix(matrix).multiply(new Quaternion().setFromUnitVectors(FRONT, way));
+    },
+    under(soon) {
+      if (!action?.under || elapsed >= action.end) return undefined;
+      const [from, to] = action.under;
+      const then = elapsed + soon * tempo;
+      return then >= from && then <= to;
     },
     crying: () => sobbing && !!action && elapsed < action.end,
     rest: () => (action = undefined),
@@ -503,6 +518,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       // The shoulders and head go the other way from the hips.
       chest.position.set(-swing * 0.3, HEART[1] - GROUND[1] + 0.03 * dip, -0.05 * dip);
       chest.rotation.z = -swing * 0.9;
+      const folded = FOLDED * now('crouch');
+      for (const each of [hips, chest]) each.position.y -= folded;
       const jiggle = 1 + (wobbled - total) * (manner.jiggle ?? 0) * 0.5;
       hips.scale.set(jiggle, 1, jiggle);
       chest.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.014);

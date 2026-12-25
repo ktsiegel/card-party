@@ -18,7 +18,9 @@ class Fake {
   replaceChildren(...content: Fake[]): void {
     this.children = content;
   }
+  readonly style: Record<string, string> = {};
   setAttribute(): void {}
+  getBoundingClientRect = () => ({ right: 90, bottom: 70 });
   addEventListener(type: string, listener: (event: object) => void): void {
     this.listeners.push([type, listener]);
   }
@@ -38,6 +40,8 @@ beforeEach(() => {
   page.activeElement = undefined;
   vi.useFakeTimers({ toFake: ['performance'] });
   vi.stubGlobal('document', page);
+  vi.stubGlobal('innerWidth', 100);
+  vi.stubGlobal('innerHeight', 80);
   vi.stubGlobal('addEventListener', (_: string, listener: typeof press) => (press = listener));
 });
 afterEach(() => {
@@ -47,35 +51,37 @@ afterEach(() => {
 
 /** A game in the snow, with the player in seat 1. */
 function open(players = ['Ana', 'Ben', 'Cleo', 'Dan']) {
-  const [panel, row, canvas] = [new Fake(), new Fake(), new Fake()];
+  const [panel, row, canvas, quick] = [new Fake(), new Fake(), new Fake(), new Fake()];
   Object.assign(panel, { querySelector: () => row });
   const game = { number: 1, seat: 1, players };
   let view = { status: 'connected', game, room: { setting: 'snow' } } as unknown as View;
   let listener = () => {};
   const send = vi.fn((_: object) => view.status === 'connected');
   const people = { at: vi.fn((): number | undefined => undefined), highlight: vi.fn() };
-  const thrown = vi.fn();
-  showSnowball({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, panel as never, canvas as never, people, thrown);
+  const [thrown, ducked] = [vi.fn(), vi.fn()];
+  const { warn } = showSnowball({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, panel as never, canvas as never, people, thrown, quick as never, ducked);
   const change = (changes: object) => {
     view = { ...view, ...changes };
     listener();
   };
-  const [button, targets] = [row.children[0]!, panel.children[0]!];
+  const [button, duck, targets] = [row.children[0]!, row.children[1]!, panel.children[0]!];
   const names = () => targets.children.map(({ textContent }) => textContent.replace(/[\u2068\u2069]/g, ''));
   const tap = (pointerType = 'touch') => {
     const event = { clientX: 5, clientY: 6, pointerType, stopImmediatePropagation: vi.fn() };
     canvas.say('click', event);
     return event.stopImmediatePropagation.mock.calls.length > 0;
   };
-  return { panel, button, targets, names, canvas, send, people, thrown, change, game, tap };
+  return { warn, quick, duck, ducked, panel, button, targets, names, canvas, send, people, thrown, change, game, tap };
 }
 
-test('the button is there in a game in the snow, and only for those who play', () => {
-  const { button, change, game } = open();
-  expect(button.hidden).toBe(false);
+test('the buttons are there in a game in the snow, and only for those who play', () => {
+  const { button, duck, quick, warn, change, game } = open();
+  expect([button.hidden, duck.hidden, quick.hidden]).toEqual([false, false, true]);
+  expect(button.textContent).toBe('');
   for (const changes of [{ room: { setting: 'river' } }, { room: { setting: 'snow' }, game: undefined }, { game: { ...game, watching: true } }]) {
     change(changes);
-    expect(button.hidden).toBe(true);
+    warn(true);
+    expect([button.hidden, duck.hidden, quick.hidden]).toEqual([true, true, true]);
   }
   change({ game });
   expect(button.hidden).toBe(false);
@@ -166,4 +172,32 @@ test('everyone’s snowballs are shown once, as seen from the player’s place',
   expect(thrown).toHaveBeenLastCalledWith(2, 0);
   change({ latest: { type: 'snowball', seat: 0, to: 2 }, game: undefined });
   expect(thrown).toHaveBeenCalledTimes(2);
+});
+
+test('a bigger button to duck is there while something comes at the player, until it is pressed', () => {
+  const { duck, quick, warn, send } = open();
+  warn(true);
+  expect(quick.hidden).toBe(false);
+  expect(quick.style).toEqual({ right: '10px', bottom: '10px' });
+  quick.click();
+  expect(send.mock.calls).toEqual([[{ type: 'duck' }]]);
+  warn(true); // It is still on its way.
+  expect(quick.hidden).toBe(true);
+  duck.click();
+  expect(send).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1000);
+  duck.click();
+  expect(send).toHaveBeenCalledTimes(2);
+  warn(false);
+  warn(true);
+  expect(quick.hidden).toBe(false);
+  warn(false);
+  expect(quick.hidden).toBe(true);
+});
+
+test('everyone’s ducks are shown once, as seen from the player’s place', () => {
+  const { ducked, change } = open();
+  change({ latest: { type: 'duck', seat: 0 } });
+  change({});
+  expect(ducked.mock.calls).toEqual([[3]]);
 });

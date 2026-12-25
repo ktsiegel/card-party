@@ -68,7 +68,7 @@ export interface View {
    * compare it with the last one you handled.
    */
   readonly latest?:
-    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'snowball' | 'dinged' | 'restarted' | 'returnedToLobby' | 'error'>
+    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'snowball' | 'duck' | 'dinged' | 'restarted' | 'returnedToLobby' | 'error'>
     | undefined;
 }
 
@@ -250,6 +250,7 @@ export function connect(
         return { turnTimes: { times: message.times, at: Date.now() } };
       case 'avatarAction':
       case 'snowball':
+      case 'duck':
       case 'dinged':
       case 'restarted':
         return { latest: message };

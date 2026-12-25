@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Triangle, Vector3 } from 'three/webgpu';
+import { Mesh, Object3D, Raycaster, Triangle, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
@@ -407,4 +407,58 @@ test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not
   expect(run(0.5).acting).toBe(true);
   run(4, true);
   expect(run(1, true).far).toBeLessThan(0.01);
+});
+
+test.each(AVATARS)('%s ducks low enough for a snowball to go over it in every hat', (name) => {
+  const { body, update, play, under, onFace, wear, points } = make(name);
+  let clock = 0;
+  const run = (seconds: number) => {
+    for (const until = clock + seconds; clock < until; ) update((clock += 1 / 60));
+  };
+  for (const hat of [undefined, 'cowboy', 'crown', 'party', 'propeller'] as const) {
+    wear(hat);
+    run(3);
+    const rest = points();
+    const face = new Object3D();
+    onFace(face);
+    expect(under(0)).toBeUndefined();
+    play('duck');
+    const head = (): Vector3[] => {
+      const all = points();
+      const count = body.geometry.getAttribute('position').count;
+      for (let i = 0; i < count; i += 5) if (body.geometry.getAttribute('skinIndex').getX(i) === 3) all.push(body.getVertexPosition(i, new Vector3()));
+      return all;
+    };
+    let [first, last] = [0, 0];
+    for (let i = 1; i <= 150; i++) {
+      run(1 / 60);
+      if (i % 6 && under(0)) continue;
+      if (!under(0)) continue;
+      first ||= i / 60;
+      last = i / 60;
+      // It comes down over the face's old place, from ahead and from both sides, about as steeply as one from across the table.
+      for (const angle of [-0.9, 0, 0.9]) {
+        const ahead = new Vector3(Math.sin(angle), 0, Math.cos(angle));
+        for (const point of head()) {
+          const from = point.clone().sub(face.position);
+          const behind = -from.dot(ahead);
+          const aside = from.x * ahead.z - from.z * ahead.x;
+          if (Math.abs(aside) > 0.17 || behind > 1.4) continue;
+          expect(from.y).toBeLessThan(-0.4 * behind - 0.07 * behind ** 2 - Math.sqrt(0.17 ** 2 - aside ** 2));
+        }
+      }
+    }
+    // Down fast, and long enough to be in time without a very quick eye.
+    expect(first).toBeLessThan(0.31);
+    expect(last - first).toBeGreaterThan(0.9);
+    run(2);
+    expect(change(rest, points())).toBeLessThan(0.3);
+  }
+  // Ducking again while it is down keeps it there.
+  play('duck');
+  run(0.6);
+  play('duck');
+  expect(under(0)).toBe(true);
+  play('wave');
+  expect(under(0)).toBeUndefined();
 });

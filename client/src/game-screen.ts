@@ -110,6 +110,12 @@ const lostBetween = (last: Game, { state, shown }: Game): number[] =>
     return card && !last.state.discardStacks.flat().includes(order) && last.state.cardStatus[card.suitIndex]?.[card.rank] === CardStatus.Critical;
   });
 
+/** Who played the wrong card that brought so many strikes. */
+function strikerOf({ state }: Game, strikes: number): number | undefined {
+  const wrong = state.log.filter((entry) => entry.type === 'play' && entry.action.type === 'misplay')[strikes - 1];
+  return wrong?.type === 'play' ? wrong.action.playerIndex : undefined;
+}
+
 /** Seconds until an animal that throws a snowball has its paws in the snow. */
 const SCOOP = 0.45;
 
@@ -140,6 +146,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const rain = makeRain(scene);
   const snowballs = makeSnowballs(scene, seats, (sound) => sounds.play(`snowball-${sound}`));
   const rehearse = makeRehearsal(scene, table, seats);
+
+  /** Who has just played a wrong card in the snow, where the snowman throws something at them once the bomb is quiet. */
+  let scolded: number | undefined;
+  let dodging: ReturnType<typeof showSnowball> | undefined;
 
   /** The game as it is now, at once. */
   const now = makeFeed();
@@ -408,6 +418,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       feelings = [];
       rain.stop();
       snowballs.stop();
+      scolded = undefined;
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
     }
     bomb.secret = !!game?.variant.throwItInAHole;
@@ -444,7 +455,16 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       sounds.play('fuse');
       blast = bomb.strikes === STRIKES;
       if (blast) wait = BLAST;
-    } else if (calm && bomb.strikes < STRIKES) hands.discardWrong();
+      scolded = scene.setting.snowballs && !isOver(game!) ? strikerOf(game!, bomb.strikes) : undefined;
+    } else if (calm && bomb.strikes < STRIKES) {
+      hands.discardWrong();
+      if (game && scolded !== undefined) {
+        snowballs.throwFromAside(seatFrom(game.seat, scolded, game.players.length));
+        sounds.play('snowball-scoop', SCOOP);
+        scolded = undefined;
+      }
+    }
+    dodging?.warn(snowballs.comesAt(0));
     const moving = bomb.update(frame);
     if (blast && bomb.exploded) {
       sounds.play('explosion');
@@ -519,10 +539,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
-  showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
+  dodging = showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
     snowballs.throwAt(place, to);
     sounds.play('snowball-scoop', SCOOP);
-  });
+  }, find<HTMLButtonElement>('duck'), (place) => seats.play(place, 'duck'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();

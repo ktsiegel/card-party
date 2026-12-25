@@ -105,6 +105,12 @@ function makeHead(): BufferGeometry[] {
   return parts;
 }
 
+/** A piece of an arm. */
+function twig(thick: number, ...points: [number, number, number][]): BufferGeometry[] {
+  const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)));
+  return [paint(new TubeGeometry(curve, 14, thick, 7), BARK, 0.1), paint(new SphereGeometry(thick, 8, 6).translate(...points.at(-1)!), BARK, 0.1)];
+}
+
 function makeBody(): BufferGeometry[] {
   // Darker towards the ground, where little light reaches.
   const parts = [tint(paint(rolled(BODY, 5), PACKED, GLOW), ({ y }, color) => color.multiplyScalar(0.72 + 0.28 * MathUtils.smoothstep(y, 0, 0.6)))];
@@ -131,20 +137,48 @@ function makeBody(): BufferGeometry[] {
     }
   }
 
-  // Arms of twigs. One of them waves.
-  const twig = (thick: number, ...points: [number, number, number][]): void => {
-    const curve = new CatmullRomCurve3(points.map((point) => new Vector3(...point)));
-    parts.push(paint(new TubeGeometry(curve, 14, thick, 7), BARK, 0.1));
-    parts.push(paint(new SphereGeometry(thick, 8, 6).translate(...points.at(-1)!), BARK, 0.1));
-  };
-  twig(0.036, [0.62, 0.86, 0.1], [0.94, 1.06, 0.16], [1.12, 1.36, 0.18], [1.2, 1.66, 0.2]);
-  twig(0.025, [1.11, 1.34, 0.18], [1.24, 1.48, 0.2], [1.41, 1.56, 0.22]);
-  twig(0.025, [1.14, 1.42, 0.18], [1.06, 1.56, 0.2], [0.99, 1.68, 0.22]);
-  twig(0.036, [-0.62, 0.86, 0.1], [-0.92, 0.9, 0.2], [-1.14, 0.76, 0.3], [-1.32, 0.7, 0.38]);
-  twig(0.025, [-1.1, 0.78, 0.28], [-1.24, 0.86, 0.34], [-1.36, 0.9, 0.38]);
-  twig(0.025, [-1.12, 0.77, 0.29], [-1.2, 0.64, 0.34], [-1.24, 0.53, 0.38]);
+  parts.push(...twig(0.036, [-0.62, 0.86, 0.1], [-0.92, 0.9, 0.2], [-1.14, 0.76, 0.3], [-1.32, 0.7, 0.38]));
+  parts.push(...twig(0.025, [-1.1, 0.78, 0.28], [-1.24, 0.86, 0.34], [-1.36, 0.9, 0.38]));
+  parts.push(...twig(0.025, [-1.12, 0.77, 0.29], [-1.2, 0.64, 0.34], [-1.24, 0.53, 0.38]));
   return parts;
 }
+
+/** Where the arm that waves, and throws, is stuck in the body. */
+const SHOULDER = new Vector3(0.62, 0.86, 0.1);
+/** Where that arm holds a snowball, from its shoulder: between the fingers. */
+const PALM = new Vector3(0.6, 0.78, 0.14);
+
+/** From its shoulder. */
+function makeArm(): Mesh {
+  const parts = [
+    ...twig(0.036, [0.55, 0.82, 0.09], [0.94, 1.06, 0.16], [1.12, 1.36, 0.18], [1.2, 1.66, 0.2]),
+    ...twig(0.025, [1.11, 1.34, 0.18], [1.24, 1.48, 0.2], [1.41, 1.56, 0.22]),
+    ...twig(0.025, [1.14, 1.42, 0.18], [1.06, 1.56, 0.2], [0.99, 1.68, 0.22]),
+  ];
+  const arm = new Mesh(merged(parts).translate(-SHOULDER.x, -SHOULDER.y, -SHOULDER.z), propMaterial());
+  arm.position.copy(SHOULDER);
+  return arm;
+}
+
+/**
+ * How it throws a snowball, by seconds: how far it has turned to its target, how far it leans forward and to the side of
+ * its arm, and how the arm is turned: down to the side, and forward. In between, it goes evenly from one to the next.
+ */
+const THROW: readonly [seconds: number, turned: number, lean: number, aside: number, down: number, forward: number][] = [
+  [0, 0, 0, 0, 0, 0],
+  // Down to the snow beside it, and a good handful of that.
+  [0.45, 0.1, 0.02, 0.3, 1.7, 0.1],
+  [0.7, 0.1, 0.05, 0.33, 1.8, 0.35],
+  [0.95, 0.1, 0.02, 0.33, 1.8, -0.1],
+  // Takes aim, all the way back.
+  [1.5, 1, -0.16, 0.06, 0.05, -0.75],
+  [1.85, 1, -0.22, 0.08, 0.05, -1],
+  [2.14, 1, 0.24, -0.08, -0.25, 1.35],
+  [2.5, 1, 0.12, -0.03, -0.1, 1.1],
+  [3.3, 0, 0, 0, 0, 0],
+];
+/** When the ball is whole, and when it leaves the hand. */
+const [PACKED_AT, RELEASE] = [0.95, 2.02];
 
 /** Where it stands: this far back, and at most this far to the left. */
 const [BACK, LEFT] = [-3.9, -10.9];
@@ -153,19 +187,69 @@ const ROOM = 1.6;
 /** Nearer to the table it would be in the way. */
 const NEAREST = -9.2;
 
+/** Which way it looks at rest, and how it leans in, as whatever stands at the edge of the picture seems to fall out of it. */
+const [LOOKS, LEANS] = [0.62, -0.13];
+
+export interface Snowman {
+  mesh: Mesh;
+  /** All of it is in the picture, or in a narrow one nothing of it. */
+  arrange(camera: PerspectiveCamera): void;
+  /** Throws a snowball at a point. Out of the picture it does so too. */
+  throwAt(target: Vector3): void;
+  held(): { size: number; at: Vector3; thrown: boolean } | undefined;
+  /** Which way its surface looks at a point inside it. */
+  meets(at: Vector3): Vector3 | undefined;
+  update(delta: number, still: boolean): void;
+}
+
 /** A snowman that watches the game from the left. */
-export function makeSnowman(): { mesh: Mesh; arrange(camera: PerspectiveCamera): void } {
+export function makeSnowman(): Snowman {
   const mesh = new Mesh(merged([...makeBody(), ...makeHead()]), propMaterial());
+  const arm = makeArm();
+  mesh.add(arm);
+  /** Seconds since it began to throw. Undefined while it only watches. */
+  let throwing: number | undefined;
+  /** How far it has to turn to its target. */
+  let aim = 0;
+  function pose(still = false): void {
+    const next = throwing === undefined || still ? 0 : THROW.findIndex(([seconds]) => seconds > throwing!);
+    const [to, from] = [THROW[Math.max(0, next)]!, THROW[Math.max(0, next - 1)]!];
+    const share = next > 0 ? MathUtils.smoothstep(throwing!, from[0], to[0]) : 0;
+    const [, turned, lean, aside, down, forward] = from.map((each, i) => MathUtils.lerp(each, to[i]!, share)) as [number, number, number, number, number, number];
+    mesh.rotation.set(lean, LOOKS + aim * turned, LEANS * (1 - turned) - aside, 'ZYX');
+    arm.rotation.set(forward, 0, -down);
+  }
   function place(x: number): void {
     mesh.position.set(x, snowAt(x, BACK) - 0.04, BACK);
-    // It leans in, as whatever stands at the edge of the picture seems to fall out of it.
-    mesh.rotation.set(0, 0.62, -0.13, 'ZYX');
+    pose();
     SNOWMAN.value.set(x, BACK);
   }
   place(LEFT);
   return {
     mesh,
-    /** All of it is in the picture, or in a narrow one nothing of it. */
+    throwAt(target) {
+      const turn = Math.atan2(target.x - mesh.position.x, target.z - mesh.position.z) - LOOKS;
+      aim = MathUtils.euclideanModulo(turn + Math.PI, Math.PI * 2) - Math.PI;
+      throwing = 0;
+    },
+    held() {
+      if (throwing === undefined) return undefined;
+      mesh.updateMatrix();
+      arm.updateMatrix();
+      const at = PALM.clone().applyMatrix4(arm.matrix).applyMatrix4(mesh.matrix);
+      return { size: MathUtils.smoothstep(throwing, 0.5, PACKED_AT) * 1.15, at, thrown: throwing >= RELEASE };
+    },
+    meets(at) {
+      const out = at.clone().sub(mesh.position);
+      if (!mesh.visible || out.y > HEAD.up + HEAD.tall || Math.hypot(out.x, out.z) > (out.y > 1.2 ? HEAD.wide : BODY.wide)) return undefined;
+      return out.setY(0.1).normalize();
+    },
+    update(delta, still) {
+      if (throwing === undefined) return;
+      throwing += delta;
+      if (throwing >= THROW.at(-1)![0]) throwing = undefined;
+      pose(still);
+    },
     arrange(camera) {
       const whole = camera.clone();
       whole.clearViewOffset();

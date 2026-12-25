@@ -80,6 +80,8 @@ export interface Seats {
   play(seat: number, action: Act, long?: boolean): void;
   /** Makes a player's animal throw a snowball at another one, both clockwise from you. */
   throwAt(seat: number, to: number): void;
+  /** Whether a snowball will go over an animal's head in so many seconds, if it ducks now. */
+  under(seat: number, soon: number): boolean | undefined;
   /** The snowball that an animal is throwing: its size and place in the scene, and whether it has left the hand. */
   snowball(seat: number): { size: number; at: Vector3; thrown: boolean } | undefined;
   /** Puts something on an animal's face, as large as the animal is, looking out of it. Answers whether there is one. */
@@ -360,6 +362,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       const angle = MathUtils.euclideanModulo(Math.atan2(way.x, way.z) - thrower.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
       seated[seat]!.throwAt(angle * Math.sign(thrower.scale.x));
     },
+    under: (seat, soon) => seated[seat]?.under(soon),
     snowball(seat) {
       const ball = seated[seat]?.snowball();
       if (!ball) return undefined;

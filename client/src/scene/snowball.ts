@@ -6,12 +6,26 @@ import type { Seats } from './animals/seats';
 import type { GameScene } from './scene';
 import { seededRandom, UNREFLECTED } from './shared';
 
-/** As many can be in the air, or on faces, as there are players. */
-const MOST = 5;
+/** Who throws the ones that no player does. The players have the places before that. */
+const NO_PLAYER = 5;
+/** As many can be in the air, or on faces: one for each of them. */
+const MOST = NO_PLAYER + 1;
 /** How big one is, for an animal of size 1. */
 const RADIUS = 0.17;
-/** How fast one flies, how long it takes at least, and how high it rises for each unit of the way. */
-const [SPEED, SHORTEST, ARC] = [13, 0.34, 0.11];
+/** How high one rises for each unit of the way, above the straight line. Enough to clear the cards, and to come down over a ducked head. */
+const ARC = 0.11;
+/** How fast it falls more and more, for each second. The animals are some 2.3 units tall. How long it flies follows from these two. */
+const GRAVITY = 12;
+/** Seconds until whoever is between a target and someone who isn't a player gets out of the way, which is just before the throw. */
+const MAKES_WAY = 1.75;
+/** How wide and high an animal is without its ears, as shares of its height with them. */
+const [WIDE, TALL] = [0.28, 0.88];
+/** Seconds before it gets there that it is still aimed at a face that moves out of its way, but not far enough. */
+const HOMES = 0.25;
+/** One that missed is lost after so many more seconds, if it still hasn't met anything. */
+const LOST = 3;
+/** Seconds that its remains lie in the snow, and that they take to sink in. */
+const [LIES, SINKS] = [2.6, 0.8];
 /** Crumbs that one bursts into, and seconds that they fly. */
 const [CRUMBS, FLY] = [52, 0.95];
 /** Seconds from the hit until the animal shakes its head, and until the last snow is off its face. */
@@ -22,6 +36,7 @@ const BURSTS = 6;
 const OVER = CLEAN + FLY;
 /** So small that none of it shows, but it is still drawn. */
 const TINY = 1e-4;
+const [OUT, UP] = [new Vector3(0, 0, 1), new Vector3(0, 1, 0)];
 /** Frames without a new shader before these have their own made, after the rain's. */
 const IDLE = 16;
 
@@ -57,9 +72,16 @@ interface Throw {
   to: number;
   /** Where it left the hand. Undefined until then. */
   from: Vector3 | undefined;
-  /** Seconds since then, and since it hit. */
+  /** Seconds that it was made in, since it left the hand, and since it hit. */
+  made: number;
   flown: number;
   hit: number | undefined;
+  /** Where it goes: the face, or where that was before it ducked. */
+  aim: Vector3 | undefined;
+  /** It went over the head. */
+  missed: boolean;
+  /** What it met instead of a face, and which way that looks. */
+  met: { at: Vector3; turn: Quaternion } | undefined;
   /** Seconds that the flight takes. */
   takes: number;
   at: Vector3;
@@ -71,12 +93,16 @@ interface Throw {
 export interface Snowballs {
   /** An animal scoops up some snow and throws it at another one, both clockwise from you. Whatever it was throwing before is gone. */
   throwAt(seat: number, to: number): void;
+  /** Someone who isn't a player throws one at an animal, if the setting has them. */
+  throwFromAside(to: number): void;
+  /** Whether one is on its way to an animal, from the moment that its snow is scooped up. */
+  comesAt(seat: number): boolean;
   /** Ends it all at once, as for a new game. */
   stop(): void;
 }
 
-/** Call it after `makeSeats`. `heard` runs when one leaves the hand, when it hits, and when it is shaken off. */
-export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'throwAt' | 'snowball' | 'onFace'>, heard: (sound: 'throw' | 'hit' | 'shake') => void): Snowballs {
+/** Call it after `makeSeats`. `heard` runs when one leaves the hand, when it hits or goes over a head, and when it is shaken off. */
+export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'throwAt' | 'snowball' | 'onFace' | 'under' | 'solids'>, heard: (sound: 'throw' | 'hit' | 'miss' | 'shake') => void): Snowballs {
   // White, blue in its own shadow, with an edge that catches the evening light.
   const material = new MeshBasicNodeMaterial();
   const up = normalWorldGeometry.y.mul(0.5).add(0.5);
@@ -119,37 +145,133 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   /** Of the face that was hit, while it is worked out. */
   const face = new Mesh();
 
+  const flight = (from: Vector3, to: Vector3): number => Math.sqrt((8 * ARC * from.distanceTo(to)) / GRAVITY);
+  /** Where it is after so many seconds: evenly along, and down ever faster, as anything that is thrown. */
+  function along(from: Vector3, to: Vector3, takes: number, flown: number, onto: Vector3): Vector3 {
+    onto.lerpVectors(from, to, flown / takes);
+    onto.y += (GRAVITY / 2) * flown * (takes - flown);
+    return onto;
+  }
+
+  /** Those between the thrower and the face duck too, unless it goes over their heads anyway. */
+  function makeWay(from: Vector3, to: number): void {
+    const takes = flight(from, face.position);
+    seats.solids().forEach(({ x, z, top }, seat) => {
+      if (seat === to) return;
+      for (let i = 1; i < 30; i++) {
+        const { x: ballX, y, z: ballZ } = along(from, face.position, takes, (takes * i) / 30, place);
+        if (Math.hypot(ballX - x, ballZ - z) < top * WIDE + RADIUS && y - RADIUS < top * TALL) return seats.play(seat, 'duck');
+      }
+    });
+  }
+
+  /** Follows the face with what is thrown, unless that ducks, in as many seconds as it has left. */
+  function aimAt(each: Throw, left: number, delta: number): void {
+    each.aim ??= face.position.clone();
+    const under = seats.under(each.to, left);
+    // Someone who is up again too soon, or down too late, gets it in the face after all.
+    if (under === undefined || (!under && left < HOMES)) each.aim.lerp(face.position, 1 - Math.exp(-delta * 25));
+  }
+
+  /** Flies on, and answers false once it has met something. */
+  function fly(each: Throw, delta: number): boolean {
+    const before = each.flown;
+    each.flown += delta;
+    const { from, takes, at } = each;
+    if (!each.missed) {
+      aimAt(each, Math.max(0, takes - each.flown), delta);
+      if (each.flown >= takes) {
+        if (!seats.under(each.to, takes - each.flown)) {
+          each.hit = 0;
+          each.at.copy(face.position);
+          seats.play(each.to, 'hit');
+          heard('hit');
+          return false;
+        }
+        each.missed = true;
+        heard('miss');
+      }
+    }
+    // In small steps, so that it doesn't go through anything.
+    const steps = each.missed ? Math.ceil(delta * 120) : 1;
+    for (let i = 1; i <= steps; i++) {
+      const flown = before + (delta * i) / steps;
+      along(from!, each.aim!, takes, flown, at);
+      const way = flown > takes ? setting.snowballs?.meets(at) : undefined;
+      if (!way && flown < takes + LOST) continue;
+      each.met = { at: at.clone(), turn: new Quaternion().setFromUnitVectors(OUT, way ?? UP) };
+      each.hit = 0;
+      return false;
+    }
+    return true;
+  }
+
+  /** What is left of one that missed: a flat heap, with crumbs and powder around it, which soon can't be told from the other snow. */
+  function lie(seat: number, each: Throw, delta: number, still: boolean): boolean {
+    const [ballOf, splatOf, puff] = [balls[seat]!, splats[seat]!, puffs[seat]!];
+    const { at, turn: facing } = each.met!;
+    each.hit! += delta;
+    const hit = each.hit!;
+    ballOf.visible = false;
+    splatOf.visible = puff.visible = true;
+    splatOf.position.copy(at);
+    splatOf.quaternion.copy(facing);
+    const left = MathUtils.smoothstep(hit, -0.02, 0.05) * (1 - MathUtils.smoothstep(hit, LIES, LIES + SINKS));
+    const wide = (each.size / RADIUS) * 0.85;
+    splatOf.scale.set(wide, wide, wide * 0.7 * left).clampScalar(TINY, wide);
+    burst(puff, hit, wide, at, facing);
+    scatter(seat, still, hit, wide, () => ({ at, turn: facing }), at.y);
+    return hit < LIES + SINKS;
+  }
+
+  /** The powder that one gives off. */
+  function burst(puff: (typeof puffs)[number], hit: number, wide: number, at: Vector3, facing: Quaternion): void {
+    puff.position.copy(at).addScaledVector(place.set(0, 0, 1).applyQuaternion(facing), 0.15);
+    puff.scale.setScalar(wide * (0.5 + 1.7 * Math.sqrt(Math.min(1, hit / 0.5))));
+    puff.thick.value = 0.7 * (1 - MathUtils.smoothstep(hit, 0, 0.45));
+  }
+
+  /** The crumbs that fly off at the hit, and at each `burst` of those that are shaken off, if there is a place for that. */
+  function scatter(seat: number, still: boolean, hit: number, wide: number, from: (burst: number) => { at: Vector3; turn: Quaternion } | undefined, floor: number): void {
+    if (still) return;
+    ways.forEach(({ way, size: big, burst, spin }, i) => {
+      const age = hit - (burst && SHAKES + 0.04 + ((burst - 1) * (CLEAN - SHAKES - 0.1)) / BURSTS);
+      const start = age <= 0 || age > FLY ? undefined : from(burst);
+      if (!start) return;
+      place.copy(way).multiplyScalar(wide * age * (1 - 0.3 * age)).applyQuaternion(start.turn).add(start.at);
+      place.y = Math.max(floor + 0.03, place.y - 3.6 * age * age);
+      size.setScalar(wide * big * (1 - MathUtils.smoothstep(age, FLY * 0.7, FLY)));
+      crumbs.setMatrixAt(seat * CRUMBS + i, matrix.compose(place, turn.setFromAxisAngle(size.clone().normalize(), spin + age * 5), size));
+    });
+  }
+
   function show(seat: number, each: Throw, delta: number, still: boolean): boolean {
     const [ballOf, splatOf, puff] = [balls[seat]!, splats[seat]!, puffs[seat]!];
     if (!seats.onFace(each.to, face)) return false;
+    if (each.met) return lie(seat, each, delta, still);
     if (!each.from) {
-      const held = seats.snowball(seat);
+      const held = seat === NO_PLAYER ? setting.snowballs?.held() : seats.snowball(seat);
       if (!held) return false; // It does something else now.
       each.size = Math.max(held.size, TINY) * RADIUS;
       each.at.copy(held.at);
       if (held.thrown) {
         each.from = held.at.clone();
-        // Someone who prefers reduced motion doesn't see it fly.
-        each.takes = still ? 0 : Math.max(SHORTEST, each.from.distanceTo(face.position) / SPEED);
+        each.takes = flight(each.from, face.position);
         heard('throw');
       }
+      if (seat === NO_PLAYER && each.made < MAKES_WAY && each.made + delta >= MAKES_WAY) makeWay(held.at, each.to);
+      each.made += delta;
+      aimAt(each, each.takes || Infinity, delta);
     } else if (each.hit === undefined) {
-      each.flown += delta;
-      const share = Math.min(1, each.flown / Math.max(each.takes, TINY));
-      each.at.lerpVectors(each.from, face.position, share);
-      each.at.y += each.from.distanceTo(face.position) * ARC * 4 * share * (1 - share);
-      ballOf.rotation.set(each.flown * 9, each.flown * 5, 0);
-      if (share === 1) {
-        each.hit = 0;
-        seats.play(each.to, 'hit');
-        heard('hit');
-      }
+      if (fly(each, delta)) ballOf.rotation.set(each.flown * 9, each.flown * 5, 0);
+      if (each.met) return !still && lie(seat, each, 0, still);
     } else {
       if (each.hit < SHAKES && each.hit + delta >= SHAKES) heard('shake');
       each.hit += delta;
     }
     const { hit } = each;
-    ballOf.visible = hit === undefined;
+    // Someone who prefers reduced motion doesn't see it fly.
+    ballOf.visible = hit === undefined && !(still && each.from);
     ballOf.position.copy(each.at);
     ballOf.scale.setScalar(each.size);
     splatOf.visible = puff.visible = hit !== undefined;
@@ -160,20 +282,9 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     splatOf.position.copy(face.position);
     splatOf.quaternion.copy(face.quaternion);
     splatOf.scale.copy(face.scale).multiplyScalar(Math.max(TINY, stuck));
-    puff.position.copy(face.position).addScaledVector(place.set(0, 0, 1).applyQuaternion(face.quaternion), 0.15);
-    puff.scale.setScalar(face.scale.y * (0.5 + 1.7 * Math.sqrt(Math.min(1, hit / 0.5))));
-    puff.thick.value = still ? 0 : 0.7 * (1 - MathUtils.smoothstep(hit, 0, 0.45));
-    if (!still) {
-      ways.forEach(({ way, size: wide, burst, spin }, i) => {
-        const age = hit - (burst && SHAKES + 0.04 + ((burst - 1) * (CLEAN - SHAKES - 0.1)) / BURSTS);
-        if (age <= 0 || age > FLY) return;
-        const { at, turn: facing } = (each.left[burst] ??= { at: face.position.clone(), turn: face.quaternion.clone() });
-        place.copy(way).multiplyScalar(face.scale.y * age * (1 - 0.3 * age)).applyQuaternion(facing).add(at);
-        place.y = Math.max(0.03, place.y - 3.6 * age * age);
-        size.setScalar(face.scale.y * wide * (1 - MathUtils.smoothstep(age, FLY * 0.7, FLY)));
-        crumbs.setMatrixAt(seat * CRUMBS + i, matrix.compose(place, turn.setFromAxisAngle(size.clone().normalize(), spin + age * 5), size));
-      });
-    }
+    burst(puff, hit, face.scale.y, face.position, face.quaternion);
+    if (still) puff.thick.value = 0;
+    scatter(seat, still, hit, face.scale.y, (burst) => (each.left[burst] ??= { at: face.position.clone(), turn: face.quaternion.clone() }), 0);
     return hit < OVER;
   }
 
@@ -198,11 +309,19 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     return true;
   });
 
+  const begin = (seat: number, to: number): void =>
+    void throws.set(seat, { to, from: undefined, made: 0, flown: 0, hit: undefined, aim: undefined, missed: false, met: undefined, takes: 0, at: new Vector3(), size: TINY, left: [] });
   return {
     throwAt(seat, to) {
       seats.throwAt(seat, to);
-      throws.set(seat, { to, from: undefined, flown: 0, hit: undefined, takes: 0, at: new Vector3(), size: TINY, left: [] });
+      begin(seat, to);
     },
+    throwFromAside(to) {
+      if (!setting.snowballs || !seats.onFace(to, face)) return;
+      setting.snowballs.throwAt(face.position);
+      begin(NO_PLAYER, to);
+    },
+    comesAt: (seat) => [...throws.values()].some(({ to, hit, missed }) => to === seat && hit === undefined && !missed),
     stop: () => throws.clear(),
   };
 }

@@ -3,13 +3,13 @@ import { LAMPS, standIn } from '../animal-light';
 import { makeTable } from '../night-water/table';
 import type { MakeSetting } from '../setting';
 import { bakeWood, timber } from '../wood';
-import { makeFirs, TRUNKS } from './firs';
+import { makeFirs, ON_TERRACE, TRUNKS } from './firs';
 import { makeFlakes } from './flakes';
 import { makeGround } from './ground';
 import { makeLodgeAndAll, makeRim } from './lodge';
 import { makeMountains } from './mountains';
 import { makeSnowman } from './snowman';
-import { FIRE } from './terrace';
+import { FIRE, LODGE, snowAt } from './terrace';
 
 /** A lamp over the table, just above the picture. The only light that casts real shadows. */
 function makeLamp(): SpotLight {
@@ -25,6 +25,21 @@ function makeLamp(): SpotLight {
 
 /** How high above the horizon the picture has to reach, for the peaks and some sky to be in it. */
 const SKYLINE = MathUtils.degToRad(9.5);
+
+/** Which way whatever a small ball at a point has run into looks: the snow, a fir or the front of the lodge. */
+function meets(at: Vector3): Vector3 | undefined {
+  const { x, y, z } = at;
+  const ground = snowAt(x, z);
+  if (y <= ground) return new Vector3(ground - snowAt(x + 0.2, z), 0.2, ground - snowAt(x, z + 0.2)).normalize();
+  for (const [firX, firZ, tall] of ON_TERRACE) {
+    const [dx, dz] = [x - firX, z - firZ];
+    if (Math.hypot(dx, dz) < tall * 0.26 * (1 - y / tall)) return new Vector3(dx, tall * 0.1, dz).normalize();
+  }
+  const front = new Vector3(Math.sin(LODGE.turn), 0, Math.cos(LODGE.turn));
+  const [dx, dz] = [x - LODGE.x, z - LODGE.z];
+  const inside = dx * front.x + dz * front.z < 0.1 && Math.abs(dx * front.z - dz * front.x) < LODGE.wide / 2;
+  return inside && y < 4.5 ? front : undefined;
+}
 
 /** The snowy terrace of a ski lodge, high over a valley, as the last sun leaves the peaks. */
 export const makeSnow: MakeSetting = (camera, renderer) => {
@@ -59,7 +74,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     bursts: [0.5, 0.56, 0.47, 0.59],
     farthest: 60,
     valley: true,
-    snowballs: true,
+    snowballs: { meets: (at) => snowman.meets(at) ?? meets(at), throwAt: snowman.throwAt, held: snowman.held },
     setQuality(quality) {
       table.setQuality(quality);
       flakes.setQuality(quality);
@@ -76,7 +91,8 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       const top = MathUtils.degToRad(camera.fov / 2) - down;
       mountains.group.rotation.x = Math.min(0, top - SKYLINE);
     },
-    update({ seconds }, shadows) {
+    update({ seconds, delta, still }, shadows) {
+      snowman.update(delta, still);
       mountains.group.position.copy(camera.position);
       mountains.update(seconds);
       rim.visible = tabletop.visible;

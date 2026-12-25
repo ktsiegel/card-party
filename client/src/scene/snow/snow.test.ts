@@ -5,6 +5,7 @@ import type { Frame } from '../setting';
 import { LIFT, landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
 import { makeSnow } from './snow';
 import { makeSnowman } from './snowman';
+import { LODGE } from './terrace';
 
 test('every ski run goes down into the valley, along the ground', () => {
   for (const { points } of RUNS) {
@@ -34,7 +35,6 @@ test("the lamp's shadow is redrawn when it is asked for, even at the lowest qual
   const context = new Proxy({}, { get: () => () => {}, set: () => true });
   vi.stubGlobal('document', { createElement: () => ({ getContext: () => context }) });
   const setting = makeSnow(new PerspectiveCamera(), { getRenderTarget() {}, setRenderTarget() {} } as unknown as WebGPURenderer);
-  expect(setting.snowballs).toBe(true);
   setting.setQuality(LEVELS.low);
   const lamp = setting.group.children.find((child) => child instanceof SpotLight)!;
   expect(lamp.shadow.mapSize.x).toBe(LEVELS.low.shadows);
@@ -43,6 +43,15 @@ test("the lamp's shadow is redrawn when it is asked for, even at the lowest qual
     setting.update({ seconds: 20 } as Frame, shadows);
     expect(lamp.shadow.needsUpdate).toBe(shadows);
   }
+
+  // A ball stops at the flat ground, which looks up, at the front of the lodge, and at a fir, but not in the air.
+  const { meets } = setting.snowballs!;
+  expect(meets(new Vector3(0, 0.5, 6))).toBeUndefined();
+  expect(meets(new Vector3(0, -0.01, 6))!.y).toBeGreaterThan(0.95);
+  const { x, z, turn } = LODGE;
+  expect(meets(new Vector3(x + Math.sin(turn), 2, z + Math.cos(turn)))).toBeUndefined();
+  expect(meets(new Vector3(x, 2, z))!.z).toBeCloseTo(Math.cos(turn));
+  expect(meets(new Vector3(10.9, 1.5, 0.6))!.z).toBeLessThan(0);
 });
 
 test('the snowman is wholly in the picture, or not at all', () => {
@@ -64,4 +73,37 @@ test('the snowman is wholly in the picture, or not at all', () => {
     seen.add('shown');
   }
   expect(seen.size).toBe(2);
+});
+
+test('the snowman scoops up snow, throws it at its target, and is back as it was', () => {
+  const { mesh, throwAt, held, update } = makeSnowman();
+  const hand = mesh.children[0]!;
+  const rest = [...mesh.rotation.toArray(), ...hand.rotation.toArray()];
+  expect(held()).toBeUndefined();
+  for (const target of [new Vector3(-2, 1.6, 3.5), new Vector3(2.4, 1.6, -5)]) {
+    throwAt(target);
+    let [low, thrown] = [Infinity, 0];
+    const way = target.clone().sub(mesh.position).setY(0).normalize();
+    for (let i = 1; i <= 240; i++) {
+      update(1 / 60, false);
+      const ball = held();
+      if (ball && ball.size < 0.5) low = Math.min(low, ball.at.y - mesh.position.y);
+      if (!ball?.thrown || thrown) continue;
+      thrown = i / 60;
+      expect(new Vector3(0, 0, 1).applyQuaternion(mesh.quaternion).setY(0).normalize().dot(way)).toBeGreaterThan(0.98);
+      expect(ball.size).toBeGreaterThan(1);
+      expect(ball.at.y).toBeGreaterThan(1.35);
+    }
+    expect(low).toBeLessThan(0.3);
+    expect(thrown).toBeCloseTo(2.03, 1);
+    expect(held()).toBeUndefined();
+    expect([...mesh.rotation.toArray(), ...hand.rotation.toArray()]).toEqual(rest);
+  }
+});
+
+test('a snowball meets the snowman, but nothing above or beside it', () => {
+  const { meets } = makeSnowman();
+  expect(meets(new Vector3(-10.9, 1, -3.9))).toBeDefined();
+  expect(meets(new Vector3(-10.9, 4, -3.9))).toBeUndefined();
+  expect(meets(new Vector3(-8, 1, -3.9))).toBeUndefined();
 });
