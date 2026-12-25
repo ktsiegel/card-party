@@ -4,6 +4,7 @@ import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import { type Connection, type Game, isYou } from './connection.ts';
 import { element, isolate } from './element.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
+import type { Hands } from './scene/hands.ts';
 import type { Pointer } from './scene/pointer.ts';
 
 /** How far from a card a finger may land, in CSS pixels. */
@@ -22,7 +23,7 @@ interface Target {
  * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now. Pointing at
  * a turn marks the cards of its clue, or the one that was played or discarded. Pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
- * something about it too. A click or a tap keeps that until the next, or until Escape.
+ * something about it too. Its whole hand then shows what its holder knows. A click or a tap keeps that until the next, or until Escape.
  *
  * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
  * which draws the discards and the turns that this marks.
@@ -34,6 +35,7 @@ export function showClues(
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
+  empathize: Hands['empathize'],
 ): void {
   const list = panel.querySelector('ol')!;
   const [back, next] = panel.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
@@ -59,6 +61,7 @@ export function showClues(
       : card !== undefined ? [[card], 'picked']
       : [[], 'clued'];
     pointer.look(orders, how);
+    empathize(card);
     for (const face of discards.querySelectorAll('canvas')) {
       const marked = orders.includes(Number(face.dataset.order));
       for (const name of ['clued', 'picked'] as const) {

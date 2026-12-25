@@ -103,6 +103,7 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 let page: Map<string, (event: object) => void>;
+const empathize = vi.fn();
 
 /** `change` stands between the store and the panel. */
 function open(change = (view: View) => view) {
@@ -117,7 +118,7 @@ function open(change = (view: View) => view) {
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, turns as never, new FakeElement('div') as never, new Map());
-  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer);
+  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
@@ -352,6 +353,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
+    expect(empathize).toHaveBeenLastCalledWith(3);
     expect([panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([true, 0, '90px']); // The turns below it stay in place.
     panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
     vi.advanceTimersByTime(200);
@@ -362,6 +364,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     mouse('pointermove', canvas); // Still moving, off the cards.
     vi.advanceTimersByTime(60);
     expect([inSight(), panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([all, wasOpen, 120, '']);
+    expect(empathize).toHaveBeenLastCalledWith(undefined);
   }
   // The heading does the same for a card that was tapped.
   pointer.at.mockReturnValueOnce(3);
