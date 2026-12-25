@@ -24,7 +24,7 @@ class FakeElement {
   readonly styles = new Map<string, string>();
   readonly dataset: Record<string, string> = {};
   readonly classes = new Set<string>();
-  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
+  readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name), contains: (name: string) => this.classes.has(name) };
   readonly scrollIntoView = vi.fn();
   readonly attributes = new Map<string, string>();
   children: (FakeElement | string)[] = [];
@@ -277,11 +277,13 @@ test('a discard flies from the table to its place, and grows a little as it land
   land(30, 34);
   land(34, 35); // A wrong card, which draws all of them again.
   expect([coming(), onPage.size]).toEqual([2, 2]);
+  const [, second] = onPage;
   copy!.animation.onfinish();
-  expect([coming(), copy!.classes.has('landed'), onPage.size]).toEqual([1, true, 2]);
+  expect([coming(), copy!.classes.has('landed'), onPage.size]).toEqual([1, false, 2]); // Only the newest has the ring.
   expect(grown(copy!)).toEqual(['none', 'scale(1.2)', 'none']);
   copy!.animation.onfinish();
-  expect(onPage.size).toBe(1);
+  second!.animation.onfinish();
+  expect([coming(), second!.classes.has('landed'), onPage.size]).toEqual([0, true, 1]);
 
   // Again with the cards that have landed, and with none on its way.
   say(start(moves.slice(0, 35)));

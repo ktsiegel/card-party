@@ -135,8 +135,11 @@ function flyDiscard(panel: HTMLElement, { shown, variant }: Game, order: number,
   const face = find();
   if (!face || !seen || !landingTime()) return;
   const { left, top, width, height } = face.getBoundingClientRect();
-  const sight = panel.getBoundingClientRect();
-  if (top < sight.top || top > sight.bottom) return; // Scrolled away.
+  const inSight = (y: number) => {
+    const sight = panel.getBoundingClientRect();
+    return y >= sight.top && y <= sight.bottom;
+  };
+  if (!inSight(top)) return; // Scrolled away.
   const copy = drawCard(variant, shown[order]!, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)));
   copy.className = 'landing';
   copy.ariaHidden = 'true';
@@ -149,11 +152,11 @@ function flyDiscard(panel: HTMLElement, { shown, variant }: Game, order: number,
     coming.delete(order);
     // Others may have landed meanwhile, and moved it.
     const place = find();
-    if (!place) return copy.remove();
-    place.classList.remove('coming');
-    const now = place.getBoundingClientRect();
-    Object.assign(copy.style, { left: `${now.left}px`, top: `${now.top}px` });
-    copy.classList.add('landed');
+    place?.classList.remove('coming');
+    const now = place?.getBoundingClientRect();
+    if (!now || !inSight(now.top)) return copy.remove();
+    Object.assign(copy.style, { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px` });
+    copy.classList.toggle('landed', place!.classList.contains('newest'));
     const small = { transform: 'none', easing: 'ease-in-out' };
     copy.animate([small, { ...small, transform: `scale(${GROWN})` }, small], GROWING).onfinish = () => copy.remove();
   };
