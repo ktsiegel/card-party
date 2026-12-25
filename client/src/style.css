@@ -346,6 +346,7 @@ body {
 /* On a computer or a tablet, the lobby can reach below the lowest buttons, but the top corner is free. */
 @media (min-width: 761px) and (min-height: 481px) {
   #lobby #exit {
+    position: absolute; /* Scrolls with the rest. */
     top: 1.25rem;
     bottom: auto;
   }
