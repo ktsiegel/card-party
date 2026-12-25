@@ -384,6 +384,7 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   say(goOn(last));
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
+  expect(hear).toHaveBeenLastCalledWith('sob', 3); // Again as the first one ends.
   expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob', 'sob']);
   const { players } = connection.view().game!;
   expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob', true]));

@@ -264,8 +264,9 @@ test('a new game ends the effects of the last one, but not the ambience', async 
   sounds.loop('lake', true);
   await tap();
   sounds.play('win-music');
+  sounds.play('sob', 3);
   sounds.hush();
-  expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0]);
+  expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0, 0]);
 });
 
 test('a sound that fails to load is only missing', async () => {
