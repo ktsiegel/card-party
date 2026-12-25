@@ -63,6 +63,11 @@ export interface Hands {
    * on from there, or is in the discards at once. Without `place`, it goes back to its place.
    */
   carry(order: number, place?: Matrix4): void;
+  /**
+   * Shows a teammate's hand as they know it, in place of its fronts: the hand that has this card, for as long as it
+   * does. None shows every front again.
+   */
+  empathize(order?: number): void;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -126,6 +131,9 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   const wrong = new Set<number>();
   /** Held somewhere else, see `carry`. */
   let carried: number | undefined;
+  let cards: Cards | undefined;
+  /** See `empathize`. */
+  let empathized: number | undefined;
   const flights = makeFlights();
   let rails: Mesh[] = [];
   /** One on each rail. */
@@ -146,7 +154,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     held.clear();
     leaving.clear();
     wrong.clear();
-    carried = undefined;
+    carried = empathized = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
   }
@@ -255,6 +263,24 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     else flights.send(card, wayOut(now, order, card), discarded ? DISCARDED : PLAYED, land);
   }
 
+  /** What is on the cards in hands. */
+  function showFaces(): void {
+    if (!game || !cards) return;
+    const { state, seat: you, watching, shown } = game;
+    state.hands.forEach((hand, player) => {
+      const yours = player === you && !watching;
+      const asHolder = !yours && hand.some((order) => order === empathized);
+      for (const order of hand) {
+        const [card, about] = [held.get(order)!, state.deck[order]];
+        const face = yours ? undefined : shown[order];
+        // What their holder can tell, as far as you know: they also see your cards, which can rule out more.
+        const known = about && (yours ? knownOf(about) : asHolder ? knownOf({ ...about, possibleCards: about.possibleCardsForEmpathy }) : undefined);
+        if (known) cards!.mark(card, known);
+        else if (face) cards!.warn(card, face, isDangerous(game!, face));
+      }
+    });
+  }
+
   let picture = { width: 1, height: 1 };
   onFrame(({ viewport, still }) => {
     picture = viewport;
@@ -307,13 +333,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         drawn.add(order);
         group.add(card);
       }
-      for (const [order, card] of held) {
-        const about = state.deck[order];
-        const known = about && yours.has(order) ? knownOf(about) : undefined;
-        if (known) now.cards.mark(card, known);
-        const face = yours.has(order) ? undefined : shown[order];
-        if (face) now.cards.warn(card, face, isDangerous(next, face));
-      }
+      cards = now.cards;
+      showFaces();
       settle(next, drawn);
       if (another) move(true);
     },
@@ -332,6 +353,11 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       carried = place && order;
       if (place) place.decompose(card.position, card.quaternion, card.scale);
       else settle(game);
+    },
+    empathize(order) {
+      if (order === empathized) return;
+      empathized = order;
+      showFaces();
     },
     skip: () => move(true),
     find: (order) => held.get(order),

@@ -6,6 +6,8 @@ import { ANIMALS } from './animals';
 
 const AVATARS = avatarSchema.options;
 const ACTIONS = avatarActionSchema.options;
+/** In milliseconds. For tests of every pair of actions, which get slower with each new one. */
+const PAIRS_TIMEOUT = 20_000;
 
 function make(name: Avatar, still = false) {
   const animal = makeAnimal(ANIMALS[name](), 0);
@@ -92,7 +94,7 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
   }
   for (let i = 0; i < 300; i++) update(++frame / 60);
   expect(change(rest, points())).toBeLessThan(0.3);
-});
+}, PAIRS_TIMEOUT);
 
 test.each(AVATARS)('%s never stretches an arm by more than a third, whatever action cuts off another', (name) => {
   const { body, update, play } = make(name);
@@ -111,7 +113,7 @@ test.each(AVATARS)('%s never stretches an arm by more than a third, whatever act
       }
     }
   }
-});
+}, PAIRS_TIMEOUT);
 
 test.each(AVATARS)('%s thinks with its paw on its chin, then on its head, without a longer arm', (name) => {
   const { update, play, paw } = make(name);
@@ -154,6 +156,33 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
       // Its second weight is an elbow's.
       expect(body.geometry.getAttribute('skinIndex').getY(seen.face!.a)).toBe(side > 0 ? 7 : 11);
     }
+  }
+});
+
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s wipes the sweat off its brow, without a longer arm', (name) => {
+  const { update, play, paw } = make(name);
+  update(0);
+  play('sweat');
+  for (let frame = 1; frame <= 123; frame++) {
+    update(frame / 60);
+    if (frame < 105 || frame % 3) continue;
+    const { gap, stretch } = paw(-1);
+    // It never quite settles, as it moves all the time.
+    expect(Math.abs(gap)).toBeLessThan(0.07);
+    expect(stretch).toBeLessThan(1.21);
+  }
+});
+
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s has its face in its palm, without a longer arm', (name) => {
+  const { update, play, paw } = make(name);
+  update(0);
+  play('facepalm');
+  for (let frame = 1; frame <= 95; frame++) {
+    update(frame / 60);
+    if (frame < 65 || frame % 3) continue;
+    const { gap, stretch } = paw(-1);
+    expect(Math.abs(gap)).toBeLessThan(0.07);
+    expect(stretch).toBeLessThan(1.21);
   }
 });
 

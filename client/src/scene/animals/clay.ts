@@ -87,7 +87,7 @@ export function repaint(geometry: BufferGeometry, second: (point: Vector3, norma
 export const lined = (geometry: BufferGeometry, color: string): BufferGeometry => repaint(geometry, (_, { z }) => [color, (z - 0.76) / 0.16]);
 
 /** What a face can do. Each is a morph target of the parts it changes. */
-export const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh', 'cross'] as const;
+export const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh', 'cross', 'worry'] as const;
 
 /** Gives part of a face other shapes, with as many vertices, for some expressions. */
 export function express(part: BufferGeometry, shapes: Partial<Record<(typeof EXPRESSIONS)[number], BufferGeometry>>): BufferGeometry {
@@ -324,7 +324,7 @@ export class Clay {
 
   /**
    * Two shiny eyes, with highlights on the same side of both, as from one lantern. Shut or in joy they
-   * become curved lines, without the highlights. Cross, they have slanted lids, and brows that are out of sight before.
+   * become curved lines, without the highlights. Cross, they have slanted lids, and brows that are out of sight before. Worried, those lie the other way.
    */
   eyes(x: number, y: number, size: number): BufferGeometry[] {
     return [-x, x].flatMap((side) => {
@@ -361,7 +361,8 @@ export class Clay {
       // Made small, as thin limbs have fewer corners.
       const brow = limb(LINE, [[-0.095 * out, 0.012, 0.062], [0, 0.062, 0.072], [0.105 * out, 0.11, 0.045]], [0.017, 0.024, 0.015]).scale(10, 10, 10).applyMatrix4(place);
       const hidden = reshape(brow.clone(), (each) => void each.sub(point).multiplyScalar(0.01).add(point));
-      return [...lids, express(hidden, { cross: brow })];
+      const worry = limb(LINE, [[-0.085 * out, 0.15, 0.055], [0, 0.125, 0.06], [0.1 * out, 0.06, 0.04]], [0.015, 0.024, 0.017]).scale(10, 10, 10).applyMatrix4(place);
+      return [...lids, express(hidden, { cross: brow, worry })];
     });
   }
 }

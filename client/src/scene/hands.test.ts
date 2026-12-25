@@ -195,6 +195,50 @@ test('marks what you know about your own cards, and the same after coming back',
   expect(touched).toBeGreaterThan(0);
 });
 
+test('shows a teammate’s whole hand as they know it, for as long as it has the card that you hold down', () => {
+  const game = store();
+  const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
+  const [mark, warn] = [vi.spyOn(set, 'mark'), vi.spyOn(set, 'warn')];
+  say(started(20));
+  const update = () => hands.show({ game: game(), cards: set });
+  update();
+  const known = (player: number) => game().state.hands[player]!.map((order) => {
+    const { possibleCardsFromClues, possibleCardsForEmpathy } = game().state.deck[order]!;
+    return [hands.find(order), knownOf({ possibleCardsFromClues, possibleCards: possibleCardsForEmpathy })];
+  });
+  const changes = (change: () => void) => {
+    for (const spy of [mark, warn]) spy.mockClear();
+    change();
+    const yours = game().state.hands[YOU]!.map((order) => hands.find(order));
+    return { marked: mark.mock.calls.filter(([card]) => !yours.includes(card)), fronts: warn.mock.calls.length };
+  };
+
+  const [ana, , cleo] = game().state.hands;
+  // What you know about their cards, which is what they are, must not show.
+  expect(known(0).every(([, about]) => (about as ReturnType<typeof knownOf>)!.suits.left.length === 1)).toBe(false);
+  expect(changes(() => hands.empathize(ana![1]))).toEqual({ marked: known(0), fronts: cleo!.length });
+  expect(changes(() => hands.empathize(ana![2])).marked).toEqual(known(0));
+  expect(changes(() => hands.empathize(cleo![0])).marked).toEqual(known(2));
+  expect(changes(() => hands.empathize(game().state.hands[YOU]![0])).marked).toEqual([]);
+  expect(changes(() => hands.empathize())).toEqual({ marked: [], fronts: ana!.length + cleo!.length });
+
+  // It keeps up with the game, until the card leaves.
+  const later = recorded.moves.slice(21);
+  const gone = (order: number) => later.findIndex(({ events }) => (events as { type: string; order?: number }[]).some((event) => event.type !== 'draw' && event.order === order));
+  const pointed = ana!.toSorted((a, b) => gone(b) - gone(a))[0]!;
+  hands.empathize(pointed);
+  let [stayed, left] = [0, 0];
+  for (const { events } of later) {
+    say({ type: 'gameEvents', events });
+    const { marked } = changes(update);
+    const there = game().state.hands[0]!.includes(pointed);
+    expect(marked).toEqual(there ? known(0) : []);
+    if (there) stayed++;
+    else left++;
+  }
+  expect(Math.min(stayed, left)).toBeGreaterThan(0);
+});
+
 test('warns of teammates’ last 1s to 4s that are still needed, and never of yours', () => {
   const game = store();
   const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));

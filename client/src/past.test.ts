@@ -98,6 +98,12 @@ test('steps from the deal to now', () => {
   expect(past()).toBeUndefined();
 });
 
+test('a press in the bar leaves the marks on the cards', () => {
+  const stopPropagation = vi.fn();
+  open().bar.listeners.get('click')!({ stopPropagation });
+  expect(stopPropagation).toHaveBeenCalled();
+});
+
 test('Escape goes back to now, unless it closes a dialog', () => {
   const { click, past, look } = open();
   keydown({ key: 'Escape' });

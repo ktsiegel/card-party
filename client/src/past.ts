@@ -53,6 +53,8 @@ export function showPast(
     event.stopPropagation();
     look(turn === past ? undefined : turn);
   });
+  // Elsewhere, a click takes the marks off the cards of the turn, see clues.ts.
+  bar.addEventListener('click', (event) => event.stopPropagation());
   back.addEventListener('click', () => look(past! - 1));
   on.addEventListener('click', () => look(past! + 1));
   leave.addEventListener('click', () => look());
