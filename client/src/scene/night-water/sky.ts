@@ -20,7 +20,7 @@ import { HAZE, nightLift, WATER_LEVEL } from './lake';
 /** The way to the moon, rising over the dip in the far ridge. */
 export const MOON = uniform(new Vector3(0.27, 0.093, -1).normalize());
 /** Places for it, as slopes to the right and up. */
-const MOON_PLACES = [0.27, 0.32, 0.22, 0.37, 0.17, 0.42, -0.3].flatMap((x) => [0.093, 0.108, 0.08].map((y) => [x, y] as const));
+const MOON_PLACES = [0.27, 0.32, 0.22, 0.37, 0.17, 0.42, -0.3, -0.25].flatMap((x) => [0.093, 0.108, 0.08].map((y) => [x, y] as const));
 
 /** How much clear picture it needs on every side, in pixels. */
 const MOON_ROOM = 22;

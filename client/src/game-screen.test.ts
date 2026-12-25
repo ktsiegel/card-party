@@ -508,6 +508,16 @@ test('fireworks keep clear of the panels as they are, and the moon of the most r
   expect(settle.mock.lastCall![0]).toMatchObject({ panels: longest });
 });
 
+test('the moon keeps clear of the turns too where they are beside the clues', () => {
+  say(startAt(0));
+  for (const panel of Object.values(panels)) panel.hidden = false;
+  const beside = vi.spyOn(panels['#turns']!, 'getBoundingClientRect').mockReturnValue(at(1008, 40));
+  window.dispatchEvent(new Event('resize'));
+  step(0);
+  expect(settle.mock.lastCall![0].panels[1]).toEqual({ ...at(800, 256), right: 1208 });
+  beside.mockRestore();
+});
+
 test('giving a clue waits until the firework of a completed stack is out', () => {
   say(startAt(13));
   step(0);
