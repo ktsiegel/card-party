@@ -3,6 +3,7 @@ import { Group, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'thr
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
+import type { People } from './clues.ts';
 import recorded from './connection.game.json';
 import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
@@ -15,7 +16,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, rest, allCry, pour, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -24,15 +25,16 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, re
   arrange: vi.fn(),
   seat: vi.fn(),
   setTurn: vi.fn(),
+  setTime: vi.fn(),
   setAway: vi.fn(),
   play: vi.fn(),
   rest: vi.fn(),
   allCry: vi.fn(() => false),
   pour: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; look: (turns?: number) => void },
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; look: (turns?: number) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, rest, allCry, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
 vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
@@ -43,7 +45,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
-vi.mock('./clues.ts', () => ({ showClues() {} }));
+vi.mock('./clues.ts', () => ({ showClues: (...all: unknown[]) => (parts.people = all[7] as People) }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./ding.ts', () => ({ showDing() {} }));
@@ -630,6 +632,40 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   say({ ...startAt(0), game: 8 } as ServerMessage);
   for (let i = 0; i < 5; i++) step(1);
   expect(launch).not.toHaveBeenCalled();
+});
+
+test('the time of a player’s turns goes on at their place, also while someone looks back', () => {
+  say(startAt(0), { type: 'turnTimes', times: [5000, 0, 61_000] });
+  step(0);
+  expect(setTime).toHaveBeenLastCalledWith(undefined);
+  parts.people.time(0); // It is Ana's turn. You are in seat 1, so she is the last clockwise.
+  step(3);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 2, time: '0:08' });
+  say(goOn(moves[1]), { type: 'turnTimes', times: [8200, 0, 61_000] });
+  step(4);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 2, time: '0:08' });
+  parts.look(0);
+  parts.people.time(1);
+  step(1);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 0, time: '0:05' });
+  parts.people.time(2);
+  step(1);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 1, time: '1:01' });
+});
+
+test.each(['a win', ...Object.keys(games)] as const)('nobody’s time goes on once the game is over: %s', (ending) => {
+  const { rules, players, before, last } = ending === 'a win'
+    ? { rules: recorded.rules, players: 3, before: moves.slice(0, 45).flat(), last: moves[45] }
+    : games[ending as keyof typeof games];
+  const times = Array<number>(players).fill(60_000);
+  say(start(rules, before, players), { type: 'turnTimes', times });
+  step(0);
+  say(goOn(last), { type: 'turnTimes', times });
+  for (let seat = 0; seat < players; seat++) {
+    parts.people.time(seat);
+    step(5);
+    expect(setTime).toHaveBeenLastCalledWith({ seat: (seat - 1 + players) % players, time: '1:00' });
+  }
 });
 
 test('looking back shows the table as it was, while the turns go on', () => {

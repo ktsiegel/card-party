@@ -138,6 +138,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     events: z.array(gameEventSchema),
   }),
   z.strictObject({ type: z.literal('gameEvents'), events: z.array(gameEventSchema) }),
+  z.strictObject({ type: z.literal('turnTimes'), times: z.array(z.uint32()).min(MIN_PLAYERS).max(MAX_PLAYERS) }),
   z.strictObject({
     type: z.literal('avatarAction'),
     seat: playerIndexSchema,
