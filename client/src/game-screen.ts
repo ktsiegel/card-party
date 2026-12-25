@@ -552,7 +552,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   dodging = showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
     snowballs.throwAt(place, to);
     sounds.play('snowball-scoop', SCOOP);
-  }, find<HTMLButtonElement>('duck'), (place) => seats.play(place, 'duck'));
+  }, (place) => seats.play(place, 'duck'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();

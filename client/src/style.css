@@ -1485,7 +1485,7 @@ body {
   align-items: center;
   min-width: 2.4rem;
 }
-#moves :is(.snowball, .duck) {
+#moves .snowball {
   background: rgb(170 200 255 / 0.28);
 }
 #moves .snowball::before {
@@ -1524,50 +1524,38 @@ body {
 #scene.aiming {
   cursor: crosshair !important;
 }
-/* Where there is no room for the word, it is only there when it matters: as the button below. */
 @media (max-width: 1100px), (max-height: 500px) {
-  #moves .duck {
-    display: none;
-  }
   #moves .snowball:not([hidden]) {
     min-width: 1.5rem;
   }
 }
-/* Something is coming at the player. It lies over the end of the panel, and is easy to hit. */
-#duck {
-  position: fixed;
-  z-index: 3;
-  box-sizing: border-box;
-  min-width: 8.5rem;
-  height: 3.5rem;
-  border: 2px solid #fff3d6;
-  border-radius: 0.8rem;
+/* Something is coming at the player. snowball.ts places it over the last moves. */
+#moves .duck {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
   background: #ffcf87;
-  box-shadow: 0 0 1.4rem rgb(255 207 135 / 0.75);
   color: #060b1a;
-  cursor: pointer;
-  font: inherit;
-  font-size: 1.35rem;
+  font-size: 1.125rem;
   font-weight: 800;
-  touch-action: manipulation;
-  -webkit-user-select: none;
-  user-select: none;
-  animation: duck 0.5s ease-in-out infinite alternate;
+  animation: duck 0.35s ease-in-out infinite alternate;
 }
-#duck[hidden] {
+#moves .duck[hidden] {
   display: none;
 }
-#duck:focus-visible {
-  outline: 3px solid #fff;
-  outline-offset: 2px;
+#moves .duck:disabled {
+  background: #a98f6a;
+  animation: none;
+  cursor: default;
 }
 @keyframes duck {
   to {
-    transform: scale(1.06);
+    background: #fff3d6;
+    box-shadow: 0 0 1.1rem rgb(255 207 135 / 0.9);
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  #duck {
+  #moves .duck {
     animation: none;
   }
 }
