@@ -230,7 +230,7 @@ export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: f
   function sew({ hat, shirt }: Outfit): BufferGeometry {
     const sewn = shirt && makeShirt(shirt, clay.body, arm.parts[0]!);
     return mergeGeometries([
-      sewn ? tuck(bare[0]!) : bare[0]!,
+      sewn ? tuck(bare[0]!, sewn.top) : bare[0]!,
       ...bare.slice(1),
       ...(sewn ? [...sewn.trunk.map((part) => tieBody(part)), ...sewn.sleeve.flatMap(tieArms)] : own.neck),
       ...(hat ? makeHat(hat, clay.head, fit).map(tieHead) : own.tuft),

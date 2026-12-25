@@ -818,7 +818,7 @@ body {
     gap: 0.6rem;
   }
   #outfit-preview {
-    --tall: clamp(7rem, 100vh - 33rem, 15rem);
+    --tall: clamp(7rem, 100vh - 37rem, 15rem);
     grid-row: auto;
     padding: 0.9rem 0 0.2rem;
   }

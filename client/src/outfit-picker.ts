@@ -26,12 +26,17 @@ const SHIRTS: Record<Shirt, string> = {
   overalls: 'Overalls',
   hoodie: 'Hoodie',
   varsity: 'Varsity',
-  happi: 'Happi',
+  robes: 'Robes',
   raincoat: 'Raincoat',
+  sundress: 'Sundress',
+  tutu: 'Tutu',
+  gown: 'Gown',
+  polkaDot: 'Polka dot',
+  cardigan: 'Cardigan',
 };
 
 /** What follows their names in a sentence. The rest say what they are. */
-const KINDS: Partial<Record<Shirt, string>> = { sailor: ' shirt', aloha: ' shirt', varsity: ' jacket', happi: ' coat' };
+const KINDS: Partial<Record<Shirt, string>> = { sailor: ' shirt', aloha: ' shirt', varsity: ' jacket', polkaDot: ' dress' };
 
 /** What an animal wears in words, such as "Top hat, Aloha shirt". */
 export const describe = ({ hat, shirt }: Outfit): string[] => [

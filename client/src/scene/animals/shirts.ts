@@ -1,4 +1,4 @@
-// The shirts that the animals can wear. Each is made on an animal's own body, just outside it.
+// The shirts, dresses and other clothes that the animals can wear below their heads. Each is made on an animal's own body, just outside it.
 
 import { BufferAttribute, type BufferGeometry, MathUtils, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
 import type { Shirt } from '../../messages';
@@ -26,6 +26,18 @@ const PALM: Outline = (turn) => {
   return [Math.sin(turn) * out * 0.75, Math.cos(turn) * out];
 };
 
+/** A skirt hangs free of the body below its waist. */
+interface Skirt {
+  waist: number;
+  /** How far out it is 0.4 below the waist. */
+  flare: number;
+  /** How many folds it has, and how deep they are at that height. */
+  folds: number;
+  deep: number;
+  /** Below 1 it stands out like a tutu, and above it falls and then widens. */
+  curve?: number;
+}
+
 /** What each kind of shirt is made of. Heights and turns are measured on the body. */
 interface Tailor {
   /** The trunk's cloth. `rows` is for patterns that need more of them. */
@@ -34,8 +46,8 @@ interface Tailor {
   band(cloth: Paint, y: number, high: number, thick: number, ribs?: number): BufferGeometry;
   /** A piece of cloth sewn on. `at` gives the place of each point of a square, whose sides are 1. */
   panel(cloth: Paint, [across, down]: [number, number], at: (u: number, v: number) => Spot, lift?: number, options?: { margin?: number; closed?: boolean }): BufferGeometry;
-  /** The sleeve of the arm at +x, down to a share of it: 0.5 is the elbow. */
-  sleeve(cloth: Paint, until: number, loose?: number): BufferGeometry;
+  /** The sleeve of the arm at +x, down to a share of it: 0.5 is the elbow. A puffed one is widest halfway. */
+  sleeve(cloth: Paint, until: number, loose?: number, puffed?: boolean): BufferGeometry;
   /** A soft band round the end of that sleeve. */
   cuff(cloth: Paint, until: number, high: number, thick: number): BufferGeometry;
   /** A flat shape on the cloth. `turn` is how far round it is from the front. */
@@ -46,15 +58,26 @@ interface Tailor {
   touch(spot: Spot, lift?: number): Vector3;
   /** For what lies on another piece, that high. */
   over(lift: number): Tailor;
+  /** For what is on a skirt, or above its waist. */
+  flared(skirt: Skirt): Tailor;
 }
 
-function tailor(body: Clay, arm: BufferGeometry, base = 0): Tailor {
+function tailor(body: Clay, arm: BufferGeometry, base = 0, skirt?: Skirt): Tailor {
   /** How far the cloth hangs off the body: close at the neck, and wider with soft folds at the hem. */
   const drape = (turn: number, y: number): number => {
     const low = smoothstep(-y, -0.55, -HEM);
     return THICK * (1 - 0.6 * smoothstep(y, 0.8, COLLAR)) + low * (0.022 + 0.009 * Math.sin(turn * 5 + 0.8) + 0.006 * Math.sin(turn * 8 + 2));
   };
   const touch = ([x, y, turn = 0]: Spot, lift = 0): Vector3 => {
+    if (skirt && y < skirt.waist) {
+      const { waist, flare, folds, deep, curve = 1 } = skirt;
+      // From the widest part of the body on, straight down.
+      const point = body.touch(x, Math.max(y, 0.3), turn);
+      const around = Math.atan2(point.x, point.z);
+      const down = (waist - y) / 0.4;
+      const out = THICK + base + lift + flare * down ** curve + deep * down * Math.cos(around * folds);
+      return point.setY(y).add(new Vector3(Math.sin(around) * out, 0, Math.cos(around) * out));
+    }
     const point = body.touch(x, y, turn);
     const normal = body.normal(point);
     return point.addScaledVector(normal, drape(Math.atan2(point.x, point.z), point.y) + base + lift);
@@ -100,9 +123,10 @@ function tailor(body: Clay, arm: BufferGeometry, base = 0): Tailor {
 
   return {
     touch,
-    over: (lift) => tailor(body, arm, base + lift),
+    over: (lift) => tailor(body, arm, base + lift, skirt),
+    flared: (next) => tailor(body, arm, base, next),
     coat(cloth, { from = HEM, to = COLLAR, rows = Math.ceil((to - from) / 0.05), lift = 0 } = {}) {
-      return weave(cloth, 60, rows, (u, v) => {
+      return weave(cloth, skirt ? Math.max(72, skirt.folds * 6) : 60, rows, (u, v) => {
         const y = from + (to - from) * v;
         return touch([0, y, (u * 2 - 1) * BACK], lift);
       }, true);
@@ -126,16 +150,17 @@ function tailor(body: Clay, arm: BufferGeometry, base = 0): Tailor {
         return touch(at(closed ? u : ease(u, across), ease(v, up)), edge ? -0.012 : lift);
       }, closed);
     },
-    sleeve(cloth, until, loose = 1.1) {
+    sleeve(cloth, until, loose = 1.1, puffed = false) {
       const last = Math.round(rings * until);
       const sleeve = arm.clone();
       const index = [...arm.getIndex()!.array];
       sleeve.setIndex(new BufferAttribute(new Uint16Array(index.slice(0, (last + 1) * (corners - 1) * 6)), 1));
       return reshape(paint(sleeve, cloth), (point, _, i) => {
         const ring = Math.floor(i / corners);
+        const share = puffed ? Math.sin(Math.min(1, ring / last) * Math.PI * 0.94) ** 0.7 : smoothstep(ring / last, 0.3, 1);
         // The ring after the last goes in under the edge.
         if (ring === last + 1) point.copy(onArm(last, i % corners));
-        else point.addScaledVector(outward(point, ring), THICK * width * (0.9 + (loose - 0.9) * smoothstep(ring / last, 0.3, 1)));
+        else point.addScaledVector(outward(point, ring), THICK * width * (0.9 + (loose - 0.9) * share));
       });
     },
     cuff(cloth, until, high, thick) {
@@ -155,7 +180,7 @@ function tailor(body: Clay, arm: BufferGeometry, base = 0): Tailor {
         return touch([x + (a * Math.cos(spin) + b * Math.sin(spin)) * share, y + (b * Math.cos(spin) - a * Math.sin(spin)) * share, turn], lift);
       });
       // Lit like the cloth it lies on.
-      return reshape(shape, (point, normal) => void normal.copy(body.normal(point)));
+      return skirt && y < skirt.waist ? shape : reshape(shape, (point, normal) => void normal.copy(body.normal(point)));
     },
     line: (cloth, radii, ...spots) => limb(cloth, spots.map((spot) => touch(spot, 0.006).toArray()), radii),
     button(cloth, spot, size, lift = 0.01) {
@@ -198,10 +223,18 @@ const twice = ({ panel }: Tailor, cloth: Paint, grid: [number, number], at: (u: 
 const pocket = ({ panel }: Tailor, cloth: Paint, [x, y, turn = 0]: Spot, width: number, high: number, lift?: number): BufferGeometry =>
   panel(cloth, [7, 7], (u, v) => [x + (u - 0.5) * width * (1 - 0.35 * (1 - v) ** 4), y + (v - 0.5) * high, turn], lift);
 
+/** A frill round the trunk, which hangs from a height. */
+const frill = ({ flared, band }: Tailor, cloth: Paint, y: number, high: number): BufferGeometry[] => [
+  flared({ waist: y + 0.012, flare: 0.1, folds: 20, deep: 0.06 }).coat(cloth, { from: y - high, to: y + 0.01, rows: 4, lift: 0.006 }),
+  band(cloth, y + 0.005, 0.05, 0.02),
+];
+
 /** The trunk's cloth and all that is on it, and one sleeve, for the arm at +x. */
 interface Sewn {
   trunk: BufferGeometry[];
   sleeve: BufferGeometry[];
+  /** Where it ends at the top, if it leaves the shoulders bare. */
+  top?: number;
 }
 
 const SHIRTS: Record<Shirt, (on: Tailor) => Sewn> = {
@@ -390,42 +423,30 @@ const SHIRTS: Record<Shirt, (on: Tailor) => Sewn> = {
       sleeve: [on.sleeve(cream, 0.66, 1.4), on.cuff(green, 0.67, 0.09, 0.036), on.cuff(plain(gold), 0.67, 0.032, 0.05)],
     };
   },
-  happi(on) {
-    const [indigo, white, red] = [plain('#4a5c94'), plain('#fbf4e6'), plain('#d9685c')];
-    const [belt, top] = [0.36, 0.95];
-    /** Where the coat's edge is, from the belt up. */
-    const edge = (v: number): number => 0.03 + 0.5 * v ** 0.9;
-    const at = (v: number): number => belt + (top - belt) * v;
-    /** Fireworks: rays with a dot at the end. */
-    const burst = (color: string, [x, y, turn]: Spot, size: number, rays = 10): BufferGeometry[] => {
-      const out = (share: number, angle: number): Spot => [x + Math.sin(angle) * size * share, y + Math.cos(angle) * size * share, turn];
-      return [
-        ...Array.from({ length: rays }, (_, i) => {
-          const angle = (i / rays) * Math.PI * 2;
-          return [on.line(plain(color), [0.007, 0.014], out(0.3, angle), out(0.76, angle)), on.button(plain(i % 2 ? white.color : color), out(1, angle), size * 0.09, 0.004)];
-        }).flat(),
-        on.button(white, [x, y, turn], size * 0.14, 0.004),
-      ];
-    };
-    const wave = (y: number, shift: number): BufferGeometry =>
-      on.line(white, [0.012, 0.012], ...Array.from({ length: 61 }, (_, i): Spot => [0, y + 0.016 * Math.sin((i / 60) * Math.PI * 30 + shift), (i / 60) * 2 * BACK - BACK]));
+  robes(plainly) {
+    const [violet, dark, gold] = [plain('#6a5da6'), plain('#4c4180', 0.7), plain('#f4d27a', 0.45)];
+    const on = plainly.flared({ waist: 0.4, flare: 0.1, folds: 9, deep: 0.012 });
+    const low = -0.14;
+    const starred = ([x, y, turn]: Spot, size: number): BufferGeometry => on.stamp(gold.color, STAR, [x, y, turn], size, { spin: x + y * 3, parts: 30 });
     return {
       trunk: [
-        on.coat(indigo),
-        // What is under it.
-        on.panel(white, [10, 14], (u, v) => [0, at(v), (u - 0.5) * 2 * (edge(v) + 0.05)], 0.008),
-        on.band(white, HEM + 0.015, 0.05, 0.024),
-        wave(0.215, 0), wave(0.262, Math.PI),
-        // The long collar.
-        ...twice(on, white, [5, 16], (u, v) => [edge(v) - 0.05 + u * 0.19, at(v)], 0.034),
-        ...twice(on, red, [3, 16], (u, v) => [edge(v) + 0.02 + u * 0.05, at(v)], 0.042),
-        on.band(red, belt, 0.1, 0.055),
-        ...bow(on.over(0.045), red, belt, 0.095, 1.4),
-        ...burst('#f6c470', [0, 0.6, 0.98], 0.14),
-        ...burst('#f2a59c', [0, 0.62, -0.98], 0.13),
-        ...burst('#f6c470', [0, 0.67, BACK], 0.21, 14),
+        on.coat(violet, { from: low }),
+        on.band(gold, low + 0.02, 0.05, 0.022),
+        // Down the front, where it closes.
+        on.panel(dark, [5, 16], (u, v) => [(u - 0.5) * 0.15, low + 0.03 + (0.72 - low) * v], 0.02),
+        ...[-0.082, 0.082].map((x) => on.line(gold, [0.011, 0.011], ...Array.from({ length: 9 }, (_, i): Spot => [x, low + 0.03 + (i / 8) * (0.72 - low)]))),
+        // A wide collar.
+        ...twice(on, dark, [9, 7], (u, v) => [0.02 + 0.1 * v + u * (1.15 - 0.1 * v) * (0.6 + 0.4 * v), 0.72 + 0.23 * v - 0.08 * Math.sin(u * 2.6) * (1 - v)], 0.045),
+        // A cord with two tassels.
+        on.band(gold, 0.4, 0.065, 0.045),
+        ...[0.03, 0.1].map((x, i) => on.over(0.035).line(gold, [0.018, 0.018, 0.036, 0.026], [0.02, 0.39], [x + 0.03, 0.3 - i * 0.03], [x + 0.04, 0.2 - i * 0.05], [x + 0.04, 0.12 - i * 0.05])),
+        // A crescent moon, and stars.
+        on.stamp(gold.color, DISC, [0, 0.61, 0.62], 0.075),
+        on.stamp(violet.color, DISC, [0.034, 0.63, 0.62], 0.064, { lift: 0.018 }),
+        ...([[0, 0.62, -0.62], [0, 0.17, 0.75], [0, 0.03, 1.25], [0, 0.2, -0.85], [0, 0, -0.5], [0, 0.15, 1.9], [0, 0.08, -1.7], [0, 0.6, 2.5], [0, 0.6, -2.5], [0, 0.03, 2.6], [0, 0.12, -2.5]] as Spot[]).map((spot, i) => starred(spot, [0.075, 0.06, 0.045][i % 3]!)),
+        on.stamp(gold.color, STAR, [0, 0.62, BACK], 0.17),
       ],
-      sleeve: [on.sleeve(indigo, 0.6, 1.6), on.cuff(white, 0.6, 0.075, 0.05)],
+      sleeve: [on.sleeve(violet, 0.66, 2.5), on.cuff(gold, 0.66, 0.05, 0.09)],
     };
   },
   raincoat(on) {
@@ -450,12 +471,153 @@ const SHIRTS: Record<Shirt, (on: Tailor) => Sewn> = {
       sleeve: [on.sleeve(yellow, 0.66, 1.4), on.cuff(lining, 0.68, 0.07, 0.03)],
     };
   },
+  sundress(plainly) {
+    const [cream, coral, green] = [plain('#fdeee0'), plain('#e2776d'), plain('#86b083')];
+    const [top, low] = [0.7, -0.06];
+    const on = plainly.flared({ waist: 0.44, flare: 0.13, folds: 10, deep: 0.018 });
+    const berry = ([x, y, turn = 0]: Spot, size: number): BufferGeometry[] => {
+      const BERRY: Outline = (at) => [Math.sin(at) * (0.82 + 0.16 * Math.cos(at)), Math.cos(at) * 0.95 - 0.1 * Math.sin(at) ** 2];
+      return [
+        on.stamp(coral.color, BERRY, [x, y, turn], size, { parts: 24, lift: 0.013 }),
+        on.stamp(green.color, STAR, [x, y + size * 0.8, turn], size * 0.62, { parts: 20, lift: 0.02 }),
+        ...[[-0.35, 0.2], [0.35, 0.2], [0, -0.25]].map(([a, b]) => on.button(plain('#fff3cf'), [x + a! * size, y + b! * size, turn], size * 0.1, 0.017)),
+      ];
+    };
+    return {
+      top,
+      trunk: [
+        on.coat(cream, { from: low, to: top }),
+        // Frills at the hem and the neck.
+        plainly.flared({ waist: 0.44, flare: 0.14, folds: 22, deep: 0.012 }).coat(coral, { from: low - 0.045, to: low + 0.05, rows: 3, lift: 0.03 }),
+        ...frill(on, cream, top, 0.1),
+        ...twice(on, coral, [4, 8], (u, v) => [0.4 + 0.15 * v + (u - 0.5) * 0.17, top - 0.02 + (COLLAR - top + 0.02) * v], 0.012),
+        ...twice(on, coral, [4, 8], (u, v) => [2.75 - 0.2 * v + (u - 0.5) * 0.17, top - 0.02 + (COLLAR - top + 0.02) * v], 0.012),
+        on.band(coral, 0.44, 0.075, 0.03),
+        ...bow(on.over(0.025), coral, 0.44, 0.1, 1.2),
+        ...([[0, 0.24, 0.32], [0, 0.1, -0.12], [0, 0.26, -0.52], [0, 0.09, 0.8], [0, 0.08, -0.95], [0, 0.25, 1.3], [0, 0.25, -1.45], [0, 0.1, 1.85], [0, 0.1, -2.05], [0, 0.26, 2.4], [0, 0.26, -2.6], [0, 0.1, 2.95]] as Spot[]).flatMap((spot) => berry(spot, 0.055)),
+      ],
+      sleeve: [],
+    };
+  },
+  tutu(plainly) {
+    const [satin, blush, pale] = [plain('#eba9b4', 0.45), plain('#f3c3c9', 1), plain('#fbe3e2', 1)];
+    const top = 0.74;
+    const layer = (cloth: Paint, low: number, flare: number, folds: number): BufferGeometry =>
+      plainly.flared({ waist: 0.43, flare, folds, deep: 0.04, curve: 0.75 }).coat(cloth, { from: low, to: 0.43, rows: 7 });
+    return {
+      top,
+      trunk: [
+        plainly.coat(satin, { to: top }),
+        ...frill(plainly, pale, top, 0.055),
+        ...twice(plainly, satin, [3, 8], (u, v) => [0.42 + 0.12 * v + (u - 0.5) * 0.1, top - 0.02 + (COLLAR - top + 0.02) * v], 0.012),
+        ...twice(plainly, satin, [3, 8], (u, v) => [2.75 - 0.2 * v + (u - 0.5) * 0.1, top - 0.02 + (COLLAR - top + 0.02) * v], 0.012),
+        // Three layers of tulle, the longest at the bottom.
+        layer(pale, 0.1, 0.27, 17), layer(blush, 0.17, 0.33, 15), layer(pale, 0.24, 0.42, 13),
+        plainly.band(satin, 0.45, 0.075, 0.04),
+        ...bow(plainly.over(0.035), satin, 0.46, 0.11),
+        plainly.button(plain('#fff6e8', 0.2), [0, 0.46], 0.026, 0.09),
+        // Lacing on the bodice, and little gems.
+        ...[0.56, 0.63].map((y) => plainly.line(pale, [0.008, 0.008], [-0.05, y + 0.03], [0.05, y - 0.03])),
+        ...[0.56, 0.63].map((y) => plainly.line(pale, [0.008, 0.008], [0.05, y + 0.03], [-0.05, y - 0.03])),
+        ...[0.55, 1, 1.6, 2.3].flatMap((turn) => [turn, -turn]).map((turn, i) => plainly.button({ color: '#fff3df', roughness: 0.2, glow: 0.1 }, [0, 0.6 + (i % 4) * 0.02, turn], 0.018)),
+      ],
+      sleeve: [],
+    };
+  },
+  gown(plainly) {
+    const [blue, pale, gold] = [plain('#8fa9dc', 0.6), plain('#dfe8fa', 0.7), plain('#efc969', 0.3)];
+    const pearl: Paint = { color: '#fff6ea', roughness: 0.2, glow: 0.08 };
+    const low = -0.17;
+    const skirt: Skirt = { waist: 0.42, flare: 0.125, folds: 8, deep: 0.014 };
+    const on = plainly.flared(skirt);
+    /** The overskirt's edge, open in front. */
+    const open = (v: number): number => 0.62 - 0.5 * v ** 1.4;
+    const down = (v: number): number => low + 0.03 + (0.4 - low) * v;
+    return {
+      top: 0.76,
+      trunk: [
+        on.coat(pale, { from: low, to: 0.76 }),
+        // Swags on the underskirt, each with a pearl.
+        ...[0.02, -0.09].flatMap((y) => [on.line(gold, [0.009, 0.009], ...Array.from({ length: 17 }, (_, i): Spot => [0, y - 0.03 * Math.abs(Math.sin((i / 16) * Math.PI * 3)), ((i / 16) * 2 - 1) * 0.6]))]),
+        on.panel(blue, [48, 16], (u, v) => [0, down(v), open(v) + (2 * BACK - 2 * open(v)) * u], 0.03, { margin: 0.006 }),
+        ...[1, -1].map((side) => on.over(0.03).line(gold, [0.014, 0.014], ...Array.from({ length: 11 }, (_, i): Spot => [0, down(i / 10), side * open(i / 10)]))),
+        on.over(0.014).band(gold, low + 0.02, 0.04, 0.026),
+        // The bodice, to a point at the waist.
+        plainly.coat(blue, { from: 0.42, to: 0.76, lift: 0.012 }),
+        plainly.panel(pale, [8, 9], (u, v) => [(u - 0.5) * (0.04 + 0.26 * v), 0.41 + 0.33 * v], 0.03),
+        ...[1, -1].map((side) => plainly.over(0.028).line(gold, [0.011, 0.011], [side * 0.02, 0.42], [side * 0.085, 0.58], [side * 0.15, 0.74])),
+        ...[0.5, 0.58, 0.66].map((y) => plainly.button(pearl, [0, y], 0.02, 0.034)),
+        plainly.band(gold, 0.42, 0.045, 0.036),
+        ...frill(plainly, pale, 0.76, 0.07),
+        // A brooch, and a string of pearls.
+        plainly.button(gold, [0, 0.755], 0.05, 0.045),
+        plainly.button({ color: '#e07f93', roughness: 0.12, glow: 0.12 }, [0, 0.755], 0.034, 0.065),
+        ...Array.from({ length: 15 }, (_, i) => plainly.button(pearl, [0, 0.93 - 0.06 * Math.cos(((i - 7) / 7) * 1.5), ((i - 7) / 7) * 1.35], 0.026, -0.01)),
+      ],
+      // Puffed.
+      sleeve: [on.sleeve(blue, 0.47, 2.8, true), on.cuff(gold, 0.47, 0.05, 0.036)],
+    };
+  },
+  polkaDot(plainly) {
+    const [red, white, black] = [plain('#bf5561', 0.85), plain('#fdf5e9'), plain('#4a4657', 0.5)];
+    const low = -0.05;
+    const on = plainly.flared({ waist: 0.42, flare: 0.17, folds: 9, deep: 0.022 });
+    const rows: [y: number, count: number][] = [[0.6, 13], [0.72, 13], [0.5, 13], [0.31, 15], [0.2, 15], [0.09, 15], [-0.01, 15]];
+    return {
+      trunk: [
+        on.coat(red, { from: low }),
+        // The petticoat shows below.
+        plainly.flared({ waist: 0.42, flare: 0.16, folds: 24, deep: 0.014 }).coat(white, { from: low - 0.045, to: low + 0.03, rows: 3 }),
+        ...rows.flatMap(([y, count], row) => Array.from({ length: count }, (_, i) => on.stamp(white.color, DISC, [0, y, ((i + (row % 2) / 2) / count) * Math.PI * 2], 0.026, { parts: 14 }))),
+        on.band(black, 0.42, 0.075, 0.032),
+        on.over(0.025).button(plain('#efc969', 0.3), [0, 0.42], 0.036),
+        // A round collar.
+        ...twice(on, white, [10, 7], (u, v) => {
+          const angle = u * Math.PI;
+          return [0.03 + u * 0.95, 0.94 - (1 - v) * (0.1 + 0.09 * Math.sin(angle) ** 0.6)];
+        }, 0.034),
+        ...bow(on.over(0.02), black, 0.82, 0.1),
+      ],
+      sleeve: [on.sleeve(red, 0.47, 2.5, true), on.cuff(white, 0.47, 0.06, 0.036)],
+    };
+  },
+  cardigan(plainly) {
+    const [rose, white, navy, cream] = [plain('#d99ba4', 1), plain('#fdf7ec'), plain('#6d7ba3'), plain('#f3e6cf')];
+    const pearl = plain('#fff6ea', 0.25);
+    const low = -0.02;
+    const on = plainly.flared({ waist: 0.33, flare: 0.17, folds: 16, deep: 0.03 });
+    /** A round line on the skirt, along its pleats. */
+    const hoop = (y: number, thick: number): BufferGeometry => on.line(cream, [thick, thick], ...Array.from({ length: 97 }, (_, i): Spot => [0, y, (i / 96) * 2 * BACK - BACK]));
+    const flower = (spot: Spot, color: string): BufferGeometry[] => [
+      ...[-1, 1].map((side) => on.stamp('#8fb08a', round((turn) => 0.35 + 0.65 * Math.abs(Math.cos(turn))), [spot[0] + side * 0.05, spot[1] - 0.045, spot[2]], 0.035, { spin: side * 0.9, parts: 16 })),
+      on.stamp(color, FLOWER, spot, 0.052, { parts: 30, lift: 0.018 }),
+      on.button(plain('#f3cd74'), spot, 0.014, 0.022),
+    ];
+    return {
+      trunk: [
+        // A pleated skirt.
+        on.coat(navy, { from: low, to: 0.34, rows: 6 }),
+        hoop(0.09, 0.01), hoop(0.05, 0.006),
+        on.coat(rose, { from: 0.3 }),
+        on.band(rose, 0.33, 0.1, 0.036, 34),
+        // The blouse under it.
+        on.panel(white, [8, 7], (u, v) => [(u - 0.5) * 0.44 * v, 0.68 + 0.26 * v], 0.012),
+        on.panel(rose, [4, 12], (u, v) => [(u - 0.5) * 0.075, 0.3 + v * 0.4], 0.022),
+        ...[0.62, 0.5, 0.38].map((y) => on.button(pearl, [0, y], 0.028, 0.028)),
+        ...twice(on, white, [9, 6], (u, v) => [0.04 + 0.1 * v + u * 0.62, 0.79 + 0.15 * v - 0.05 * Math.sin(u * Math.PI) * (1 - v)], 0.034),
+        ...bow(on.over(0.02), navy, 0.8, 0.075, 1.1),
+        ...flower([0, 0.62, 0.62], '#fff4e4'), ...flower([0, 0.52, 0.85], '#f6cf9b'), ...flower([0, 0.62, -0.62], '#fff4e4'), ...flower([0, 0.52, -0.85], '#f6cf9b'),
+        ...[2.4, -2.4, BACK].flatMap((turn) => flower([0, 0.58, turn], '#fff4e4')),
+      ],
+      sleeve: [on.sleeve(rose, 0.66, 1.4), on.cuff(rose, 0.67, 0.095, 0.036)],
+    };
+  },
 };
 
 /** Draws the trunk in where a shirt covers it, so that it doesn't come through the cloth when the animal bends. */
-export const tuck = (trunk: BufferGeometry): BufferGeometry =>
+export const tuck = (trunk: BufferGeometry, top = COLLAR): BufferGeometry =>
   reshape(trunk.clone(), (point, normal) => {
-    const under = smoothstep(point.y, HEM + 0.03, HEM + 0.12) * (1 - smoothstep(point.y, COLLAR - 0.12, COLLAR - 0.03));
+    const under = smoothstep(point.y, HEM + 0.03, HEM + 0.12) * (1 - smoothstep(point.y, top - 0.12, top - 0.03));
     point.addScaledVector(normal, -0.07 * under);
   });
 

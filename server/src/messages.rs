@@ -148,8 +148,13 @@ pub enum Shirt {
     Overalls,
     Hoodie,
     Varsity,
-    Happi,
+    Robes,
     Raincoat,
+    Sundress,
+    Tutu,
+    Gown,
+    PolkaDot,
+    Cardigan,
 }
 
 /// Where the game takes place. It changes only what everyone sees around the table.
