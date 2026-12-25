@@ -1110,10 +1110,7 @@ fn a_group_goes_back_to_the_lobby_and_the_host_removes_someone() {
     ben.expect("room");
     ben.expect("gameStarted");
     let back = json!({ "type": "returnToLobby", "game": 1 });
-    ana.send(back.clone());
-    ana.expect_error("tooManyAttempts");
-    std::thread::sleep(RESTART_COOLDOWN);
-    ana.send(back.clone());
+    ana.send(back.clone()); // However soon after the start.
     for (browser, index) in [(&mut ana, 0), (&mut ben, 1)] {
         assert_eq!(browser.expect("returnedToLobby")["seat"], seat);
         let room = browser.expect("room");
