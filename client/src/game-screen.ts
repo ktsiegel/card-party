@@ -18,6 +18,7 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
+import { makeDropMark } from './scene/drop-mark.ts';
 import { LIFETIME, makeFireworks, RISE } from './scene/fireworks.ts';
 import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
@@ -107,6 +108,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const clueArrows = makeClueArrows(scene, hands, pointer);
+  const dropMark = makeDropMark();
+  scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
   const rehearse = makeRehearsal(scene, table, seats);
@@ -381,7 +384,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
   const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showCardDrag(now, scene, hands, table, canvas, cardMoves, { discards, play: find('drop-play'), discard: find('drop-discard') });
+  showCardDrag(now, scene, hands, table, canvas, cardMoves, discards, dropMark);
   showPanels(landed, discards, turns, find('clues-left'));
   showClues(landed, clues, turns, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);

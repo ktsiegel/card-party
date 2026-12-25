@@ -16,16 +16,12 @@ const variant = getVariantByRecipe('r-y-g-b-p');
 const CARD = 7;
 
 class FakeElement extends EventTarget {
-  hidden = true;
-  textContent = '';
   readonly classes = new Set<string>();
-  readonly style = { translate: '', width: '', height: '', cursor: '' };
+  readonly style = { cursor: '' };
   readonly classList = {
     contains: (name: string) => this.classes.has(name),
     toggle: (name: string, on: boolean) => (on ? this.classes.add(name) : this.classes.delete(name)),
   };
-  readonly label = { textContent: '' };
-  querySelector = () => this.label;
   clientWidth = 0;
   clientHeight = 0;
   setPointerCapture() {}
@@ -34,7 +30,9 @@ class FakeElement extends EventTarget {
   getBoundingClientRect = () => ({ left: 16, top: 16, right: 300, bottom: 150 });
 }
 
-let [canvas, play, discard, discards] = [] as unknown as [FakeElement, FakeElement, FakeElement, FakeElement];
+let [canvas, discards] = [] as unknown as [FakeElement, FakeElement];
+/** What the line around the stacks shows. */
+let mark: { over: boolean } | undefined;
 let page: EventTarget;
 let camera: PerspectiveCamera;
 let mesh: Mesh;
@@ -47,7 +45,8 @@ let mine: boolean;
 let passed: string[];
 
 function make(width: number, height: number, players = 4): void {
-  [canvas, play, discard, discards] = [new FakeElement(), new FakeElement(), new FakeElement(), new FakeElement()];
+  [canvas, discards] = [new FakeElement(), new FakeElement()];
+  mark = undefined;
   Object.assign(canvas, { clientWidth: width, clientHeight: height });
   page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
@@ -89,7 +88,7 @@ function make(width: number, height: number, players = 4): void {
   };
   const scene = { camera, onFrame: (step: (frame: Frame) => void) => void steps.push(step) };
   const connection = { view: () => ({ status: 'connected', game: { variant } }) };
-  showCardDrag(connection as never, scene, hands, { layout }, canvas as never, moves, { play, discard, discards } as never);
+  showCardDrag(connection as never, scene, hands, { layout }, canvas as never, moves, discards as never, { show: (place) => (mark = place) });
   for (const type of ['pointermove', 'click']) canvas.addEventListener(type, () => passed.push(type));
 }
 const frame = () => steps.forEach((step) => step({ delta: 1 / 60, still: true } as Frame));
@@ -128,21 +127,21 @@ beforeEach(() => make(1440, 900));
 
 test('a card dropped on the stacks is played, and one dropped on the discards is discarded', () => {
   dragTo(stacks());
-  expect([play.hidden, play.classes.has('over'), play.label.textContent]).toEqual([false, true, 'Let go to play']);
-  expect([discard.hidden, discard.classes.has('over'), discard.label.textContent]).toEqual([false, false, 'Discard']);
+  expect(mark).toMatchObject({ over: true, variant });
+  expect([...discards.classes]).toEqual(['drop']);
   expect(onPage(mesh).x).toBeCloseTo(stacks().x);
   expect(onPage(mesh).y).toBeCloseTo(stacks().y);
   expect(sent).toEqual([]);
   drop(stacks());
   expect(sent).toEqual([['play', CARD]]);
-  expect([play.hidden, discard.hidden]).toEqual([true, true]);
+  expect([mark, discards.classes.size]).toEqual([undefined, 0]);
 
   make(1440, 900);
   dragTo(DISCARDS);
-  expect([discard.classes.has('over'), discards.classes.has('under')]).toEqual([true, true]);
+  expect([...discards.classes, mark?.over]).toEqual(['drop', 'over', false]);
   drop(DISCARDS);
   expect(sent).toEqual([['discard', CARD]]);
-  expect(discards.classes.has('under')).toBe(false);
+  expect(discards.classes.size).toBe(0);
 });
 
 test('a drag is no click, and the rest of the page doesn’t see it, but a click still gets through', () => {
@@ -179,15 +178,15 @@ test.each([['Escape', () => page.dispatchEvent(Object.assign(new Event('keydown'
 ])('%s puts the card back, and letting go then sends nothing', (_, stop) => {
   dragTo(stacks());
   stop();
-  expect([mesh.position.distanceTo(home), play.hidden]).toEqual([0, true]);
+  expect([mesh.position.distanceTo(home), mark]).toEqual([0, undefined]);
   drop(stacks());
   expect(sent).toEqual([]);
 });
 
-test('says why you can’t discard, and sends nothing then', () => {
+test('dims the line around the discards when you can’t discard, and sends nothing then', () => {
   moves.refusal = 'Clues are full';
   dragTo(DISCARDS);
-  expect([discard.label.textContent, discard.classes.has('refused'), discard.classes.has('over')]).toEqual(['Clues are full', true, false]);
+  expect(discards.classes.has('refused')).toBe(true);
   drop(DISCARDS);
   expect([sent, mesh.position.distanceTo(home)]).toEqual([[], 0]);
 });
@@ -205,7 +204,7 @@ test('a dropped card waits for the server where it is, and comes back if the mov
 test('other cards, other buttons and fingers on a zoomed page drag nothing', () => {
   const nothing = (more?: object) => {
     dragTo(stacks(), more);
-    expect(play.hidden).toBe(true);
+    expect(mark).toBeUndefined();
     drop(stacks(), more);
     expect(sent).toEqual([]);
   };
@@ -226,7 +225,7 @@ test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMa
     const middle = { x: at.x, y: corners.reduce((sum, { y }) => sum + y, 0) / 4 };
     const slip = { x: at.x + 40, y: at.y - 14 };
     dragTo(slip, TOUCH);
-    expect(play.classes.has('over')).toBe(false);
+    expect(mark!.over).toBe(false);
     drop(slip, TOUCH);
     expect(sent).toEqual([]);
     middle.x = corners.reduce((sum, { x }) => sum + x, 0) / 4;

@@ -1,11 +1,12 @@
-// Dragging one of your cards onto the stacks to play it, or onto the discards to discard it. index.html has the elements
-// that show where to drop it, and style.css their style.
+// Dragging one of your cards onto the stacks to play it, or onto the discards to discard it. Both get a dotted line
+// meanwhile: the stacks from drop-mark.ts, and the discards from style.css.
 
 import type { CardOrder } from '@hanabi-live/game';
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { CardMoves } from './card-actions.ts';
 import type { Connection } from './connection.ts';
 import { CARD } from './scene/cards.ts';
+import type { DropMark } from './scene/drop-mark.ts';
 import type { Hands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 import { playArea } from './scene/table-pieces.ts';
@@ -58,7 +59,8 @@ export function showCardDrag(
   table: Pick<TableView, 'layout'>,
   canvas: HTMLElement,
   moves: CardMoves,
-  { discards, ...signs }: { discards: HTMLElement; play: HTMLElement; discard: HTMLElement },
+  discards: HTMLElement,
+  mark: Pick<DropMark, 'show'>,
 ): void {
   let drag: Drag | undefined;
   /** Dropped, and waiting there for the server's answer. */
@@ -98,24 +100,11 @@ export function showCardDrag(
   }
 
   function showSigns(): void {
-    const now = drag?.begun ? places() : undefined;
-    const over = now && aim(drag!, now);
-    for (const move of ['play', 'discard'] as const) {
-      const sign = signs[move];
-      sign.hidden = !now;
-      if (!now) continue;
-      const { left, top, right, bottom } = now[move];
-      sign.style.translate = `${left}px ${top}px`;
-      sign.style.width = `${right - left}px`;
-      sign.style.height = `${bottom - top}px`;
-      const refusal = move === 'discard' ? moves.refusal : '';
-      sign.classList.toggle('refused', !!refusal);
-      sign.classList.toggle('over', over === move && !refusal);
-      const text = refusal || (over === move ? `Let go to ${move}` : move === 'play' ? 'Play' : 'Discard');
-      const label = sign.querySelector('b')!;
-      if (label.textContent !== text) label.textContent = text;
-    }
-    discards.classList.toggle('under', over === 'discard');
+    const over = drag?.begun ? aim(drag, places()) : undefined;
+    mark.show(drag?.begun ? { layout: table.layout, variant: connection.view().game!.variant, over: over === 'play' } : undefined);
+    discards.classList.toggle('drop', !!drag?.begun);
+    discards.classList.toggle('refused', !!drag?.begun && !!moves.refusal);
+    discards.classList.toggle('over', over === 'discard');
   }
 
   /** Stops, and leaves the card where it is or sends it back to your hand. */
