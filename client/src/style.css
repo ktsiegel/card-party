@@ -1391,6 +1391,29 @@ body {
     right: calc(7.25rem + var(--safe-right));
   }
 }
+/* Where there is a Settings button too. */
+@media (min-aspect-ratio: 11/10) and (min-height: 601px) {
+  #lobby-moves:not([open]) {
+    right: calc(15.65rem + var(--safe-right));
+  }
+}
+@media (min-width: 761px) and (min-aspect-ratio: 11/10) and (min-height: 601px) {
+  #lobby-moves {
+    right: calc(15.65rem + var(--safe-right));
+  }
+}
+/* There is only room for the arrow of its heading. */
+@media (min-width: 761px) and (max-width: 880px) and (min-aspect-ratio: 11/10) and (min-height: 601px) {
+  #lobby-moves[open] {
+    --heading: 1.5rem;
+    summary {
+      font-size: 0;
+    }
+    summary::after {
+      font-size: 0.9375rem;
+    }
+  }
+}
 /* On a phone on its side, that is the right corner, across from Exit. */
 @media (max-height: 480px) {
   #lobby-moves:not([open]) {
