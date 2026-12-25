@@ -206,10 +206,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       hands.show();
       set?.pieces.group.removeFromParent();
       set?.pieces.dispose();
+      set?.cards.together.removeFromParent();
       set?.cards.dispose();
       const cards = makeCards(variant);
       set = { recipe: variant.recipe, cards, pieces: makeTablePieces(variant, cards) };
       scene.cards.add(set.pieces.group);
+      // Not with the cards, as the bomb takes copies of all that is there.
+      scene.effects.add(cards.together);
     }
     return set.cards;
   }
@@ -243,11 +246,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       winShow.start(game.variant, suit);
       feeling = { action: 'yay', seconds: RISE };
       burning += LAST;
-      sounds.play('win-fireworks');
-      sounds.play('win-music');
+      if (scene.setting.celebrate) sounds.celebrate();
+      else for (const each of ['win-fireworks', 'win-music'] as const) sounds.play(each);
     } else {
       fireworks.launch(game.variant, suit);
-      sounds.play('firework');
+      if (scene.setting.celebrate) sounds.celebrate();
+      else sounds.play('firework');
     }
   }
 

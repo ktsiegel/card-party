@@ -131,6 +131,7 @@ pub enum Setting {
     #[default]
     NightLake,
     River,
+    Rave,
 }
 
 /// Something that an avatar acts out for everyone. It never changes the game and is never saved.

@@ -6,13 +6,14 @@ import { showLoading } from './loading';
 import { showLobbyMoves } from './lobby-moves';
 import { makePortraits } from './scene/animals/portraits';
 import { makeNightWater } from './scene/night-water/night-water';
+import { makeRave } from './scene/rave/rave';
 import { makeRiver } from './scene/river/river';
 import { startScene } from './scene/scene';
 import type { MakeSetting } from './scene/setting';
 import type { Sounds } from './sound';
 import { startStage } from './stage';
 
-const SETTINGS: Record<NonNullable<View['room']>['setting'], MakeSetting> = { nightLake: makeNightWater, river: makeRiver };
+const SETTINGS: Record<NonNullable<View['room']>['setting'], MakeSetting> = { nightLake: makeNightWater, river: makeRiver, rave: makeRave };
 
 /** Call it once per page. `message` is for when the graphics can't start. */
 export async function showTable(connection: Connection, sounds: Sounds, message: HTMLElement): Promise<void> {
@@ -44,6 +45,8 @@ export async function showTable(connection: Connection, sounds: Sounds, message:
     }
     sounds.loop('lake', shown === 'nightLake');
     sounds.loop('river', shown === 'river');
+    sounds.loop('rave', shown === 'rave');
+    view.setting.listen?.(() => sounds.position('rave'));
     canvas.setAttribute('aria-label', view.setting.description);
   };
   connection.subscribe(showSetting);

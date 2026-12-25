@@ -146,8 +146,8 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
       current = change(make);
       if (current === old) return;
       scene.remove(old.group);
-      // Not every setting has `sit`, and without this the old one's would stay.
-      Object.assign(setting, { sit: undefined }, current);
+      // Not every setting has these, and without this the old one's would stay.
+      Object.assign(setting, { sit: undefined, groove: undefined, celebrate: undefined, listen: undefined }, current);
       setQuality(quality);
     },
     camera,

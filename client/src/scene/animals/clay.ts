@@ -42,6 +42,20 @@ const BLUSH = '#ff8d8a';
 
 const FRONT = new Vector3(0, 0, 1);
 const UP = new Vector3(0, 1, 0);
+/** How finely the shapes are made, as a share of the usual. */
+let detail = 1;
+/** Makes something with fewer corners, for animals that are only seen from afar. */
+export function coarsely<T>(share: number, make: () => T): T {
+  detail = share;
+  try {
+    return make();
+  } finally {
+    detail = 1;
+  }
+}
+/** A number of corners, at the detail in use. */
+const corners = (count: number, least = 5): number => Math.max(Math.min(count, least), Math.round(count * detail));
+
 /** How far lumps of clay melt into each other. */
 const SOFTNESS = 0.07;
 
@@ -100,8 +114,8 @@ export function express(part: BufferGeometry, shapes: Partial<Record<(typeof EXP
 
 /** An ellipsoid. */
 export function ball(coat: Paint, at: Point, size: Point, turn: Point = [0, 0, 0]): BufferGeometry {
-  const detail = Math.round(Math.min(20, 9 + Math.max(...size) * 60));
-  const geometry = new SphereGeometry(1, detail, Math.round(detail * 0.65));
+  const around = corners(Math.min(20, 9 + Math.max(...size) * 60), 7);
+  const geometry = new SphereGeometry(1, around, Math.round(around * 0.65));
   const rotation = new Quaternion().setFromEuler(new Euler(...turn));
   return paint(geometry.applyMatrix4(new Matrix4().compose(new Vector3(...at), rotation, new Vector3(...size))), coat);
 }
@@ -122,8 +136,8 @@ export function limb(coat: Paint, points: Point[], radii: number[], flat = 1): B
   const even = curve.getUtoTmapping.bind(curve);
   curve.getUtoTmapping = (u, distance) => even(ease(u), distance);
   const thickest = Math.max(...radii);
-  const rings = points.length * (thickest > 0.1 ? 6 : 4);
-  const corners = thickest > 0.1 ? 16 : thickest > 0.03 ? 9 : 6;
+  const rings = Math.max(2, Math.round(points.length * (thickest > 0.1 ? 6 : 4) * detail));
+  const sides = corners(thickest > 0.1 ? 16 : thickest > 0.03 ? 9 : 6, 4);
   const cap = Math.max(radii[0]!, radii.at(-1)!) / length;
   const radius = (t: number): number => {
     const at = t * (radii.length - 1);
@@ -131,8 +145,8 @@ export function limb(coat: Paint, points: Point[], radii: number[], flat = 1): B
     const end = Math.max(0, 1 - Math.min(t, 1 - t) / cap);
     return (radii[i]! + (radii[i + 1]! - radii[i]!) * ease(at - i)) * Math.sqrt(1 - end * end);
   };
-  const tube = reshape(new TubeGeometry(curve, rings, 1, corners), (point, normal, i) => {
-    const along = Math.floor(i / (corners + 1)) / rings;
+  const tube = reshape(new TubeGeometry(curve, rings, 1, sides), (point, normal, i) => {
+    const along = Math.floor(i / (sides + 1)) / rings;
     const t = ease(along);
     point.addScaledVector(normal, radius(t) - 1);
     const [from, to] = [Math.max(0, t - 0.01), Math.min(1, t + 0.01)];
@@ -217,7 +231,7 @@ export class Clay {
 
   /** The whole shape. The first lump must see all of the surface from its center. */
   mesh(segments: number): BufferGeometry {
-    const geometry = new SphereGeometry(1, segments, Math.round(segments * 0.66));
+    const geometry = new SphereGeometry(1, corners(segments, 12), Math.round(corners(segments, 12) * 0.66));
     const center = new Vector3(...this.lumps[0]![0]);
     const uv = geometry.getAttribute('uv');
     reshape(geometry, (point, normal, i) => {
@@ -245,7 +259,7 @@ export class Clay {
 
   /** An oval of color lying on the shape, fading out over the outer `fade` of its width. */
   patch(color: string, x: number, y: number, width: number, height: number, { turn = 0, spin = 0, fade = 0 } = {}): BufferGeometry {
-    const geometry = fade ? new RingGeometry(0, 1, 20, 4) : new RingGeometry(0, 1, 36, 3);
+    const geometry = fade ? new RingGeometry(0, 1, corners(20, 8), corners(4, 2)) : new RingGeometry(0, 1, corners(36, 10), corners(3, 2));
     /** How far each vertex is from the middle, 1 at the edge. */
     const out: number[] = [];
     reshape(geometry, (point, normal) => {
@@ -334,8 +348,8 @@ export class Clay {
       normal.y *= 0.5;
       const facing = new Quaternion().setFromUnitVectors(FRONT, normal.lerp(FRONT, 0.35).normalize());
       const place = new Matrix4().compose(point, facing, new Vector3(size, size, size));
-      const eye = (detail: number, coat: Paint, at: Point, half: Point) =>
-        paint(new SphereGeometry(1, detail, Math.round(detail * 0.6)).scale(...half).translate(...at), coat);
+      const eye = (around: number, coat: Paint, at: Point, half: Point) =>
+        paint(new SphereGeometry(1, corners(around, 6), Math.round(corners(around, 6) * 0.6)).scale(...half).translate(...at), coat);
       /** The highlights lie on the ink. */
       const spots: Point[] = [[-0.27, 0.38, 0.55], [0.24, -0.4, 0.55]];
       const lids = [
