@@ -137,6 +137,11 @@ impl GameSession {
         }
     }
 
+    /// How long everyone has waited for the current player, as far as the clock knows.
+    pub fn waited(&self, now: Instant) -> Duration {
+        self.clock.read(now)
+    }
+
     /// Makes this player's move, once `save` has saved the game as it is after it. If the move is
     /// refused or `save` fails, the game stays as it was.
     pub fn apply(
@@ -603,6 +608,7 @@ mod tests {
         assert_eq!(failed, Err(ErrorCode::ServerError));
         game.apply(seat(0), play(0), at(20), |_| Ok(())).unwrap();
         assert_eq!(times(&game, 23), json!([10_000, 3000]));
+        assert_eq!(game.waited(at(23)), Duration::from_secs(3));
         // Everyone is away for a while.
         game.keep_time(false, at(25));
         assert_eq!(times(&game, 1000), json!([10_000, 5000]));

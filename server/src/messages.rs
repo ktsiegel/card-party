@@ -228,7 +228,8 @@ pub enum ClientMessage {
     Snowball {
         to: PlayerIndex,
     },
-    /// Reminds this player that it is their turn. Ignored if it isn't, or if someone has just done it.
+    /// Reminds this player that it is their turn. Ignored if it isn't, if it has only just begun, or if
+    /// someone has just done this.
     Ding {
         to: PlayerIndex,
     },

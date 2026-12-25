@@ -82,7 +82,7 @@ pub const RESTART_COOLDOWN: Duration = Duration::from_secs(5);
 /// How often the players of a room, all together, can ding someone. `ding.ts` waits as long.
 const DINGS: Limit = Limit {
     burst: 1,
-    refill: Duration::from_secs(10),
+    refill: Duration::from_secs(30),
 };
 
 const AVATARS: [Avatar; 10] = [
