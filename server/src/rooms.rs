@@ -76,7 +76,7 @@ pub const EMPTY_LOBBY: Duration = Duration::from_secs(60 * 60);
 pub const EMPTY_FINISHED: Duration = Duration::from_secs(10 * 60);
 /// How long a player who disconnects still holds their seat in the lobby.
 pub const HOLD: Duration = Duration::from_secs(60);
-/// How long after a start, or an attempt to restart, the game can be restarted or left for the lobby.
+/// How long after a start, or an attempt to restart, the game can be restarted. Going back to the lobby never waits.
 pub const RESTART_COOLDOWN: Duration = Duration::from_secs(5);
 
 const AVATARS: [Avatar; 10] = [
@@ -304,19 +304,6 @@ impl<G> Room<G> {
             return Err(ErrorCode::HostOnly.into());
         }
         Ok(())
-    }
-
-    /// Whether game `number` is the current one. Refuses too many attempts to end it, and counts this one.
-    fn may_end_game(&mut self, number: u32, now: Instant) -> Result<bool> {
-        let Some(game) = self.game.as_mut().filter(|_| self.number == number) else {
-            return Ok(false);
-        };
-        let elapsed = now.saturating_duration_since(game.last_deal);
-        if elapsed < RESTART_COOLDOWN {
-            return Err(Refused::For(RESTART_COOLDOWN - elapsed));
-        }
-        game.last_deal = now; // Also if it fails.
-        Ok(true)
     }
 
     /// Shuffles the players and replaces the game, but only if `deal` succeeds.
@@ -620,12 +607,15 @@ impl<G> Rooms<G> {
         deal: impl FnOnce(NewGame) -> std::result::Result<G, ErrorCode>,
     ) -> Result<bool> {
         let (room, _) = self.seat_mut(connection)?;
-        if room.game.is_none() {
-            return Err(ErrorCode::GameNotStarted.into());
-        }
-        if !room.may_end_game(number, now)? {
+        let game = room.game.as_mut().ok_or(ErrorCode::GameNotStarted)?;
+        if room.number != number {
             return Ok(false);
         }
+        let elapsed = now.saturating_duration_since(game.last_deal);
+        if elapsed < RESTART_COOLDOWN {
+            return Err(Refused::For(RESTART_COOLDOWN - elapsed));
+        }
+        game.last_deal = now; // Also if this fails.
         let (players, watchers) = room.with_watchers(now);
         room.deal(players, now, deal)?;
         room.watchers = watchers;
@@ -639,11 +629,10 @@ impl<G> Rooms<G> {
         &mut self,
         connection: &Connection,
         number: u32,
-        now: Instant,
         store: &SavedGames,
     ) -> Result<bool> {
         let (room, _) = self.seat_mut(connection)?;
-        if !room.may_end_game(number, now)? {
+        if room.game.is_none() || room.number != number {
             return Ok(false);
         }
         let deleted = store.delete(connection.code.as_str());
@@ -1270,25 +1259,22 @@ mod tests {
             .ok()
             .unwrap();
         // There is no game to end yet.
-        assert_eq!(rooms.return_to_lobby(&ana, 0, now, &store), Ok(false));
+        assert_eq!(rooms.return_to_lobby(&ana, 0, &store), Ok(false));
         rooms.start(&host, now, deal).unwrap();
         rooms.disconnect(&gone, now);
 
-        let early = rooms.return_to_lobby(&ana, 1, now, &store);
-        assert_eq!(early, Err(Refused::For(RESTART_COOLDOWN)));
         let now = now + HOLD;
-        let failed = rooms.return_to_lobby(&ana, 1, now, &broken_store(DROP));
+        let failed = rooms.return_to_lobby(&ana, 1, &broken_store(DROP));
         assert_eq!(failed, Err(ServerError.into()));
         assert!(rooms.room(&ana).ok().unwrap().0.game().is_some());
-        let now = now + RESTART_COOLDOWN;
-        assert_eq!(rooms.return_to_lobby(&ana, 2, now, &store), Ok(false));
+        assert_eq!(rooms.return_to_lobby(&ana, 2, &store), Ok(false));
         rooms.disconnect(&host, now);
-        assert_eq!(rooms.return_to_lobby(&ana, 1, now, &store), Ok(true));
+        assert_eq!(rooms.return_to_lobby(&ana, 1, &store), Ok(true));
         // The order of joining is back, whatever the seats were, so the host is the same.
         let players = |players: [&str; 3]| players.map(str::to_owned).to_vec();
         let expected = (players(["Host", "Ana*", "open"]), 0);
         assert_eq!(lobby(&rooms, &ana, now), expected);
-        assert_eq!(rooms.return_to_lobby(&ana, 1, now, &store), Ok(false));
+        assert_eq!(rooms.return_to_lobby(&ana, 1, &store), Ok(false));
 
         // The host is gone for good, too, and someone new comes.
         let now = now + HOLD;
@@ -1334,7 +1320,7 @@ mod tests {
         assert_eq!(error(rooms.game_to_move_in(&eve, 1)), refused);
         let later = now + RESTART_COOLDOWN;
         assert_eq!(error(rooms.restart(&eve, 1, later, deal)), refused);
-        let left = rooms.return_to_lobby(&eve, 1, later, &store());
+        let left = rooms.return_to_lobby(&eve, 1, &store());
         assert_eq!(error(left), refused);
         // Players keep their names however long they are away, and so do those who watch, for a minute.
         for (player, late) in [("ana", HOLD), ("host", HOLD), ("eve", Duration::ZERO)] {
@@ -1398,7 +1384,7 @@ mod tests {
         rooms.seat_watchers(&code, now);
         assert_eq!(watching(&rooms, &code, now), ["D", "E", "F"], "in a game");
         let later = now + RESTART_COOLDOWN;
-        let returned = rooms.return_to_lobby(&host, 1, later, &store());
+        let returned = rooms.return_to_lobby(&host, 1, &store());
         assert_eq!(returned, Ok(true));
         rooms.seat_watchers(&code, later);
         let expected = ["Host*", "A*", "B*", "C*", "D*"].map(str::to_owned);
