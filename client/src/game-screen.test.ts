@@ -641,6 +641,21 @@ test('the time of a player’s turns goes on at their place, also while someone 
   expect(setTime).toHaveBeenLastCalledWith({ seat: 1, time: '1:01' });
 });
 
+test.each(['a win', ...Object.keys(games)] as const)('nobody’s time goes on once the game is over: %s', (ending) => {
+  const { rules, players, before, last } = ending === 'a win'
+    ? { rules: recorded.rules, players: 3, before: moves.slice(0, 45).flat(), last: moves[45] }
+    : games[ending as keyof typeof games];
+  const times = Array<number>(players).fill(60_000);
+  say(start(rules, before, players), { type: 'turnTimes', times });
+  step(0);
+  say(goOn(last), { type: 'turnTimes', times });
+  for (let seat = 0; seat < players; seat++) {
+    parts.people.time(seat);
+    step(5);
+    expect(setTime).toHaveBeenLastCalledWith({ seat: (seat - 1 + players) % players, time: '1:00' });
+  }
+});
+
 test('looking back shows the table as it was, while the turns go on', () => {
   say(startAt(10));
   step(0);
