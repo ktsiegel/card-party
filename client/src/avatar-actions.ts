@@ -19,6 +19,21 @@ const GOLFERS = /\b(varun|vkg)\b/i;
 /** In milliseconds. */
 const TEE_TIME = 2 * 60 * 1000;
 
+/** A button for each action, for a panel in the game or in the lobby. */
+export function makeMoveButtons(connection: Pick<Connection, 'send'>): HTMLButtonElement[] {
+  let last = -Infinity;
+  return avatarActionSchema.options.map((action) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = LABELS[action];
+    button.addEventListener('click', () => {
+      const now = performance.now();
+      if (now - last >= TOO_SOON && connection.send({ type: 'avatarAction', action })) last = now;
+    });
+    return button;
+  });
+}
+
 /**
  * Lets the player act while there is a game. `act` runs for everyone's actions, also the player's own once the server has
  * passed it on, with their place at the table, clockwise from the player.
@@ -29,19 +44,7 @@ export function showAvatarActions(
   act: (place: number, action: AvatarAction) => void,
 ): void {
   let handled = connection.view().latest;
-  let last = -Infinity;
-
-  const buttons = avatarActionSchema.options.map((action) => {
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.textContent = LABELS[action];
-    button.addEventListener('click', () => {
-      const now = performance.now();
-      if (now - last >= TOO_SOON && connection.send({ type: 'avatarAction', action })) last = now;
-    });
-    return button;
-  });
-  panel.querySelector('div')!.append(...buttons);
+  panel.querySelector('div')!.append(...makeMoveButtons(connection));
 
   const update = (): void => {
     const { game, latest } = connection.view();

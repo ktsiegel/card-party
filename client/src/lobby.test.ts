@@ -133,6 +133,16 @@ test('shows who is in, and changes as they come and go', () => {
   expect(part('h1').focus).toHaveBeenCalledOnce();
 });
 
+test('everyone with a place has the moves for their animal', () => {
+  open(room(0, [ana, ben]));
+  const [nope] = part('#lobby-moves').children as FakeElement[];
+  nope!.click();
+  expect(sent).toEqual([{ type: 'avatarAction', action: 'nope' }]);
+  expect(part('#lobby-moves').hidden).toBe(false);
+  say(room(undefined, [ana, ben], 0, ['Eve']));
+  expect(part('#lobby-moves').hidden).toBe(true);
+});
+
 test('only a free animal can be picked', () => {
   open(room(0, [ana, ben]));
   animal('Bear, taken by <b>Ben</b>').click();

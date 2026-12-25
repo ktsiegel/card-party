@@ -3,6 +3,8 @@
 import type { Connection, View } from './connection';
 import { showGame } from './game-screen';
 import { showLoading } from './loading';
+import { showLobbyMoves } from './lobby-moves';
+import { makePortraits } from './scene/animals/portraits';
 import { makeNightWater } from './scene/night-water/night-water';
 import { makeRiver } from './scene/river/river';
 import { startScene } from './scene/scene';
@@ -47,4 +49,5 @@ export async function showTable(connection: Connection, sounds: Sounds, message:
   connection.subscribe(showSetting);
   showSetting();
   showGame(connection, view, canvas, sounds);
+  showLobbyMoves(connection, view, makePortraits(stage.renderer), canvas, sounds, document.querySelector<HTMLElement>('#lobby')!);
 }
