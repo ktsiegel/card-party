@@ -1,13 +1,13 @@
 import {
-  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
+  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
 } from 'three/webgpu';
-import { attribute, cameraPosition, Fn, If, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, Fn, If, luminance, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Avatar } from '../../messages';
 import { BODIES } from '../animal-light';
 import { ANIMALS } from '../animals/animals';
 import { coarsely, EXPRESSIONS } from '../animals/clay';
-import { makeRig } from '../animals/rig';
+import { LEGS, makeRig } from '../animals/rig';
 import type { Arrangement } from '../setting';
 import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
 import { beat, cheer } from './beat';
@@ -22,7 +22,7 @@ const NAMES = Object.keys(DANCES) as Dance[];
 /** The bones that move, by their places in the rig: without the golf club, the tears and the curses. */
 const [FIRST_PROP, PROPS] = [14, 12];
 const BONES = 14 + 3;
-const ON: Record<On, number> = { hips: 1, chest: 2, head: 3, foot: 4, otherFoot: 5, hand: 9, otherHand: 13 };
+const ON: Record<Exclude<On, 'trunk' | 'legs'>, number> = { hips: 1, chest: 2, head: 3, foot: 4, otherFoot: 5, hand: 9, otherHand: 13 };
 
 /** A dancer: an animal in an outfit. Everyone who looks the same is drawn at once. */
 interface Look {
@@ -38,7 +38,7 @@ const LOOKS: Look[] = [
   { avatar: 'penguin', gear: ['visor', 'necklace', 'wings'], joy: 'plain' },
   { avatar: 'dog', gear: ['headphones', 'vest', 'sticks'], joy: 'laugh' },
   { avatar: 'reindeer', gear: ['shades', 'necklace', 'bracelets', 'boots'], joy: 'joy' },
-  { avatar: 'tRex', gear: ['visor', 'necklace', 'tutu'], joy: 'laugh' },
+  { avatar: 'tRex', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
   { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace', 'boots'], joy: 'plain' },
   { avatar: 'bunny', gear: ['bracelets', 'wings', 'tutu'], joy: 'joy' },
@@ -95,6 +95,20 @@ function tieTo(part: BufferGeometry, bone: number): BufferGeometry {
   return part;
 }
 
+/** Ties a part to the same bones as the trunk of an animal (see rig.ts), or as its legs, so that no fur comes through. */
+function tieAlong(part: BufferGeometry, legs: boolean): BufferGeometry {
+  const at = part.getAttribute('position');
+  const { smoothstep: ease } = MathUtils;
+  const [bones, weights]: [number[], number[]] = [[], []];
+  for (let i = 0; i < at.count; i++) {
+    const [low, top] = [1 - ease(at.getY(i), 0.05 - LEGS, 0.05), ease(at.getY(i), 0.2, 0.7)];
+    bones.push(legs ? (at.getX(i) > 0 ? ON.foot : ON.otherFoot) : 0, ON.hips, ON.chest, 0);
+    weights.push(low, 1 - low - top, top, 0);
+  }
+  part.setAttribute('skinIndex', new Float32BufferAttribute(bones, 4));
+  return part.setAttribute('skinWeight', new Float32BufferAttribute(weights, 4));
+}
+
 /** One dancer's shape, with its face fixed in an expression. Its dances are written to the record from `row` on. */
 function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRecord>, row: number, detail: number): BufferGeometry {
   return coarsely(detail, () => {
@@ -135,7 +149,7 @@ function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRec
     features.morphAttributes = {};
     const worn = gear.flatMap((each) => GEAR[each](parts)).map(({ part, on }) => {
       part.deleteAttribute('uv');
-      return tieTo(part, ON[on]);
+      return on === 'trunk' || on === 'legs' ? tieAlong(part, on === 'legs') : tieTo(part, ON[on]);
     });
     const skin = withoutProps(body.geometry);
     return mergeGeometries([skin, tieTo(features, ON.head), ...worn])!;
@@ -181,11 +195,12 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   // Colors that stand for the wearer's own: see `FIRST` in gear.ts.
   const code = attribute('aNeon', 'float');
   const neon = mix(varying(attribute('aFirst', 'vec3')), varying(attribute('aSecond', 'vec3')), smoothstep(1.4, 1.6, code));
-  const color = mix(own, neon, smoothstep(0.4, 0.6, code)).toVar();
+  // Lifted a little, or the darkest coats would have no shape in here.
+  const color = mix(own.mul(0.95).add(vec3(0.018, 0.02, 0.03)), neon, smoothstep(0.4, 0.6, code)).toVar();
 
   const toStage = vec3(0, 5.5, -13).sub(positionWorld).normalize();
   const toViewer = cameraPosition.sub(positionWorld).normalize();
-  const edge = smoothstep(0.55, 0.95, normal.dot(toViewer).clamp(0, 1).oneMinus());
+  const edge = smoothstep(0.5, 0.95, normal.dot(toViewer).clamp(0, 1).oneMinus());
   const above = normal.y.mul(0.5).add(0.5);
   const stage = fromStage(positionWorld);
   const behind = normal.dot(toStage);
@@ -198,17 +213,20 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
     .add(back.mul(behind.mul(0.75).add(0.25).clamp(0, 1).pow(1.4)).mul(stage).mul(0.62))
     .add(pools.mul(0.72))
     // From the front, so that faces show.
-    .add(vec3(0.06, 0.045, 0.085).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
+    .add(vec3(0.1, 0.08, 0.135).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
     // The DJ has lamps of their own at the decks.
     .add(ink(1).mul(0.35).add(vec3(0.42, 0.36, 0.4)).mul(smoothstep(STAGE.height - 0.1, STAGE.height, dance.w)).mul(normal.dot(vec3(0.2, 0.25, 0.94)).mul(0.65).add(0.35).clamp(0, 1)).mul(1.5))
     // The lamp over the table.
     .add(vec3(1, 0.86, 0.7).mul(smoothstep(8.5, 4.5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3.4, 0).sub(positionWorld).normalize()).mul(0.75).add(0.25).clamp(0, 1)));
-  const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.1));
-  const seen = color.mul(light.mul(deep)).add(rim.mul(color.mul(0.85).add(0.1)).mul(deep));
+  const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.7));
+  // Whoever is further off is darker and paler, so that the rows stand apart and the players stand out.
+  const near = smoothstep(14, 5, positionWorld.xz.length());
+  const plain = mix(vec3(luminance(color)), color, near.mul(0.25).add(0.75));
+  const seen = plain.mul(light.mul(deep)).mul(near.mul(0.25).add(0.66)).add(rim.mul(color.mul(0.85).add(0.1)).mul(deep));
   // The middle of a tube of light is nearly white.
   const tube = smoothstep(1, 1.2, finish.y);
   const hot = normal.dot(toViewer).clamp(0, 1).pow(2.5).mul(tube).mul(0.6);
-  material.colorNode = inSmoke(seen.mul(tube.oneMinus()), positionWorld).add(mix(color, vec3(1), hot).mul(finish.y));
+  material.colorNode = inSmoke(seen.mul(tube.oneMinus()), positionWorld).add(mix(color, vec3(1), hot).mul(finish.y).mul(near.mul(0.3).add(0.7)));
   return material;
 }
 
@@ -239,7 +257,9 @@ function share(geometry: BufferGeometry, sizes: Record<string, number>, make: (s
 }
 
 /** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
-const PERSONAL = 3.1;
+const PERSONAL = 3.3;
+/** How far the crowd's middle is from the viewer. */
+const VIEW = 17;
 
 export function makeCrowd(): Crowd {
   const ROWS = NAMES.length * (MOMENTS + 1);
@@ -291,32 +311,40 @@ export function makeCrowd(): Crowd {
     meshes: [shade, ...dancers.map(({ mesh }) => mesh)],
     arrange(table) {
       for (const { geometry } of dancers) geometry.instanceCount = 0;
-      add(0, 0, BOOTH.z - 1.05, 0, 1.45, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
+      add(0, 0, BOOTH.z - 0.98, 0, 1.34, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
       const random = seededRandom(21);
       // In the lobby the players stand further back, as pictures over the scene.
       const behind = table.z + (BODIES.some(({ y }) => y < 50) ? 3.7 : 6);
-      const spacing = 2.05;
       let which = 0;
+      const others: { avatar: Avatar; x: number; z: number }[] = [];
       shade.count = 0;
       const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
-      for (let row = 0; row < 11; row++) {
-        for (let column = -8; column <= 8; column++) {
-          const x = (column + (row % 2) / 2) * spacing + (random() - 0.5) * 0.7;
-          const z = -10.6 + row * 1.72 + (random() - 0.5) * 0.6;
-          const [turning, size, late] = [random(), 1.22 + random() * 0.24, (random() - 0.5) * 0.14];
-          const dance = pick(NAMES.slice(0, -1));
-          const first = Math.floor(random() * NEONS.length);
-          const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
-          if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
-          // Room for the table, for whoever plays and for the cards in the picture.
-          const beside = Math.abs(x) - table.x;
-          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
-          if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < PERSONAL)) continue;
-          // Half of them face the DJ, and the others each other, or us.
-          const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;
-          shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
-          add(1 + (which++ % LOOKS.length), x, z, turn, size, dance, late, 0, [NEONS[first]!, NEONS[second]!]);
-        }
+      // Tries one place after another, and keeps those with room round them. Later tries fill what is left.
+      for (let i = 0; i < 1500; i++) {
+        const [x, z] = [(random() - 0.5) * 29, -10.4 + random() * 13.6];
+        if (z < -8 && Math.abs(x) > 10) continue;
+        // Room for the table, for whoever plays and for the cards in the picture.
+        const beside = Math.abs(x) - table.x;
+        if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
+        // More of it behind them than beside them, as that is where they are seen against the crowd.
+        if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
+        // Everyone can see the DJ.
+        const under = z < -7.4 && Math.abs(x) < 2.6;
+        if (under && Math.abs(x) < 1) continue;
+        // Seen from the table, nobody hides who is just behind them.
+        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (Math.abs(other.x * VIEW / (10 - other.z) - x * VIEW / (10 - z)) < 0.95 && Math.abs(other.z - z) < 3.4));
+        if (crowded) continue;
+        // Nobody dances beside someone of their own kind.
+        let look = which++ % LOOKS.length;
+        for (let j = 0; j < LOOKS.length && others.some((other) => other.avatar === LOOKS[look]!.avatar && Math.hypot(other.x - x, other.z - z) < 4.4); j++) look = which++ % LOOKS.length;
+        others.push({ avatar: LOOKS[look]!.avatar, x, z });
+        const [turning, size, late] = [random(), under ? 1.08 : 1.2 + random() * 0.22, (random() - 0.5) * 0.14];
+        const first = Math.floor(random() * NEONS.length);
+        const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
+        // Some of them face the DJ, and the others each other, or us.
+        const turn = turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
+        shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
+        add(1 + look, x, z, turn, size, pick(NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
       }
       shade.instanceMatrix.needsUpdate = true;
     },

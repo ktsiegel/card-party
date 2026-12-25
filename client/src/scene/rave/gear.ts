@@ -5,8 +5,8 @@ import { ball, limb, mirror, type Paint, paint, type Point } from '../animals/cl
 import type { Parts } from '../animals/rig';
 import { foot } from '../animals/rig';
 
-/** Which bone carries a piece. Hands are at +x and at -x. */
-export type On = 'chest' | 'hips' | 'head' | 'hand' | 'otherHand' | 'foot' | 'otherFoot';
+/** Which bone carries a piece. Hands are at +x and at -x. On the trunk or the legs it bends just as the fur under it does. */
+export type On = 'trunk' | 'legs' | 'chest' | 'hips' | 'head' | 'hand' | 'otherHand' | 'foot' | 'otherFoot';
 export interface Piece {
   part: BufferGeometry;
   on: On;
@@ -14,7 +14,7 @@ export interface Piece {
 
 /** Stands for the first or second bright color of whoever wears it. */
 export const [FIRST, SECOND] = ['#010000', '#020000'];
-const GLOW = 1.5;
+const GLOW = 1.2;
 const glowing = (color: string): Paint => ({ color, glow: GLOW });
 const cloth = (color: string): Paint => ({ color, glow: 0 });
 const BLACK: Paint = { color: '#0e0d13' };
@@ -81,8 +81,9 @@ export const GEAR = {
     const { top } = headAt(parts, 0, 0);
     const [low, high] = [headAt(parts, top - 0.34, top - 0.2).wide + 0.02, headAt(parts, top - 0.16, top).wide + 0.02];
     const shape: [number, number][] = [[0, 0.05], [high * 0.86, 0.045], [high, 0], [low, -0.2], [low * 1.28, -0.35], [low * 1.29, -0.38], [low * 0.98, -0.27]];
-    const hat = new LatheGeometry(shape.map(([x, y]) => new Vector2(x, y)).reverse(), 24).rotateX(-0.1).translate(0, top, -0.03);
-    const trim = new TorusGeometry(low * 1.012, 0.024, 6, 26).rotateX(Math.PI / 2 - 0.1).translate(0, top - 0.17, -0.015);
+    const hat = new LatheGeometry(shape.map(([x, y]) => new Vector2(x, y)).reverse(), 32).rotateX(-0.1).translate(0, top, -0.03);
+    // As wide as the hat is there.
+    const trim = new TorusGeometry(high + (low - high) * 0.85 + 0.006, 0.024, 6, 32).rotateX(Math.PI / 2 - 0.1).translate(0, top - 0.17, -0.015);
     return [{ part: paint(hat, { ...cloth(FIRST), glow: 0.1 }), on: 'head' }, { part: paint(trim, { ...cloth(SECOND), glow: 0.5 }), on: 'head' }];
   },
   headphones({ clay, eye }: Parts): Piece[] {
@@ -100,20 +101,16 @@ export const GEAR = {
   },
   /** A tube of light round the neck. */
   necklace({ clay }: Parts): Piece[] {
-    const ring = (y: number, coat: Paint, off: number) => ({ part: band((turn) => clay.body.touch(0, y, turn), (at) => clay.body.normal(at), coat, 0.026, off), on: 'chest' as const });
-    return [ring(0.84, glowing(FIRST), 0.05), ring(0.76, glowing(SECOND), 0.05)];
+    const ring = (y: number, coat: Paint, off: number) => ({ part: band((turn) => clay.body.touch(0, y, turn), (at) => clay.body.normal(at), coat, 0.032, off), on: 'trunk' as const });
+    return [ring(0.83, glowing(FIRST), 0.028)];
   },
-  /** Rings of light at both wrists. */
+  /** A ring of light at both wrists. */
   bracelets({ arm }: Parts): Piece[] {
     const [hand, elbow] = [new Vector3(...arm.hand), new Vector3(...arm.elbow)];
     const way = elbow.clone().sub(hand).normalize();
-    const ring = (far: number, coat: Paint): BufferGeometry => {
-      const torus = new TorusGeometry(0.125, 0.026, 6, 18).lookAt(way);
-      const at = hand.clone().addScaledVector(way, far);
-      return paint(torus.translate(at.x, at.y, at.z), coat);
-    };
-    const both = [ring(0.09, glowing(FIRST)), ring(0.155, glowing(SECOND))];
-    return both.flatMap((part) => [{ part: mirror(part), on: 'otherHand' as const }, { part, on: 'hand' as const }]);
+    const at = hand.clone().addScaledVector(way, 0.1);
+    const part = paint(new TorusGeometry(0.12, 0.03, 6, 18).lookAt(way).translate(at.x, at.y, at.z), glowing(SECOND));
+    return [{ part: mirror(part), on: 'otherHand' }, { part, on: 'hand' }];
   },
   /** A stick of light in each hand. */
   sticks({ arm }: Parts): Piece[] {
@@ -128,17 +125,17 @@ export const GEAR = {
   },
   /** Fluffy boots. */
   boots(): Piece[] {
-    const boot = [ball({ ...cloth(SECOND), glow: 0.22 }, [0.23, foot(0.13), 0.06], [0.2, 0.135, 0.25]), ball({ ...cloth(SECOND), glow: 0.22 }, [0.21, foot(0.27), 0.01], [0.19, 0.1, 0.19])];
-    return boot.flatMap((part) => [{ part: mirror(part), on: 'otherFoot' as const }, { part, on: 'foot' as const }]);
+    const boot = [ball({ ...cloth(SECOND), glow: 0.22 }, [0.23, foot(0.13), 0.06], [0.215, 0.14, 0.265]), ball({ ...cloth(SECOND), glow: 0.22 }, [0.21, foot(0.27), 0.01], [0.2, 0.1, 0.2])];
+    return boot.flatMap((part) => [{ part: mirror(part), on: 'legs' as const }, { part, on: 'legs' as const }]);
   },
   /** Two pairs of fluffy wings on the back. */
   wings({ clay }: Parts): Piece[] {
     const back = clay.body.touch(0, 0.66, Math.PI).z;
     const wing = [
-      limb({ ...cloth(FIRST), glow: 0.35 }, [[0.05, 0.62, back], [0.4, 0.92, back - 0.14], [0.78, 1.18, back - 0.2]], [0.08, 0.24, 0.1], 0.3),
-      limb({ ...cloth(FIRST), glow: 0.35 }, [[0.05, 0.56, back], [0.36, 0.5, back - 0.14], [0.62, 0.36, back - 0.18]], [0.07, 0.17, 0.08], 0.3),
+      limb({ ...cloth(FIRST), glow: 0.12 }, [[0.05, 0.62, back], [0.4, 0.92, back - 0.14], [0.78, 1.18, back - 0.2]], [0.08, 0.24, 0.1], 0.3),
+      limb({ ...cloth(FIRST), glow: 0.12 }, [[0.05, 0.56, back], [0.36, 0.5, back - 0.14], [0.62, 0.36, back - 0.18]], [0.07, 0.17, 0.08], 0.3),
     ];
-    return wing.flatMap((part) => [{ part: mirror(part), on: 'chest' as const }, { part, on: 'chest' as const }]);
+    return wing.flatMap((part) => [{ part: mirror(part), on: 'trunk' as const }, { part, on: 'trunk' as const }]);
   },
   /** A short net skirt that sticks out. */
   tutu({ clay }: Parts): Piece[] {
@@ -152,14 +149,14 @@ export const GEAR = {
         position.setY(j, position.getY(j) + Math.sin(angle * 10 + i * 2) * 0.05 * ((out - width) / (width * 0.5)));
       }
       geometry.computeVertexNormals();
-      return paint(geometry, { ...cloth(i ? SECOND : FIRST), glow: 0.2 });
+      return paint(geometry, { ...cloth(i ? SECOND : FIRST), glow: 0.1 });
     });
-    return layers.map((part) => ({ part, on: 'hips' as const }));
+    return layers.map((part) => ({ part, on: 'trunk' as const }));
   },
   /** A vest with two bright stripes. */
   vest({ clay }: Parts): Piece[] {
-    const [rows, columns] = [9, 26];
-    const [low, high] = [0.26, 0.86];
+    const [rows, columns] = [14, 30];
+    const [low, high] = [0.24, 0.86];
     const points: number[] = [];
     const normals: number[] = [];
     const index: number[] = [];
@@ -170,10 +167,11 @@ export const GEAR = {
         const turn = 0.2 + (column / columns) * (Math.PI * 2 - 0.4);
         const at = clay.body.touch(0, low + ((high - low) * row) / (rows - 1), turn);
         const normal = clay.body.normal(at);
-        at.addScaledVector(normal, 0.03);
+        // Its hem turns in, so that no gap shows under it.
+        at.addScaledVector(normal, row ? 0.042 : -0.02);
         points.push(...at.toArray());
         normals.push(...normal.toArray());
-        stripes.push(row === 2 || row === 3 || row === 5);
+        stripes.push(row === 4 || row === 5 || row === 8);
         if (row && column) {
           const here = row * (columns + 1) + column;
           index.push(here - 1, here - columns - 1, here, here - 1, here - columns - 2, here - columns - 1);
@@ -189,10 +187,10 @@ export const GEAR = {
     const [color, finish] = [geometry.getAttribute('color'), geometry.getAttribute('finish')];
     stripes.forEach((on, i) => {
       if (!on) return;
-      color.setXYZ(i, ...(new Color('#e8f0ff').toArray() as [number, number, number]));
-      finish.setY(i, 0.35);
+      color.setXYZ(i, ...(new Color('#a9b3c8').toArray() as [number, number, number]));
+      finish.setY(i, 0.14);
     });
-    return [{ part: geometry, on: 'chest' }];
+    return [{ part: geometry, on: 'trunk' }];
   },
 } satisfies Record<string, (parts: Parts) => Piece[]>;
 export type Gear = keyof typeof GEAR;

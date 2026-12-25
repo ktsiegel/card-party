@@ -119,7 +119,7 @@ function makeRays(rays: Ray[], thin: boolean): { mesh: Mesh; update(): void } {
     // Brightest along its middle, and weaker as it spreads.
     const body = exp(out.mul(out).mul(-3.4)).sub(0.0334).max(0);
     const smoke = noise(positionWorld.xy.mul(0.045).add(positionWorld.zx.mul(0.03)).add(time.mul(vec2(0.006, -0.011)))).r;
-    const fade = down.mul(2.1).add(0.35).reciprocal().mul(smoothstep(1, 0.72, down));
+    const fade = smoothstep(0, 0.03, down).mul(0.75).add(0.25).mul(down.mul(2.1).add(0.35).reciprocal()).mul(smoothstep(1, 0.72, down));
     material.colorNode = color.mul(body).mul(smoothstep(0.2, 0.75, smoke).mul(1.2).add(0.25)).mul(fade).mul(strength);
   }
   const mesh = new Mesh(geometry, material);
@@ -167,7 +167,7 @@ function makeConfetti(): Mesh {
   const [from, speed, own] = [3, 3, 4].map((size) => new InstancedBufferAttribute(new Float32Array(COUNT * size), size)) as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
   for (let i = 0; i < COUNT; i++) {
     const side = i % 2 ? 1 : -1;
-    from.setXYZ(i, side * 8.8, 2.1, -11.6);
+    from.setXYZ(i, side * 8.8, 1.8, -11.6);
     const out = random() ** 0.7;
     speed.setXYZ(i, -side * (0.5 + out * 9.5), 9 + random() * 9, (random() - 0.35) * 9);
     own.setXYZW(i, random(), random(), random(), random() * 0.5);
@@ -202,7 +202,7 @@ export function makeLights(group: Group): Lights {
   const FAN = 8;
   const fan: Ray[] = Array.from({ length: FAN }, (_, i) => {
     const x = ((i + 0.5) / FAN) * 2 - 1;
-    return { from: new Vector3(x * 8.5, 2.3, -16.4), to: new Vector3(), width: [0.09, 0.8], ink: 0, strength: 1 };
+    return { from: new Vector3(x * 8.5, 2.09, -16.4), to: new Vector3(), width: [0.09, 0.8], ink: 0, strength: 1 };
   });
   const random = seededRandom(8);
   const LASERS = 7;
