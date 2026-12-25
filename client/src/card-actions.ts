@@ -222,7 +222,7 @@ export function showCardActions(
     const { status, game: now, latest } = connection.view();
     // An error can also be about something else. Then a second move can go out, and the server refuses it.
     if (now !== game || (latest?.type === 'error' && latest !== sent?.latest)) sent = undefined;
-    const nowOpen = !!now && status === 'connected' && !sent && isYou(now, now.state.turn.currentPlayerIndex);
+    const nowOpen = !!now && now.past === undefined && status === 'connected' && !sent && isYou(now, now.state.turn.currentPlayerIndex);
     if (now === game && nowOpen === open) return;
     game = now;
     open = untouched = nowOpen;
