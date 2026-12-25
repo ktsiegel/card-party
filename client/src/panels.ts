@@ -4,15 +4,21 @@ import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type Lo
 import { drawCard } from './card-face.ts';
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
+import type { Seen } from './scene/hands.ts';
 import { discardWidth } from './scene/table-view.ts';
 import { suitLook, suitOfColor } from './suits.ts';
 
 /** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
 const ROWS = [0.55, 0.75, 0.95];
+/** How long a discard stays over the table, so that everyone sees what it is, and then flies to its place, in milliseconds. */
+const [HELD, FLYING] = [350, 550];
+/** How large it grows as it lands there, and how long it takes to be back, in milliseconds. */
+const [GROWN, GROWING] = [1.2, 450];
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** Keeps the panels showing the current game. They are hidden while there is none. */
-export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement): void {
+/** Keeps the panels showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
+export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, turns: HTMLDetailsElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
+  const coming = new Map<number, HTMLElement>();
   const list = turns.querySelector('ol')!;
   let shown: Game | undefined;
   const isAtNewest = watchEnd(turns);
@@ -27,8 +33,17 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     // Someone reading older turns stays where they are.
     const atNewest = isAtNewest();
     discards.hidden = turns.hidden = clues.hidden = !game;
+    if (game?.metadata !== shown?.metadata) {
+      for (const copy of coming.values()) copy.remove();
+      coming.clear();
+    }
     if (game && game.state.discardStacks !== shown?.state.discardStacks) {
-      showDiscards(discards, game);
+      showDiscards(discards, game, coming);
+      // Not those that were there before this browser came to the game.
+      if (game.metadata === shown?.metadata) {
+        const before = shown.state.discardStacks.flat();
+        for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) flyDiscard(discards, game, order, seen.get(order), coming);
+      }
     }
     if (game && game.state.log !== shown?.state.log) {
       const rows = game.state.log.flatMap((entry, i) => turnRow(entry, i, game) ?? []);
@@ -76,9 +91,9 @@ export function sortedDiscards({ state, shown }: Game): number[][] {
 
 /**
  * All that were discarded, and the wrong cards that were played, with the newest highlighted. The rules keep failed plays
- * in "Throw It in a Hole" apart.
+ * in "Throw It in a Hole" apart. Those that are still `coming` have an empty place.
  */
-export function showDiscards(panel: HTMLElement, game: Game): void {
+export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap<number, unknown> = new Map()): void {
   const { shown, state, variant } = game;
   const pixels = Math.round(discardWidth(innerWidth, innerHeight, game.players.length) * Math.max(1, devicePixelRatio));
   const names: string[] = [];
@@ -97,6 +112,7 @@ export function showDiscards(panel: HTMLElement, game: Game): void {
       const face = drawCard(variant, card, pixels);
       face.dataset.order = `${order}`; // For the clue history.
       face.classList.toggle('newest', order === newest);
+      face.classList.toggle('coming', coming.has(order));
       return face;
     });
     return [element('span', ...faces)];
@@ -104,6 +120,46 @@ export function showDiscards(panel: HTMLElement, game: Game): void {
   panel.setAttribute('aria-label', `Discards: ${names.join(', ') || 'none'}`);
   panel.querySelector('div')!.replaceChildren(...groups);
   fitDiscards(panel, game);
+}
+
+/** How long discards take from the picture to their place, in seconds. */
+export const landingTime = (): number => (matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (HELD + FLYING) / 1000);
+
+/**
+ * A card flies from where it was last seen in the picture to its place in the discards, and grows a little as it lands.
+ * It is a copy over the whole page, as the card itself couldn't leave the panel, which scrolls. `coming` has the copies
+ * that are on their way.
+ */
+function flyDiscard(panel: HTMLElement, { shown, variant }: Game, order: number, seen: Seen | undefined, coming: Map<number, HTMLElement>): void {
+  const find = () => Array.from(panel.querySelectorAll('canvas')).find((each) => each.dataset.order === `${order}`);
+  const face = find();
+  if (!face || !seen || !landingTime()) return;
+  const { left, top, width, height } = face.getBoundingClientRect();
+  const inSight = (y: number) => {
+    const sight = panel.getBoundingClientRect();
+    return y >= sight.top && y <= sight.bottom;
+  };
+  if (!inSight(top)) return; // Scrolled away.
+  const copy = drawCard(variant, shown[order]!, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)));
+  copy.className = 'landing';
+  copy.ariaHidden = 'true';
+  Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
+  coming.set(order, copy);
+  face.classList.add('coming');
+  document.body.append(copy);
+  const start = { transform: `translate(${seen.x - left - width / 2}px, ${seen.y - top - height / 2}px) scale(${seen.width / width})` };
+  copy.animate([start, { ...start, offset: HELD / (HELD + FLYING), easing: 'ease-in-out' }, { transform: 'none' }], HELD + FLYING).onfinish = () => {
+    coming.delete(order);
+    // Others may have landed meanwhile, and moved it.
+    const place = find();
+    place?.classList.remove('coming');
+    const now = place?.getBoundingClientRect();
+    if (!now || !inSight(now.top)) return copy.remove();
+    Object.assign(copy.style, { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px` });
+    copy.classList.toggle('landed', place!.classList.contains('newest'));
+    const small = { transform: 'none', easing: 'ease-in-out' };
+    copy.animate([small, { ...small, transform: `scale(${GROWN})` }, small], GROWING).onfinish = () => copy.remove();
+  };
 }
 
 /** They look as big as your own cards on the table. Where they wouldn't all fit, they overlap, and rows overlap no more than they must. */
