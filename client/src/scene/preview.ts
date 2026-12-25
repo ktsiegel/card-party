@@ -18,6 +18,7 @@ import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
+import { makeRain } from './rain';
 import { makeRiver } from './river/river';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
@@ -126,6 +127,7 @@ if (stage) {
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
   bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
+  const rain = makeRain(view);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
   const hands = makeHands(view, table, (order) => {
@@ -170,11 +172,15 @@ if (stage) {
   }
   restart();
   // A click plays the next card that fits, or discards one if none does. D discards, and B plays a wrong card, or
-  // starts again after the third. R comes back to the game, as after a lost connection.
+  // starts again after the third. C has everyone cry, which brings the rain. R comes back to the game, as after a lost connection.
   canvas.addEventListener('click', () => next('play'));
   addEventListener('keydown', ({ key }) => {
     if (key === 'd') next('discard');
     if (key === 'b') next('fail');
+    if (key === 'c') {
+      for (let i = 0; i < players; i++) seats.play(i, 'sob');
+      rain.pour(bomb.exploded);
+    }
     // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
     const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
     if (quiet) sounds.play(quiet);
@@ -205,5 +211,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, rain, next });
 }

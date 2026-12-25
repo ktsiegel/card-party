@@ -3,6 +3,7 @@ import { Group, MeshStandardNodeMaterial, PerspectiveCamera, Vector3 } from 'thr
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import * as z from 'zod';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
+import type { People } from './clues.ts';
 import recorded from './connection.game.json';
 import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
@@ -16,7 +17,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -25,12 +26,17 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, pa
   arrange: vi.fn(),
   seat: vi.fn(),
   setTurn: vi.fn(),
+  setTime: vi.fn(),
   setAway: vi.fn(),
   play: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; look: (turns?: number) => void; queue: Queue },
+  rest: vi.fn(),
+  allCry: vi.fn(() => false),
+  pour: vi.fn(),
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; look: (turns?: number) => void; queue: Queue },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
+vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -40,7 +46,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
-vi.mock('./clues.ts', () => ({ showClues() {} }));
+vi.mock('./clues.ts', () => ({ showClues: (...all: unknown[]) => (parts.people = all[7] as People) }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./ding.ts', () => ({ showDing() {} }));
@@ -250,7 +256,7 @@ const heard = () => hear.mock.calls.splice(0).map(([effect]) => effect as string
 test('every move is heard, and a win has its own music', () => {
   say(startAt(0));
   step(ARRIVED);
-  expect(heard()).toEqual([]);
+  expect(heard()).toEqual(['deal']);
   const sounds = moves.slice(1).map((move) => {
     say(goOn(move));
     const atOnce = heard();
@@ -309,6 +315,18 @@ test('every move is heard, and a win has its own music', () => {
       "card-draw - card-play win-fireworks win-music yay",
     ]
   `);
+});
+
+test('the deal is heard when a game starts or restarts, but not on coming back to one', () => {
+  const game = (number: number, move: number) => say({ ...startAt(move), game: number } as ServerMessage);
+  game(7, 0);
+  expect(heard()).toEqual(['deal']);
+  game(7, 0);
+  expect(heard()).toEqual([]);
+  game(8, 0);
+  expect(heard()).toEqual(['deal']);
+  game(9, 5);
+  expect(heard()).toEqual([]);
 });
 
 test('a game that ends without a blast or the highest score has sad music', () => {
@@ -396,9 +414,11 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   say(goOn(last));
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
-  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob']);
+  expect(hear).toHaveBeenLastCalledWith('sob', 3); // Again as the first one ends.
+  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob', 'sob']);
   const { players } = connection.view().game!;
-  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob']));
+  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob', true]));
+  expect(pour).not.toHaveBeenCalled();
 
   play.mockClear();
   bomb.exploded = false;
@@ -407,6 +427,22 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   expect(bomb.exploded).toBe(true);
   expect(heard()).toEqual([]);
   expect(play).not.toHaveBeenCalled();
+});
+
+test('it rains once everyone cries, on what is left of the table after the bomb', () => {
+  say(startAt(0));
+  step(0);
+  parts.act(0, 'sob');
+  expect(pour).not.toHaveBeenCalled();
+  allCry.mockReturnValue(true);
+  parts.act(1, 'yay');
+  expect(pour).not.toHaveBeenCalled();
+  parts.act(1, 'sob');
+  expect(pour.mock.calls).toEqual([[false, false]]);
+  bomb.exploded = true;
+  parts.act(2, 'sob');
+  expect(pour.mock.calls).toEqual([[false, false], [true, false]]);
+  allCry.mockReturnValue(false);
 });
 
 test('nobody sobs over the bomb in a new game, or once you leave', () => {
@@ -420,7 +456,10 @@ test('nobody sobs over the bomb in a new game, or once you leave', () => {
     bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
     while (!bomb.exploded) step(ARRIVED);
     expect(heard()).toContain('explosion');
+    rest.mockClear();
     next();
+    // Nor do they go on with what they were doing.
+    expect(rest).toHaveBeenCalledOnce();
     for (let i = 0; i < 9; i++) step(ARRIVED);
     expect(play).not.toHaveBeenCalled();
   }
@@ -465,7 +504,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(setAway).toHaveBeenLastCalledWith([1]);
   expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
-  expect(play).toHaveBeenLastCalledWith(1, 'wave');
+  expect(play).toHaveBeenLastCalledWith(1, 'wave', false);
   expect(hear).toHaveBeenLastCalledWith('wave');
   // Each is angry in its own voice.
   parts.act(1, 'angry');
@@ -617,12 +656,46 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   expect(play).not.toHaveBeenCalled(); // Only once the first firework bursts.
   for (let i = 0; i < 5; i++) step(1);
   expect(launch.mock.calls.length).toBeGreaterThan(4);
-  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay']));
+  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay', false]));
   expect(parts.ending.view().game).toBeDefined();
   launch.mockClear();
   say({ ...startAt(0), game: 8 } as ServerMessage);
   for (let i = 0; i < 5; i++) step(1);
   expect(launch).not.toHaveBeenCalled();
+});
+
+test('the time of a player’s turns goes on at their place, also while someone looks back', () => {
+  say(startAt(0), { type: 'turnTimes', times: [5000, 0, 61_000] });
+  step(0);
+  expect(setTime).toHaveBeenLastCalledWith(undefined);
+  parts.people.time(0); // It is Ana's turn. You are in seat 1, so she is the last clockwise.
+  step(3);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 2, time: '0:08' });
+  say(goOn(moves[1]), { type: 'turnTimes', times: [8200, 0, 61_000] });
+  step(4);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 2, time: '0:08' });
+  parts.look(0);
+  parts.people.time(1);
+  step(1);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 0, time: '0:05' });
+  parts.people.time(2);
+  step(1);
+  expect(setTime).toHaveBeenLastCalledWith({ seat: 1, time: '1:01' });
+});
+
+test.each(['a win', ...Object.keys(games)] as const)('nobody’s time goes on once the game is over: %s', (ending) => {
+  const { rules, players, before, last } = ending === 'a win'
+    ? { rules: recorded.rules, players: 3, before: moves.slice(0, 45).flat(), last: moves[45] }
+    : games[ending as keyof typeof games];
+  const times = Array<number>(players).fill(60_000);
+  say(start(rules, before, players), { type: 'turnTimes', times });
+  step(0);
+  say(goOn(last), { type: 'turnTimes', times });
+  for (let seat = 0; seat < players; seat++) {
+    parts.people.time(seat);
+    step(5);
+    expect(setTime).toHaveBeenLastCalledWith({ seat: (seat - 1 + players) % players, time: '1:00' });
+  }
 });
 
 test('looking back shows the table as it was, while the turns go on', () => {

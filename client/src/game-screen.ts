@@ -19,6 +19,7 @@ import { makeQueue, showQueue } from './queue.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
 import { showRules } from './rules-panel.ts';
+import { MOVES } from './scene/animals/moves.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
@@ -29,18 +30,21 @@ import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
+import { makeRain } from './scene/rain.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
+import { turnTime } from './turn-times.ts';
+import { onViewingAngle } from './viewing-angle.ts';
 import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
-/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the tears after it. */
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the first tears after it. */
 const [FIREWORK, BLAST] = [4.5, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
@@ -122,6 +126,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
+  const rain = makeRain(scene);
   const rehearse = makeRehearsal(scene, table, seats);
 
   /** The game as it is now, at once. */
@@ -162,6 +167,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let blast = false;
   /** What everyone is about to do by themselves over the end of the game, and in how many seconds. */
   let feeling: { action: AvatarAction; seconds: number } | undefined;
+  /** Whose time is shown, by their seat. */
+  let timed: number | undefined;
   let handled: View['latest'];
   /** A move is on its way to the server. */
   let moving = false;
@@ -307,6 +314,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     });
     // In large windows the turns are beside the clues.
     sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
+    find('panels').classList.toggle('five', game.players.length === 5);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
@@ -332,13 +340,17 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lay(live);
       }
       if (!another && live && next) hear(live, next);
+      const dealt = !!next && next.number !== live?.number && next.state.turn.turnNum === 0;
       live = next;
-      lay(past ?? live);
+      lay(past ?? live, dealt);
       if (another) {
         wait = burning = 0;
         lost = [];
         sad = false;
         sounds.hush();
+        // Tells everyone that a new game has started, also after a restart, which looks much the same.
+        if (dealt) sounds.play('deal');
+        seats.rest();
         winShow.stop();
         layTable();
         pinch.showWhole();
@@ -361,8 +373,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     laid.show({ ...view, game });
   }
 
-  /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once. */
-  function lay(next: Game | undefined): void {
+  /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once, unless it is `dealt` now. */
+  function lay(next: Game | undefined, dealt = false): void {
     if (next === game) return;
     const another = next?.metadata !== game?.metadata;
     game = next;
@@ -370,12 +382,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       seen.clear();
       blast = false;
       feeling = undefined;
+      rain.stop();
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
     }
     bomb.secret = !!game?.variant.throwItInAHole;
     // The blast shakes the camera more from close by.
     if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
-    hands.show(game && { game, cards: cardsFor(game) });
+    hands.show(game && { game, cards: cardsFor(game) }, dealt);
     clueArrows.show(game);
     noteTags.show(game);
     showPieces();
@@ -413,12 +426,14 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       blast = false;
       feeling = { action: 'sob', seconds: SHOCK };
     } else if (feeling && (feeling.seconds -= frame.delta) <= 0) {
-      act(feeling.action, ...game!.players.keys());
+      act(feeling.action, [...game!.players.keys()], feeling.action === 'sob');
       feeling = undefined;
     }
     scene.camera.position.add(bomb.shake);
 
     showLanded();
+    const time = game && timed !== undefined ? turnTime(now.view(), timed) : undefined;
+    seats.setTime(time === undefined ? undefined : { seat: seatFrom(game!.seat, timed!, game!.players.length), time });
     winShow.update(frame);
     wait -= frame.delta;
     burning -= frame.delta;
@@ -432,11 +447,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with a sound that they share only once. */
-  function act(action: AvatarAction, ...places: number[]): void {
-    for (const place of places) seats.play(place, action);
+  /**
+   * Makes the animals in some places act, with a sound that they share only once. `long` makes it last twice as long, and the sound comes again.
+   * Once all of them cry, the sky does too, for as long.
+   */
+  function act(action: AvatarAction, places: number[], long = false): void {
+    for (const place of places) seats.play(place, action, long);
+    if (action === 'sob' && seats.allCry()) rain.pour(bomb.exploded, long);
     const animals = game ? animalsOf(game, connection.view().room) : [];
-    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) if (sound) sounds.play(sound);
+    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) {
+      if (!sound) continue;
+      sounds.play(sound);
+      if (long) sounds.play(sound, MOVES[action].end);
+    }
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
@@ -454,12 +477,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       return game && place !== undefined ? (game.seat + place) % game.players.length : undefined;
     },
     highlight: (who) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
+    time: (who) => (timed = who),
   }, cardNotes);
   notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point, queue);
   showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
-  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();
@@ -476,6 +500,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     asked = undefined;
     layTable();
   });
+  onViewingAngle(layTable);
   connection.subscribe(update);
   layTable();
   update();

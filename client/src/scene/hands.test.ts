@@ -6,9 +6,9 @@ import { knownOf } from '../clue-marks';
 import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
-import { type Cards, makeCards } from './cards';
+import { CARD, type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
-import { cardPlace, makeHands, type Seen, seatFrom, WAIT } from './hands';
+import { cardPlace, DEAL, makeHands, type Seen, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import { type Frame, TABLE_TOP } from './setting';
 import { onStack } from './table-pieces';
@@ -93,7 +93,9 @@ test.each([[1280, 800], [393, 852], [852, 393]])('at %i by %i, your newest card 
     // Clockwise, so whoever plays after you is on your left.
     const place = table.layout.hands[{ 1: 0, 2: 1, 0: 2 }[player]!]!;
     const middle = hands.find(hand[2]!)!.position;
-    expect(Math.hypot(middle.x - place.x, middle.z - place.z)).toBeLessThan(0.05);
+    // On a computer it leans back a little.
+    const back = (table.layout.card * CARD.height * Math.sin(table.layout.lean)) / 2;
+    expect(Math.hypot(middle.x + Math.sin(place.turn) * back - place.x, middle.z + Math.cos(place.turn) * back - place.z)).toBeLessThan(0.05);
   });
 });
 
@@ -448,7 +450,8 @@ test('waits for a table with as many players', () => {
   frame(1280, 800);
   const { x, z } = table.layout.hands[0]!;
   const { position } = hands.find(game().state.hands[YOU]![2]!)!;
-  expect(Math.hypot(position.x - x, position.z - z)).toBeLessThan(0.05);
+  const back = (table.layout.card * CARD.height * Math.sin(table.layout.lean)) / 2;
+  expect(Math.hypot(position.x - x, position.z + back - z)).toBeLessThan(0.05);
 });
 
 /** That every card is where it belongs, and none is left over. */
@@ -488,6 +491,50 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
     const across = game().state.hands[player]!.map((each) => seenAt(each, 1280, 800).x);
     expect(seenAt(order, 1280, 800).x).toBe(player === YOU ? Math.max(...across) : Math.min(...across));
   }
+});
+
+test('a new game is dealt from the pile round the table, also while the layout changes, and then stays in place', () => {
+  const game = store();
+  say(started(0));
+  const scene = makeScene();
+  const { hands, table, frame } = scene;
+  const cards = makeCards(game().variant);
+  const { state } = game();
+  const onPile = () => {
+    const { x, z } = table.layout.pile;
+    return state.hands.map((hand) => hand.filter((order) => Math.hypot(hands.find(order)!.position.x - x, hands.find(order)!.position.z - z) < 0.05).length);
+  };
+  hands.show({ game: game(), cards }, true);
+  frame(1280, 800);
+  expect(onPile()).toEqual([5, 5, 5]);
+  expect(hands.moving).toBe(true);
+  // Nobody is more than one card ahead.
+  for (let time = 0; time < DEAL[1]; time += 100) {
+    vi.advanceTimersByTime(100);
+    if (time < 700) frame(1280, 800);
+    else frame(393, 852);
+    const left = onPile();
+    expect(Math.max(...left) - Math.min(...left)).toBeLessThan(2);
+  }
+  expect(Math.max(...onPile())).toBeLessThan(2);
+  vi.advanceTimersByTime(FLIGHT + 100);
+  frame(393, 852);
+  expect(hands.moving).toBe(false);
+  expectAllInPlace(game(), scene);
+});
+
+test('nothing goes back to the pile if a deal is cut short', () => {
+  const game = store();
+  say(started(0));
+  const scene = makeScene();
+  const cards = makeCards(game().variant);
+  scene.hands.show({ game: game(), cards }, true);
+  scene.frame(1280, 800, true); // Reduced motion.
+  expect(scene.hands.moving).toBe(false);
+  scene.hands.show({ game: { ...game() }, cards });
+  scene.frame(1280, 800);
+  expect(scene.hands.moving).toBe(false);
+  expectAllInPlace(game(), scene);
 });
 
 test('a played card lands on its stack, and any other over the table, but a wrong one waits first', () => {

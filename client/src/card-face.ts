@@ -236,7 +236,7 @@ function drawStart(context: Context, color: string): void {
 
 /**
  * A night sky with as many fireworks as the card's number, in the format of the published game. With `danger`, an
- * exclamation point warns that no other copy is left.
+ * exclamation point warns that no other copy is left or, on a discard, that only one is.
  */
 export function drawCard(variant: Variant, card: KnownCardIdentity, width: number, danger = false): HTMLCanvasElement {
   const { suitIndex, rank } = card;

@@ -52,7 +52,7 @@ function make(width: number, height: number, players = 4): void {
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
   vi.stubGlobal('document', { documentElement: new EventTarget() });
   vi.stubGlobal('PointerEvent', Event);
-  const layout = layoutFor(width / height, players);
+  const layout = layoutFor(width / height, players, height <= 600);
   const { y, z, aim, up, across } = layout.camera;
   camera = new PerspectiveCamera((Math.atan(Math.max(up, (across * height) / width)) * 360) / Math.PI, width / height);
   camera.position.set(0, y, z);
@@ -238,7 +238,7 @@ test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMa
   'at %i by %i with %i players, a card held over your hand plays nothing, but one that touches the stacks does', (width, height, players) => {
     make(width, height, players);
     const at = onPage(mesh);
-    const corners = playArea(layoutFor(width / height, players), variant).map(onPage);
+    const corners = playArea(layoutFor(width / height, players, height <= 600), variant).map(onPage);
     const middle = { x: at.x, y: corners.reduce((sum, { y }) => sum + y, 0) / 4 };
     const slip = { x: at.x + 40, y: at.y - 5 };
     for (const how of [TOUCH, undefined]) {

@@ -1,11 +1,12 @@
 // The discards, the list of turns and the clues left, over the picture. index.html has their elements, and style.css their style.
 
-import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
+import { CardStatus, getCardName, getClueName, getRankName, getUnadjustedClueTokens, type KnownCardIdentity, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import type { Seen } from './scene/hands.ts';
 import { discardWidth } from './scene/table-view.ts';
+import { onViewingAngle } from './viewing-angle.ts';
 import { suitLook, suitOfColor } from './suits.ts';
 
 /** How far rows of discards overlap, in widths of a card. The most still shows the numbers. */
@@ -15,6 +16,16 @@ const [HELD, FLYING] = [350, 550];
 /** How large it grows as it lands there, and how long it takes to be back, in milliseconds. */
 const [GROWN, GROWING] = [1.2, 450];
 const SVG = 'http://www.w3.org/2000/svg';
+
+/**
+ * Whether one more discard like this one would lower the best score that is still possible: a single copy is left, and
+ * still needed. Teammates' cards have the same mark in the picture, but not 5s, as those are always the last. Here only
+ * a suit with more 5s can have it on one.
+ */
+const isLastLeft = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean => state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
+
+/** The discards with an exclamation point, by their order. A play can take it off, and a discard can add it to others. */
+const markedDiscards = (game: Game): number[] => game.state.discardStacks.flat().filter((order) => isLastLeft(game, game.shown[order]!));
 
 /** Keeps the discards and the clues left showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
 export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
@@ -30,10 +41,11 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
       for (const copy of coming.values()) copy.remove();
       coming.clear();
     }
-    if (game && game.state.discardStacks !== shown?.state.discardStacks) {
+    const moved = game?.state.discardStacks !== shown?.state.discardStacks;
+    if (game && (moved || markedDiscards(game).join() !== (shown && markedDiscards(shown).join()))) {
       showDiscards(discards, game, coming);
       // Not those that were there before this browser came to the game.
-      if (game.metadata === shown?.metadata) {
+      if (moved && game.metadata === shown?.metadata) {
         const before = shown.state.discardStacks.flat();
         for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) flyDiscard(discards, game, order, seen.get(order), coming);
       }
@@ -47,6 +59,9 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
     if (shown) fitDiscards(discards, shown);
   };
   addEventListener('resize', fit);
+  onViewingAngle(() => {
+    if (shown) showDiscards(discards, shown, coming);
+  });
   // On phones, their room depends on the panel for giving a clue.
   const sizes = new ResizeObserver(fit);
   for (const element of [discards, discards.parentElement!]) sizes.observe(element);
@@ -123,9 +138,12 @@ export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap
     }
     const faces = orders.map((order) => {
       const card = shown[order]!;
-      names.push(`${getCardName(card.suitIndex, card.rank, variant)}${order === newest ? ' (newest)' : ''}`);
-      const face = drawCard(variant, card, pixels);
+      const danger = isLastLeft(game, card);
+      const notes = [...(order === newest ? ['newest'] : []), ...(danger ? ['only one left'] : [])].join(', ');
+      names.push(`${getCardName(card.suitIndex, card.rank, variant)}${notes && ` (${notes})`}`);
+      const face = drawCard(variant, card, pixels, danger);
       face.dataset.order = `${order}`; // For the clue history.
+      face.classList.toggle('danger', danger);
       face.classList.toggle('newest', order === newest);
       face.classList.toggle('coming', coming.has(order));
       return face;
@@ -145,7 +163,7 @@ export const landingTime = (): number => (matchMedia('(prefers-reduced-motion: r
  * It is a copy over the whole page, as the card itself couldn't leave the panel, which scrolls. `coming` has the copies
  * that are on their way.
  */
-function flyDiscard(panel: HTMLElement, { shown, variant }: Game, order: number, seen: Seen | undefined, coming: Map<number, HTMLElement>): void {
+function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | undefined, coming: Map<number, HTMLElement>): void {
   const find = () => Array.from(panel.querySelectorAll('canvas')).find((each) => each.dataset.order === `${order}`);
   const face = find();
   if (!face || !seen || !landingTime()) return;
@@ -155,7 +173,8 @@ function flyDiscard(panel: HTMLElement, { shown, variant }: Game, order: number,
     return y >= sight.top && y <= sight.bottom;
   };
   if (!inSight(top)) return; // Scrolled away.
-  const copy = drawCard(variant, shown[order]!, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)));
+  const card = game.shown[order]!;
+  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card));
   copy.className = 'landing';
   copy.ariaHidden = 'true';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });

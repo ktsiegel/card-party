@@ -4,13 +4,14 @@ import { useStorage } from './connection';
 import type { Avatar, AvatarAction } from './messages';
 
 /**
- * Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter.
- * `danger-discard` is for a card that was still needed and had no copy left. A game that ends without the highest score has
- * `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for someone who may have forgotten
- * that it's their turn. The rest are the animals' actions, and last as long. Each animal is angry in its own voice.
+ * Heard once. `deal` is for a new game. The firework bursts when the one in the picture does. The fuse is for a wrong
+ * card, as it burns shorter. `danger-discard` is for a card that was still needed and had no copy left. A game that ends
+ * without the highest score has `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for
+ * someone who may have forgotten that it's their turn. The rest are the animals' actions, and last as long. Each animal is
+ * angry in its own voice.
  */
 export const EFFECTS = [
-  'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
+  'deal', 'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
@@ -127,9 +128,9 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   }
 
   function start(effect: Effect, buffer: AudioBuffer, audio: AudioContext, delay: number): void {
-    const now = audio.currentTime;
-    if (now - (lastPlayed.get(effect) ?? -Infinity) < TOO_SOON) return;
-    lastPlayed.set(effect, now);
+    const begin = audio.currentTime + delay;
+    if (Math.abs(begin - (lastPlayed.get(effect) ?? -Infinity)) < TOO_SOON) return;
+    lastPlayed.set(effect, begin);
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
@@ -137,7 +138,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
       sounding.delete(source);
       if (document.hidden && !sounding.size) void audio.suspend().catch(() => {}); // After a `call`.
     };
-    source.start(now + delay);
+    source.start(begin);
     sounding.add(source);
   }
 
