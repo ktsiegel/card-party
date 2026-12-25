@@ -103,6 +103,15 @@ test('a second move takes over from the first, on the same canvas', () => {
   expect(page.pictures[0]!.child).toBe(canvas);
 });
 
+test('each animal is angry in its own voice', () => {
+  const page = open();
+  page.run(2);
+  page.act(0, 'angry');
+  page.act(1, 'angry');
+  page.run(1);
+  expect(page.sounds.play.mock.calls).toEqual([['angry-fox'], ['angry-bear']]);
+});
+
 test('nothing moves for an open place, someone who left, or once there is a game', () => {
   const page = open();
   page.run(2);

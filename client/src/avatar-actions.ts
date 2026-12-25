@@ -11,6 +11,7 @@ const LABELS: Record<AvatarAction, string> = {
   wave: 'Wave',
   hmm: 'Hmm',
   floss: 'Floss',
+  angry: 'Angry',
 };
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;

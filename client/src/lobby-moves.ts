@@ -5,10 +5,10 @@ import type { Avatar, AvatarAction } from './messages.ts';
 import { type Portraits, ROOM } from './scene/animals/portraits.ts';
 import type { GameScene } from './scene/scene.ts';
 import { makeQuiet } from './shaders.ts';
-import type { Sounds } from './sound.ts';
+import { soundOf, type Sounds } from './sound.ts';
 
 /** In seconds: the slowest animal's longest action, and a moment to stand like its picture again. */
-const LASTS = 4.2;
+const LASTS = 4.4;
 /** In seconds. Someone whose animal can't be drawn yet doesn't see an action that is older than this. */
 const TOO_LATE = 3;
 /** Frames that an animal is drawn out of sight at first, as its shaders are only asked for by drawing it. */
@@ -93,7 +93,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
         if (act.action) {
           if (!complete.has(key(avatar))) continue;
           portraits.play(avatar, act.action);
-          sounds.play(act.action);
+          sounds.play(soundOf(act.action, avatar)!);
           Object.assign(act, { action: undefined, elapsed: 0 });
         }
         draw(avatar)?.();
