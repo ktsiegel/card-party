@@ -21,6 +21,8 @@ const MOMENTS = 32;
 const NAMES = Object.keys(DANCES) as Dance[];
 /** Those that keep the hands clear of a hat's brim. */
 const LOW: Dance[] = ['shuffle', 'circles', 'pump'];
+/** Those with both feet on the floor, for a belly that reaches down to them. */
+const PLANTED: Dance[] = ['circles', 'pump'];
 /** The bones that move, by their places in the rig: without the golf club, the tears and the curses. */
 const [FIRST_PROP, PROPS] = [14, 12];
 const BONES = 14 + 3;
@@ -42,7 +44,7 @@ const LOOKS: Look[] = [
   { avatar: 'reindeer', gear: ['shades', 'bracelets', 'boots'], joy: 'joy' },
   { avatar: 'tRex', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
-  { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace', 'boots'], joy: 'plain' },
+  { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace'], joy: 'plain' },
   { avatar: 'bunny', gear: ['bracelets', 'wings', 'tutu'], joy: 'joy' },
   { avatar: 'fox', gear: ['visor', 'necklace', 'sticks'], joy: 'laugh' },
   { avatar: 'cow', gear: ['bucket', 'vest', 'sticks'], joy: 'joy' },
@@ -225,7 +227,7 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const rim = mix(back, vec3(0.8), onScreen.mul(0.3)).add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.7));
   // Whoever is further off is darker and paler, so that the rows stand apart and the players stand out.
   const near = smoothstep(14, 5, positionWorld.xz.length());
-  const plain = mix(vec3(luminance(color)), color, near.mul(0.25).add(0.75));
+  const plain = mix(vec3(luminance(color)), color, near.mul(0.25).add(0.88));
   const seen = plain.mul(light.mul(deep)).mul(near.mul(0.25).add(0.66)).add(rim.mul(color.mul(0.85).add(0.1)).mul(deep));
   // The middle of a tube of light is nearly white.
   const tube = smoothstep(1, 1.2, finish.y);
@@ -272,7 +274,7 @@ export function makeCrowd(): Crowd {
   const fur = makeFur(record);
   const MOST = 9;
   const dancers = looks.map((look, i) => {
-    const shape = makeLook(look, record, i * ROWS, !i ? 0.8 : look.avatar === 'penguin' ? 0.72 : 0.55);
+    const shape = makeLook(look, record, i * ROWS, !i ? 0.8 : look.avatar === 'penguin' ? 0.9 : 0.55);
     const geometry = new InstancedBufferGeometry();
     geometry.index = shape.index;
     const color = shape.getAttribute('color');
@@ -332,9 +334,9 @@ export function makeCrowd(): Crowd {
         const first = Math.floor(random() * NEONS.length);
         const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
         // Some of them face the DJ, and the others each other, or us. Nearby, nobody turns their back.
-        const turn = z > -4 ? -Math.sign(x) * (0.2 + turning) : turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
+        const turn = z > -7 ? -Math.sign(x) * (0.2 + turning) : turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
         shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
-        add(1 + look, x, z, turn, size, pick(LOOKS[look]!.gear.includes('bucket') ? LOW : NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
+        add(1 + look, x, z, turn, size, pick(LOOKS[look]!.avatar === 'penguin' ? PLANTED : LOOKS[look]!.gear.includes('bucket') ? LOW : NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
       };
       const seenAt = (x: number, z: number): number => (x * VIEW) / (10 - z);
       // The first row stands along the whole stage, but lower where the DJ is.
@@ -353,7 +355,7 @@ export function makeCrowd(): Crowd {
         // Everyone can see the DJ.
         if (z < -6 && Math.abs(x) < 1.6) continue;
         // Seen from the table, nobody hides who is just behind them.
-        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (other.z > -10.4 && Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 0.95 && Math.abs(other.z - z) < 3.4));
+        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (other.z > -10.4 && Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 1.15 && Math.abs(other.z - z) < 4.4));
         if (crowded) continue;
         join(x, z, 1.2 + random() * 0.22);
       }

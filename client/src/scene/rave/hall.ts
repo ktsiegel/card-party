@@ -1,11 +1,11 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
-import { atan, cameraPosition, float, luminance, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, step, vec2, vec3 } from 'three/tsl';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
+import { atan, attribute, cameraPosition, float, luminance, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, step, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atFeet } from '../animal-light';
 import { noise, UNREFLECTED, type Vec3 } from '../shared';
 import { beat, kick, power } from './beat';
 import { size } from './table';
-import { fromStage, ink, inSmoke, onScreen, wash } from './lights';
+import { fromStage, ink, inSmoke, LASER, MOVERS, onScreen, wash } from './lights';
 
 /** The hall's walls and its roof. */
 export const HALL = { side: 17, back: -22, front: 14, height: 11.5 };
@@ -137,6 +137,16 @@ function makeSteel(): Mesh {
   parts.push(...truss(new Vector3(-11, 9.1, -12.4), new Vector3(11, 9.1, -12.4)));
   for (const x of [-11, 11]) parts.push(...truss(new Vector3(x, 0, -12.4), new Vector3(x, 9.3, -12.4)));
   for (const x of [-10.5, 10.5]) parts.push(...truss(new Vector3(x, 9.8, -11), new Vector3(x, 9.8, 4)));
+  // The housings of the lamps, each turned to where it shines, and the boxes of the lasers.
+  for (const { from, to } of MOVERS) {
+    const way = new Vector3(to[0], 0, to[1]).sub(from).normalize();
+    parts.push(new CylinderGeometry(0.17, 0.25, 0.62, 12).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, -1, 0), way)).translate(...from.clone().addScaledVector(way, -0.3).toArray()));
+    parts.push(bar(from.clone().addScaledVector(way, -0.3), from.clone().setY(height - 0.6), 0.04));
+  }
+  for (const x of [-LASER.x, LASER.x]) {
+    box([0.5, 0.34, 0.6], [x + Math.sign(x) * 0.2, LASER.y, LASER.z]);
+    parts.push(bar(new Vector3(x, LASER.y, LASER.z), new Vector3(x, height, LASER.z), 0.04));
+  }
   const material = new MeshBasicNodeMaterial();
   material.colorNode = lit(vec3(0.32, 0.33, 0.37));
   const steel = new Mesh(mergeGeometries(parts.map((part) => part.toNonIndexed())), material);
@@ -144,15 +154,29 @@ function makeSteel(): Mesh {
   return steel;
 }
 
+/** What shines out of the lamps on the trusses. */
+function makeLenses(): Mesh {
+  const lenses = MOVERS.map(({ from, color }) => {
+    const lens = new SphereGeometry(0.2, 10, 8).translate(from.x, from.y, from.z);
+    return lens.setAttribute('aInk', new Float32BufferAttribute(new Array(lens.getAttribute('position').count).fill(color), 1));
+  });
+  const material = new MeshBasicNodeMaterial();
+  const color = varying(ink(attribute('aInk', 'float').toInt()));
+  material.colorNode = color.mul(0.9).add(0.35).mul(kick.mul(0.3).add(0.8));
+  const mesh = new Mesh(mergeGeometries(lenses), material);
+  mesh.layers.set(UNREFLECTED);
+  return mesh;
+}
+
 /** Tubes of light under the roof's trusses. A glow runs over them from the stage to the back of the hall. */
 function makeTubes(): Mesh {
   const tubes: BufferGeometry[] = [];
-  for (let z = HALL.back + 9; z < 8; z += 6) for (const x of [-12.4, -7.4, -2.4, 2.4, 7.4, 12.4]) tubes.push(bar(new Vector3(x - 2, HALL.height - 1.15, z), new Vector3(x + 2, HALL.height - 1.15, z), 0.035));
+  for (let z = HALL.back + 9; z < 3; z += 6) for (const x of [-12.4, -7.4, -2.4, 2.4, 7.4, 12.4]) tubes.push(bar(new Vector3(x - 2, HALL.height - 1.15, z), new Vector3(x + 2, HALL.height - 1.15, z), 0.035));
   const material = new MeshBasicNodeMaterial();
   // Two bars from one glow to the next, as slow as breathing.
-  const glow = beat.sub(positionWorld.z.add(13).div(6)).sub(positionWorld.x.abs().mul(0.05)).div(8).mul(Math.PI * 2).cos().mul(0.5).add(0.5).pow(3);
+  const glow = beat.sub(positionWorld.z.add(13).div(6)).sub(positionWorld.x.abs().mul(0.05)).div(8).mul(Math.PI * 2).cos().mul(0.5).add(0.5).pow(3).max(onScreen.mul(0.7));
   const color = mix(ink(0), ink(1), smoothstep(-0.2, 0.2, positionWorld.x.abs().sub(5)));
-  material.colorNode = inSmoke(color.mul(glow.mul(1.7).add(0.22)).mul(power.min(1.3).mul(0.5).add(0.5)), positionWorld);
+  material.colorNode = inSmoke(color.mul(glow.mul(1.7).add(0.22)).mul(power.min(2.2).mul(0.5).add(0.5)), positionWorld);
   const mesh = new Mesh(mergeGeometries(tubes), material);
   mesh.layers.set(UNREFLECTED);
   return mesh;
@@ -183,4 +207,4 @@ function makeBall(): Mesh {
   return mesh;
 }
 
-export const makeHall = (): Mesh[] => [makeFloor(), makeWalls(), makeSteel(), makeTubes(), makeBall()];
+export const makeHall = (): Mesh[] => [makeFloor(), makeWalls(), makeSteel(), makeLenses(), makeTubes(), makeBall()];

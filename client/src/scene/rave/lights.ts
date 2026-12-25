@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, DoubleSide, type Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, Vector4 } from 'three/webgpu';
+import { AdditiveBlending, Color, DoubleSide, type Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, MeshBasicNodeMaterial, type Node, PlaneGeometry, Vector3, Vector4 } from 'three/webgpu';
 import { attribute, cameraPosition, cross, exp, float, mix, positionGeometry, positionWorld, smoothstep, step, uniform, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../shared';
 import { noise, seededRandom, time, UNREFLECTED } from '../shared';
@@ -25,7 +25,7 @@ const PALETTES = [
 /** How many beats a palette lasts, and how many it takes to change. */
 const [LASTS, CHANGES] = [16, 2];
 
-const MOVERS: Mover[] = Array.from({ length: 10 }, (_, i) => {
+export const MOVERS: Mover[] = Array.from({ length: 10 }, (_, i) => {
   const side = i % 2 ? 1 : -1;
   const row = Math.floor(i / 2);
   return {
@@ -38,13 +38,16 @@ const MOVERS: Mover[] = Array.from({ length: 10 }, (_, i) => {
   };
 });
 
+/** Where the lasers stand, high up beside the screen. */
+export const LASER = new Vector3(9.6, 7.4, -15.3);
+
 /** Each pool of light: its middle on the floor, its radius, and how bright it is. */
 const pools = uniformArray(MOVERS.map(() => new Vector4(0, 0, 1, 0)), 'vec4');
 const poolColors = uniformArray(MOVERS.map(() => new Color()), 'color');
 /** The colors of the moment. */
 const inks = [new Color(), new Color(), new Color()];
 export const palette = uniformArray(inks, 'color');
-export const ink = (i: number): Vec3 => palette.element(i) as unknown as Vec3;
+export const ink = (i: number | Node<'int'>): Vec3 => palette.element(i as number) as unknown as Vec3;
 
 /** The light of the moving lamps at a place in the crowd. */
 export function wash(at: Vec2): Vec3 {
@@ -114,14 +117,14 @@ function makeRays(rays: Ray[], thin: boolean): { mesh: Mesh; update(): void } {
   if (thin) {
     // It shows only where there is smoke.
     const smoke = noise(positionWorld.xy.mul(0.09).add(positionWorld.zx.mul(0.05)).add(time.mul(vec2(0.012, -0.02)))).r;
-    material.colorNode = color.mul(1.5).add(0.12).mul(smoothstep(1, 0.1, out)).mul(strength).mul(smoothstep(0.3, 0.68, smoke).mul(1.1).add(0.08)).mul(smoothstep(1, 0.55, down));
+    material.colorNode = color.mul(1.5).add(0.12).mul(smoothstep(1, 0.1, out)).mul(strength).mul(smoothstep(0.3, 0.68, smoke).mul(1.1).add(0.08)).mul(smoothstep(1, 0.55, down)).mul(smoothstep(0, 0.09, down));
   } else {
     // Brightest along its middle, and weaker as it spreads.
     const body = exp(out.mul(out).mul(-3.4)).sub(0.0334).max(0);
     const smoke = noise(positionWorld.xy.mul(0.045).add(positionWorld.zx.mul(0.03)).add(time.mul(vec2(0.006, -0.011)))).r;
     const fade = smoothstep(0, 0.03, down).mul(0.75).add(0.25).mul(down.mul(2.1).add(0.35).reciprocal()).mul(smoothstep(1, 0.72, down));
     // Thin near the floor, or it would hide whoever dances in it. They are lit up instead.
-    const low = smoothstep(1.6, 4.6, positionWorld.y).mul(0.82).add(0.18);
+    const low = smoothstep(2.2, 5.2, positionWorld.y).mul(0.9).add(0.1);
     material.colorNode = color.mul(body).mul(low).mul(smoothstep(0.2, 0.75, smoke).mul(1.2).add(0.25)).mul(fade).mul(strength);
   }
   const mesh = new Mesh(geometry, material);
@@ -199,7 +202,7 @@ function makeConfetti(): Mesh {
 
 /** The lamps on the trusses, with their beams, and the lasers over the stage. */
 export function makeLights(group: Group): Lights {
-  const beams: Ray[] = MOVERS.map(({ from, color }) => ({ from, to: new Vector3(), width: [0.1, 1.25], ink: color, strength: 1 }));
+  const beams: Ray[] = MOVERS.map(({ from, color }) => ({ from, to: new Vector3(), width: [0.2, 1.25], ink: color, strength: 1 }));
   // Behind the DJ, shining up and out over the crowd.
   const FAN = 8;
   const fan: Ray[] = Array.from({ length: FAN }, (_, i) => {
@@ -209,7 +212,7 @@ export function makeLights(group: Group): Lights {
   const random = seededRandom(8);
   const LASERS = 7;
   const lasers: Ray[] = [-1, 1].flatMap((side) =>
-    Array.from({ length: LASERS }, () => ({ from: new Vector3(side * 9.6, 7.4, -15.3), to: new Vector3(), width: [0.016, 0.03] as [number, number], ink: 2, strength: 0.6 + random() * 0.25 })),
+    Array.from({ length: LASERS }, () => ({ from: LASER.clone().setX(side * LASER.x), to: new Vector3(), width: [0.016, 0.03] as [number, number], ink: 2, strength: 0.6 + random() * 0.25 })),
   );
   const drawn = [makeRays([...beams, ...fan], false), makeRays(lasers, true)];
   group.add(...drawn.map(({ mesh }) => mesh), makeConfetti());

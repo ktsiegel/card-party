@@ -64,7 +64,7 @@ export function makeTable(): Table {
   const shadowed = smoothstep(0.065, 0.16, inside).mul(0.35).add(0.65);
   const seam = smoothstep(0.012, 0.03, plank.y.fract().mul(size.y).div(RADIUS).sub(at.y.sub(plank.x.mul(size.y).div(RADIUS)).abs())).mul(0.6).add(0.4);
   // Somebody left a smiley on it.
-  const face = at.div(size).sub(vec2(0.855, 0.34)).mul(size).div(0.27);
+  const face = at.div(size).sub(vec2(0.7, 0.74)).mul(size).div(0.27);
   const turned = vec2(face.x.mul(0.94).add(face.y.mul(0.34)), face.y.mul(0.94).sub(face.x.mul(0.34)));
   const on = smoothstep(1, 0.96, turned.length());
   const eyes = smoothstep(1, 0.8, vec2(turned.x.abs().sub(0.27).div(0.1), turned.y.add(0.25).div(0.2)).length());
