@@ -22,7 +22,7 @@ class FakeElement {
   private at = 0;
   readonly style = { setProperty: (name: string, value: string) => this.styles.set(name, value) };
   readonly styles = new Map<string, string>();
-  readonly dataset = {};
+  readonly dataset: Record<string, string> = {};
   readonly classes = new Set<string>();
   readonly classList = { toggle: (name: string, on: boolean) => this.classes[on ? 'add' : 'delete'](name), add: (name: string) => this.classes.add(name), remove: (name: string) => this.classes.delete(name) };
   readonly scrollIntoView = vi.fn();
@@ -65,7 +65,7 @@ class FakeElement {
   /** What a screen reader says. */
   get text(): string {
     const text = this.children.map((child) => (typeof child === 'string' ? child : child.text));
-    return this.attributes.get('aria-label') ?? text.join(/^(li|span)$/.test(this.tag) ? ' ' : '');
+    return this.attributes.get('aria-label') ?? text.join(/^(button|span)$/.test(this.tag) ? ' ' : '');
   }
 }
 
@@ -95,7 +95,7 @@ function open() {
   const connection = connect('wss://hanabi.test/socket');
   showPanels(connection, discards as never, turns as never, clues as never);
   enter();
-  return { connection, discards, turns, clues, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
+  return { connection, discards, turns, clues, list, lines: () => list.children.map((row) => (row as FakeElement).text.replace(/\s+/g, ' ')) };
 }
 
 beforeEach(() => {
@@ -297,6 +297,18 @@ test('new turns scroll into view, unless you are reading older ones', () => {
   expect(next()).toBe(150);
   turns.resize(100);
   expect(turns.scrollTop).toBe(150);
+});
+
+test('earlier turns keep their rows, and a new game or a reconnect replaces them', () => {
+  const { list } = open();
+  say(start(moves.slice(0, 20)));
+  const before = [...list.children];
+  say({ type: 'gameEvents', events: moves[20]! });
+  expect(list.children).toHaveLength(20);
+  expect(before.every((row, i) => row === list.children[i])).toBe(true);
+  say(start(moves.slice(0, 20)));
+  expect(list.children).toHaveLength(19);
+  expect(list.children[0]).not.toBe(before[0]);
 });
 
 test('a color clue shows a symbol only if one suit has just that color', () => {
