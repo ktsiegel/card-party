@@ -5,6 +5,7 @@ import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards, RAISED } from './cards';
 import { ON_SHEET } from './card-sheets';
+import { makeCluedGlow } from './clued-glow';
 import { drawArrowMaterial, makeDrawArrow } from './draw-arrow';
 import { FLIGHT, makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
@@ -19,6 +20,8 @@ import { hewnBeam } from './wood';
 
 /** From the middle of one card to the next. */
 export const SPACING = 0.9;
+/** The size of the rails that hold them. */
+export const RAIL = { width: 0.2, height: 0.12 };
 /** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
 export const WAIT = 250;
 /** When the first card of a new game leaves the pile, and the last one, in milliseconds. They land with the taps in deal.mp3, after its shuffle. */
@@ -151,7 +154,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   let layout: Layout | undefined;
   const [lights, shadows] = [makePatches(25, 'light'), makePatches(10, 'shadow')];
   lights.count = shadows.count = 0;
-  group.add(lights, shadows);
+  const glow = makeCluedGlow();
+  group.add(lights, shadows, glow.mesh);
 
   function clear(): void {
     flights.clear();
@@ -172,7 +176,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   function setUp({ metadata, players }: Game): void {
     const end = new Vector3((getCardsPerHand(metadata.options) * SPACING) / 2 + 0.03, 0.06, 0);
     rails = players.map((_, seat) => {
-      const rail = new Mesh(hewnBeam(new Vector3(-end.x, end.y, 0), end, [0.2, 0.12], 1, 20 + seat), setting.darkWood);
+      const rail = new Mesh(hewnBeam(new Vector3(-end.x, end.y, 0), end, [RAIL.width, RAIL.height], 1, 20 + seat), setting.darkWood);
       rail.castShadow = rail.receiveShadow = true;
       rail.layers.set(UNREFLECTED);
       rail.layers.enable(ON_TABLE);
@@ -266,6 +270,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     lights.instanceMatrix.needsUpdate = lights.instanceColor!.needsUpdate = true;
   }
 
+  /** The cards that a clue has touched, in every hand but yours. It stays with them until they leave the hand. */
+  function showClued(): void {
+    if (!game) return glow.show([]);
+    const { state, seat: you, watching } = game;
+    const theirs = state.hands.filter((_, player) => player !== you || watching).flat();
+    glow.show(theirs.filter((order) => (state.deck[order]?.numPositiveClues ?? 0) > 0).map((order) => held.get(order)!));
+  }
+
   /** Where a card goes that was played or discarded. */
   function wayOut({ state, variant }: Game, order: number, card: Mesh): Matrix4 {
     const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
@@ -325,6 +337,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     const moved = game && table.layout !== layout;
     if (moved) settle(game!);
     move(still || (!!moved && !dealing()));
+    showClued();
     return flights.moving || dealing();
   });
   const raycaster = new Raycaster();

@@ -33,20 +33,20 @@ export interface Giving {
 }
 
 /**
- * Opens the panel at the start of each of your turns. On the others it says whose turn it is, and a button opens it to
+ * Opens the panel at the start of each of your turns. On the others it says whose turn it is, and the button `ahead` opens it to
  * choose a clue for `queue`. While a move is queued, the panel leaves its room to that. `point`
  * receives the cards that the picked clue touches, or none, after every change.
  */
 export function showGiving(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
   panel: HTMLElement,
+  ahead: HTMLButtonElement,
   point: (orders: readonly CardOrder[]) => void,
   queue: Pick<Queue, 'view' | 'subscribe' | 'add'>,
 ): Giving {
   const find = <Found extends HTMLElement>(selector: string) => panel.querySelector<Found>(selector)!;
   const [note, details, form] = [find('p'), find<HTMLDetailsElement>('details'), find('form')];
   const [people, options, give] = [find<HTMLFieldSetElement>('.people'), find<HTMLFieldSetElement>('.options'), find<HTMLButtonElement>('form button')];
-  const ahead = find<HTMLButtonElement>('#queue-move');
   let game: Game | undefined;
   /** Choosing a clue for your next turn. */
   let early = false;
@@ -104,7 +104,9 @@ export function showGiving(
     const yourTurn = !!game && isYou(game, current);
     const queued = !!queue.view();
     details.hidden = queued || (yourTurn ? held : !early);
-    ahead.hidden = !game || !!game.watching || current === undefined || yourTurn || early || queued;
+    // It stays in its place among the others at the bottom while it can't be used.
+    ahead.hidden = !game || !!game.watching || game.state.turn.currentPlayerIndex === null;
+    ahead.disabled = current === undefined || yourTurn || early || queued;
     const choices = game && !details.hidden && receiver !== undefined ? cluesFor(game, receiver) : [];
     radios.forEach((input, i) => input.classList.toggle('blocked', choices[i]?.allowed === false));
     const choice = picked === undefined ? undefined : choices[picked];
