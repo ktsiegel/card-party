@@ -7,7 +7,7 @@ import { connect, type Game } from '../connection';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from '../connection.game.json';
 import { type Cards, makeCards } from './cards';
-import { FLIGHT } from './flights';
+import { FLIGHT, LONG_FLIGHT } from './flights';
 import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import { type Frame, TABLE_TOP } from './setting';
@@ -478,7 +478,9 @@ test('a played card lands on its stack, and any other out of the picture in the 
       expect(flying[0]!.position.y).toBeGreaterThan(stack.y + 0.5);
       scene.hands.discardWrong();
     }
-    vi.advanceTimersByTime(FLIGHT - 1);
+    // Discards take longer, so that everyone sees them.
+    const discarded = left.some((order) => game().state.discardStacks.flat().includes(order as never));
+    vi.advanceTimersByTime((discarded ? LONG_FLIGHT : FLIGHT) - 1);
     scene.frame(1280, 800);
     expect(landings).toHaveLength(gone.length - left.length);
     vi.advanceTimersByTime(1);

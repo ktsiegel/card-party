@@ -9,7 +9,7 @@ import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
-import { FLIGHT } from './scene/flights.ts';
+import { LONG_FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
@@ -137,7 +137,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 /** Long enough for all cards to arrive. */
-const ARRIVED = (WAIT + FLIGHT) / 1000 + 0.01;
+const ARRIVED = (WAIT + LONG_FLIGHT) / 1000 + 0.01;
 const discarded = () => parts.panels.view().game!.state.discardStacks.flat().length;
 
 test('a firework goes off only once a completed stack’s last card has landed', () => {
@@ -516,7 +516,7 @@ test('giving a clue waits until the firework of a completed stack is out', () =>
   expect(hold).toHaveBeenLastCalledWith(true); // At once.
   expect(low).toHaveBeenLastCalledWith('low', true);
   step(ARRIVED);
-  step(LIFETIME - 1);
+  step(LIFETIME - 2);
   expect(hold).toHaveBeenLastCalledWith(true);
   step(1);
   expect(hold).toHaveBeenLastCalledWith(false);

@@ -27,6 +27,8 @@ const DRAWN: Motion = {
   turn: [0, 0.4],
 };
 const PLAYED: Motion = { lift: 1.6, turn: [0.2, 0.8] };
+/** It shows its front before it lingers, above the table and below the panels. */
+const DISCARDED: Motion = { lift: 1.6, turn: [0.1, 0.35], lingers: true };
 
 export interface Hands {
   /**
@@ -218,7 +220,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
 
   /** Sends a card that has left a hand to where it goes. */
   function letGo(order: number, card: Mesh, now: Game): void {
-    flights.send(card, wayOut(now, order), PLAYED, () => {
+    const discarded = now.state.discardStacks.some((stack) => stack.some((each) => each === order));
+    flights.send(card, wayOut(now, order), discarded ? DISCARDED : PLAYED, () => {
       leaving.delete(order);
       retire(card);
       landed?.(order);
