@@ -122,7 +122,7 @@ test("the name of the player whose turn it is glows, and only what changed is wr
   expect(written).toMatchObject([{ text: 'Ana', color: ben!.color }, { text: 'Ben', color: ana!.color }]);
 });
 
-test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343], [734, 343], [667, 375], [667, 331], [568, 320], [1024, 600], [1280, 800], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
+test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343], [734, 343], [667, 375], [667, 331], [568, 320], [1024, 600], [1024, 620], [1280, 800], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
   const camera = new PerspectiveCamera(50, width / height);
   const animals = new Group();
   new Scene().add(animals);

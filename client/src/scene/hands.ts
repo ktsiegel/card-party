@@ -91,10 +91,12 @@ const offset = (seat: number, index: number, count: number): number => (index - 
 export function cardPlace(layout: Layout, seat: number, index: number, count: number, order: number, hidden = seat === 0): Matrix4 {
   const random = seededRandom(order);
   const jitter = (size: number): number => (random() * 2 - 1) * size;
-  // Upright, but never quite in line, as cards stood by hand. Yours face away from you.
+  // Straight, but never quite in line, as cards stood by hand. Yours face away from you.
   const place = new Matrix4().makeRotationY((hidden ? Math.PI : 0) + jitter(0.05)).multiply(new Matrix4().makeRotationZ(jitter(0.007)));
   place.setPosition(offset(seat, index, count) + jitter(0.008), RAISED + CARD.height / 2, jitter(0.02));
-  return handSpace(layout, seat).multiply(place);
+  // Leaning back from its lower edge.
+  const lean = new Matrix4().makeRotationX(-layout.lean).setPosition(0, RAISED, 0).multiply(new Matrix4().makeTranslation(0, -RAISED, 0));
+  return handSpace(layout, seat).multiply(lean).multiply(place);
 }
 
 /**

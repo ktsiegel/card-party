@@ -50,10 +50,10 @@ function corners(camera: PerspectiveCamera, [width, height]: readonly [number, n
     return new Vector3(((across + 1) / 2) * width, ((1 - up) / 2) * height, z);
   });
 }
-function standing({ x, z, turn }: { x: number; z: number; turn: number }): Object3D {
+function standing({ x, z, turn }: { x: number; z: number; turn: number }, lean = 0): Object3D {
   const place = new Object3D();
   place.position.set(x, TABLE_TOP + 0.1, z);
-  place.rotation.y = turn;
+  place.rotation.set(-lean, turn, 0, 'YXZ');
   return place;
 }
 function lying(x: number, z: number, deep: number): Object3D {
@@ -80,7 +80,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
     const { camera, table, frame } = start(...screen);
     table.show(players);
     frame();
-    const { card, hands, stacks, pile, bomb } = table.layout;
+    const { card, lean, hands, stacks, pile, bomb } = table.layout;
     expect(hands).toHaveLength(players);
     const [width, height] = [((cards - 1) * 0.9 + CARD.width) * card, CARD.height * card];
     const seen: Record<string, Vector3[]> = {
@@ -88,7 +88,7 @@ for (const [name, screen] of Object.entries(SCREENS)) {
       pile: corners(camera, screen, lying(pile.x, pile.z, height), CARD.width * card, height),
       bomb: corners(camera, screen, standing({ ...bomb, turn: 0 }), bomb.size * 2, bomb.size * 2),
     };
-    hands.forEach((hand, i) => (seen[`hand ${i}`] = corners(camera, screen, standing(hand), width, height)));
+    hands.forEach((hand, i) => (seen[`hand ${i}`] = corners(camera, screen, standing(hand, lean), width, height)));
     for (const [i] of hands.entries()) {
       const [left, right] = seen[`hand ${i}`]!;
       const pixels = Math.hypot(right!.x - left!.x, right!.y - left!.y) * ((CARD.width * card) / width);
@@ -171,6 +171,21 @@ test('the layout is another object only when the screen or the number of players
   frame();
   expect(table.layout).not.toBe(narrow);
   expect(arranged.at(-1)).toEqual({ table: table.layout.table, viewport: { width: 393, height: 852, pixelRatio: 1 }, panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
+});
+
+test('a computer looks down on the table from higher up than a phone on its side or the lobby', () => {
+  const steepness = (width: number, height: number, floating?: Arrangement['floating']) => {
+    const { table, frame } = start(width, height);
+    table.show(4, { floating });
+    frame(0, true);
+    const { camera: { y, z }, lean } = table.layout;
+    return { down: Math.atan((y - TABLE_TOP) / z), lean };
+  };
+  const [computer, phone, lobby] = [steepness(1280, 800), steepness(852, 393), steepness(1280, 800, [{ left: 0, right: 90, top: 470, bottom: 500 }])];
+  expect(lobby).toEqual(phone);
+  expect(phone.lean).toBe(0);
+  // Cards in hands lean back by as much, so they look as tall as before.
+  expect(computer.down - phone.down).toBeCloseTo(computer.lean, 2);
 });
 
 test('on a narrow screen, there is room for something above the lake', () => {
