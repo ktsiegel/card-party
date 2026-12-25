@@ -23,9 +23,12 @@ const BLAST = new Color(0.7, 0.3, 0.08);
 const SPARKS = 34;
 const PUFFS = 9;
 
+/** Says on its side how many more wrong cards it takes: 3, then 2, 1, and 0 as it goes off. */
 export interface Bomb {
   group: Group;
   readonly strikes: number;
+  /** Set while nobody may know how many cards were wrong: until the first strike, it says "?" in place of the lives left. */
+  secret: boolean;
   /** The fuse is burning down after a wrong card. */
   readonly burning: boolean;
   /** True from the moment that the table breaks. */
@@ -63,7 +66,7 @@ function makeVeil() {
 }
 
 export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Around): Bomb {
-  const { body, collar, heat, cut, fuseEnd } = makeBody();
+  const { body, collar, heat, paint, cut, fuseEnd } = makeBody();
   let { table } = setting;
   let explosion = makeExplosion(setting, around);
   /** One for the table of each setting used so far. */
@@ -117,6 +120,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
     get strikes() {
       return strikes;
     },
+    secret: false,
     get burning() {
       return sinceStrike.value < BURN;
     },
@@ -208,6 +212,8 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
       body.scale.set(size * (1 + swell * 0.8), size * (1 + swell), size * (1 + swell * 0.8));
 
       const burn = burnt();
+      // The new number jumps out after a wrong card.
+      paint(this.secret && !strikes ? undefined : STRIKES - strikes, still ? 1 : 1 + Math.sin(burn * Math.PI) * 0.3);
       const length = lengthNow();
       cut(length);
       fuseEnd(length, tip.value);
