@@ -336,13 +336,16 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lay(live);
       }
       if (!another && live && next) hear(live, next);
+      const dealt = !!next && next.number !== live?.number && next.state.turn.turnNum === 0;
       live = next;
-      lay(past ?? live);
+      lay(past ?? live, dealt);
       if (another) {
         wait = burning = 0;
         lost = [];
         sad = false;
         sounds.hush();
+        // Tells everyone that a new game has started, also after a restart, which looks much the same.
+        if (dealt) sounds.play('deal');
         seats.rest();
         winShow.stop();
         layTable();
@@ -366,8 +369,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     laid.show({ ...view, game });
   }
 
-  /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once. */
-  function lay(next: Game | undefined): void {
+  /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once, unless it is `dealt` now. */
+  function lay(next: Game | undefined, dealt = false): void {
     if (next === game) return;
     const another = next?.metadata !== game?.metadata;
     game = next;
@@ -381,7 +384,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     bomb.secret = !!game?.variant.throwItInAHole;
     // The blast shakes the camera more from close by.
     if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
-    hands.show(game && { game, cards: cardsFor(game) });
+    hands.show(game && { game, cards: cardsFor(game) }, dealt);
     clueArrows.show(game);
     noteTags.show(game);
     showPieces();
