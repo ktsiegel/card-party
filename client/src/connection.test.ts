@@ -574,3 +574,14 @@ test('keeps the token out of the view, the address and the console', () => {
   expect(calls.map(String).join() + JSON.stringify(connection.view())).not.toContain(TOKEN);
   expect(new Set(FakeSocket.all.map(({ url }) => url))).toEqual(new Set([URL]));
 });
+
+test('keeps what this browser knew after each turn, and no more', () => {
+  const { earlier } = join(moves.length - 1).view().game!;
+  expect(earlier).toHaveLength(moves.length - 1);
+  earlier.forEach((then, turns) => {
+    const { state, shown } = join(turns).view().game!;
+    expect(then).toEqual({ state, shown });
+    // Your own cards are as unknown as they were.
+    for (const order of then.state.hands[1]!) expect(then.shown[order]).toBeUndefined();
+  });
+});

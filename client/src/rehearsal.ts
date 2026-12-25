@@ -32,7 +32,7 @@ function dummyGame(): Game {
     return gameReducer(now, { type: 'draw', playerIndex, order, ...(playerIndex ? face : { suitIndex: -1, rank: -1 }) }, 'seat', metadata);
   }, getInitialGameState(metadata));
   const shown = Object.fromEntries(orders.slice(4).map((order) => [order, face]));
-  return { number: 0, seat: 0, players: ['', '', '', ''], variant: getDefaultVariant(), metadata, state, shown };
+  return { number: 0, seat: 0, players: ['', '', '', ''], variant: getDefaultVariant(), metadata, state, shown, earlier: [] };
 }
 
 /**
