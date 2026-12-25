@@ -31,7 +31,11 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
       showDiscards(discards, game);
     }
     if (game && game.state.log !== shown?.state.log) {
-      list.replaceChildren(...game.state.log.flatMap((entry) => turnRow(entry, game) ?? []));
+      const rows = game.state.log.flatMap((entry, i) => turnRow(entry, i, game) ?? []);
+      // The rows of earlier turns stay, so that they keep the keyboard's focus.
+      const kept = game.metadata === shown?.metadata ? list.children.length : 0;
+      if (kept) list.append(...rows.slice(kept));
+      else list.replaceChildren(...rows);
     }
     if (game && game.state.clueTokens !== shown?.state.clueTokens) {
       showCluesLeft(clues, game);
@@ -128,20 +132,24 @@ function showCluesLeft(panel: HTMLElement, { state, variant }: Game): void {
   panel.replaceChildren(element('b', `${left}`), ` ${noun} left`, element('div', ...lanterns));
 }
 
-/** Undefined for log entries that aren't a turn, such as the end of the game. */
-function turnRow(entry: LogEntry, game: Game): HTMLElement | undefined {
+/** A button, as the clue history points at the cards of a turn. Undefined for log entries that aren't one, such as the end of the game. */
+function turnRow(entry: LogEntry, index: number, game: Game): HTMLElement | undefined {
   if (entry.type !== 'clue' && entry.type !== 'play' && entry.type !== 'discard') {
     return undefined;
   }
   const { action, turn } = entry;
-  const row = (what: (Node | string)[], ...which: Node[]) =>
-    element(
-      'li',
+  const row = (what: (Node | string)[], ...which: Node[]) => {
+    const button = element(
+      'button',
       element('small', `${turn}`),
       player(action.playerIndex, game, 'You'),
       element('span', ...what),
       element('span', ...which),
     );
+    button.setAttribute('type', 'button');
+    button.dataset.turn = `${index}`; // For the clue history.
+    return element('li', button);
+  };
 
   if (action.type === 'clue') {
     const count = element('small', `×${action.orders.length}`);
