@@ -1,4 +1,4 @@
-import { BoxGeometry, type BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
+import { BoxGeometry, type BufferGeometry, CylinderGeometry, Float32BufferAttribute, Matrix4, Mesh, MeshBasicNodeMaterial, MeshLambertNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
 import { atan, attribute, cameraPosition, float, luminance, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, step, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atFeet } from '../animal-light';
@@ -15,7 +15,7 @@ const BALL = { at: new Vector3(0, 9.1, -5.5), radius: 0.62, tiles: 28 };
 /** Its angle. A whole number of turns fits into the lights' round of 64 beats. */
 const spin = beat.mul(Math.PI / 32);
 
-/** The spots of light that the mirror ball throws on the walls and the roof. */
+/** The spots of light that the mirror ball throws on the roof. */
 function spots(at: Vec3): Vec3 {
   const way = at.sub(vec3(BALL.at)).normalize();
   const row = way.y.asin().mul(9 / Math.PI * 2);
@@ -25,11 +25,11 @@ function spots(at: Vec3): Vec3 {
   const cell = vec2(column.fract().sub(0.5).mul(1.1), row.fract().sub(0.5));
   const own = noise(vec2(column.floor().mod(count).mul(0.173), row.floor().mul(0.291))).r;
   const color = mix(ink(1), ink(2), smoothstep(0.4, 0.6, own)).mul(0.7).add(0.3);
-  // More of them on the walls, but fainter.
+  // Only on the roof, as on the bricks they look like stains.
   const roof = step(HALL.height - 0.1, at.y);
   // Far from the ball they would grow into big smudges.
   const small = float(8).div(at.sub(vec3(BALL.at)).length()).clamp(0.35, 1);
-  return color.mul(smoothstep(small.mul(0.24), small.mul(0.1), cell.length())).mul(smoothstep(roof.mul(0.18).add(0.12), roof.mul(0.2).add(0.4), own)).mul(roof.mul(0.6).add(0.4)).mul(power.min(1.4)).mul(smoothstep(7, 14, cameraPosition.sub(at).length()));
+  return color.mul(smoothstep(small.mul(0.24), small.mul(0.1), cell.length())).mul(smoothstep(0.3, 0.6, own)).mul(roof).mul(power.min(1.4)).mul(smoothstep(7, 14, cameraPosition.sub(at).length()));
 }
 
 /** Bare metal or brick in the dark, with whatever colored light gets there. */
@@ -69,17 +69,17 @@ export function truss(from: Vector3, to: Vector3, size = 0.42, bay = 0.6): Buffe
 }
 
 function makeFloor(): Mesh {
-  const material = new MeshStandardNodeMaterial({ roughness: 0.75 });
+  const material = new MeshLambertNodeMaterial();
   const at = positionWorld.xz;
   const stains = noise(at.mul(0.035)).r;
   const grit = noise(at.mul(0.31)).a;
   const joint = smoothstep(0.012, 0.03, at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).x.min(at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).y));
   const concrete = vec3(0.2, 0.19, 0.2).mul(stains.mul(0.9).add(0.45)).mul(grit.mul(0.4).add(0.8)).mul(joint.mul(0.5).add(0.5));
-  // The lamp over the table hardly reaches it, and what does is as cold as the rest.
-  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.2, 0.17, 0.28)).mul(smoothstep(size.y.add(0.6), size.y.sub(0.8), at.y).mul(0.94).add(0.06));
+  // The lamp over the table hardly reaches it, and what does is as cold as the rest. In front, the table's shadow would leave a hard edge.
+  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.2, 0.17, 0.28)).mul(smoothstep(size.y.add(0.2), size.y.sub(1.2), at.y));
   // In front of the table, dim patches of light drift by.
   const drift = noise(at.mul(0.05).add(vec2(beat.div(64), 0))).r;
-  const patches = mix(ink(2), ink(1), smoothstep(-5, 5, at.x)).mul(smoothstep(0.42, 0.72, drift)).mul(smoothstep(1, 4, at.y)).mul(0.3);
+  const patches = mix(ink(2), ink(1), smoothstep(-5, 5, at.x)).mul(smoothstep(0.47, 0.68, drift)).mul(smoothstep(1, 4, at.y)).mul(0.3);
   // The strip round the table shines on it.
   const away = at.abs().sub(size.mul(0.93)).max(0).length();
   const under = ink(0).mul(away.mul(-1.1).exp()).mul(kick.mul(0.3).add(0.7));

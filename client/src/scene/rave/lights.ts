@@ -164,7 +164,7 @@ function lampColor(suit: string): Color {
 function makeConfetti(): Mesh {
   const COUNT = 420;
   const geometry = new InstancedBufferGeometry();
-  const paper = new PlaneGeometry(0.13, 0.085);
+  const paper = new PlaneGeometry(0.2, 0.13);
   geometry.index = paper.index;
   geometry.setAttribute('position', paper.getAttribute('position'));
   geometry.instanceCount = COUNT;
@@ -263,7 +263,7 @@ export function makeLights(group: Group): Lights {
         beams[i]!.to.set(x, 0, z);
         // In a single color, wide beams would run together.
         beams[i]!.strength = strength * (0.85 - 0.26 * screen);
-        (pools.array[i] as Vector4).set(x, z, 1.75 + 0.5 * cheer.value, strength);
+        (pools.array[i] as Vector4).set(x, z, 1.75 + 0.5 * cheer.value, strength * (1 + 0.35 * cheer.value));
         (poolColors.array[i] as Color).copy(inks[color]!);
       });
       fan.forEach((ray, i) => {
