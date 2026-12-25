@@ -118,6 +118,7 @@ test('says why it didn’t work, but only about a restart', () => {
   const restart = () => (button.press(), yes.press());
   restart();
   latest({ type: 'gameEvents' });
+  latest({ type: 'dinged' });
   error({ retryAfterSeconds: 3 });
   expect(note.textContent).toBe('It’s too soon to restart. Try again in 3 seconds.');
   restart();

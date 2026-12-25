@@ -38,6 +38,10 @@
     </dialog>
     <p id="restart-note" role="status"></p>
     <p id="trouble" role="status"></p>
+    <div id="dinged">
+      <p role="status"></p>
+      <button type="button" aria-label="Dismiss" hidden>×</button>
+    </div>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
@@ -45,6 +49,10 @@
       </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
+        <button id="ding" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 5V3" /></svg>
+          <span></span>
+        </button>
         <details open>
           <summary>Give a clue</summary>
           <form>
@@ -57,14 +65,17 @@
       <div id="history">
         <details id="clues" open hidden>
           <summary>Clues</summary>
-          <div role="group" aria-label="Clues for one card">
-            <button type="button" aria-label="Previous card">‹</button>
-            <select aria-label="Card">
-              <option value="">All cards</option>
+          <div role="group" aria-label="Clues for one card or player">
+            <button type="button" aria-label="Previous">‹</button>
+            <select aria-label="Card or player">
+              <option value="">All clues</option>
             </select>
-            <button type="button" aria-label="Next card">›</button>
+            <button type="button" aria-label="Next">›</button>
           </div>
-          <p role="status"></p>
+          <div class="filter">
+            <p role="status"></p>
+            <button class="clear" type="button" hidden>Clear filter</button>
+          </div>
           <ol></ol>
         </details>
         <details id="turns" open hidden>
@@ -84,6 +95,21 @@
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
+    <div id="card-note" role="note" hidden>
+      <p></p>
+      <button type="button"></button>
+    </div>
+    <dialog id="write-note" aria-labelledby="write-note-title">
+      <form>
+        <h2 id="write-note-title"></h2>
+        <p id="write-note-about">Only you see your note.</p>
+        <textarea aria-label="Your note" aria-describedby="write-note-about" rows="3" maxlength="200" enterkeyhint="done" autofocus></textarea>
+        <div>
+          <button class="close" type="button">Cancel</button>
+          <button>Save</button>
+        </div>
+      </form>
+    </dialog>
     <div id="card-actions" role="group" hidden>
       <p id="swapped"></p>
       <button type="button" aria-describedby="swapped">Play</button>

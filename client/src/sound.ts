@@ -6,13 +6,13 @@ import type { Avatar, AvatarAction } from './messages';
 /**
  * Heard once. The firework bursts when the one in the picture does. The fuse is for a wrong card, as it burns shorter.
  * `danger-discard` is for a card that was still needed and had no copy left. A game that ends without the highest score has
- * `imperfect-end`; one with it has both `win-` sounds, which start together. The rest are the animals' actions, and last as long.
- * Each animal is angry in its own voice.
+ * `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for someone who may have forgotten
+ * that it's their turn. The rest are the animals' actions, and last as long. Each animal is angry in its own voice.
  */
 export const EFFECTS = [
   'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
-  'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music',
-  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss',
+  'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding',
+  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
@@ -50,6 +50,8 @@ export interface Sounds {
    * as browsers don't allow it.
    */
   play(effect: Effect, delay?: number): void;
+  /** Plays a sound now, also while the tab is hidden, where the browser allows it. */
+  call(effect: Effect): void;
   /** Ends every sound but the loops, as for a new game. */
   hush(): void;
   /** Turns a loop on or off. It may be called as often as you like, and before the first tap: the loop starts with it. */
@@ -131,7 +133,10 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
-    source.onended = () => sounding.delete(source);
+    source.onended = () => {
+      sounding.delete(source);
+      if (document.hidden && !sounding.size) void audio.suspend().catch(() => {}); // After a `call`.
+    };
     source.start(now + delay);
     sounding.add(source);
   }
@@ -145,6 +150,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     }
     waking = context.resume().catch(() => {}); // Not allowed yet. The next tap tries again.
     const audio = context;
+    for (const { gain } of playing.values()) gain.connect(audio.destination); // Again, after a `call`.
     for (const name of EFFECTS) void load(name, audio).then((buffer) => buffer && ready.set(name, buffer));
     for (const name of wanted) void startLoop(name, audio);
   }
@@ -177,17 +183,28 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   }
   document.addEventListener('visibilitychange', update);
 
+  function play(effect: Effect, delay = 0): void {
+    const buffer = ready.get(effect);
+    const audio = context;
+    if (!buffer || !audio || muted || document.hidden) return;
+    if (audio.state === 'running') return start(effect, buffer, audio, delay);
+    // A sound that has to wait longer would come long after what it belongs to.
+    const asked = performance.now();
+    void waking?.then(() => {
+      if (performance.now() - asked < WAKING && audio.state === 'running' && !muted && !document.hidden) start(effect, buffer, audio, delay);
+    });
+  }
+
   return {
-    play(effect, delay = 0) {
+    play,
+    call(effect) {
       const buffer = ready.get(effect);
       const audio = context;
-      if (!buffer || !audio || muted || document.hidden) return;
-      if (audio.state === 'running') return start(effect, buffer, audio, delay);
-      // A sound that has to wait longer would come long after what it belongs to.
-      const asked = performance.now();
-      void waking?.then(() => {
-        if (performance.now() - asked < WAKING && audio.state === 'running' && !muted && !document.hidden) start(effect, buffer, audio, delay);
-      });
+      if (!document.hidden) return play(effect);
+      if (!buffer || !audio || muted) return;
+      // Without the loops, which stand still in a hidden tab.
+      for (const { gain } of playing.values()) gain.disconnect();
+      void audio.resume().then(() => !muted && start(effect, buffer, audio, 0)).catch(() => {});
     },
     hush,
     loop(name, on) {

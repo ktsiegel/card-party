@@ -228,3 +228,53 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
     }
   }
 });
+
+test('finds the animal at a point of the page, by its body or its name, and nobody beside them', () => {
+  const [width, height] = [1280, 800];
+  const camera = new PerspectiveCamera(50, width / height);
+  const animals = new Group();
+  new Scene().add(animals);
+  const steps: ((frame: Frame) => void)[] = [];
+  const view = { camera, animals, setting: { arrange() {} }, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
+  const table = makeTableView(view);
+  const seats = makeSeats(view, table);
+  expect(seats.at(width / 2, height / 2, 24)).toBeUndefined();
+  table.show(5);
+  seats.show(ALL.slice(0, 5));
+  for (const step of steps) step({ seconds: 0, delta: 0, still: true, viewport: { width, height, pixelRatio: 1 } } as Frame);
+  camera.updateProjectionMatrix();
+  camera.updateMatrixWorld();
+  animals.updateMatrixWorld(true);
+  const onPage = (point: Vector3) => {
+    const { x, y } = point.project(camera);
+    return [((x + 1) / 2) * width, ((1 - y) / 2) * height] as const;
+  };
+  const labels = animals.children.filter((child) => child instanceof Sprite);
+  seats.solids().forEach(({ x, z, top }, i) => {
+    expect(seats.at(...onPage(new Vector3(x, top * 0.7, z)))).toBe(i); // The head.
+    const [across, down] = onPage(labels[i]!.position.clone());
+    expect(seats.at(across, down)).toBe(i);
+  });
+  // Only a finger may miss a name.
+  const [across, down] = onPage(labels[2]!.position.clone());
+  expect(seats.at(across, down - 25)).toBeUndefined();
+  expect(seats.at(across, down - 25, 24)).toBe(2);
+  expect(seats.at(5, 5, 24)).toBeUndefined();
+});
+
+test('a picked name is written in blue, and also shows whose turn it is', () => {
+  const { seats } = start();
+  seats.show([{ avatar: 'fox', name: 'Ana' }, { avatar: 'dog', name: 'Ben' }]);
+  const plain = written[0]!.color;
+  const colorAfter = (change: () => void) => {
+    written = [];
+    change();
+    expect(written).toMatchObject([{ text: 'Ana' }]);
+    return written[0]!.color;
+  };
+  const blue = colorAfter(() => seats.setPicked(0));
+  const both = colorAfter(() => seats.setTurn(0));
+  const gold = colorAfter(() => seats.setPicked(undefined));
+  expect(new Set([plain, blue, gold]).size).toBe(3);
+  expect(both).toBe(gold);
+});

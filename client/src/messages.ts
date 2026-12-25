@@ -53,7 +53,7 @@ export const avatarSchema = z.enum([
 ]);
 export const settingSchema = z.enum(['nightLake', 'river']);
 export type Avatar = z.infer<typeof avatarSchema>;
-export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'angry']);
+export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'angry', 'sweat', 'facepalm']);
 export type AvatarAction = z.infer<typeof avatarActionSchema>;
 
 // The rules package doesn't export hanabi-live's own schema for this.
@@ -74,6 +74,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('startGame') }),
   z.strictObject({ type: z.literal('move'), game: z.uint32(), action: playerActionSchema }),
   z.strictObject({ type: z.literal('avatarAction'), action: avatarActionSchema }),
+  z.strictObject({ type: z.literal('ding'), to: playerIndexSchema }),
   z.strictObject({ type: z.literal('restart'), game: z.uint32() }),
   z.strictObject({ type: z.literal('returnToLobby'), game: z.uint32() }),
   z.strictObject({ type: z.literal('removePlayer'), name: receivedNameSchema }),
@@ -142,6 +143,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     seat: playerIndexSchema,
     action: avatarActionSchema,
   }),
+  z.strictObject({ type: z.literal('dinged'), seat: playerIndexSchema, to: playerIndexSchema }),
   z.strictObject({ type: z.literal('restarted'), seat: playerIndexSchema }),
   z.strictObject({ type: z.literal('returnedToLobby'), seat: playerIndexSchema }),
   z.strictObject({
