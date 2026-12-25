@@ -77,3 +77,7 @@ test('nothing moves with reduced motion, and slow devices draw fewer drops', () 
   expect(drops()).toBeLessThan(most / 2);
   expect(run(9, still)).toBeLessThan(POURS);
 });
+
+test('WebGPU can draw it while its shaders are made, before it ever rained', () => {
+  expect((water.geometry as InstancedBufferGeometry).instanceCount).toBeLessThan(Infinity);
+});
