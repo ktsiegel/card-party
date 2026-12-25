@@ -1478,6 +1478,46 @@ body {
   color: #ffcf87;
   text-align: center;
 }
+/* As blue as the name of that player over the table. */
+#clues p.player {
+  color: #7cc4ff;
+}
+/* Stays in sight below the heading, however long the list is. */
+#clues > .filter {
+  position: sticky;
+  z-index: 1;
+  top: 2.05rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem 0.6rem;
+  background: #0b1226;
+}
+#clues .clear {
+  position: relative;
+  width: auto;
+  height: 1.75rem;
+  margin: 0.2rem 0 0.3rem;
+  padding: 0 0.8rem;
+  border-radius: 1rem;
+  background: rgb(255 255 255 / 0.16);
+  font-size: 0.875rem;
+  line-height: 1.75rem;
+  white-space: nowrap;
+}
+#clues .clear[hidden] {
+  display: none;
+}
+/* Fingers need more. */
+#clues .clear::before {
+  position: absolute;
+  inset: -0.4rem -0.5rem;
+  content: '';
+}
+#clues .clear::after {
+  content: ' ✕' / '';
+}
 #history > details[open] {
   container-type: inline-size;
 }
@@ -1542,8 +1582,8 @@ body {
     grid-template-columns: fit-content(40%) auto minmax(0, 1fr) auto;
   }
 }
-/* For one card: the clues that touched it have a bar and bold names, and the others are fainter. */
-#clues .touches button {
+/* With the mouse on a card: the clues that touched it have a bar and bold names, and the others are fainter. */
+#clues .one .touches button {
   box-shadow: inset 0.25rem 0 #ffcf87;
   font-weight: 700;
 }
@@ -1709,11 +1749,22 @@ body:has(#watching.you:not([hidden])) #leave {
     width: 0.45rem;
   }
   /* Leaves room for a card's clues, until another tap brings the whole list back. */
-  #clues[open]:has(.one) {
+  #clues[open]:has(.filtered) {
     max-height: var(--side);
   }
-  #clues[open]:has(.one) summary,
-  #clues[open]:has(.one) + #turns {
+  #clues > .filter {
+    top: 0;
+  }
+  /* The name over the table and the rows say it too. A screen reader still does. */
+  #clues:has(.clear:not([hidden])):has(li:not([hidden])) p {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
+  #clues[open]:has(.filtered) summary,
+  #clues[open]:has(.filtered) + #turns {
     display: none;
   }
   /* Closed, the turns are beside the heading of the clues, which leaves the list more room. */
@@ -1817,7 +1868,7 @@ body:has(#watching.you:not([hidden])) #leave {
   #panels:not(.low, :has(#giving details[open]:not([hidden]))) {
     --side: calc(max(6.5rem, 43dvh - 13rem) + 9.5rem);
   }
-  #panels:not(.low, :has(#giving details[open]:not([hidden]))) #clues[open]:not(:has(.one)):has(+ #turns[open]),
+  #panels:not(.low, :has(#giving details[open]:not([hidden]))) #clues[open]:not(:has(.filtered)):has(+ #turns[open]),
   #panels:not(.low, :has(#giving details[open]:not([hidden]))) #clues[open] + #turns[open] {
     max-height: calc(var(--side) / 2);
   }

@@ -1,4 +1,4 @@
-import { Box3, Light, MathUtils, Mesh, type Object3D, Vector3, Vector4 } from 'three/webgpu';
+import { Box3, Light, MathUtils, Mesh, type Object3D, Raycaster, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -7,7 +7,7 @@ import { makeLabel } from '../label';
 import type { Layout } from '../layout';
 import type { GameScene } from '../scene';
 import { TABLE_TOP } from '../setting';
-import type { Solid } from '../shared';
+import { type Solid, UNREFLECTED } from '../shared';
 import type { TableView } from '../table-view';
 import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
@@ -51,6 +51,13 @@ export interface Seats {
   prepare(avatar: Avatar, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
+  /** Makes the name of one player blue, clockwise from you, or nobody's. */
+  setPicked(seat: number | undefined): void;
+  /**
+   * Whose animal or name is at a point of the page, in CSS pixels, clockwise from you. If none is, the nearest name no
+   * further than `reach`.
+   */
+  at(x: number, y: number, reach?: number): number | undefined;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
   /** Makes a player's animal act, clockwise from you. */
@@ -83,10 +90,11 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   let seated: Kept[] = [];
   let players: readonly Player[] = [];
   let current: number | undefined;
+  let picked: number | undefined;
   /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
   const labels = BODIES.map(() => makeLabel(9, true));
   group.add(...labels.map(({ sprite }) => sprite));
-  const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current));
+  const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current, i === picked));
 
   let layout: Layout | undefined;
   /** How many cards your hand has room for. */
@@ -166,8 +174,25 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     });
   }
 
+  const raycaster = new Raycaster();
+  raycaster.layers.enable(UNREFLECTED);
+  let picture = { width: 1, height: 1 };
+
+  /** How far a point of the page is from a name, in CSS pixels. */
+  function fromName(seat: number, x: number, y: number): number {
+    const { sprite: { position, scale }, wide } = labels[seat]!;
+    const { width, height } = picture;
+    const middle = position.clone().project(camera);
+    /** The height of its capitals. Its picture is 1.6 / 0.72 times as high. */
+    const letters = (scale.y * 0.45 * height) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    const across = Math.abs(((middle.x + 1) / 2) * width - x) - (wide * letters) / 2;
+    const down = Math.abs(((1 - middle.y) / 2) * height - y) - letters * 0.8;
+    return Math.hypot(Math.max(0, across), Math.max(0, down));
+  }
+
   let lit = false;
   onFrame((frame) => {
+    picture = frame.viewport;
     if (!lit) {
       const found: Light[] = [];
       group.parent!.traverse((object) => void (object instanceof Light && !object.userData.standIn && found.push(object)));
@@ -210,6 +235,21 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setTurn(seat) {
       current = seat;
       write();
+    },
+    setPicked(seat) {
+      picked = seat;
+      write();
+    },
+    at(x, y, reach = 0) {
+      if (!group.visible) return undefined;
+      const names = seated.map((_, seat) => ({ seat, away: fromName(seat, x, y) })).sort((a, b) => a.away - b.away);
+      if (names[0]?.away === 0) return names[0].seat;
+      raycaster.setFromCamera(new Vector2((x / picture.width) * 2 - 1, 1 - (y / picture.height) * 2), camera);
+      // With what they sit in.
+      const hits = seated.map(({ body }, seat) => ({ seat, distance: raycaster.intersectObject(body)[0]?.distance ?? Infinity }));
+      const hit = hits.sort((a, b) => a.distance - b.distance)[0];
+      if (hit && hit.distance < Infinity) return hit.seat;
+      return names.find(({ away }) => away <= reach)?.seat;
     },
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
