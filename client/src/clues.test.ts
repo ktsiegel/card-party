@@ -147,6 +147,7 @@ beforeEach(() => {
   vi.stubGlobal('devicePixelRatio', 2);
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('matchMedia', () => ({ matches: true })); // Nothing grows.
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
   });
