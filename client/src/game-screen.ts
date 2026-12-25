@@ -382,7 +382,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
-  showClues(landed, clues, discards, canvas, pointer);
+  showClues(landed, clues, turns, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
