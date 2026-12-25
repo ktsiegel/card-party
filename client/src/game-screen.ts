@@ -35,6 +35,7 @@ import { makeTableView } from './scene/table-view.ts';
 import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { turnTime } from './turn-times.ts';
+import { onViewingAngle } from './viewing-angle.ts';
 import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
 
@@ -309,6 +310,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     });
     // In large windows the turns are beside the clues.
     sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
+    find('panels').classList.toggle('five', game.players.length === 5);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
@@ -475,6 +477,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     asked = undefined;
     layTable();
   });
+  onViewingAngle(layTable);
   connection.subscribe(update);
   layTable();
   update();
