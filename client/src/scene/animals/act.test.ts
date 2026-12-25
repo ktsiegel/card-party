@@ -186,6 +186,30 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s has its face in its pal
   }
 });
 
+test.each(AVATARS)('%s faces the table again after a dance that turns it round, also one that is cut off', (name) => {
+  for (const id of ['spin', 'twerk'] as const) {
+    for (const cut of [20, 45, 70, 110, 400]) {
+      const { body, update, play } = make(name);
+      const root = body.skeleton.bones[0]!;
+      let frame = 0;
+      let most = 0;
+      const run = (frames: number) => {
+        for (let i = 0; i < frames; i++) {
+          update(++frame / 60);
+          most = Math.max(most, Math.abs(root.rotation.y));
+        }
+      };
+      update(0);
+      play(id);
+      run(cut);
+      if (cut > 60) expect(most).toBeGreaterThan(id === 'spin' ? 5 : 3);
+      if (cut < 400) play('nope');
+      run(90);
+      expect(Math.cos(root.rotation.y)).toBeGreaterThan(0.999);
+    }
+  }
+});
+
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {
   const { update, play, points } = make(name, true);
   let seconds = 0;

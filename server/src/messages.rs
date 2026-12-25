@@ -146,6 +146,12 @@ pub enum AvatarAction {
     Angry,
     Sweat,
     Facepalm,
+    Robot,
+    Spin,
+    Macarena,
+    Twerk,
+    /// Goes round the table from the player who starts it.
+    Cheer,
 }
 
 /// A message from a browser. The variants without fields have braces because serde would otherwise

@@ -12,7 +12,7 @@ import type { Avatar, AvatarAction } from './messages';
 export const EFFECTS = [
   'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding',
-  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
+  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm', 'robot', 'spin', 'macarena', 'twerk', 'cheer',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];

@@ -16,6 +16,10 @@ const LONGEST = 4 / 3;
 const NATURAL = 1.2;
 /** How far a hand sinks into fur that it touches. */
 const SUNK = 0.012;
+/** How fast it turns round, in turns a second, and spins when it goes round more than once, and how quickly it gets there. */
+const TURN = 1.4;
+const SPIN = 2.1;
+const TURNING_UP = 12;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
 
@@ -100,6 +104,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
+    // Upper arms out, and the rest square to them.
+    bentUp: () => new Vector3(shoulder.x + upper.length(), shoulder.y + lower.length(), 0.2),
+    bentDown: () => new Vector3(shoulder.x + upper.length(), shoulder.y - lower.length(), 0.2),
+    ahead: () => new Vector3(shoulder.x + 0.05, shoulder.y + 0.1, belly + 0.4),
+    // To the other shoulder, one arm above the other.
+    across: (side) => new Vector3(-0.16, shoulder.y + 0.05 * side, belly + 0.12),
     floss: (side) => {
       const round = ((1 - beat * side) / 2) * 2.3;
       const way = inFront[side as 1 | -1];
@@ -170,6 +180,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** The size of the club, which pops in and out. */
   let clubSize = 0;
   let clock = 0;
+  /** How far it has turned round, in whole turns, and how fast. */
+  let turned = 0;
+  let turning = 0;
   /** For how long nothing has moved but breath, blinks and the loose parts. */
   let rested = 0;
 
@@ -210,12 +223,18 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       target.toArray(goal, handSlot(i));
     });
     const pace = still ? 4.4 : (pose.speed ?? 13) * manner.pace;
-    const drag = still ? 2 : damping;
+    const drag = still || pose.stiff ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
       speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
+      if (i === SLOTS.rise) speed[i] = MathUtils.clamp(speed[i]!, -2, 2); // Or it would shoot up.
       at[i]! += speed[i]! * delta;
     }
-    elapsed += delta * tempo;
+    // Turns evenly, and slows down just in time. Once an action is over, the nearest way back is the right one.
+    const left = (still || !action || elapsed >= action.end ? Math.round(turned) : (pose.rounds ?? 0)) - turned;
+    const fastest = Math.sign(left) * Math.min((pose.rounds ?? 0) > 1 ? SPIN : TURN, Math.sqrt(1.6 * TURNING_UP * Math.abs(left)));
+    turning += MathUtils.clamp(fastest - turning, -TURNING_UP * delta, TURNING_UP * delta);
+    turned += turning * delta;
+    elapsed += delta * (action?.onBeat ? 1 : tempo);
     rested = goal.some((each, i) => Math.abs(each - at[i]!) + Math.abs(speed[i]!) > 0.001) ? 0 : rested + delta;
     // Hops start from the ground, and one that is interrupted still lands.
     hops = now('jump') > 0.03 ? hops + delta * 2.6 * tempo : 0;
@@ -226,7 +245,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
     const golfing = action === moves.golf && elapsed < action.end;
     // A swing that cuts off another first gets back to its start, or its club would sweep through whatever is near.
-    const ready = still || elapsed > 0.9 || Math.abs(now('swing')) < 0.3;
+    const ready = (still || elapsed > 0.9 || Math.abs(now('swing')) < 0.3) && Math.abs(turned) < 0.03;
     const shown = golfing && pose.grip === 1 && now('grip') > 0.9 && ready;
     clubSize += MathUtils.clamp(+shown - clubSize, -delta / 0.05, delta / 0.05);
   }
@@ -330,6 +349,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     play(id) {
       action = moves[id];
       elapsed = 0;
+      // A turn that is cut off goes on to face the table, or back to it.
+      turned -= Math.round(turned + turning * 0.1);
       rested = 0;
     },
     update(frame) {
@@ -349,9 +370,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const { height, total } = squash();
       const pep = now('pep');
       const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
-      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + Math.max(0, now('rise'));
       root.position.z = -now('back');
-      root.rotation.z = roll;
+      root.rotation.set(0, turned * Math.PI * 2, roll);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.
@@ -363,8 +384,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
       // Arms too short to dance leave it all to the hips.
       const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1);
-      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2, 0);
-      hips.rotation.set(now('lean') * 0.4, chest.rotation.y * 0.4, swing * 1.5);
+      hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2 + now('rump') * 0.05, -0.12 * now('rump'));
+      hips.rotation.set(now('lean') * 0.4 + now('rump') * 0.45, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
       chest.position.x = -swing * 0.3;
       chest.rotation.z = -swing * 0.9;
