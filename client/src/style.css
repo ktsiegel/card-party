@@ -1256,8 +1256,11 @@ body {
   /* The panel scrolls to show the ring too. */
   scroll-margin: 6px;
 }
+#discards .coming {
+  visibility: hidden;
+}
 #discards .newest,
-.landing {
+.landed {
   position: relative;
   box-shadow:
     0 0 0 2px #fff,
@@ -1265,7 +1268,7 @@ body {
     0 0 0.6rem 0.4rem rgb(255 106 0 / 0.85),
     0 0 1.4rem 0.6rem rgb(255 77 0 / 0.6);
 }
-/* A card that lands there grows over the panels for a moment (panels.ts). */
+/* A card on its way there, over the panels (panels.ts). */
 .landing {
   position: fixed;
   z-index: 2;

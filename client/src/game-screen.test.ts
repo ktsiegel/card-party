@@ -9,7 +9,7 @@ import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
-import { LONG_FLIGHT } from './scene/flights.ts';
+import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
@@ -117,6 +117,7 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
@@ -137,7 +138,7 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 /** Long enough for all cards to arrive. */
-const ARRIVED = (WAIT + LONG_FLIGHT) / 1000 + 0.01;
+const ARRIVED = (WAIT + FLIGHT) / 1000 + 0.01;
 const discarded = () => parts.panels.view().game!.state.discardStacks.flat().length;
 
 test('a firework goes off only once a completed stack’s last card has landed', () => {
@@ -516,7 +517,7 @@ test('giving a clue waits until the firework of a completed stack is out', () =>
   expect(hold).toHaveBeenLastCalledWith(true); // At once.
   expect(low).toHaveBeenLastCalledWith('low', true);
   step(ARRIVED);
-  step(LIFETIME - 2);
+  step(LIFETIME - 1);
   expect(hold).toHaveBeenLastCalledWith(true);
   step(1);
   expect(hold).toHaveBeenLastCalledWith(false);

@@ -27,8 +27,15 @@ const DRAWN: Motion = {
   turn: [0, 0.4],
 };
 const PLAYED: Motion = { lift: 1.6, turn: [0.2, 0.8] };
-/** It shows its front before it lingers, above the table and below the panels. */
-const DISCARDED: Motion = { lift: 1.6, turn: [0.1, 0.35], lingers: true };
+/** Up over the table, where it shows its front. */
+const DISCARDED: Motion = { lift: 0.5, turn: [0.1, 0.7] };
+
+/** Where a card is in the picture, in CSS pixels. `x` and `y` are its middle. */
+export interface Seen {
+  x: number;
+  y: number;
+  width: number;
+}
 
 export interface Hands {
   /**
@@ -101,11 +108,11 @@ function lightOf(variant: Variant, suitIndex: number): Color {
 /**
  * Everyone's cards, standing in rails on the table, and the ways to and from there.
  *
- * `landed` runs when a card that was played or discarded has come to rest, on its stack or out of the picture, and is
- * no longer in `leaving`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
+ * `landed` runs when a card that was played or discarded has come to rest, on its stack or over the table, and is no
+ * longer in `leaving`. Discards are gone from the picture then, and the page takes them on from where they were `seen`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
  * in the air when another game started, and for a wrong card only after `discardWrong`.
  */
-export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameScene, 'cards' | 'camera' | 'setting' | 'onFrame'>, table: TableView, landed?: (order: number) => void): Hands {
+export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameScene, 'cards' | 'camera' | 'setting' | 'onFrame'>, table: TableView, landed?: (order: number, seen: Seen) => void): Hands {
   let game: Game | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();
@@ -206,25 +213,34 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   }
 
   /** Where a card goes that was played or discarded. */
-  function wayOut({ state, variant }: Game, order: number): Matrix4 {
+  function wayOut({ state, variant }: Game, order: number, card: Mesh): Matrix4 {
     const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
     const suit = playStacks.findIndex((stack) => stack.includes(order));
     if (suit >= 0) return onStack(table.layout, variant, suit, playStacks[suit]!.indexOf(order) + 1);
     // Nobody is told whether these plays worked, so all go the same way.
     if (hole.includes(order)) return inHole(table.layout);
-    // Out of the picture in the upper left, where the page has the discards. It turns its front to you.
-    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
-    const size = table.layout.card * 0.6;
-    return new Matrix4().compose(towards.add(camera.position), camera.quaternion, new Vector3(size, size, size));
+    // Up, and a little towards the upper left, where the page has the discards. On phones, that is still below the panels.
+    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6).add(camera.position);
+    const place = card.position.clone().lerp(towards, 0.24);
+    place.y += 1.5;
+    return new Matrix4().compose(place, camera.quaternion, new Vector3().setScalar(table.layout.card * 0.9));
+  }
+
+  function seenAt({ position, scale }: Mesh): Seen {
+    camera.updateMatrixWorld();
+    const right = new Vector3(CARD.width * scale.x, 0, 0).applyQuaternion(camera.quaternion).add(position).project(camera);
+    const middle = position.clone().project(camera);
+    return { x: ((middle.x + 1) / 2) * picture.width, y: ((1 - middle.y) / 2) * picture.height, width: ((right.x - middle.x) / 2) * picture.width };
   }
 
   /** Sends a card that has left a hand to where it goes. */
   function letGo(order: number, card: Mesh, now: Game): void {
     const discarded = now.state.discardStacks.some((stack) => stack.some((each) => each === order));
-    flights.send(card, wayOut(now, order), discarded ? DISCARDED : PLAYED, () => {
+    flights.send(card, wayOut(now, order, card), discarded ? DISCARDED : PLAYED, () => {
       leaving.delete(order);
+      const seen = seenAt(card);
       retire(card);
-      landed?.(order);
+      landed?.(order, seen);
     });
   }
 
