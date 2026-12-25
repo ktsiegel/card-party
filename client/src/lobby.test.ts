@@ -135,7 +135,7 @@ test('shows who is in, and changes as they come and go', () => {
 
 test('everyone with a place has the moves for their animal', () => {
   open(room(0, [ana, ben]));
-  const [nope] = part('#lobby-moves').children as FakeElement[];
+  const [nope] = part('#lobby-moves div').children as FakeElement[];
   nope!.click();
   expect(sent).toEqual([{ type: 'avatarAction', action: 'nope' }]);
   expect(part('#lobby-moves').hidden).toBe(false);

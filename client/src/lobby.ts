@@ -58,7 +58,7 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
   const seats = Array.from({ length: MAX_PLAYERS }, () => element('li'));
   find('#seats').append(...seats);
-  moves.append(...makeMoveButtons(connection)); // lobby-moves.ts shows what they do.
+  find('#lobby-moves div').append(...makeMoveButtons(connection)); // lobby-moves.ts shows what they do.
   const animals = avatarSchema.options.map((animal) => {
     const button = element('button', picture(animal), ANIMALS[animal]);
     button.setAttribute('type', 'button');
