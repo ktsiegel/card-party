@@ -1298,6 +1298,17 @@ body {
     }
   }
 }
+/* "Facepalm" is two lines where that makes room. */
+@media (max-width: 960px) {
+  #lobby-moves div {
+    grid-auto-columns: min-content;
+  }
+}
+@media (max-width: 760px), (max-height: 480px) {
+  #lobby-moves div {
+    grid-auto-columns: auto;
+  }
+}
 /* On a phone, it is above the buttons in the corners, as in a game. */
 @media (max-width: 760px), (max-height: 480px) {
   #lobby-moves {
@@ -1336,15 +1347,13 @@ body {
     }
   }
 }
-@media (max-width: 400px) {
+@media (max-width: 460px) {
   #lobby-moves {
-    font-size: 0.8125rem;
+    font-size: min(3.25vw, 0.875rem);
   }
 }
 @media (max-width: 370px) {
   #lobby-moves {
-    font-size: 0.75rem;
-    letter-spacing: -0.06em;
     div {
       gap: 0.1rem;
     }
@@ -1358,7 +1367,7 @@ body {
     bottom: max(0.4rem, var(--safe-bottom));
     margin-inline: auto;
     &[open] {
-      width: min(100vw - 8rem - var(--safe-left) - var(--safe-right), 30rem);
+      width: min(100vw - 8rem - var(--safe-left) - var(--safe-right), 35rem);
     }
   }
 }
