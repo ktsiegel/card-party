@@ -21,7 +21,7 @@ import {
 import { uniform } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Quality } from '../quality';
-import { type Setting, TABLE_TOP } from '../setting';
+import { type Setting, TABLE_TOP, type Wreck } from '../setting';
 import { seededRandom, type Solid, UNREFLECTED } from '../shared';
 import { breakBase, breakTop, brokenWood, openWood } from './break';
 import { makeFire } from './fire';
@@ -83,6 +83,16 @@ function setUp<Kind extends Mesh>(mesh: Kind): Kind {
   return mesh;
 }
 
+/** Makes a flat piece thinner, and its sides slant, so that it can't stand on them. */
+function sharpen([bottom, top]: Shape): Shape {
+  const middle = [...bottom, ...top].reduce((sum, corner) => sum.add(corner), new Vector3()).divideScalar(bottom.length * 2);
+  const [low, high] = [bottom, top].map((side, i) => side.map((corner) => {
+    const share = i ? 0.8 : 1;
+    return new Vector3(MathUtils.lerp(middle.x, corner.x, share), MathUtils.lerp(middle.y, corner.y, 0.4), MathUtils.lerp(middle.z, corner.z, share));
+  }));
+  return [low!, high!];
+}
+
 /** Draws many shapes in one go, each moved by a bone of its own. */
 function rig(shapes: BufferGeometry[], material: Material): SkinnedMesh {
   shapes.forEach((shape, i) => {
@@ -135,12 +145,18 @@ function launch({ p, v, w, half, mass, flutter }: Block, lift: number, swims: bo
   w.set(random() - 0.5, (random() - 0.5) * 0.6, random() - 0.5).normalize().multiplyScalar((2 + random() * 5) * (1.2 - 0.5 * heft));
 }
 
-export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landing'>, { loose, animals }: Around): Explosion {
+export function makeExplosion({ table, landing, wreck }: Pick<Setting, 'table' | 'landing' | 'wreck'>, { loose, animals }: Around): Explosion {
   const top = table[0]!;
   const blast = uniform(new Vector3());
   const age = uniform(0);
-  const woods = table.map((part) => (part === top ? brokenWood(top, blast, age) : openWood(part)));
-  const chips = new InstancedMesh(chip, chipWood, CHIPS);
+  const broken: ReturnType<Wreck> = wreck?.(blast, age) ?? {
+    chip: { geometry: chip, material: chipWood },
+    parts: table.map((part) =>
+      part === top
+        ? { material: brokenWood(top, blast, age), slab: true, pieces: () => breakTop(top, seededRandom(11)) }
+        : { material: openWood(part), slab: false, pieces: () => breakBase(part) }),
+  };
+  const chips = new InstancedMesh(broken.chip.geometry, broken.chip.material, CHIPS);
   /** Copies of the loose things. */
   const strewn = new Group();
   const fire = makeFire(landing);
@@ -156,8 +172,8 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
     else each.dispatchEvent({ type: 'dispose' } as never);
   });
   /** Breaks the table where it stands, again only if its shape has changed. */
-  function breakTable(): void {
-    const now = [...table.map(({ geometry }) => geometry.uuid), ...top.matrixWorld.elements].join();
+  function breakTable(at: Vector3): void {
+    const now = [...at, ...table.map(({ geometry }) => geometry.uuid), ...top.matrixWorld.elements].join();
     if (now === brokenAs) return;
     brokenAs = now;
     for (const { mesh } of wood) {
@@ -166,9 +182,9 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
       mesh.geometry.dispose();
       mesh.skeleton.dispose();
     }
-    wood = table.map((part, i) => {
-      const broken = part === top ? breakTop(top, seededRandom(11)) : breakBase(part);
-      return { mesh: rig(broken, woods[i]!), shapes: broken.map((piece) => fitShape(piece, new Vector3(1, 1, 1), part === top)) };
+    wood = broken.parts.map(({ material, slab, thin, pieces }) => {
+      const shapes = pieces(at);
+      return { mesh: rig(shapes, material), shapes: shapes.map((piece) => (thin ? sharpen : (shape: Shape) => shape)(fitShape(piece, new Vector3(1, 1, 1), slab))) };
     });
     group.add(...wood.map(({ mesh }) => mesh));
   }
@@ -200,7 +216,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
         launch(block, lift, swims, at, standing, landed, max.x * 1.03, landing.deck?.back ?? -6.3, random);
         pieces.push({ ...piece, block });
       };
-      breakTable();
+      breakTable(at);
       wood.forEach(({ mesh, shapes }, part) =>
         shapes.forEach((shape, i) => fly({ object: mesh.skeleton.bones[i]!, scale: new Vector3(1, 1, 1) }, part ? 0.85 : 1.3, { shape, density: 1, friction: 0.65 })));
 
@@ -228,7 +244,7 @@ export function makeExplosion({ table, landing }: Pick<Setting, 'table' | 'landi
         const place = new Vector3(at.x + Math.cos(angle) * out * 1.3, at.y - 0.1, at.z + Math.sin(angle) * out * 0.7);
         const turn = new Quaternion().setFromAxisAngle(Object3D.DEFAULT_UP, random() * 6.28);
         const size = new Vector3(0.16 + random() ** 2 * 0.42, 0.4 + random() * 0.25, 0.25 + random() * 0.25);
-        flyFrom(new Matrix4().compose(place, turn, size), chip, new Object3D(), chips, i);
+        flyFrom(new Matrix4().compose(place, turn, size), broken.chip.geometry, new Object3D(), chips, i);
       }
       most = pieces.length + MOST_LOOSE;
       // Things that are there once come first, such as cards in hand, and then many alike, such as the draw pile.

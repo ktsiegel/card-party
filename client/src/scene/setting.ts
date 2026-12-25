@@ -1,8 +1,8 @@
-import type { Group, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, SkinnedMesh, WebGPURenderer } from 'three/webgpu';
+import type { BufferGeometry, Group, Material, Mesh, MeshStandardNodeMaterial, PerspectiveCamera, SkinnedMesh, Vector3, WebGPURenderer } from 'three/webgpu';
 import type { Viewport } from '../viewport';
 import type { Parts } from './animals/rig';
 import type { Quality } from './quality';
-import type { Solid } from './shared';
+import type { Float, Solid, Vec3 } from './shared';
 
 /** The height of every setting's tabletop. */
 export const TABLE_TOP = 0.86;
@@ -52,6 +52,17 @@ export interface Groove {
   cheer: number;
 }
 
+/** How a table breaks that isn't made of wooden boards. */
+export type Wreck = (blast: Vec3, age: Float) => {
+  /** What the scraps look like. They are scaled from about 1 in length. */
+  chip: { geometry: BufferGeometry; material: Material };
+  /**
+   * Groups of pieces, where they were in the world. Each piece of a `slab` is flat and may have any outline. `thin` ones
+   * may be bent, and never come to rest on their edge.
+   */
+  parts: { material: Material; slab: boolean; thin?: true; pieces(blast: Vector3): BufferGeometry[] }[];
+};
+
 /** Where the game takes place: all that is around the cards and the animals. Everything else is shared. */
 export interface Setting {
   /** For people who can't see it. */
@@ -62,6 +73,8 @@ export interface Setting {
   darkWood: MeshStandardNodeMaterial;
   /** The table's parts, tabletop first, for the bomb to break. */
   table: Mesh[];
+  /** Left out for a table of wooden boards. */
+  wreck?: Wreck;
   landing: Landing;
   /** Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. */
   bursts: readonly number[];

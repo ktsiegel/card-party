@@ -67,7 +67,7 @@ function makeVeil() {
   return { veil, dark };
 }
 
-export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Around): Bomb {
+export function makeBomb(setting: Pick<Setting, 'table' | 'landing' | 'wreck'>, around: Around): Bomb {
   const { body, collar, heat, paint, cut, fuseEnd } = makeBody();
   let { table } = setting;
   let explosion = makeExplosion(setting, around);
