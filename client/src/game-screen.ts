@@ -8,7 +8,7 @@ import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
-import { isAway, showPanels } from './panels.ts';
+import { isAway, landingTime, showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
@@ -19,7 +19,7 @@ import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
 import { LIFETIME, makeFireworks, RISE } from './scene/fireworks.ts';
-import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
+import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makePointer } from './scene/pointer.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -134,6 +134,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let wait = 0;
   /** Seconds that the firework of a completed stack, or those for a win, still burn. */
   let burning = 0;
+  /** Where discards were last in the picture, by their order. */
+  const seen = new Map<number, Seen>();
   /** Cards that will be missed once they land in the discards. */
   let lost: number[] = [];
   /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
@@ -191,14 +193,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (game) set.pieces.show(game, table.layout, hands.leaving);
   }
 
-  function land(order: number): void {
+  function land(order: number, from: Seen): void {
     showPieces();
     if (!game) return;
-    sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
-    if (lost.includes(order)) {
-      sounds.play('danger-discard');
-      wait = Math.max(wait, TRUMPET);
+    if (game.state.discardStacks.some((stack) => stack.some((each) => each === order))) {
+      // From here, the panels show it on its way.
+      seen.set(order, from);
+      const time = landingTime();
+      sounds.play('card-discard', time);
+      if (lost.includes(order)) sounds.play('danger-discard', time);
+      wait = Math.max(wait, time + (lost.includes(order) ? TRUMPET : 0.5));
+      return;
     }
+    sounds.play('card-play');
     const suit = suitCompletedBy(game, order);
     if (suit < 0) return;
     wait = FIREWORK;
@@ -306,6 +313,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (another) {
         wait = burning = 0;
         lost = [];
+        seen.clear();
         sad = blast = false;
         feeling = undefined;
         sounds.hush();
@@ -389,7 +397,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showPanels(landed, discards, turns, find('clues-left'));
+  showPanels(landed, discards, turns, find('clues-left'), seen);
   showClues(landed, clues, turns, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
