@@ -13,6 +13,7 @@
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
 //!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
 //!   `gameStarted`. A restart sends `restarted` before both.
+//! - `turnTimes` follows every `gameStarted` and every `gameEvents`.
 //! - Going back to the lobby sends `returnedToLobby` and then `room`. A browser that was away then learns it
 //!   from its `joined`, as `room` follows without a `gameStarted`.
 //!
@@ -286,6 +287,12 @@ pub enum ServerMessage {
     GameEvents {
         events: PlayerEvents,
     },
+    /// How long it has been each player's turn so far, by seat, in milliseconds. The current turn counts
+    /// too, and goes on from there.
+    TurnTimes {
+        #[schemars(length(min = MIN_PLAYERS, max = MAX_PLAYERS))]
+        times: Vec<u32>,
+    },
     AvatarAction {
         seat: PlayerIndex,
         action: AvatarAction,
@@ -478,7 +485,8 @@ impl ServerMessage {
             Self::Hello { .. } | Self::Alive {} | Self::Joined { .. } | Self::Error { .. } => {
                 Audience::Connection
             }
-            Self::AvatarAction { .. }
+            Self::TurnTimes { .. }
+            | Self::AvatarAction { .. }
             | Self::Dinged { .. }
             | Self::Restarted { .. }
             | Self::ReturnedToLobby { .. } => Audience::Room,
