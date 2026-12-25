@@ -28,6 +28,8 @@ export interface Animal {
   play(action: AvatarAction, long?: boolean): void;
   /** Ends what it is doing, and it goes back to rest. */
   rest(): void;
+  /** Whether it is acting out a sob. */
+  crying(): boolean;
   update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): void;
 }
 
@@ -170,6 +172,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** For someone who prefers reduced motion. Then the scene's clock stands still, but not the springs. */
   let still = false;
   let action: Action | undefined;
+  let sobbing = false;
   let elapsed = 0;
   let hops = 0;
   let stride = 0;
@@ -351,8 +354,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
   return {
     body,
+    crying: () => sobbing && !!action && elapsed < action.end,
     play(id, long) {
       action = long ? longer(moves[id]) : moves[id];
+      sobbing = id === 'sob';
       elapsed = 0;
       rested = 0;
     },
