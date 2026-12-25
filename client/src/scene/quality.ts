@@ -4,7 +4,7 @@ import { type Limits, SHARPEST } from '../viewport';
 export interface Quality extends Limits {
   /** The width and height of the reflections, as a share of the picture's. */
   reflections: number;
-  /** Reflections are each redrawn once in this many frames, and take turns. Shadows can't wait: see `update` in night-water.ts. */
+  /** Reflections are each redrawn once in this many frames, and take turns. */
   every: number;
   /** The width and height of the shadow map. */
   shadows: number;
@@ -14,7 +14,7 @@ export interface Quality extends Limits {
 
 /** From the look test's own quality down. Each looks nearly like the one above at arm's length. */
 export const LEVELS = {
-  high: { ...SHARPEST, reflections: 0.5, every: 1, shadows: 2048, particles: 1 },
+  high: { ...SHARPEST, reflections: 0.5, every: 2, shadows: 2048, particles: 1 },
   medium: { pixelRatio: 1.75, pixels: 5e6, reflections: 0.4, every: 2, shadows: 1024, particles: 0.6 },
   low: { pixelRatio: 1.5, pixels: 3e6, reflections: 0.35, every: 3, shadows: 1024, particles: 0.35 },
 } as const satisfies Record<string, Quality>;
@@ -41,6 +41,16 @@ export function takeTurns(turn: number): { setQuality(quality: Quality): void; n
 }
 
 /**
+ * The least time between two frames, in milliseconds: about 60 a second while something moves, and 30 while all is calm.
+ * Below the exact times, as frames wait for the screen and a hair too early would skip one more.
+ */
+export const PACE = { busy: 10.5, calm: 29 };
+/** While all is calm, shadows are redrawn once in this many frames, as they hardly change. */
+export const CALM_SHADOWS = 4;
+/** Seconds at the full rate after a change of what is drawn, for `watchFrames` to find out whether the device can keep up. */
+export const TRIAL = 20;
+
+/**
  * A frame that takes longer than this many milliseconds is slow. Phones aim for 30 frames a second, and the
  * rest for 60. Frame times alone can't tell a slow device from a screen that is held at a lower rate, for
  * example to save power, so such a computer also ends up at a lower level.
@@ -52,7 +62,7 @@ const BATCH = 120;
 const PATIENCE = 3;
 
 /**
- * Watches frame times, in milliseconds, and answers with a lower level when they stay slow. It never goes back
+ * Watches the times of frames at the full rate, in milliseconds, and answers with a lower level when they stay slow. It never goes back
  * up: frames wait for the screen, so their times don't tell whether there is time to spare.
  */
 export function watchFrames(level: Level): (time: number) => Level | null {

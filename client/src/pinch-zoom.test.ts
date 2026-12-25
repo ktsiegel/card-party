@@ -25,12 +25,12 @@ let page: FakeElement & { scale: number };
 let table: { zoom: number; look: ReturnType<typeof vi.fn> };
 /** Another part's listener, which was there first. */
 const onClick = vi.fn();
-let frame: (still?: boolean) => void;
+let frame: (still?: boolean) => boolean | void;
 const make = () => {
   [canvas, button, hint] = [new FakeElement(), new FakeElement(), new FakeElement()];
   canvas.addEventListener('click', onClick);
   table = { zoom: 1, look: vi.fn((factor: number) => (table.zoom = Math.min(4, Math.max(1, table.zoom * factor)))) };
-  const onFrame = (step: (frame: Frame) => void) => {
+  const onFrame = (step: (frame: Frame) => boolean | void) => {
     frame = (still = false) => step({ delta: 1 / 60, still, viewport: { width: 400, height: 800 } } as Frame);
   };
   return makePinchZoom({ onFrame }, table as never, canvas as never, button as never, hint as never);
@@ -159,4 +159,18 @@ test('the hint shows once, only on a phone or tablet, until a pinch or for a whi
   touch('down', 1);
   touch('down', 2);
   expect(hint.hidden).toBe(true);
+});
+
+test('frames come smoothly while fingers look around, and on the way back', () => {
+  expect(frame()).toBe(false);
+  touch('down', 1, 100, 100);
+  expect(frame()).toBe(false); // Perhaps only a tap.
+  touch('down', 2, 200, 100);
+  touch('move', 2, 300, 100);
+  expect(frame()).toBe(true);
+  touch('up', 1);
+  touch('up', 2);
+  expect(frame()).toBe(false);
+  button.send('click');
+  expect(frame()).toBe(true);
 });

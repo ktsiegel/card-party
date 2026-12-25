@@ -28,12 +28,13 @@ function setUp(still = false) {
   bomb.place(SPOT);
   const wreck = bomb.group.children.find((child) => child instanceof Group && !child.visible)!;
   const light = bomb.group.children.find((child) => child instanceof PointLight)!;
+  let moving = false;
   /** Draws frames for a while, and says how bright the flame was in each. */
   const run = (duration: number): number[] =>
     Array.from({ length: Math.round(duration * 30) }, () => {
       // Without the flicker, which follows the clock.
       const frame: Frame = { seconds: 0, delta: 1 / 30, still, viewport: { width: 390, height: 844, pixelRatio: 2 }, quality: LEVELS.medium };
-      bomb.update(frame);
+      moving = bomb.update(frame);
       return light.intensity;
     });
   /** How far the flame is from the middle of the bomb, in radii, or 0 if it is out. */
@@ -76,7 +77,7 @@ function setUp(still = false) {
     bomb.group.traverse(({ userData }) => (found ??= (userData.lives as { value: number } | undefined)?.value));
     return found!;
   };
-  return { lives, setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
+  return { lives, moves: () => moving, setting, bomb, light, run, reach, picture, pieces, gone, whole, dark, table, card, cards, unused, wreck, strewn };
 }
 
 test('the pieces are made only after the first picture, and again after the table changes', () => {
@@ -488,4 +489,21 @@ test('the pieces get their shaders ready without a gap in the picture', () => {
   bomb.show(STRIKES);
   for (let i = 0; i < 1000 && !pieces().length; i++) run(1 / 30);
   expect(drawn()).toBeGreaterThan(5);
+});
+
+test('the bomb asks for smooth frames while the fuse burns down and while the wreck still moves', () => {
+  const { bomb, run, moves } = setUp();
+  run(5);
+  expect(moves()).toBe(false);
+  for (const until of [STRIKES - 1, STRIKES]) {
+    while (bomb.strikes < until) bomb.strike();
+    run(1);
+    expect(moves()).toBe(true);
+    if (until === STRIKES) {
+      run(6);
+      expect(moves()).toBe(true);
+    }
+    run(10);
+    expect(moves()).toBe(false);
+  }
 });

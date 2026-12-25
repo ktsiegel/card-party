@@ -28,6 +28,6 @@ test('a mirror draws only in its turns, and at once after a change', () => {
   camera.updateMatrixWorld();
   expect(frames(6)).toBe('x.x..x');
   mirror.setQuality(LEVELS.high);
-  expect(frames(4)).toBe('xxxx');
+  expect(frames(4)).toBe('xx.x');
   expect(mirror.image.reflector.resolutionScale).toBe(LEVELS.high.reflections);
 });

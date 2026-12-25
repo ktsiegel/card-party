@@ -67,7 +67,8 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     const room = roomOf(connection.view());
     if (!room || broken) {
       acts.clear();
-      return [...canvases.keys()].forEach(clear);
+      [...canvases.keys()].forEach(clear);
+      return false;
     }
     const river = room.setting === 'river';
     const seats = lobby.querySelectorAll('#seats li');
@@ -137,5 +138,6 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       console.error(error); // The lobby works without this, so it must not stop the picture.
       broken = true;
     }
+    return acts.size > 0;
   });
 }

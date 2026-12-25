@@ -71,8 +71,8 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
-  /** Called every frame, after the camera has moved. */
-  update(frame: Frame): void;
+  /** Called every frame, after the camera has moved. `shadows` says to redraw them. */
+  update(frame: Frame, shadows: boolean): void;
 }
 
 export type MakeSetting = (camera: PerspectiveCamera, renderer: WebGPURenderer) => Setting;
