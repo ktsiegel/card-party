@@ -331,6 +331,34 @@ body {
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
+/* Across from the sound button, and like it. */
+#lobby #exit {
+  position: fixed;
+  left: calc(1.25rem + var(--safe-left));
+  bottom: var(--low);
+  height: 2.75rem;
+  padding: 0 0.9rem;
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(6 11 26 / 0.85);
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+/* On a computer or a tablet, the lobby can reach below the lowest buttons, but the top corner is free. */
+@media (min-width: 761px) and (min-height: 481px) {
+  #lobby #exit {
+    position: absolute; /* Scrolls with the rest. */
+    top: 1.25rem;
+    bottom: auto;
+  }
+}
+/* On a phone on its side, it fits beside the lobby, below the sound and feedback buttons. */
+@media (max-width: 600px), (max-height: 480px) {
+  #lobby #exit {
+    left: calc(0.75rem + var(--safe-left));
+    min-width: 2.75rem;
+    padding: 0 0.5rem;
+  }
+}
 #lobby > header {
   display: grid;
   justify-items: center;
