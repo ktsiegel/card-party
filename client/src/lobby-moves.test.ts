@@ -126,7 +126,7 @@ test('someone with a hat is drawn once, and again when something about it change
   const before = draws();
   page.run(1);
   expect(draws()).toBe(before);
-  page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, hat: 'chef' }] } });
+  page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, hat: 'duck' }] } });
   page.run(1);
   expect(draws()).toBe(before + 1);
   // lobby.ts makes a new picture for each change.
@@ -137,7 +137,7 @@ test('someone with a hat is drawn once, and again when something about it change
   page.act(1, 'yay');
   page.run(5);
   expect(page.pictures[1].child).toBe(canvas);
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'chef', false, 'still', 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372);
   page.change({ room: page.room });
   page.run(0.1);
   expect(page.pictures[1].child).toBeUndefined();

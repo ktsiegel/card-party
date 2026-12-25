@@ -20,8 +20,11 @@ export const HATS: Record<Hat, string> = {
   newYear: 'NYE 2027',
   bow: 'Hair bow',
   tiara: 'Tiara',
-  sunHat: 'Sun hat',
-  chef: 'Chef’s hat',
+  fireworks: 'Fireworks',
+  skiGoggles: 'Goggles',
+  sunglasses: 'Shades',
+  propeller: 'Propeller',
+  duck: 'Duck',
 };
 
 /** Returns what shows your animal's hat, and closes the pop-up without a player. */

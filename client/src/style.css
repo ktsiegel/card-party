@@ -722,7 +722,7 @@ body {
 /* The hats, with your animal. */
 #lobby #hat-picker {
   box-sizing: border-box;
-  width: min(47rem, 100% - 1.5rem);
+  width: min(51rem, 100% - 1.5rem);
   max-height: calc(100% - 1.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -760,7 +760,7 @@ body {
 }
 #hats {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 0.4rem;
 }
 /* They are all in one file, side by side. */
@@ -811,11 +811,12 @@ body {
     gap: 0.6rem;
   }
   #hat-preview {
-    --tall: clamp(7rem, 100vh - 24rem, 15rem);
+    --tall: clamp(7rem, 100vh - 29rem, 15rem);
     grid-row: auto;
     padding: 0.9rem 0 0.2rem;
   }
   #hats {
+    grid-template-columns: repeat(5, 1fr);
     gap: 0.3rem;
   }
   #hats span {

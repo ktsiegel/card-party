@@ -12,10 +12,15 @@ const points = (part: BufferGeometry): Vector3[] => {
 
 for (const avatar of avatarSchema.options) {
   test(`every hat fits the ${avatar}, clear of its eyes and below its name`, () => {
-    const { clay, eye: [x, y, size], hat: fit } = ANIMALS[avatar]();
+    const { clay, eye, hat: fit } = ANIMALS[avatar]();
+    const [x, y, size] = eye;
     const eyes = clay.head.touch(x, y);
     for (const hat of hatSchema.options) {
-      const all = makeHat(hat, clay.head, fit).flatMap(points);
+      const all = makeHat(hat, clay.head, eye, fit).flatMap(points);
+      if (hat === 'sunglasses') {
+        for (const { z } of all.filter((point) => Math.hypot(point.x - x, point.y - y) < size * 0.5)) expect(z).toBeGreaterThan(eyes.z + 0.02);
+        continue;
+      }
       // As tall as the bunny's ears at the most, or the animal would have to shrink.
       const top = Math.max(...all.map((point) => point.y));
       expect(top, hat).toBeGreaterThan(1.8);

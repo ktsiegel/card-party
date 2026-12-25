@@ -139,8 +139,11 @@ pub enum Hat {
     NewYear,
     Bow,
     Tiara,
-    SunHat,
-    Chef,
+    Fireworks,
+    SkiGoggles,
+    Sunglasses,
+    Propeller,
+    Duck,
 }
 
 /// Where the game takes place. It changes only what everyone sees around the table.

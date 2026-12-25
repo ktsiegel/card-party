@@ -224,7 +224,7 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   ];
   const hair = tuft.map(tieHead);
   /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
-  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, fit).map(tieHead) : hair)]);
+  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, eye, fit).map(tieHead) : []), ...(hat && hat !== 'sunglasses' ? [] : hair)]);
 
   const bones: Bone[] = [];
   const inverses: Matrix4[] = [];
