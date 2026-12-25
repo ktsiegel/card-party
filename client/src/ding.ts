@@ -7,20 +7,22 @@ import type { Sounds } from './sound.ts';
 
 /** In milliseconds, after anyone's. The server drops those that come sooner (`DINGS` in rooms.rs). */
 export const AGAIN = 10_000;
-/** How long the note about it stays, in milliseconds: for the others, and for the player whose turn it is. */
-const [NOTE, YOURS] = [3000, 6000];
+/** How long the others see the note about it, in milliseconds. */
+const NOTE = 3000;
 
 /**
- * Lets the players ding whoever's turn it is, unless it's their own or that player is away. Everyone hears it, and `note`
- * says who it was. The one who is dinged also hears it in a hidden tab, and the tab's title tells them.
+ * Lets the players ding whoever's turn it is, unless it's their own or that player is away. Everyone hears it, and `box`
+ * says who it was. For the one who is dinged, that stays until they dismiss it or play. They also hear it in a hidden tab,
+ * and the tab's title tells them.
  */
 export function showDing(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
   button: HTMLButtonElement,
-  note: HTMLElement,
+  box: HTMLElement,
   sounds: Pick<Sounds, 'play' | 'call'>,
 ): void {
   const label = button.querySelector('span')!;
+  const [note, dismiss] = [box.querySelector('p')!, box.querySelector('button')!];
   const { title } = document;
   let handled = connection.view().latest;
   /** Whose turn it is, and in which game. */
@@ -34,14 +36,7 @@ export function showDing(
   function clear(): void {
     clearTimeout(hiding);
     if (note.textContent) note.textContent = '';
-    document.title = title;
-  }
-
-  /** It stays until they are back at this tab. */
-  function hideLater(): void {
-    if (document.hidden || !note.textContent) return;
-    clearTimeout(hiding);
-    hiding = setTimeout(clear, note.classList.contains('you') ? YOURS : NOTE);
+    dismiss.hidden = true;
     document.title = title;
   }
 
@@ -57,14 +52,17 @@ export function showDing(
       const you = isYou(game, news.to);
       const [from, to] = [news.seat, news.to].map((seat) => (isYou(game, seat) ? 'You' : isolate(game.players[seat]!)));
       clear();
-      note.classList.toggle('you', you);
+      box.classList.toggle('you', you);
+      dismiss.hidden = !you;
       note.textContent = you ? `${from} dinged you. It’s your turn!` : `${from} dinged ${to}`;
       if (you) {
         sounds.call('ding');
         navigator.vibrate?.(200);
         if (document.hidden) document.title = `🔔 Your turn! ${title}`;
-      } else sounds.play('ding');
-      hideLater();
+      } else {
+        sounds.play('ding');
+        hiding = setTimeout(clear, NOTE);
+      }
       dinged = turn;
       resting = true;
       clearTimeout(rest);
@@ -83,7 +81,10 @@ export function showDing(
     const to = connection.view().game?.state.turn.currentPlayerIndex;
     if (!resting && typeof to === 'number') connection.send({ type: 'ding', to });
   });
-  document.addEventListener('visibilitychange', hideLater);
+  dismiss.addEventListener('click', clear);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) document.title = title;
+  });
   connection.subscribe(update);
   update();
 }

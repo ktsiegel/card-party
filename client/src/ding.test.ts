@@ -27,7 +27,10 @@ afterEach(() => {
 /** A game of 3 with the player in seat 1, while it's Ana's turn. */
 function open() {
   const attributes = new Map<string, string>();
-  const [label, note] = [{ textContent: '' }, { textContent: '', you: false, classList: { toggle: (_: string, on: boolean) => (note.you = on), contains: () => note.you } }];
+  const [label, note] = [{ textContent: '' }, { textContent: '' }];
+  let dismiss = () => {};
+  const cross = { hidden: true, addEventListener: (_: string, listener: () => void) => (dismiss = listener) };
+  const box = { you: false, classList: { toggle: (_: string, on: boolean) => (box.you = on) }, querySelector: (tag: string) => (tag === 'p' ? note : cross) };
   let click = () => {};
   const button = { hidden: true, querySelector: () => label, setAttribute: (name: string, value: string) => attributes.set(name, value), addEventListener: (_: string, listener: () => void) => (click = listener) };
   const game = (current: number | null, turnNum = 0, more = {}) => ({ number: 1, seat: 1, players: ['Ana', 'Ben', 'Cleo'], state: { turn: { currentPlayerIndex: current, turnNum } }, ...more });
@@ -35,13 +38,13 @@ function open() {
   let listener = () => {};
   const send = vi.fn();
   const sounds = { play: vi.fn(), call: vi.fn() };
-  showDing({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, button as never, note as never, sounds);
+  showDing({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, button as never, box as never, sounds);
   const change = (changes: object) => {
     view = { ...view, ...changes };
     listener();
   };
   const ding = (seat: number, to: number) => change({ latest: { type: 'dinged', seat, to } });
-  return { button, label, note, send, sounds, game, change, ding, click: () => click(), off: () => attributes.get('aria-disabled') === 'true', text: () => note.textContent.replace(/[\u2068\u2069]/g, '') };
+  return { button, label, box, cross, dismiss: () => dismiss(), send, sounds, game, change, ding, click: () => click(), off: () => attributes.get('aria-disabled') === 'true', text: () => note.textContent.replace(/[\u2068\u2069]/g, '') };
 }
 
 test('the button is there on the turns of the others, while they are here', () => {
@@ -79,30 +82,33 @@ test('it dings whoever’s turn it is, and then rests for everyone', () => {
   expect(send).toHaveBeenLastCalledWith({ type: 'ding', to: 2 });
 });
 
-test('you are told that it’s your turn, until you move or have had time to read it', () => {
-  const { ding, change, game, note, sounds, text } = open();
+test('you are told that it’s your turn, until you dismiss it or play', () => {
+  const { ding, change, game, box, cross, dismiss, sounds, text } = open();
   change({ game: game(1, 1) });
   ding(0, 1);
-  expect([text(), note.you]).toEqual(['Ana dinged you. It’s your turn!', true]);
+  expect([text(), box.you, cross.hidden]).toEqual(['Ana dinged you. It’s your turn!', true, false]);
   expect([sounds.play.mock.calls, sounds.call.mock.calls]).toEqual([[], [['ding']]]);
-  vi.advanceTimersByTime(6000);
-  expect(text()).toBe('');
+  vi.advanceTimersByTime(60_000);
+  expect(text()).not.toBe('');
+  dismiss();
+  expect([text(), cross.hidden]).toEqual(['', true]);
   ding(2, 1);
+  expect(text()).not.toBe('');
   change({ game: game(2, 2) });
+  expect([text(), cross.hidden]).toEqual(['', true]);
+  ding(0, 2); // Someone else, without the button, and only for a moment.
+  expect([box.you, cross.hidden]).toEqual([false, true]);
+  vi.advanceTimersByTime(3000);
   expect(text()).toBe('');
 });
 
-test('in a hidden tab, the title calls you, and the note waits for you', () => {
+test('in a hidden tab, the title calls you until you are back', () => {
   const { ding, change, game, text } = open();
   change({ game: game(1, 1) });
   turnTo(true);
   ding(0, 1);
   vi.advanceTimersByTime(60_000);
-  expect([page.title, text()]).toEqual(['🔔 Your turn! Hanabi', 'Ana dinged you. It’s your turn!']);
+  expect(page.title).toBe('🔔 Your turn! Hanabi');
   turnTo(false);
-  expect(page.title).toBe('Hanabi');
-  vi.advanceTimersByTime(5000);
-  expect(text()).not.toBe('');
-  vi.advanceTimersByTime(1000);
-  expect(text()).toBe('');
+  expect([page.title, text()]).toEqual(['Hanabi', 'Ana dinged you. It’s your turn!']);
 });

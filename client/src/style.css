@@ -2195,11 +2195,40 @@ body:has(#lobby:not([hidden])) #restart-note {
 /* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
 #restart-note:empty,
 #trouble:empty,
-#dinged:empty {
+#dinged:has(p:empty) {
   opacity: 0;
+}
+#dinged p {
+  margin: 0;
+}
+#dinged button {
+  flex: none;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.6rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.75rem;
+  line-height: 1;
+  pointer-events: auto;
+}
+#dinged button[hidden] {
+  display: none;
+}
+#dinged button:focus-visible {
+  outline: 2px solid #060b1a;
+  outline-offset: -4px;
 }
 /* It's your turn, and someone is waiting. */
 #dinged.you {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.2rem 0.25rem 0.2rem 1.25rem;
   border-color: transparent;
   background: #ffcf87;
   color: #060b1a;
@@ -2207,7 +2236,7 @@ body:has(#lobby:not([hidden])) #restart-note {
   font-weight: 600;
 }
 @media (prefers-reduced-motion: no-preference) {
-  #dinged.you:not(:empty) {
+  #dinged.you:has(p:not(:empty)) {
     animation: ring 0.7s ease-out;
   }
 }
