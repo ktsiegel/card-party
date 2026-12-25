@@ -10,6 +10,7 @@ import type { Connection, Game, View } from './connection.ts';
 import { showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
+import { makeHistoryTabs } from './history-tabs.ts';
 import type { Avatar, AvatarAction, Hat } from './messages.ts';
 import { makeNotes } from './notes.ts';
 import { isAway, isBlindPlay, landingTime, showPanels, showTurns } from './panels.ts';
@@ -118,6 +119,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
   const [discards, giving, trouble] = [find('discards'), find('giving'), find('trouble')];
   const [turns, clues] = [find<HTMLDetailsElement>('turns'), find<HTMLDetailsElement>('clues')];
+  const history = find('history');
   const panels = [discards, clues, turns, giving];
   const lobby = find('lobby');
   /** Where the panel for giving a clue was on your last turn. */
@@ -315,7 +317,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
-    fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
+    fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()).filter(({ width }) => width) : []);
     if (!game) {
       const places = findFloating();
       floating = JSON.stringify(places);
@@ -324,17 +326,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     // The panels change with every turn, but the moon stays: it keeps clear of the most room
     // that the sides take, and of giving a clue.
     if (!giving.hidden && !giving.querySelector('details')!.hidden) {
-      // Also what is above it, where the turns are when someone opens them on a phone.
+      // Also what is above it on a phone.
       const { left, right, bottom } = giving.getBoundingClientRect();
       asked = { left, right, bottom, top: discards.getBoundingClientRect().top };
     }
-    const height = parseFloat(getComputedStyle(discards).maxHeight);
-    const sides = [discards, clues].map((panel) => {
-      const { left, top, right } = panel.getBoundingClientRect();
-      return { left, top, right, bottom: top + height };
-    });
-    // In large windows the turns are beside the clues.
-    sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
+    const height = parseFloat(getComputedStyle(history).maxHeight);
+    const lists = [clues, turns].map((list) => list.getBoundingClientRect()).filter(({ width }) => width);
+    // In large windows the clues and the turns are side by side. In others one of them shows, or only their tabs.
+    const shown = lists.length ? lists : [history.getBoundingClientRect()];
+    const { left, top, right } = discards.getBoundingClientRect();
+    const sides = [
+      { left, top, right, bottom: top + height },
+      { left: Math.min(...shown.map((list) => list.left)), top, right: Math.max(...shown.map((list) => list.right)), bottom: top + height },
+    ];
     find('panels').classList.toggle('five', game.players.length === 5);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
@@ -513,7 +517,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     highlight: (who: number | undefined) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
     time: (who: number | undefined) => void (timed = who),
   };
-  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, people, cardNotes);
+  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, people, cardNotes, makeHistoryTabs(history));
   notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point, queue);
   showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));

@@ -107,7 +107,10 @@ export function watchEnd(list: HTMLElement): () => boolean {
   const atEnd = () => list.scrollHeight - list.scrollTop - list.clientHeight < 10;
   let last = true;
   // A lower list moves the end, but scrolls nothing.
-  list.addEventListener('scroll', () => (last = atEnd()));
+  list.addEventListener('scroll', () => {
+    // A list that is hidden, as behind the other tab, forgets where it was.
+    if (list.clientHeight) last = atEnd();
+  });
   new ResizeObserver(() => {
     if (last) list.scrollTop = list.scrollHeight;
   }).observe(list);

@@ -22,8 +22,6 @@ class FakeElement {
   clientHeight = 100;
   value = '';
   readonly dataset: Record<string, string> = {};
-  offsetHeight = 90;
-  readonly parentElement = { offsetHeight: 150 };
   readonly style = { minHeight: '', cursor: '', setProperty() {} };
   readonly scrollIntoView = vi.fn();
   readonly classes = new Set<string>();
@@ -119,18 +117,19 @@ function open(change = (view: View) => view) {
   const canvas = new FakeElement('canvas');
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const notes = { show: vi.fn() };
+  const filtering = vi.fn();
   const people = { at: vi.fn(), highlight: vi.fn(), time: vi.fn() };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, new FakeElement('div') as never, new Map());
   showTurns(connection, turns as never);
-  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize, people, notes);
+  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize, people, notes, filtering);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
   const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2, preventDefault() {} });
   return {
-    connection, notes, panel, turns, summary, canvas, pointer, people, clear, discards, list, choice, mouse,
+    connection, notes, panel, turns, summary, canvas, pointer, people, clear, discards, list, choice, mouse, filtering,
     pick(order?: number) {
       choice.value = `${order ?? ''}`;
       choice.listeners.get('change')!({});
@@ -389,7 +388,7 @@ test('a teammate’s view of their hand shows only while a card is held down', (
 });
 
 test('the mouse on a card lists only its clues, and then the list is as it was', () => {
-  const { mouse, canvas, pointer, panel, summary, inSight } = open();
+  const { mouse, canvas, pointer, panel, summary, inSight, filtering } = open();
   say(start(moves.slice(0, 43).flat()));
   const all = inSight();
   for (const wasOpen of [true, false]) {
@@ -398,7 +397,7 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     pointer.at.mockReturnValueOnce(3);
     mouse('pointermove', canvas);
     expect(inSight().length).toBeLessThan(all.length);
-    expect([panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([true, 0, '90px']); // The turns below it stay in place.
+    expect([panel.open, panel.scrollTop, filtering.mock.lastCall]).toEqual([true, 0, [true]]);
     panel.listeners.get('focusout')!({}); // A clue that was clicked before isn't in the list now.
     vi.advanceTimersByTime(200);
     expect(inSight().length).toBeLessThan(all.length);
@@ -407,22 +406,14 @@ test('the mouse on a card lists only its clues, and then the list is as it was',
     vi.advanceTimersByTime(100);
     mouse('pointermove', canvas); // Still moving, off the cards.
     vi.advanceTimersByTime(60);
-    expect([inSight(), panel.open, panel.scrollTop, panel.style.minHeight]).toEqual([all, wasOpen, 120, '']);
+    expect([inSight(), panel.open, panel.scrollTop, filtering.mock.lastCall]).toEqual([all, wasOpen, 120, [false]]);
   }
+  expect(filtering).toHaveBeenCalledTimes(4); // Only when it begins and ends.
   // The heading does the same for a card that was tapped.
   pointer.at.mockReturnValueOnce(3);
   mouse('click', canvas, 'touch');
   mouse('click', summary, 'touch');
   expect([inSight(), panel.open]).toEqual([all, false]);
-});
-
-test('the clues of one card take the room of the turns where those give way', () => {
-  const { mouse, canvas, pointer, panel, turns } = open();
-  say(start(moves.slice(0, 43).flat()));
-  turns.offsetHeight = 0;
-  pointer.at.mockReturnValueOnce(3);
-  mouse('pointermove', canvas);
-  expect(panel.style.minHeight).toBe('150px');
 });
 
 test('a clue in the list of a card points to all its cards, without losing the card', () => {

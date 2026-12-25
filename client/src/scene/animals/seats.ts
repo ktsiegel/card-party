@@ -36,7 +36,7 @@ const ARROW = { size: 1.9, large: 2.7, gap: 0.3, bob: 0.12 };
 /** The time under a name: its height, and from the middle of the name down to its own, as shares of the height of the letters. */
 const TIME = { size: 0.9, down: 1.5 };
 /** Where the panels in the corners of a large window end, in CSS pixels. From style.css. */
-const cornersEnd = (height: number): number => 16 + Math.max(0.28 * height, 160);
+const cornersEnd = (height: number): number => 16 + Math.max(160, 0.28 * height, Math.min(0.31 * height, 0.44 * height - 96));
 /** On an upright phone, the panel that says whose turn it is ends right above the names, this far from the middle in CSS pixels. */
 const NOTE = 100;
 

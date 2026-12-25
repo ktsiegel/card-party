@@ -79,7 +79,12 @@
           <button type="button">Back to now</button>
         </div>
       </section>
-      <div id="history">
+      <div id="history" data-tab="turns">
+        <div id="history-tabs" role="group" aria-label="Clues and turns">
+          <button type="button" aria-pressed="false" aria-controls="clues">Clues</button>
+          <button type="button" aria-pressed="true" aria-controls="turns">Turns</button>
+          <button type="button" aria-expanded="true" aria-label="Show the list"></button>
+        </div>
         <details id="clues" open hidden>
           <summary>Clues</summary>
           <div role="group" aria-label="Clues for one card or player">

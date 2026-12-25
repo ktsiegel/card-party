@@ -140,7 +140,7 @@ test('an arrow points down at the player whose turn it is, until the game is ove
   expect(arrow.visible).toBe(false);
 });
 
-test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343], [734, 343], [667, 375], [667, 331], [568, 320], [1024, 600], [1024, 620], [1280, 800], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
+test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343], [734, 343], [667, 375], [667, 331], [568, 320], [1024, 600], [1024, 620], [1280, 720], [1280, 800], [1440, 900], [1920, 1080]])('names stay on screen and off the cards and each other, at %i by %i', (width, height) => {
   const camera = new PerspectiveCamera(50, width / height);
   const animals = new Group();
   new Scene().add(animals);
@@ -148,6 +148,8 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
   const view = { camera, animals, setting: { arrange() {} }, onFrame: (step: (frame: Frame) => void) => steps.push(step) } as unknown as GameScene;
   const table = makeTableView(view);
   const seats = makeSeats(view, table);
+  /** Where the panels in the corners of a large window end. */
+  const corners = 16 + Math.max(160, 0.28 * height, Math.min(0.31 * height, 0.44 * height - 96));
   const pixels = (point: Vector3) => point.project(camera).multiply(new Vector3(width / 2, -height / 2, 1)).add(new Vector3(width / 2, height / 2, 0));
   for (const players of [2, 3, 4, 5]) {
     table.show(players);
@@ -186,19 +188,19 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
           expect(right < other.left || other.right < left || y + half < other.top || other.bottom < y - half, `${place}: off the name at ${j}`).toBe(true);
         }
         if (height > 500 && width > height && i && (left < 316 || right > width - 316)) {
-          expect(y - half, `${place}: below the panels`).toBeGreaterThan(16 + Math.max(0.28 * height, 160));
+          expect(y - half, `${place}: below the panels`).toBeGreaterThan(corners);
         }
-        // Only a small window has no room for it above a name.
-        if (width >= 1280) expect(y + half, `${place}: above the name`).toBeLessThan(name.top + 2);
+        // Small windows have no room for it above a name, nor do those at the sides of five players.
+        if (width >= 1280 && !(players === 5 && (i === 1 || i === 4))) expect(y + half, `${place}: above the name`).toBeLessThan(name.top + 2);
       });
       seats.setTurn(undefined);
       names.forEach((name, i) => {
         expect(name.left > 0 && name.right < width && name.top > 0, `${players} players, place ${i}: on screen`).toBe(true);
-        // At the sides, the turns and the clue history end at 28% of the window's height, and at least at 11rem. Between
+        // At the sides, the turns and the clue history end at 28 to 31% of the window's height, and at least at 11rem. Between
         // them, giving a clue ends at 148 pixels.
         if (height > 500 && width > height && i) {
           const atSide = name.left < 316 || name.right > width - 316;
-          expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? 16 + Math.max(0.28 * height, 160) : 148);
+          expect(name.top, `${players} players, place ${i}: below the panels`).toBeGreaterThan(atSide ? corners : 148);
           expect(labels[i]!.position.x, 'above their animal').toBe(layout.players[i]!.x);
         }
         // On a phone held sideways, 8 pixels from the top, the sides end after 7.5rem and giving a clue, 394 pixels wide, after 99.
