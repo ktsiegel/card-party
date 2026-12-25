@@ -7,6 +7,7 @@ import { showCardDrag } from './card-drag.ts';
 import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
+import { showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
@@ -405,7 +406,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showCardDrag(now, scene, hands, table, canvas, cardMoves, discards, dropMark);
   showPanels(landed, discards, turns, find('clues-left'), seen);
   const cardNotes = showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note'));
-  showClues(landed, clues, turns, discards, canvas, pointer, {
+  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, {
     at(x, y, reach) {
       const place = seats.at(x, y, reach);
       return game && place !== undefined ? (game.seat + place) % game.players.length : undefined;
@@ -414,6 +415,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   }, cardNotes);
   notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point);
+  showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {

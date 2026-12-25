@@ -103,6 +103,7 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 let page: Map<string, (event: object) => void>;
+const empathize = vi.fn();
 
 /** `change` stands between the store and the panel. */
 function open(change = (view: View) => view) {
@@ -121,7 +122,7 @@ function open(change = (view: View) => view) {
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, turns as never, new FakeElement('div') as never, new Map());
-  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, people, notes);
+  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, empathize, people, notes);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
@@ -360,6 +361,29 @@ test('a tap keeps the nearest card, and another tap on it, elsewhere or Escape l
   pointer.at.mockReturnValue(3);
   mouse('pointermove', canvas, 'touch');
   expect(pointed()).toEqual([[], 'clued']);
+});
+
+test('a teammate’s view of their hand shows only while a card is held down', () => {
+  const { mouse, canvas, pointer } = open();
+  say(start(moves.slice(0, 20).flat()));
+  empathize.mockClear();
+  const press = (pointerType: string, how: object = {}) =>
+    page.get('pointerdown')!({ target: canvas, pointerType, clientX: 1, clientY: 2, isPrimary: true, button: 0, ...how });
+  pointer.at.mockReturnValue(3);
+  mouse('pointermove', canvas);
+  mouse('click', canvas);
+  expect(empathize).not.toHaveBeenCalled();
+  for (const [pointerType, end] of [['mouse', 'pointerup'], ['touch', 'pointercancel'], ['mouse', 'blur']] as const) {
+    press(pointerType);
+    expect(empathize.mock.lastCall).toEqual([3]);
+    page.get(end)!({});
+    expect(empathize.mock.lastCall).toEqual([]);
+  }
+  press('mouse', { button: 2 });
+  expect(empathize.mock.lastCall).toEqual([undefined]);
+  press('touch');
+  press('touch', { isPrimary: false }); // To zoom.
+  expect(empathize.mock.lastCall).toEqual([undefined]);
 });
 
 test('the mouse on a card lists only its clues, and then the list is as it was', () => {

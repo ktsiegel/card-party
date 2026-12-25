@@ -4,6 +4,8 @@ import { EFFECTS, LOOPS, makeSounds } from './sound';
 /** What was started: the file, when, and whether it loops. */
 let started: { file: string; at: number; loop: boolean; stopped?: number }[];
 let contexts: FakeContext[];
+/** Ends the last effect. */
+let ended: () => void;
 let stored: Map<string, string>;
 let missing: Set<string>;
 let page: EventTarget & { hidden: boolean };
@@ -42,6 +44,9 @@ class FakeContext {
     return {
       buffer: undefined as unknown as { file: string },
       loop: false,
+      set onended(listener: () => void) {
+        ended = listener;
+      },
       connect(to: { ended?: () => void }) {
         if (to.ended) to.ended = () => (mine!.stopped = 0);
         return to;
@@ -222,6 +227,28 @@ test('nothing piles up in a hidden tab, and what plays on coming back waits for 
   await settle();
   await settle();
   expect(started.slice(2).map(({ file }) => file).sort()).toEqual(['explosion', 'river']);
+});
+
+test('a call is heard in a hidden tab, without the ambience, and then it is silent again', async () => {
+  const { button, sounds } = setUp();
+  sounds.loop('lake', true);
+  await tap();
+  const show = (hidden: boolean) => {
+    page.hidden = hidden;
+    page.dispatchEvent(new Event('visibilitychange'));
+  };
+  show(true);
+  sounds.call('ding');
+  await settle();
+  expect([contexts[0]!.state, started.map(({ file, stopped }) => [file, stopped])]).toEqual(['running', [['lake', 0], ['ding', undefined]]]);
+  ended();
+  expect(contexts[0]!.state).toBe('suspended');
+  show(false);
+  await tap(button); // Off.
+  show(true);
+  sounds.call('ding');
+  await settle();
+  expect([contexts[0]!.state, started.length]).toEqual(['suspended', 2]);
 });
 
 test('a new game ends the effects of the last one, but not the ambience', async () => {

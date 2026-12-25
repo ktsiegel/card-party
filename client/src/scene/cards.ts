@@ -24,7 +24,7 @@ export interface Cards {
   make(face?: KnownCardIdentity): Mesh;
   /** Changes what is on a card's front, such as when your own card is played. It has no marks after this. */
   show(card: Mesh, face?: KnownCardIdentity): void;
-  /** Shows on the back of one of your own cards what you know about it. */
+  /** Shows on both sides of a card what its holder knows about it: yours show you their backs. `show` and `warn` take it off. */
   mark(card: Mesh, known: Known): void;
   /** Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. */
   warn(card: Mesh, face: KnownCardIdentity, danger: boolean): void;
@@ -136,7 +136,7 @@ export function makeCards(variant: Variant): Cards {
     return known.material;
   }
 
-  /** What is on the backs of your cards. There can be hundreds in a game, so each is freed after its last card, a little later as in `retire`. */
+  /** What holders know about their cards. There can be hundreds in a game, so each is freed after its last card, a little later as in `retire`. */
   const backs = new Map<string, { print: Print; cards: Set<Mesh> }>();
   function leaveBack(card: Mesh): void {
     for (const [key, { print: { material, paint }, cards }] of backs) {
@@ -167,7 +167,9 @@ export function makeCards(variant: Variant): Cards {
       next.cards.add(card);
     },
     warn(card, face, danger) {
-      if (exists(face)) card.material = front(face, danger);
+      if (!exists(face)) return;
+      card.material = front(face, danger);
+      leaveBack(card);
     },
     dispose() {
       disposed = true;

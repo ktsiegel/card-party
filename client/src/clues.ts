@@ -5,6 +5,7 @@ import type { CardNotes } from './card-notes.ts';
 import { type Connection, type Game, isYou } from './connection.ts';
 import { element, isolate } from './element.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
+import type { Hands } from './scene/hands.ts';
 import type { Pointer } from './scene/pointer.ts';
 
 /** How far from a card a finger may land, in CSS pixels. */
@@ -43,6 +44,8 @@ const PLAYER = 'player ';
  * A click or a tap filters the clues until the next, or until Escape: on a card, to those that touched it, and on a
  * player, to those that they were given. A card in a hand then also gets a button to write its note.
  *
+ * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
+ *
  * It listens to the whole page, but acts only on `canvas`, on clues, on turns and on discards. Call it after `showPanels`,
  * which draws the discards and the turns that this marks.
  */
@@ -53,6 +56,7 @@ export function showClues(
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
+  empathize: Hands['empathize'],
   people: People,
   notes: CardNotes,
 ): void {
@@ -246,6 +250,13 @@ export function showClues(
     }
   });
   document.documentElement.addEventListener('pointerleave', () => hover(undefined));
+  addEventListener('pointerdown', (event) => {
+    // A second finger is there to zoom.
+    const pressed = event.isPrimary && event.button === 0;
+    empathize(pressed ? targetOf(event, event.pointerType === 'mouse' ? 0 : REACH)?.card : undefined);
+  });
+  // The last is for a button that is let go in another window.
+  for (const end of ['pointerup', 'pointercancel', 'blur']) addEventListener(end, () => empathize());
   // On an iPhone or iPad, a tap makes a click only on an element with a listener of its own.
   for (const tapped of [canvas, discards]) {
     tapped.addEventListener('click', () => {});

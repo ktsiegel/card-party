@@ -1443,6 +1443,49 @@ body {
   font-weight: 600;
   cursor: pointer;
 }
+/* Beside whose turn it is. */
+#giving:has(#ding:not([hidden])) {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+#giving #ding {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  width: auto;
+  height: 2.25rem;
+  padding: 0 0.6rem;
+  background: rgb(255 255 255 / 0.1);
+  color: inherit;
+  font-weight: 400;
+  touch-action: manipulation;
+}
+#giving #ding[hidden] {
+  display: none;
+}
+#giving #ding[aria-disabled='true'] {
+  color: rgb(244 234 216 / 0.6);
+  cursor: default;
+}
+@media (hover: hover) {
+  #giving #ding:not([aria-disabled='true']):hover {
+    background: rgb(255 255 255 / 0.2);
+  }
+}
+#panels #ding svg {
+  width: 1.1rem;
+  min-width: 0;
+  height: 1.1rem;
+  padding: 0;
+  border: 0;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 #giving button:disabled {
   background: rgb(255 255 255 / 0.1);
   color: rgb(244 234 216 / 0.6);
@@ -1934,7 +1977,11 @@ body:has(#watching.you:not([hidden])) #leave {
   }
   /* While giving a clue is only one line, the others take its room. `low` leaves that to fireworks. */
   #panels:not(.low, :has(#giving details[open]:not([hidden]))) {
-    --side: calc(max(6.5rem, 43dvh - 13rem) + 9.5rem);
+    --side: calc(max(6.5rem, 43dvh - 13rem) + var(--room, 9.5rem));
+  }
+  /* The button makes that line higher. */
+  #panels:has(#ding:not([hidden])) {
+    --room: 8.2rem;
   }
   #discards {
     max-width: 100%;
@@ -2227,7 +2274,8 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
 }
 /* In the middle of the picture, for a few seconds. */
 #restart-note,
-#trouble {
+#trouble,
+#dinged {
   position: fixed;
   /* Above the end of the game. */
   bottom: 55dvh;
@@ -2254,8 +2302,76 @@ body:has(#lobby:not([hidden])) #restart-note {
 }
 /* Stays in the page while empty, so that a screen reader notices the text. `visibility` would take it away. */
 #restart-note:empty,
-#trouble:empty {
+#trouble:empty,
+#dinged:has(p:empty) {
   opacity: 0;
+}
+#dinged p {
+  margin: 0;
+}
+/* On the message's top left corner. */
+#dinged button {
+  position: absolute;
+  top: -0.75rem;
+  left: -0.75rem;
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 1.5px solid #ffcf87;
+  border-radius: 50%;
+  background: #060b1a;
+  color: #ffcf87;
+  cursor: pointer;
+  font: inherit;
+  font-size: 1.25rem;
+  line-height: 1;
+  pointer-events: auto;
+}
+/* Larger than it looks, for fingers. */
+#dinged button::before {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+}
+#dinged button[hidden] {
+  display: none;
+}
+#dinged button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+/* It's your turn, and someone is waiting. */
+#dinged.you {
+  padding: 0.75rem 1.25rem;
+  border-color: transparent;
+  background: #ffcf87;
+  color: #060b1a;
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+/* Below giving a clue, which would cover the button. */
+@media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
+  #dinged {
+    z-index: 1;
+    top: calc(max(6.5rem, 43dvh - 13rem) + 12.9rem);
+    bottom: auto;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #dinged.you:has(p:not(:empty)) {
+    animation: ring 0.7s ease-out;
+  }
+}
+@keyframes ring {
+  25%,
+  75% {
+    transform: scale(1.06);
+  }
+  50% {
+    transform: none;
+  }
 }
 #trouble {
   /* Above who restarted the game. */
