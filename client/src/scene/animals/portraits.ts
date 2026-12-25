@@ -2,7 +2,7 @@
 
 import { DirectionalLight, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderPipeline, RenderTarget, Scene, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
 import { renderOutput, texture, vec4 } from 'three/tsl';
-import type { Avatar, AvatarAction, Outfit } from '../../messages';
+import type { Avatar, AvatarAction, Hat } from '../../messages';
 import { LAMPS } from '../animal-light';
 import { RIVER } from '../river/course';
 import { LOBBY_TUBES } from '../river/lobby-tubes';
@@ -69,10 +69,10 @@ export interface Portraits {
   /** Starts an action the next time that the animal is drawn. */
   play(avatar: Avatar, action: AvatarAction): void;
   /**
-   * Draws an animal in its clothes, or `still` as in its picture, in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
+   * Draws an animal in its hat, or `still` as in its picture, in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
    * copy it from there before anything else is drawn. Its shaders may not be ready the first few times.
    */
-  draw(avatar: Avatar, outfit: Outfit, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number): void;
+  draw(avatar: Avatar, hat: Hat | undefined, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number): void;
 }
 
 /** These are other animals than those in the game, which stay as they are at the table. */
@@ -105,13 +105,13 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
 
   return {
     play: (avatar, action) => keep(avatar).play(action),
-    draw(avatar, outfit, floating, frame, width, height) {
+    draw(avatar, hat, floating, frame, width, height) {
       studios ??= { dock: onDock(), river: onRiver() };
       const { scene, camera, shape, lamps } = floating ? studios.river : studios.dock;
       const animal = keep(avatar);
       const { body, parts } = animal;
       scene.add(body);
-      animal.wear(outfit);
+      animal.wear(hat);
       if (frame === 'still') {
         // Lets it finish what it was doing.
         for (let i = moved.has(avatar) ? 45 : 0; i >= 0; i--) animal.update({ seconds: 0, delta: i && 0.1, still: true });

@@ -10,7 +10,7 @@ import type { Connection, Game, View } from './connection.ts';
 import { showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
-import type { Avatar, AvatarAction, Outfit } from './messages.ts';
+import type { Avatar, AvatarAction, Hat } from './messages.ts';
 import { makeNotes } from './notes.ts';
 import { isAway, isBlindPlay, landingTime, showPanels, showTurns } from './panels.ts';
 import { pastOf, showPast } from './past.ts';
@@ -78,11 +78,11 @@ function makeFeed() {
 }
 
 /** Everyone with their animal, clockwise from you. The room can have the order of the next game already, so this goes by name. */
-function animalsOf({ players, seat }: Game, room: View['room']): (Outfit & { avatar: Avatar; name: string })[] {
+function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avatar; hat: Hat | undefined; name: string }[] {
   const names = [...players.slice(seat), ...players.slice(0, seat)];
   return names.flatMap((name) => {
     const player = room?.players.find((each) => each.name === name);
-    return player ? { avatar: player.avatar, name, hat: player.hat, shirt: player.shirt } : [];
+    return player ? { avatar: player.avatar, hat: player.hat, name } : [];
   });
 }
 
@@ -371,7 +371,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);
     seats.setAway(animals.flatMap(({ name }, i) => ((i > 0 || game!.watching) && isAway(name, view.room) ? i : [])));
-    const coming = game ? [] : (view.room?.players.map(({ avatar, hat, shirt }) => ({ avatar, hat, shirt })) ?? []);
+    const coming = game ? [] : (view.room?.players.map(({ avatar, hat }) => ({ avatar, hat })) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
     rehearsed = JSON.stringify(coming);
     const current = game?.state.turn.currentPlayerIndex ?? undefined;

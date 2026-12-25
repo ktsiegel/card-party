@@ -1,7 +1,7 @@
 // Brings an animal to life: it breathes, blinks and acts out the moves.
 
 import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
-import type { AvatarAction, Outfit } from '../../messages';
+import type { AvatarAction, Hat } from '../../messages';
 import type { Frame } from '../setting';
 import { type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
@@ -24,8 +24,8 @@ const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as 
 export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
-  /** Dresses it in these clothes only. Returns false if it has them on already. */
-  wear(outfit: Outfit): boolean;
+  /** Puts this hat on it, or takes it off. Returns false if nothing changes. */
+  wear(hat?: Hat): boolean;
   /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
   play(action: AvatarAction, long?: boolean): void;
   /** Ends what it is doing, and it goes back to rest. */
@@ -355,13 +355,13 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     }
   }
 
-  let worn: Outfit = {};
+  let worn: Hat | undefined;
   return {
     body,
-    wear({ hat, shirt }) {
-      if (hat === worn.hat && shirt === worn.shirt) return false;
-      worn = { hat, shirt };
-      wear(worn);
+    wear(hat) {
+      if (hat === worn) return false;
+      worn = hat;
+      wear(hat);
       return true;
     },
     crying: () => sobbing && !!action && elapsed < action.end,

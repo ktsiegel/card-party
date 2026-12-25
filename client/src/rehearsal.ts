@@ -3,7 +3,7 @@
 import { addCatalogVariants, type CardOrder, gameReducer, getDefaultMetadata, getDefaultVariant, getInitialGameState, type KnownCardIdentity, type PlayerIndex } from '@hanabi-live/game';
 import { Group } from 'three/webgpu';
 import type { Game } from './connection.ts';
-import type { Avatar, Outfit } from './messages.ts';
+import type { Avatar, Hat } from './messages.ts';
 import type { Seats } from './scene/animals/seats.ts';
 import { makeCards } from './scene/cards.ts';
 import { makeHands } from './scene/hands.ts';
@@ -19,8 +19,11 @@ export const PLAYERS = 4;
 /** So small that none of it shows, but it is still drawn. */
 const TINY = 1e-4;
 
-/** Someone's animal, and what it wears. */
-type Coming = Outfit & { avatar: Avatar };
+/** Someone's animal, and its hat. */
+interface Coming {
+  avatar: Avatar;
+  hat?: Hat | undefined;
+}
 
 /** A game with cards on the table, all with the same face, so that only one has to be painted. */
 function dummyGame(): Game {

@@ -1,6 +1,6 @@
 import { Box3, type BufferAttribute, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
-import type { Avatar, AvatarAction, Outfit } from '../../messages';
+import type { Avatar, AvatarAction, Hat } from '../../messages';
 import { BODIES } from '../animal-light';
 import { CARD, RAISED } from '../cards';
 import { GOLD, makeLabel } from '../label';
@@ -48,7 +48,8 @@ interface Kept extends Animal {
   room: number;
 }
 
-interface Player extends Outfit {
+interface Player {
+  hat?: Hat | undefined;
   avatar: Avatar;
   name: string;
 }
@@ -59,7 +60,7 @@ export interface Seats {
    * once the table is laid for as many players.
    */
   show(players: readonly Player[]): void;
-  /** Makes an animal with its clothes before it is seated, and draws it in `stage` until then. */
+  /** Makes an animal with its hat before it is seated, and draws it in `stage` until then. */
   prepare(player: Omit<Player, 'name'>, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, with an arrow that points down at them, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
@@ -91,14 +92,14 @@ export interface Seats {
 export function makeSeats({ animals: group, setting, camera, onFrame }: GameScene, table: Pick<TableView, 'layout'>): Seats {
   /** Never freed, so that swapping back and forth costs nothing. */
   const kept = new Map<Avatar, Kept>();
-  const keep = ({ avatar, hat, shirt }: Omit<Player, 'name'>): Kept => {
+  const keep = ({ avatar, hat }: Omit<Player, 'name'>): Kept => {
     let animal = kept.get(avatar);
     if (!animal) {
       const parts = ANIMALS[avatar]();
       animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0 };
       kept.set(avatar, animal);
     }
-    if (animal.wear({ hat, shirt }) || !animal.top) {
+    if (animal.wear(hat) || !animal.top) {
       // As it stands at rest, whatever it is doing now.
       const { min, max } = new Box3().setFromBufferAttribute(animal.body.geometry.getAttribute('position') as BufferAttribute);
       // A name needs a little more room above a hat, which is wider than a head and seen from above.

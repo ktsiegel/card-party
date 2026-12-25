@@ -17,7 +17,7 @@
 //! the owner moves it aside and restarts the server.
 
 use crate::feedback::{Entry, Feedback};
-use crate::messages::{Avatar, Hat, Name, SeatToken, Setting, Shirt};
+use crate::messages::{Avatar, Hat, Name, SeatToken, Setting};
 use hanabi_engine::{CompletionTiming, DeckCard, PlayerAction, Termination, TimeControl};
 use rusqlite::{Connection, OptionalExtension, Params, params};
 use serde::{Deserialize, Serialize};
@@ -65,11 +65,9 @@ pub struct SavedGame {
 pub struct SavedSeat {
     pub name: Name,
     pub avatar: Avatar,
-    /// Left out if there is none, as in games saved before there were hats and shirts.
+    /// Left out if there is none, as in games saved before there were hats.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hat: Option<Hat>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub shirt: Option<Shirt>,
     pub token: TokenHash,
 }
 
@@ -354,12 +352,11 @@ mod tests {
         assert_eq!(json(&store.load("A").unwrap().unwrap()), JSON);
         assert!(store.load("B").unwrap().is_none());
 
-        let mut dressed = game();
-        dressed.seats[0].hat = Some(Hat::TopHat);
-        dressed.seats[0].shirt = Some(Shirt::Aloha);
-        store.save("B", &dressed, at(0)).unwrap();
+        let mut with_hat = game();
+        with_hat.seats[0].hat = Some(Hat::TopHat);
+        store.save("B", &with_hat, at(0)).unwrap();
         let seat = &store.load("B").unwrap().unwrap().seats[0];
-        assert_eq!((seat.hat, seat.shirt), (Some(Hat::TopHat), Some(Shirt::Aloha)));
+        assert_eq!(seat.hat, Some(Hat::TopHat));
     }
 
     #[test]

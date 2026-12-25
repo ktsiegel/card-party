@@ -143,34 +143,32 @@ test('everyone with a place has the moves for their animal', () => {
   expect(part('#lobby-moves').hidden).toBe(true);
 });
 
-test('a hat and a shirt can be picked in a pop-up, and everyone sees them', () => {
-  open(room(0, [ana, { ...ben, hat: 'topHat', shirt: 'aloha' }]));
-  expect(seats()[1]).toBe('Bear, Top hat, Aloha shirt <b>Ben</b>');
-  const item = (kind: 'hats' | 'shirts', name: string) => (part(`#${kind} div`).children as FakeElement[]).find((button) => button.textContent === name)!;
-  const pressed = (kind: 'hats' | 'shirts') =>
-    (part(`#${kind} div`).children as FakeElement[]).filter((button) => button.attributes.get('aria-pressed') === 'true').map((button) => button.textContent);
+test('a hat can be picked in a pop-up, and everyone sees it', () => {
+  open(room(0, [ana, { ...ben, hat: 'topHat' }]));
+  expect(seats()[1]).toBe('Bear, Top hat <b>Ben</b>');
+  const hats = part('#hats').children as FakeElement[];
+  const click = (name: string) => hats.find((button) => button.textContent === name)!.click();
+  const pressed = () => hats.filter((button) => button.attributes.get('aria-pressed') === 'true').map((button) => button.textContent);
   part('#customize').click();
-  expect(part('#outfit').open).toBe(true);
-  expect([pressed('hats'), pressed('shirts')]).toEqual([['None'], ['None']]);
+  expect(part('#hat-picker').open).toBe(true);
+  expect(pressed()).toEqual(['None']);
 
-  // The second choice comes before the server has answered the first one.
-  item('hats', 'Crown').click();
-  item('shirts', 'Hoodie').click();
-  expect(sent).toEqual([{ type: 'chooseOutfit', hat: 'crown' }, { type: 'chooseOutfit', hat: 'crown', shirt: 'hoodie' }]);
-  say(room(0, [{ ...ana, hat: 'crown', shirt: 'hoodie' }, ben]));
-  expect([pressed('hats'), pressed('shirts')]).toEqual([['Crown'], ['Hoodie']]);
-  expect(seats()[0]).toBe('Fox, Crown, Hoodie Ana You, Host');
+  click('Crown');
+  expect(sent).toEqual([{ type: 'chooseHat', hat: 'crown' }]);
+  say(room(0, [{ ...ana, hat: 'crown' }, ben]));
+  expect(pressed()).toEqual(['Crown']);
+  expect(seats()[0]).toBe('Fox, Crown Ana You, Host');
 
   sent = [];
-  item('hats', 'None').click();
-  expect(sent).toEqual([{ type: 'chooseOutfit', shirt: 'hoodie' }]);
-  part('#outfit-close').click();
-  expect(part('#outfit').open).toBe(false);
+  click('None');
+  expect(sent).toEqual([{ type: 'chooseHat' }]);
+  part('#hat-close').click();
+  expect(part('#hat-picker').open).toBe(false);
 
   // Someone who watches has no animal.
   part('#customize').click();
   say(room(undefined, [ana, ben], 0, ['Eve']));
-  expect(part('#outfit').open).toBe(false);
+  expect(part('#hat-picker').open).toBe(false);
 });
 
 test('only a free animal can be picked', () => {

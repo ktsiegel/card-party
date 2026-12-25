@@ -1,12 +1,11 @@
 import { Bone, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { AvatarAction, Outfit } from '../../messages';
+import type { AvatarAction, Hat } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
 import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
 import { type HatFit, makeHat } from './hats';
 import { felt } from './material';
 import type { Action, Manner } from './moves';
-import { makeShirt, tuck } from './shirts';
 
 const { smoothstep } = MathUtils;
 const UP = new Vector3(0, 1, 0);
@@ -44,8 +43,6 @@ export interface Parts {
   clay: { body: Clay; head: Clay };
   /** The trunk first. */
   body: BufferGeometry[];
-  /** What it has round its neck, which a shirt takes the place of. */
-  neck?: BufferGeometry[];
   head: BufferGeometry[];
   /** The hair on top of its head, which a hat hides. */
   tuft?: BufferGeometry[];
@@ -178,7 +175,7 @@ function makeCurses(): BufferGeometry[][] {
 }
 
 /** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears and the curses are out of sight. */
-export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose }: Parts) {
+export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose }: Parts) {
   const shoulder = new Vector3(...arm.shoulder);
   const hand = new Vector3(...arm.hand);
   const elbow = new Vector3(...arm.elbow);
@@ -225,17 +222,9 @@ export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: f
     ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
     ...makeCurses().flatMap((sign, i) => sign.map((part) => tie(part, () => [[CURSE + i, 1]]))),
   ];
-  const own = { neck: neck.map((part) => tieBody(part)), tuft: tuft.map(tieHead) };
-  /** One mesh and one skeleton for everything but the face, clothes included, so that they cost no drawing step of their own. */
-  function sew({ hat, shirt }: Outfit): BufferGeometry {
-    const sewn = shirt && makeShirt(shirt, clay.body, arm.parts[0]!);
-    return mergeGeometries([
-      sewn ? tuck(bare[0]!, sewn.top) : bare[0]!,
-      ...bare.slice(1),
-      ...(sewn ? [...sewn.trunk.map((part) => tieBody(part)), ...sewn.sleeve.flatMap(tieArms)] : own.neck),
-      ...(hat ? makeHat(hat, clay.head, fit).map(tieHead) : own.tuft),
-    ]);
-  }
+  const hair = tuft.map(tieHead);
+  /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
+  const sew = (hat?: Hat): BufferGeometry => mergeGeometries([...bare, ...(hat ? makeHat(hat, clay.head, fit).map(tieHead) : hair)]);
 
   const bones: Bone[] = [];
   const inverses: Matrix4[] = [];
@@ -299,7 +288,7 @@ export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: f
     return { on, bone: bone(pivot, parent, from), pivotAt, line, twitch, wag };
   });
 
-  const body = new SkinnedMesh(sew({}), felt);
+  const body = new SkinnedMesh(sew(), felt);
   body.add(root);
   body.bind(new Skeleton(bones, inverses), new Matrix4());
   root.position.y = 0; // Stands on the origin from the start.
@@ -313,10 +302,10 @@ export function makeRig({ body: trunk, neck = [], head: skull, tuft = [], hat: f
     mesh.layers.set(UNREFLECTED);
     mesh.layers.enable(ON_TABLE);
   }
-  /** Puts these clothes on, and takes off all others. */
-  function wear(outfit: Outfit): void {
+  /** Puts this hat on, or takes it off. */
+  function wear(hat?: Hat): void {
     body.geometry.dispose();
-    body.geometry = sew(outfit);
+    body.geometry = sew(hat);
     Object.assign(body, { boundingBox: null, boundingSphere: null }); // Three.js only works them out once.
   }
   return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, ends, shoulder, elbow, hand };

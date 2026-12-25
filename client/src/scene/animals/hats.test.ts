@@ -1,10 +1,9 @@
 import { type BufferGeometry, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
-import { avatarSchema, hatSchema, shirtSchema } from '../../messages';
+import { avatarSchema, hatSchema } from '../../messages';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { makeHat } from './hats';
-import { makeShirt } from './shirts';
 
 const points = (part: BufferGeometry): Vector3[] => {
   const at = part.getAttribute('position');
@@ -26,30 +25,19 @@ for (const avatar of avatarSchema.options) {
       expect(lowest, hat).toBeGreaterThan(y + size * 0.6);
     }
   });
-
-  test(`every shirt covers the ${avatar}'s body`, () => {
-    const { clay, arm } = ANIMALS[avatar]();
-    for (const shirt of shirtSchema.options) {
-      const { trunk, sleeve } = makeShirt(shirt, clay.body, arm.parts[0]!);
-      for (const point of [...trunk, ...sleeve].flatMap(points)) expect(point.toArray().every(Number.isFinite), shirt).toBe(true);
-      // All but its inner hem lies outside the body.
-      const outside = points(trunk[0]!).filter((point) => clay.body.distance(point) > 0.02);
-      expect(outside.length / points(trunk[0]!).length, shirt).toBeGreaterThan(0.6);
-    }
-  });
 }
 
-test('an animal changes its clothes in place, without another drawing step', () => {
+test('an animal changes its hat in place, without another drawing step', () => {
   const { body, wear } = makeAnimal(ANIMALS.cow(), 0);
   const bare = body.geometry;
   const { children } = body;
   const meshes = [...children];
-  expect(wear({})).toBe(false);
-  expect(wear({ hat: 'topHat', shirt: 'aloha' })).toBe(true);
-  expect(wear({ hat: 'topHat', shirt: 'aloha' })).toBe(false);
+  expect(wear()).toBe(false);
+  expect(wear('topHat')).toBe(true);
+  expect(wear('topHat')).toBe(false);
   expect(body.geometry).not.toBe(bare);
   expect(Object.keys(body.geometry.attributes).sort()).toEqual(Object.keys(bare.attributes).sort());
   expect(body.children).toEqual(meshes);
-  expect(wear({})).toBe(true);
+  expect(wear()).toBe(true);
   expect(body.geometry.getAttribute('position').count).toBe(bare.getAttribute('position').count);
 });

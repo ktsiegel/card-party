@@ -6,7 +6,7 @@ use hanabi_engine::{
     create_game, create_shuffled_deck, every_variant, find_variant_by_recipe, int, recipe_name,
     terminate_game, variant_from_recipe,
 };
-use hanabi_server::messages::{Avatar, Hat, Name, SeatToken, Setting, Shirt};
+use hanabi_server::messages::{Avatar, Hat, Name, SeatToken, Setting};
 use hanabi_server::saved_games::{SavedGame, SavedGames, SavedMove, SavedSeat, TokenHash};
 use helpers::{Random, action};
 use std::io::{BufRead, BufReader, Write};
@@ -94,7 +94,6 @@ fn seat(i: usize) -> SavedSeat {
         name: Name::try_from(format!("Zoë \"{i}\"")).unwrap(),
         avatar: Avatar::Fox,
         hat: (i == 0).then_some(Hat::TopHat),
-        shirt: (i < 2).then_some(Shirt::Aloha),
         token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
     }
 }

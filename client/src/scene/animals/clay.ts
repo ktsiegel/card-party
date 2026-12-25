@@ -139,7 +139,6 @@ export function limb(coat: Paint, points: Point[], radii: number[], flat = 1): B
     const slope = (radius(to) - radius(from)) / ((to - from) * length);
     normal.addScaledVector(curve.getTangentAt(along), -slope).normalize();
   });
-  tube.userData.corners = corners; // For a sleeve.
   return paint(tube.scale(1, 1, flat).translate(ox, oy, oz), coat);
 }
 

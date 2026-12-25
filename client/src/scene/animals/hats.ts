@@ -16,6 +16,9 @@ export interface HatFit {
   tip?: number;
 }
 
+/** The height of the head's surface at a place. */
+type Rest = (x: number, z: number) => number;
+
 const FRONT = new Vector3(0, 0, 1);
 const { smoothstep } = MathUtils;
 
@@ -109,8 +112,30 @@ const seam = (coat: Paint, around: number, high: number): BufferGeometry =>
     return [Math.sin(around) * out, Math.sin(up) * high - 0.045, Math.cos(around) * out];
   }), [0.016, 0.016]);
 
+/** A ribbon tied in a bow round the origin, which faces +z. Its loops are `wide`, and its tails hang `long`. */
+const ribbon = (coat: Paint, wide: number, long: number): BufferGeometry[] => [
+  ...[1, -1].flatMap((side) => [
+    // Pulled into folds at the knot, and full at the other end.
+    smooth(reshape(paint(new SphereGeometry(1, 40, 26), coat), (point) => {
+      const out = (point.x + 1) / 2;
+      const folds = 1 + 0.09 * (1 - out) * Math.cos(Math.atan2(point.y, point.z) * 9);
+      const full = (0.3 + 0.7 * out) * folds;
+      point.set(side * out * wide, point.y * full * wide * 0.52 + 0.1 * wide * out, point.z * full * wide * 0.3);
+    })),
+    limb(coat, [[0, 0, -0.03], [side * wide * 0.3, -long * 0.45, 0.02], [side * wide * 0.52, -long, -0.02]], [wide * 0.1, wide * 0.2, wide * 0.24], 0.35),
+  ]),
+  bead(coat, [0, 0.02 * wide, wide * 0.06], [wide * 0.19, wide * 0.24, wide * 0.24], 16),
+];
+
+/** From one side of the head over its top to the other, `z` in front of the middle. */
+const headband = (coat: Paint, rest: Rest, z: number, thick: number): BufferGeometry =>
+  limb(coat, Array.from({ length: 13 }, (_, i): Point => {
+    const x = (i / 6 - 1) * 1.45;
+    return [x, rest(x, z) + thick * 0.4, z];
+  }), [thick, thick]);
+
 /** Each has its edge at about y = 0, where the head is 1 from the middle, and faces +z. */
-const HATS: Record<Hat, () => BufferGeometry[]> = {
+const HATS: Record<Hat, (rest: Rest) => BufferGeometry[]> = {
   party() {
     const [blush, cream, mint] = ['#f2a3ab', '#fff3de', '#8fcfbd'];
     const out = (y: number): number => 0.9 * (1 - (y + 0.08) / 1.98) + 0.02;
@@ -266,6 +291,121 @@ const HATS: Record<Hat, () => BufferGeometry[]> = {
       }),
     ];
   },
+  newYear(rest) {
+    const gold: Paint = { color: '#f6c851', roughness: 0.25, glow: 0.28 };
+    const silver: Paint = { color: '#e9ecf4', roughness: 0.3, glow: 0.14 };
+    const pink: Paint = { color: '#ee8fa8', roughness: 0.35, glow: 0.1 };
+    const top = rest(0, 0.1) + 0.2;
+    const line = (points: Point[]): BufferGeometry => limb(gold, points, [0.125, 0.125]);
+    /** Each is 0.6 wide and 1.1 high, from its middle at the bottom. */
+    const two = (): BufferGeometry[] => [
+      line([[-0.22, 0.82, 0], [-0.12, 1.03, 0], [0.1, 1.06, 0], [0.24, 0.86, 0], [0.14, 0.58, 0], [-0.08, 0.32, 0], [-0.24, 0.08, 0]]),
+      line([[-0.24, 0.07, 0], [0.26, 0.07, 0]]),
+    ];
+    const zero = (): BufferGeometry[] => [paint(new TorusGeometry(1, 0.24, 10, 32).scale(0.26, 0.49, 0.5).translate(0, 0.56, 0), gold)];
+    const seven = (): BufferGeometry[] => [line([[-0.24, 1.04, 0], [0.24, 1.04, 0]]), line([[0.24, 1.03, 0], [0.08, 0.55, 0], [-0.06, 0.07, 0]])];
+    /** Strips of foil that stick out all round. */
+    const tuft = ([x, y, z]: Point, size: number, coats: Paint[]): BufferGeometry[] =>
+      Array.from({ length: 16 }, (_, i) => {
+        const up = 1 - ((i + 0.5) / 16) * 1.5;
+        const [turn, out] = [i * 2.4, Math.sqrt(1 - up * up) * size];
+        return limb(coats[i % coats.length]!, [[x, y, z], [x + Math.cos(turn) * out, y + up * size, z + Math.sin(turn) * out]], [0.02, 0.035]);
+      });
+    return [
+      headband(gold, rest, 0.1, 0.075),
+      ...[two, zero, two, seven].flatMap((digit, i) =>
+        // Fanned out a little.
+        digit().map((part) => part.translate(0, 0.9, 0).rotateZ((1.5 - i) * 0.13).translate((i - 1.5) * 0.58, top - 0.9 - Math.abs(i - 1.5) ** 2 * 0.045, 0.12))),
+      ...Array.from({ length: 9 }, (_, i) => {
+        const x = (i / 4 - 1) * 1.1;
+        return tuft([x, rest(x, 0.1) + 0.1, 0.1], 0.27, i % 2 ? [silver, pink] : [silver, gold]);
+      }).flat(),
+      // Two stars on springs.
+      ...[1, -1].flatMap((side) => {
+        const from = rest(side * 1.3, 0.05);
+        return [
+          limb(silver, [[side * 1.3, from, 0.05], [side * 1.6, from + 0.3, 0.05], [side * 1.75, from + 0.6, 0.05]], [0.025, 0.025]),
+          star(side > 0 ? pink : silver, 0.27).rotateZ(-side * 0.25).translate(side * 1.8, from + 0.78, 0.05),
+        ];
+      }),
+    ];
+  },
+  bow(rest) {
+    const satin: Paint = { color: '#e58c9f', roughness: 0.45 };
+    const x = 0.5;
+    return [
+      headband({ color: '#d5788d', roughness: 0.5 }, rest, 0.15, 0.06),
+      // Worn to one side.
+      ...ribbon(satin, 0.92, 0.62).map((part) => part.rotateX(-0.15).rotateZ(-0.24).translate(x, rest(x, 0.2) + 0.36, 0.25)),
+    ];
+  },
+  tiara(rest) {
+    const silver: Paint = { color: '#e6e9f3', roughness: 0.18, glow: 0.12 };
+    const pearl: Paint = { color: '#fff6e8', roughness: 0.2, glow: 0.1 };
+    const pink: Paint = { color: '#ec86a6', roughness: 0.1, glow: 0.14 };
+    /** A place on it, `around` from the front, that leans out a little as it goes up. */
+    const at = (around: number, up: number): Point => {
+      const out = 1.02 + up * 0.06;
+      const [x, z] = [Math.sin(around) * out, Math.cos(around) * out * 0.95];
+      return [x, rest(Math.sin(around) * 0.98, Math.cos(around) * 0.93) + 0.05 + up, z];
+    };
+    const arc = (y: number, thick: number): BufferGeometry => limb(silver, Array.from({ length: 17 }, (_, i) => at((i / 8 - 1) * 1.45, y)), [thick * 0.6, thick, thick, thick * 0.6]);
+    const arches: [around: number, high: number][] = [[0, 0.95], [0.46, 0.68], [-0.46, 0.68], [0.88, 0.45], [-0.88, 0.45], [1.24, 0.28], [-1.24, 0.28]];
+    return [
+      arc(0.02, 0.055),
+      arc(0.17, 0.03),
+      ...arches.flatMap(([around, high], i) => {
+        const half = [0.24, 0.22, 0.22, 0.2, 0.2, 0.16, 0.16][i]!;
+        const gem = i ? high * 0.13 : 0.15;
+        return [
+          // Two curls that meet in a point.
+          ...[1, -1].map((side) => limb(silver, [at(around + side * half, 0.15), at(around + side * half * 0.95, high * 0.5), at(around + side * half * 0.3, high * 0.78), at(around, high)], [0.036, 0.03])),
+          bead(pearl, at(around, high + 0.05), i ? [0.06, 0.06, 0.06] : [0.085, 0.085, 0.085], 12),
+          bead(i % 4 === 1 || i % 4 === 2 ? { ...pink, color: '#bfd8f5' } : pink, at(around, high * 0.42), [gem * 0.8, gem * 1.25, gem * 0.6], 14),
+        ];
+      }),
+      ...Array.from({ length: 13 }, (_, i) => bead({ color: '#ffffff', roughness: 0.08, glow: 0.2 }, at((i / 6 - 1) * 1.3, 0.095), [0.035, 0.035, 0.035], 8)),
+    ];
+  },
+  sunHat() {
+    const straw: Paint = { color: '#ecd29a', roughness: 0.95 };
+    const dark = '#d9b873';
+    const coral: Paint = { color: '#e0867c', roughness: 0.5 };
+    /** Rows of plaited straw. */
+    const plait = (part: BufferGeometry, row: (point: Vector3) => number): BufferGeometry => repaint(part, (point) => [dark, Math.sin(row(point) * 38) * 3 - 1]);
+    const wide = brim(straw, 2.15, 0.05, ({ x, z }) => {
+      const out = Math.hypot(x, z);
+      const share = smoothstep(out, 1, 2.15);
+      return share * (0.13 * Math.sin(Math.atan2(x, z) * 4 + 1) - 0.06) + 0.12 * share * smoothstep(z, 0.4, 1.8);
+    });
+    return [
+      plait(wide, ({ x, z }) => Math.hypot(x, z)),
+      plait(dome(straw, 0.98, 60), ({ y }) => y),
+      turned(coral, [[1.03, 0.02], [1.08, 0.05], [1.05, 0.29], [0.98, 0.32]], 48),
+      ...ribbon(coral, 0.46, 0.4).map((part) => pinned(part, 1.1, 0.27, 0.75, 0.15)),
+      // A daisy in the knot.
+      ...[
+        ...Array.from({ length: 8 }, (_, i) => bead({ color: '#fff6e6' }, [0, 0.15, 0], [0.065, 0.12, 0.04], 10).rotateZ((i / 8) * Math.PI * 2)),
+        bead({ color: '#f2c25c' }, [0, 0, 0.03], [0.085, 0.085, 0.06], 10),
+      ].map((part) => pinned(part, 1.27, 0.31, 0.75, 0.15)),
+    ];
+  },
+  chef() {
+    const linen: Paint = { color: '#fbfaff', roughness: 1 };
+    const fold = '#d5d3de';
+    /** Its top is gathered into pleats, and sinks to one side. */
+    const puff = turned(linen, [[0.97, 0.5], [1.02, 0.6], [1.22, 0.78], [1.38, 1], [1.42, 1.22], [1.36, 1.44], [1.2, 1.62], [0.95, 1.73], [0.6, 1.78], [0.25, 1.77], [0, 1.76]], 120);
+    const pleat = ({ x, z }: Vector3): number => Math.abs(Math.cos(Math.atan2(x, z) * 7));
+    return [
+      smooth(reshape(repaint(puff, (point) => [fold, (0.2 - pleat(point)) / 0.2]), (point) => {
+        const up = smoothstep(point.y, 0.6, 1.4);
+        const deep = 1 - 0.13 * (1 - pleat(point)) ** 2 * smoothstep(point.y, 0.5, 0.8);
+        point.set(point.x * deep + 0.14 * up, point.y - 0.07 * up * point.x + 0.05 * Math.sin(point.z * 4) * up, point.z * deep);
+      })),
+      turned(linen, [[0.95, -0.08], [1.04, -0.09], [1.06, -0.04], [1.045, 0.25], [1.05, 0.54], [1.03, 0.58], [0.95, 0.58]], 60),
+      band({ color: '#d5636a', roughness: 0.8 }, 0.02, 1.05, 0.03, 1.4),
+    ];
+  },
 };
 
 /** How far the surface of a head is from a point inside it, in some direction. */
@@ -292,5 +432,7 @@ export function makeHat(hat: Hat, head: Clay, { half = 0.37, forward = 0, up = 0
     new Quaternion().setFromEuler(new Euler(tip, 0, 0)),
     new Vector3(half, (half + deep) / 2, deep),
   );
-  return HATS[hat]().map((part) => part.applyMatrix4(place));
+  const above = new Vector3(0, 1, 0).transformDirection(place);
+  const rest: Rest = (x, z) => -0.8 + reach(head, new Vector3(x, -0.8, z).applyMatrix4(place), above) / ((half + deep) / 2);
+  return HATS[hat](rest).map((part) => part.applyMatrix4(place));
 }

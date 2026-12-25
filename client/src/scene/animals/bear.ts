@@ -22,9 +22,7 @@ export function bear(): Parts {
       body.mesh(33),
       ...both(leg(body, fur, 0.29, 0.19)),
       ...both(repaint(ball(fur, [0.31, foot(0.11), 0.1], [0.2, 0.11, 0.27], [0, 0.25, 0]), ({ z }) => [honey, (z - 0.14) / 0.08])),
-    ],
-    // A neckerchief, knotted at the back.
-    neck: [
+      // A neckerchief, knotted at the back.
       ring(red, 0.95, 0.42, 0.055),
       ball(red, [0, 0.93, -0.42], [0.08, 0.075, 0.06]),
       limb(red, [[0, 0.93, -0.43], [0.13, 0.8, -0.5], [0.2, 0.66, -0.5]], [0.04, 0.08, 0.07], 0.4),

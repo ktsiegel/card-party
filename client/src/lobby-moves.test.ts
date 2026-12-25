@@ -114,42 +114,42 @@ test('each animal is angry in its own voice', () => {
   expect(page.sounds.play.mock.calls).toEqual([['angry-fox'], ['angry-bear']]);
 });
 
-test('someone with a hat or a shirt is drawn once, and again when something about it changes', () => {
+test('someone with a hat is drawn once, and again when something about it changes', () => {
   const page = open();
   const dressed = { ...player('bear'), hat: 'crown' };
   page.change({ room: { ...page.room, players: [player('fox'), dressed] } });
   page.run(2);
   const canvas = page.pictures[1]!.child!;
   expect(page.pictures[0]!.child).toBeUndefined();
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', { hat: 'crown' }, false, 'still', 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'crown', false, 'still', 350, 372);
   const draws = () => page.portraits.draw.mock.calls.length;
   const before = draws();
   page.run(1);
   expect(draws()).toBe(before);
-  page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, shirt: 'hoodie' }] } });
+  page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, hat: 'chef' }] } });
   page.run(1);
   expect(draws()).toBe(before + 1);
   // lobby.ts makes a new picture for each change.
   page.pictures[1] = new FakeElement();
   page.run(1);
   expect(page.pictures[1].child).toBe(canvas);
-  // After an action it stands still again, in its clothes.
+  // After an action it stands still again, in its hat.
   page.act(1, 'yay');
   page.run(5);
   expect(page.pictures[1].child).toBe(canvas);
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', { hat: 'crown', shirt: 'hoodie' }, false, 'still', 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'chef', false, 'still', 350, 372);
   page.change({ room: page.room });
   page.run(0.1);
   expect(page.pictures[1].child).toBeUndefined();
 });
 
-test('while you choose your clothes, your animal is there, on its feet', () => {
+test('while you choose a hat, your animal is there, on its feet', () => {
   const page = open();
   page.change({ room: { ...page.room, setting: 'river' } });
   page.dialog.open = true;
   page.run(2);
   expect(page.preview.child).toBeDefined();
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', {}, false, expect.objectContaining({ delta: 0.05 }), 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372);
   page.dialog.open = false;
   page.run(1);
   expect(page.preview.child).toBeUndefined();

@@ -35,8 +35,6 @@ export function cow(): Parts {
       body.mesh(40),
       ...both(leg(body, fur, 0.26, 0.165)),
       ...both(ball(hoof, [0.27, foot(0.11), 0.06], [0.17, 0.11, 0.2])),
-    ],
-    neck: [
       ring({ color: '#e8503f', roughness: 0.5 }, 0.95, 0.36, 0.05),
       // A bell.
       ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.83, 0.4], [0.09, 0.095, 0.07]),

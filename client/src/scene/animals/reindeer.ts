@@ -31,8 +31,6 @@ export function reindeer(): Parts {
       ...both(ball(hoof, [0.22, foot(0.11), 0.05], [0.15, 0.11, 0.18])),
       // A fawn's spots.
       ...[[0.14, 0.62], [0.24, 0.44], [0.03, 0.42]].map(([x, y]) => body.patch(cream, x!, y!, 0.05, 0.05, { turn: Math.PI, fade: 0.3 })),
-    ],
-    neck: [
       ring(scarf, 0.96, 0.33, 0.085),
       ball(scarf, [0.15, 0.92, 0.34], [0.1, 0.1, 0.08]),
       // One end of the scarf in front, and the other down its back.

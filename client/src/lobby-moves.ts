@@ -1,4 +1,4 @@
-// The lobby's animals act too, and wear hats and shirts. Then they are drawn in the place of their pictures. lobby.ts has the buttons.
+// The lobby's animals act too, and wear hats. Then they are drawn in the place of their pictures. lobby.ts has the buttons.
 
 import type { Connection, View } from './connection.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
@@ -59,8 +59,8 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     if (canvas.parentElement !== picture) picture.append(canvas);
   }
 
-  const dialog = lobby.querySelector<HTMLDialogElement>('#outfit')!;
-  const preview = dialog.querySelector<HTMLElement>('#outfit-preview span')!;
+  const dialog = lobby.querySelector<HTMLDialogElement>('#hat-picker')!;
+  const preview = dialog.querySelector<HTMLElement>('#hat-preview span')!;
 
   onFrame((frame) => {
     const ready = quiet();
@@ -72,13 +72,13 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     }
     const river = room.setting === 'river';
     const seats = lobby.querySelectorAll('#seats li');
-    const seated = room.players.flatMap(({ avatar, holdsSeat, hat, shirt }, i) => {
+    const seated = room.players.flatMap(({ avatar, holdsSeat, hat }, i) => {
       if (!holdsSeat) return [];
-      // While you choose your clothes, you see them there, on your feet.
+      // While you choose a hat, you see your animal there, on its feet.
       const chooses = i === room.seat && dialog.open;
       const picture = chooses ? preview : seats[i]?.querySelector('span');
       const floating = river && !chooses;
-      return picture ? [{ avatar, outfit: { hat, shirt }, picture, chooses, floating, key: `${avatar} ${floating}` }] : [];
+      return picture ? [{ avatar, hat, picture, chooses, floating, key: `${avatar} ${floating}` }] : [];
     });
     type Seated = (typeof seated)[number];
 
@@ -89,8 +89,8 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       const sharp = Math.min(devicePixelRatio, 2, source.width / across, source.height / down);
       return [Math.floor(across * sharp), Math.floor(down * sharp)];
     };
-    const draw = ({ avatar, outfit, floating, key }: Seated, how: typeof frame | 'still', [width, height]: [number, number]): void => {
-      portraits.draw(avatar, outfit, floating, how, width, height);
+    const draw = ({ avatar, hat, floating, key }: Seated, how: typeof frame | 'still', [width, height]: [number, number]): void => {
+      portraits.draw(avatar, hat, floating, how, width, height);
       drawn.set(key, (drawn.get(key) ?? 0) + 1);
     };
     const canvasOf = (avatar: Avatar) => {
@@ -103,7 +103,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       const size = measure(each);
       if (!size) return;
       const kept = canvasOf(each.avatar);
-      const shows = live ? undefined : JSON.stringify([each.key, each.outfit, size]);
+      const shows = live ? undefined : JSON.stringify([each.key, each.hat, size]);
       if (shows && shows === kept.shows && kept.canvas.parentElement === each.picture) return;
       draw(each, live ? frame : 'still', size);
       show(kept.canvas, each.picture, ...size);
@@ -120,7 +120,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       for (const avatar of acts.keys()) if (!all.has(avatar)) acts.delete(avatar);
       for (const avatar of canvases.keys()) if (!all.has(avatar)) clear(avatar);
       for (const each of seated) {
-        const { avatar, outfit, key, chooses } = each;
+        const { avatar, hat, key, chooses } = each;
         const act = acts.get(avatar);
         if (act) act.elapsed += frame.delta;
         if (act && act.elapsed > (act.action ? TOO_LATE : LASTS)) acts.delete(avatar);
@@ -131,7 +131,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
           Object.assign(act, { action: undefined, elapsed: 0 });
         }
         if (acts.has(avatar) || chooses) showNow(each, true);
-        else if (outfit.hat || outfit.shirt) showNow(each, false);
+        else if (hat) showNow(each, false);
         else clear(avatar);
       }
     } catch (error) {

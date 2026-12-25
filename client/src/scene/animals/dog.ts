@@ -28,8 +28,6 @@ export function dog(): Parts {
       body.mesh(34),
       ...both(leg(body, fur, 0.24, 0.16)),
       ...both(ball({ color: white }, [0.26, foot(0.1), 0.1], [0.165, 0.1, 0.24], [0, 0.2, 0])),
-    ],
-    neck: [
       ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.35, 0.055),
       ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.84, 0.4], [0.075, 0.08, 0.03], [-0.15, 0, 0]),
     ],

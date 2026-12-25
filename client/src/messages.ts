@@ -51,15 +51,8 @@ export const avatarSchema = z.enum([
   'fox',
   'cow',
 ]);
-export const hatSchema = z.enum(['party', 'topHat', 'crown', 'cowboy', 'santa', 'cap', 'beanie', 'wizard', 'flowers']);
+export const hatSchema = z.enum(['party', 'topHat', 'crown', 'cowboy', 'santa', 'cap', 'beanie', 'wizard', 'flowers', 'newYear', 'bow', 'tiara', 'sunHat', 'chef']);
 export type Hat = z.infer<typeof hatSchema>;
-export const shirtSchema = z.enum(['sailor', 'aloha', 'tuxedo', 'sweater', 'overalls', 'hoodie', 'varsity', 'robes', 'raincoat', 'sundress', 'tutu', 'gown', 'polkaDot', 'cardigan']);
-export type Shirt = z.infer<typeof shirtSchema>;
-/** What an animal wears. It is bare without either. */
-export interface Outfit {
-  hat?: Hat | undefined;
-  shirt?: Shirt | undefined;
-}
 export const settingSchema = z.enum(['nightLake', 'river']);
 export type Avatar = z.infer<typeof avatarSchema>;
 export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'angry', 'sweat', 'facepalm']);
@@ -78,7 +71,7 @@ export const clientMessageSchema = z.discriminatedUnion('type', [
   z.strictObject({ type: z.literal('reconnect'), token: seatTokenSchema }),
   z.strictObject({ type: z.literal('leaveRoom') }),
   z.strictObject({ type: z.literal('chooseAvatar'), avatar: avatarSchema }),
-  z.strictObject({ type: z.literal('chooseOutfit'), hat: hatSchema.optional(), shirt: shirtSchema.optional() }),
+  z.strictObject({ type: z.literal('chooseHat'), hat: hatSchema.optional() }),
   z.strictObject({ type: z.literal('chooseVariant'), variant: recipeSchema }),
   z.strictObject({ type: z.literal('chooseSetting'), setting: settingSchema }),
   z.strictObject({ type: z.literal('startGame') }),
@@ -119,7 +112,6 @@ export const roomPlayerSchema = z.strictObject({
   name: receivedNameSchema,
   avatar: avatarSchema,
   hat: hatSchema.optional(),
-  shirt: shirtSchema.optional(),
   connected: z.boolean(),
   holdsSeat: z.boolean(),
 });

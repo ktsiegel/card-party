@@ -203,8 +203,8 @@ impl Live {
                 self.rooms.choose_avatar(seat, avatar, now)?;
                 self.send_room(code, now);
             }
-            ClientMessage::ChooseOutfit { hat, shirt } => {
-                self.rooms.choose_outfit(seat, hat, shirt)?;
+            ClientMessage::ChooseHat { hat } => {
+                self.rooms.choose_hat(seat, hat)?;
                 self.send_room(code, now);
             }
             ClientMessage::ChooseVariant { variant } => {
