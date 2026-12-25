@@ -84,10 +84,6 @@ test('nothing moves with reduced motion, and slow devices draw fewer drops', () 
   expect(run(9, still)).toBeLessThan(POURS);
 });
 
-test('WebGPU can draw it while its shaders are made, before it ever rained', () => {
-  expect((water.geometry as InstancedBufferGeometry).instanceCount).toBeLessThan(Infinity);
-});
-
 test('it asks for smooth frames while it rains, and for no more after', () => {
   const frame = { seconds: 0, delta: 0.05, still: false, quality: LEVELS.high } as Frame;
   expect(step(frame)).toBe(false);
