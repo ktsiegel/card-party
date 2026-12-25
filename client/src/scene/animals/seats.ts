@@ -302,7 +302,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       placeTime(letters);
     }
     let acting = false;
-    for (const { update } of seated) acting = update(frame) || acting;
+    const groove = setting.groove?.();
+    for (const { update } of seated) acting = update(frame, groove) || acting;
     return acting;
   });
 

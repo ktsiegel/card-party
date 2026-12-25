@@ -20,6 +20,7 @@ import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { makeSnowballs } from './snowball';
 import { makeRain } from './rain';
+import { makeRave } from './rave/rave';
 import { makeRiver } from './river/river';
 import { makeSnow } from './snow/snow';
 import { startScene } from './scene';
@@ -102,9 +103,9 @@ const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  // ?river or ?snow shows that setting instead of the lake.
-  const place = asked.includes('river') ? 'river' : asked.includes('snow') ? 'snow' : 'lake';
-  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, snow: makeSnow }[place]);
+  // ?river, ?rave or ?snow shows that instead of the lake.
+  const place = (['river', 'rave', 'snow'] as const).find((each) => asked.includes(each)) ?? 'lake';
+  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, rave: makeRave, snow: makeSnow }[place]);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
@@ -123,6 +124,7 @@ if (stage) {
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
   sounds.loop(place, true);
+  view.setting.listen?.(() => sounds.position('rave'));
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
@@ -140,7 +142,8 @@ if (stage) {
     sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
     if (seen(game).state.playStacks[suitIndex]![4] === order) {
       fireworks.launch(variant, suitIndex);
-      sounds.play('firework');
+      if (view.setting.celebrate) sounds.celebrate();
+      else sounds.play('firework');
     }
   });
   const discards = document.querySelector<HTMLElement>('#discards')!;
@@ -218,5 +221,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, rain, snowballs, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, snowballs, next });
 }

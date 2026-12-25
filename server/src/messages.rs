@@ -131,6 +131,7 @@ pub enum Setting {
     #[default]
     NightLake,
     River,
+    Rave,
     Snow,
 }
 

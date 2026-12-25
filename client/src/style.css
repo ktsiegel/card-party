@@ -712,6 +712,9 @@ body {
 #lobby #settings .snow {
   background-image: url(./settings/snow.webp);
 }
+#lobby #settings .rave {
+  background-image: url(./settings/rave.webp);
+}
 #settings span {
   position: absolute;
   inset: auto 0 0;

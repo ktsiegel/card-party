@@ -369,6 +369,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
 
   function launch(variant: Variant, suitIndex: number): void {
     const { colors } = suitLook(variant, suitIndex);
+    if (setting.celebrate) return setting.celebrate(colors);
     const { shot, sparks, glow } = slots[launches % MOST]!;
     if (!viewport || sinceLaunch < GAP || shot.time < SPENT) return;
     sinceLaunch = 0;
