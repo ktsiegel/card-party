@@ -33,18 +33,18 @@ interface Look {
 const LOOKS: Look[] = [
   { avatar: 'bunny', gear: ['visor', 'necklace', 'boots', 'sticks'], joy: 'laugh' },
   { avatar: 'fox', gear: ['shades', 'vest', 'bracelets'], joy: 'plain' },
-  { avatar: 'bear', gear: ['headphones', 'necklace', 'sticks'], joy: 'laugh' },
+  { avatar: 'bear', gear: ['headphones', 'sticks'], joy: 'laugh' },
   { avatar: 'cow', gear: ['shades', 'tutu', 'bracelets', 'boots'], joy: 'laugh' },
   { avatar: 'penguin', gear: ['visor', 'necklace', 'wings'], joy: 'plain' },
   { avatar: 'dog', gear: ['bucket', 'vest', 'sticks'], joy: 'laugh' },
-  { avatar: 'reindeer', gear: ['shades', 'necklace', 'bracelets', 'boots'], joy: 'joy' },
+  { avatar: 'reindeer', gear: ['shades', 'bracelets', 'boots'], joy: 'joy' },
   { avatar: 'tRex', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
   { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace', 'boots'], joy: 'plain' },
   { avatar: 'bunny', gear: ['bracelets', 'wings', 'tutu'], joy: 'joy' },
   { avatar: 'fox', gear: ['visor', 'necklace', 'sticks', 'boots'], joy: 'laugh' },
-  { avatar: 'cow', gear: ['bucket', 'vest', 'necklace', 'sticks'], joy: 'joy' },
-  { avatar: 'dog', gear: ['visor', 'necklace', 'bracelets', 'boots'], joy: 'laugh' },
+  { avatar: 'cow', gear: ['bucket', 'vest', 'sticks'], joy: 'joy' },
+  { avatar: 'dog', gear: ['visor', 'bracelets', 'boots'], joy: 'laugh' },
   { avatar: 'penguin', gear: ['bucket', 'shades', 'bracelets'], joy: 'laugh' },
   { avatar: 'reindeer', gear: ['visor', 'vest', 'sticks'], joy: 'plain' },
 ];
@@ -196,7 +196,7 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const code = attribute('aNeon', 'float');
   const neon = mix(varying(attribute('aFirst', 'vec3')), varying(attribute('aSecond', 'vec3')), smoothstep(1.4, 1.6, code));
   // Lifted a little, or the darkest coats would have no shape in here.
-  const color = mix(own.mul(0.95).add(vec3(0.018, 0.02, 0.03)), neon, smoothstep(0.4, 0.6, code)).toVar();
+  const color = mix(own.mul(0.95).add(vec3(0.03, 0.026, 0.034)), neon, smoothstep(0.4, 0.6, code)).toVar();
 
   const toStage = vec3(0, 5.5, -13).sub(positionWorld).normalize();
   const toViewer = cameraPosition.sub(positionWorld).normalize();
@@ -205,7 +205,7 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const stage = fromStage(positionWorld);
   const behind = normal.dot(toStage);
   // Darker further down, between all the others.
-  const deep = smoothstep(-0.2, 2.2, positionWorld.y.sub(dance.w)).mul(0.75).add(0.25);
+  const deep = smoothstep(-0.2, 2.2, positionWorld.y.sub(dance.w)).mul(0.75).add(0.25).mul(smoothstep(-1.5, 2.5, positionWorld.z).mul(-0.4).add(1));
   const pools = varying(washOn(at, facing.normalize()));
   // It swells on the kick. Behind the head of whoever faces us it only shows at the edges.
   const back = mix(ink(0), ink(1), smoothstep(-4, 4, positionWorld.x.add(beat.mul(Math.PI / 8).sin().mul(5))));
@@ -213,7 +213,7 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
     .add(back.mul(behind.mul(0.75).add(0.25).clamp(0, 1).pow(1.4)).mul(stage).mul(0.62))
     .add(pools.mul(0.72))
     // From the front, so that faces show.
-    .add(vec3(0.15, 0.13, 0.17).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
+    .add(vec3(0.115, 0.1, 0.12).add(back.mul(0.1)).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
     // The DJ has lamps of their own at the decks.
     .add(ink(1).mul(0.35).add(vec3(0.42, 0.36, 0.4)).mul(smoothstep(STAGE.height - 0.1, STAGE.height, dance.w)).mul(normal.dot(vec3(0.2, 0.25, 0.94)).mul(0.65).add(0.35).clamp(0, 1)).mul(1.5))
     // The lamp over the table.
@@ -329,8 +329,8 @@ export function makeCrowd(): Crowd {
         const [turning, late] = [random(), (random() - 0.5) * 0.14];
         const first = Math.floor(random() * NEONS.length);
         const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
-        // Some of them face the DJ, and the others each other, or us.
-        const turn = turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
+        // Some of them face the DJ, and the others each other, or us. Nearby, nobody turns their back.
+        const turn = z > -4 ? -Math.sign(x) * (0.2 + turning) : turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
         shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
         add(1 + look, x, z, turn, size, pick(NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
       };
@@ -339,11 +339,11 @@ export function makeCrowd(): Crowd {
       for (let x = -9.4; x < 9.5; x += 1.7) join(x + (random() - 0.5) * 0.4, -11 + random() * 0.5, Math.abs(x) < 2.6 ? 0.93 : 1.04 + random() * 0.14);
       // Tries one place after another, and keeps those with room round them. Later tries fill what is left.
       for (let i = 0; i < 1500; i++) {
-        const [x, z] = [(random() - 0.5) * 29, -9.6 + random() * 12.8];
+        const [x, z] = [(random() - 0.5) * 29, -9.6 + random() * 11.2];
         if (z < -8 && Math.abs(x) > 10) continue;
         // Room for the table, for whoever plays and for the cards in the picture.
         const beside = Math.abs(x) - table.x;
-        if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
+        if (beside < 2.4 + Math.max(0, z + 1.5) * 0.35 && z > -behind) continue;
         // More of it behind them than beside them, as that is where they are seen against the crowd.
         if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
         // Nor does anyone look over their shoulder.

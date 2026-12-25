@@ -120,7 +120,9 @@ function makeRays(rays: Ray[], thin: boolean): { mesh: Mesh; update(): void } {
     const body = exp(out.mul(out).mul(-3.4)).sub(0.0334).max(0);
     const smoke = noise(positionWorld.xy.mul(0.045).add(positionWorld.zx.mul(0.03)).add(time.mul(vec2(0.006, -0.011)))).r;
     const fade = smoothstep(0, 0.03, down).mul(0.75).add(0.25).mul(down.mul(2.1).add(0.35).reciprocal()).mul(smoothstep(1, 0.72, down));
-    material.colorNode = color.mul(body).mul(smoothstep(0.2, 0.75, smoke).mul(1.2).add(0.25)).mul(fade).mul(strength);
+    // Thin near the floor, or it would hide whoever dances in it. They are lit up instead.
+    const low = smoothstep(1.6, 4.6, positionWorld.y).mul(0.82).add(0.18);
+    material.colorNode = color.mul(body).mul(low).mul(smoothstep(0.2, 0.75, smoke).mul(1.2).add(0.25)).mul(fade).mul(strength);
   }
   const mesh = new Mesh(geometry, material);
   mesh.frustumCulled = false;

@@ -1,6 +1,6 @@
 // What the dancers wear. Each piece is made to fit the animal, and tied to one of its bones.
 
-import { type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, LatheGeometry, Quaternion, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three/webgpu';
+import { Box3, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, LatheGeometry, Quaternion, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three/webgpu';
 import { ball, limb, mirror, type Paint, paint, type Point } from '../animals/clay';
 import type { Parts } from '../animals/rig';
 import { foot } from '../animals/rig';
@@ -51,6 +51,21 @@ function headAt({ head }: Parts, low: number, high: number): { top: number; wide
     }
   }
   return { top, wide };
+}
+
+/** An upright round shape about the clay at some places: its middle, and how far that clay reaches from it. */
+function around(parts: BufferGeometry[], counts: (at: Vector3) => boolean): { x: number; z: number; radius: number } | undefined {
+  const box = new Box3();
+  for (const part of parts) {
+    const at = part.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      const point = new Vector3().fromBufferAttribute(at, i);
+      if (counts(point)) box.expandByPoint(point);
+    }
+  }
+  if (box.isEmpty()) return undefined;
+  const [middle, size] = [box.getCenter(new Vector3()), box.getSize(new Vector3())];
+  return { x: middle.x, z: middle.z, radius: Math.max(size.x, size.z) / 2 };
 }
 
 export const GEAR = {
@@ -106,14 +121,24 @@ export const GEAR = {
   /** A tube of light round the neck. */
   necklace({ clay }: Parts): Piece[] {
     const ring = (y: number, coat: Paint, off: number) => ({ part: band((turn) => clay.body.touch(0, y, turn), (at) => clay.body.normal(at), coat, 0.032, off), on: 'trunk' as const });
-    return [ring(0.83, glowing(FIRST), 0.028)];
+    return [ring(0.86, glowing(FIRST), 0.045)];
   },
   /** A ring of light at both wrists. */
   bracelets({ arm }: Parts): Piece[] {
     const [hand, elbow] = [new Vector3(...arm.hand), new Vector3(...arm.elbow)];
     const way = elbow.clone().sub(hand).normalize();
     const at = hand.clone().addScaledVector(way, 0.1);
-    const part = paint(new TorusGeometry(0.12, 0.03, 6, 18).lookAt(way).translate(at.x, at.y, at.z), glowing(SECOND));
+    // As wide as the wrist is there.
+    let wrist = 0;
+    for (const clay of arm.parts) {
+      const points = clay.getAttribute('position');
+      for (let i = 0; i < points.count; i++) {
+        const point = new Vector3().fromBufferAttribute(points, i).sub(at);
+        const along = point.dot(way);
+        if (Math.abs(along) < 0.07) wrist = Math.max(wrist, point.addScaledVector(way, -along).length());
+      }
+    }
+    const part = paint(new TorusGeometry(Math.min(wrist || 0.1, 0.13) + 0.012, 0.028, 6, 18).lookAt(way).translate(at.x, at.y, at.z), glowing(SECOND));
     return [{ part: mirror(part), on: 'otherHand' }, { part, on: 'hand' }];
   },
   /** A stick of light in each hand. */
@@ -127,14 +152,17 @@ export const GEAR = {
     };
     return [{ part: mirror(stick(SECOND)), on: 'otherHand' }, { part: stick(FIRST), on: 'hand' }];
   },
-  /** Ribbed leg warmers, which widen over the feet. */
-  boots(): Piece[] {
-    const RIBS = 4;
+  /** Ribbed leg warmers, each round its own leg and a little wider at the foot. Without legs to speak of, there are none. */
+  boots({ body }: Parts): Piece[] {
+    const [low, high] = [foot(0.15), foot(0.33)];
+    const found = around(body.slice(1), (at) => at.x > 0.02 && at.y > low && at.y < high);
+    if (!found) return [];
+    const RIBS = 3;
     const line = Array.from({ length: RIBS * 4 + 1 }, (_, i) => {
       const up = i / (RIBS * 4);
-      return new Vector2(0.17 + 0.05 * (1 - up) ** 2 + 0.012 * Math.sin(up * RIBS * Math.PI * 2), foot(0.09 + up * 0.25));
+      return new Vector2(found.radius + 0.03 + 0.02 * (1 - up) + 0.011 * Math.sin(up * RIBS * Math.PI * 2), low + up * (high - low));
     });
-    const wool = paint(new LatheGeometry([new Vector2(0.14, line[0]!.y), ...line, new Vector2(0.12, foot(0.35))], 18).translate(0.235, 0, 0.025), { ...cloth(SECOND), glow: 0.08 });
+    const wool = paint(new LatheGeometry([new Vector2(found.radius * 0.8, low), ...line, new Vector2(found.radius * 0.7, high)], 18).translate(found.x, 0, found.z), { ...cloth(SECOND), glow: 0.08 });
     return [{ part: mirror(wool), on: 'legs' }, { part: wool, on: 'legs' }];
   },
   /** Two pairs of fluffy wings on the back. */
@@ -173,14 +201,15 @@ export const GEAR = {
     for (let row = 0; row < rows; row++) {
       for (let column = 0; column <= columns; column++) {
         // Open at the front.
-        const turn = 0.2 + (column / columns) * (Math.PI * 2 - 0.4);
+        const open = 0.12 + 0.3 * (row / (rows - 1)) ** 1.5;
+        const turn = open + (column / columns) * (Math.PI * 2 - open * 2);
         const at = clay.body.touch(0, low + ((high - low) * row) / (rows - 1), turn);
         const normal = clay.body.normal(at);
         // Its hem turns in, so that no gap shows under it.
         at.addScaledVector(normal, row && row < rows - 1 ? 0.042 : -0.015);
         points.push(...at.toArray());
         normals.push(...normal.toArray());
-        stripes.push(row === 4 || row === 5 || row === 8);
+        stripes.push(row === 4 || row === 5 || row === 8 || !column || column === columns);
         if (row && column) {
           const here = row * (columns + 1) + column;
           index.push(here - 1, here - columns - 1, here, here - 1, here - columns - 2, here - columns - 1);
@@ -196,8 +225,8 @@ export const GEAR = {
     const [color, finish] = [geometry.getAttribute('color'), geometry.getAttribute('finish')];
     stripes.forEach((on, i) => {
       if (!on) return;
-      color.setXYZ(i, ...(new Color('#a9b3c8').toArray() as [number, number, number]));
-      finish.setY(i, 0.14);
+      color.setXYZ(i, ...(new Color('#c6d0e0').toArray() as [number, number, number]));
+      finish.setY(i, 0.2);
     });
     return [{ part: geometry, on: 'trunk' }];
   },

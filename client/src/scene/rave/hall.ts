@@ -1,5 +1,5 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Matrix4, Mesh, MeshBasicNodeMaterial, MeshStandardNodeMaterial, PlaneGeometry, Quaternion, SphereGeometry, Vector3 } from 'three/webgpu';
-import { atan, cameraPosition, float, luminance, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, vec2, vec3 } from 'three/tsl';
+import { atan, cameraPosition, float, luminance, normalLocal, normalWorld, mix, positionLocal, positionWorld, reflect, smoothstep, step, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { atFeet } from '../animal-light';
 import { noise, UNREFLECTED, type Vec3 } from '../shared';
@@ -25,9 +25,11 @@ function spots(at: Vec3): Vec3 {
   const cell = vec2(column.fract().sub(0.5).mul(1.1), row.fract().sub(0.5));
   const own = noise(vec2(column.floor().mod(count).mul(0.173), row.floor().mul(0.291))).r;
   const color = mix(ink(1), ink(2), smoothstep(0.4, 0.6, own)).mul(0.7).add(0.3);
+  // More of them on the walls, but fainter.
+  const roof = step(HALL.height - 0.1, at.y);
   // Far from the ball they would grow into big smudges.
   const small = float(8).div(at.sub(vec3(BALL.at)).length()).clamp(0.35, 1);
-  return color.mul(smoothstep(small.mul(0.24), small.mul(0.1), cell.length())).mul(smoothstep(0.3, 0.6, own)).mul(power).mul(smoothstep(7, 14, cameraPosition.sub(at).length()));
+  return color.mul(smoothstep(small.mul(0.24), small.mul(0.1), cell.length())).mul(smoothstep(roof.mul(0.18).add(0.12), roof.mul(0.2).add(0.4), own)).mul(roof.mul(0.6).add(0.4)).mul(power.min(1.4)).mul(smoothstep(7, 14, cameraPosition.sub(at).length()));
 }
 
 /** Bare metal or brick in the dark, with whatever colored light gets there. */
@@ -74,11 +76,14 @@ function makeFloor(): Mesh {
   const joint = smoothstep(0.012, 0.03, at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).x.min(at.div(4).add(0.5).fract().sub(0.5).abs().mul(4).y));
   const concrete = vec3(0.2, 0.19, 0.2).mul(stains.mul(0.9).add(0.45)).mul(grit.mul(0.4).add(0.8)).mul(joint.mul(0.5).add(0.5));
   // The lamp over the table hardly reaches it, and what does is as cold as the rest.
-  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.3, 0.27, 0.42)).mul(smoothstep(6.5, 1, at.y).mul(0.75).add(0.25));
+  material.colorNode = concrete.mul(atFeet(at)).mul(vec3(0.3, 0.27, 0.42)).mul(smoothstep(size.y.add(0.6), size.y.sub(0.8), at.y).mul(0.94).add(0.06));
+  // In front of the table, dim patches of light drift by.
+  const drift = noise(at.mul(0.05).add(vec2(beat.div(64), 0))).r;
+  const patches = mix(ink(2), ink(1), smoothstep(-5, 5, at.x)).mul(smoothstep(0.42, 0.72, drift)).mul(smoothstep(1, 4, at.y)).mul(0.3);
   // The strip round the table shines on it.
   const away = at.abs().sub(size.mul(0.93)).max(0).length();
   const under = ink(0).mul(away.mul(-1.1).exp()).mul(kick.mul(0.3).add(0.7));
-  material.emissiveNode = inSmoke(lit(concrete.mul(1.2)).add(concrete.mul(under).mul(0.55)).mul(atFeet(at)), positionWorld);
+  material.emissiveNode = inSmoke(lit(concrete.mul(1.2)).add(concrete.mul(under.mul(0.55).add(patches))).mul(atFeet(at)), positionWorld);
   const floor = new Mesh(new PlaneGeometry(HALL.side * 2, HALL.front - HALL.back).rotateX(-Math.PI / 2).translate(0, 0, (HALL.front + HALL.back) / 2), material);
   floor.receiveShadow = true;
   floor.layers.set(UNREFLECTED);
@@ -102,7 +107,7 @@ function makeWalls(): Mesh {
   // The lamps on the stage that shine up reach the roof, in patches.
   const aloft = smoothstep(7, 11.5, positionWorld.y).mul(positionWorld.z.add(14).max(0).mul(-0.07).exp()).mul(noise(positionWorld.xz.mul(0.035).add(vec2(beat.div(32), 0))).r.mul(1.6).sub(0.3).max(0));
   // Darker towards the roof.
-  material.colorNode = lit(surface).mul(smoothstep(11, 1, positionWorld.y).mul(0.6).add(0.4)).add(inSmoke(surface.mul(mix(ink(1), ink(0), smoothstep(-6, 6, positionWorld.x))).mul(aloft).mul(power).mul(0.8), positionWorld)).add(inSmoke(surface.mul(spots(positionWorld)).mul(1.7), positionWorld));
+  material.colorNode = lit(surface).mul(smoothstep(11, 1, positionWorld.y).mul(0.6).add(0.4)).add(inSmoke(surface.mul(mix(ink(1), ink(0), smoothstep(-6, 6, positionWorld.x))).mul(aloft).mul(power.min(1.2)).mul(0.8), positionWorld)).add(inSmoke(surface.mul(spots(positionWorld)).mul(1.7), positionWorld));
   const walls = new Mesh(
     mergeGeometries([
       new PlaneGeometry(side * 2, height).translate(0, height / 2, back),
@@ -147,7 +152,7 @@ function makeTubes(): Mesh {
   // Two bars from one glow to the next, as slow as breathing.
   const glow = beat.sub(positionWorld.z.add(13).div(6)).sub(positionWorld.x.abs().mul(0.05)).div(8).mul(Math.PI * 2).cos().mul(0.5).add(0.5).pow(3);
   const color = mix(ink(0), ink(1), smoothstep(-0.2, 0.2, positionWorld.x.abs().sub(5)));
-  material.colorNode = inSmoke(color.mul(glow.mul(1.7).add(0.22)).mul(power.mul(0.5).add(0.5)), positionWorld);
+  material.colorNode = inSmoke(color.mul(glow.mul(1.7).add(0.22)).mul(power.min(1.3).mul(0.5).add(0.5)), positionWorld);
   const mesh = new Mesh(mergeGeometries(tubes), material);
   mesh.layers.set(UNREFLECTED);
   return mesh;
