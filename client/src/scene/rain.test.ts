@@ -8,7 +8,7 @@ import type { Frame } from './setting';
 let rain: Rain;
 let cloud: Mesh;
 let water: Mesh;
-let step: (frame: Frame) => void;
+let step: (frame: Frame) => boolean | void;
 
 /** Runs frames of 0.05 seconds, and answers for how long the cloud showed. */
 function run(seconds: number, more: Partial<Frame> = {}): number {
@@ -80,4 +80,13 @@ test('nothing moves with reduced motion, and slow devices draw fewer drops', () 
 
 test('WebGPU can draw it while its shaders are made, before it ever rained', () => {
   expect((water.geometry as InstancedBufferGeometry).instanceCount).toBeLessThan(Infinity);
+});
+
+test('it asks for smooth frames while it rains, and for no more after', () => {
+  const frame = { seconds: 0, delta: 0.05, still: false, quality: LEVELS.high } as Frame;
+  expect(step(frame)).toBe(false);
+  rain.pour(false);
+  expect(step(frame)).toBe(true);
+  run(9);
+  expect(step(frame)).toBe(false);
 });

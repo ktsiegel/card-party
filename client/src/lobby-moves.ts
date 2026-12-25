@@ -67,7 +67,10 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
   onFrame((frame) => {
     const ready = quiet();
     const room = roomOf(connection.view());
-    if (!room || broken) return [...acts.keys()].forEach(stop);
+    if (!room || broken) {
+      [...acts.keys()].forEach(stop);
+      return false;
+    }
     const floating = room.setting === 'river';
     const key = (avatar: Avatar) => `${avatar} ${room.setting}`;
     const seated = room.players.map(({ avatar, holdsSeat }) => (holdsSeat ? avatar : undefined));
@@ -108,5 +111,6 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       console.error(error); // The lobby works without this, so it must not stop the picture.
       broken = true;
     }
+    return acts.size > 0;
   });
 }

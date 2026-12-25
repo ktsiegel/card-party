@@ -28,12 +28,13 @@ export function showLoading(scene: Pick<GameScene, 'onFrame'>, loading: HTMLElem
   }
 
   scene.onFrame(() => {
-    if (loading.hidden) return;
+    if (loading.hidden) return false;
     const now = shaders();
     const share = (now.finished - before) / (now.started - before || Infinity);
     show(Math.max(done, from + share * (100 - from))); // It never goes back when more turns up.
     // style.css then shows the canvas.
     loading.hidden = quiet() || performance.now() - start > LONGEST;
+    return true;
   });
 
   return () => {

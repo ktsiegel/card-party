@@ -34,7 +34,8 @@ export interface Animal {
   rest(): void;
   /** Whether it is acting out a sob. */
   crying(): boolean;
-  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): void;
+  /** Answers whether it does more than breathe and look around. */
+  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): boolean;
 }
 
 /** 0 at rest, rising to 1 and back during the last `length` seconds of every `period`. */
@@ -439,7 +440,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail), MathUtils.clamp(now('cross'), 0, 1), MathUtils.clamp(now('worry'), 0, 1)];
 
       // The rest is for the arms and what they hold.
-      if (rested > 1 && !(action && elapsed < action.end)) return;
+      if (rested > 1 && !(action && elapsed < action.end)) return false;
       arms.forEach((each, i) => {
         // A top speed smooths the moment a hand slips from one side of the body to another.
         // On the club, both hands go exactly where the swing does, and in a floss where the hips do.
@@ -505,6 +506,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         sign.rotation.z = Math.sin(t * 9 + i * 2) * 0.3 * moving;
         sign.scale.setScalar(1.25 * cursing * Math.sin(Math.PI * flown) ** 0.4);
       });
+      return true;
     },
   };
 }
