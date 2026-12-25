@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
+import { HEART } from './rig';
 
 const AVATARS = avatarSchema.options;
 const ACTIONS = avatarActionSchema.options;
@@ -184,6 +185,55 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s has its face in its pal
     expect(Math.abs(gap)).toBeLessThan(0.07);
     expect(stretch).toBeLessThan(1.21);
   }
+});
+
+// The arms of the T. rex are too short for this.
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with both arms to one side and its hips to the other, and no joint bends too far', (name) => {
+  const { body, update, play } = make(name);
+  const { bones } = body.skeleton;
+  const { clay } = ANIMALS[name]();
+  /** Whether each paw was behind the body in each swing. */
+  const behind: [boolean, boolean][] = [];
+  let way = 0;
+  update(0);
+  play('floss');
+  // From the first swing until the arms come to rest again.
+  for (let frame = 1; frame < 150; frame++) {
+    update(frame / 60);
+    if (frame < 27) continue;
+    body.updateMatrixWorld(true);
+    const hips = bones[1]!.position.x;
+    const paws = [9, 13].map((bone) => bones[bone]!.getWorldPosition(new Vector3()).x - hips);
+    const out = Math.abs(hips) > 0.12 ? -Math.sign(hips) : 0;
+    if (out && out !== way) behind.push([bones[9]!.position.z < -0.2, bones[13]!.position.z < -0.2]);
+    if (out) way = out;
+    // Once the hips are out, both paws are on their other side, or at least at their middle.
+    if (Math.abs(hips) > 0.15) expect(Math.min(...paws.map((x) => x * way))).toBeGreaterThan(-0.02);
+    [6, 10].forEach((first, i) => {
+      // As if for the arm at +x, seen from the turned chest.
+      const [shoulder, elbow, hand] = [0, 2, 3].map((j) => bones[first + j]!.position.clone().multiply(new Vector3(i ? -1 : 1, 1, 1))) as [Vector3, Vector3, Vector3];
+      const upper = elbow.clone().sub(shoulder).normalize();
+      const lower = hand.clone().sub(elbow).normalize();
+      const degrees = (angle: number): number => (angle * 180) / Math.PI;
+      // People get an arm about 60 degrees back.
+      expect(degrees(Math.asin(upper.z))).toBeGreaterThan(-58);
+      // Nor does the upper arm cross the back.
+      if (upper.z < 0) expect(upper.x).toBeGreaterThan(0);
+      expect(degrees(Math.acos(Math.min(1, upper.dot(lower))))).toBeLessThan(65);
+      // An elbow doesn't fold backwards, beyond what looks straight.
+      expect(lower.clone().addScaledVector(upper, -lower.dot(upper)).z).toBeGreaterThan(-0.4);
+      expect(hand.y).toBeLessThan(shoulder.y - 0.2);
+      expect(clay.body.distance(hand.add(new Vector3(...HEART)))).toBeGreaterThan(0.05);
+    });
+  }
+  expect(behind.length).toBeGreaterThan(6);
+  // Never both, and they take turns: one goes behind in every third swing.
+  behind.forEach(([one, other], i) => {
+    expect(one && other).toBe(false);
+    expect(one || other).toBe(behind[i % 3]!.includes(true));
+  });
+  expect(behind.slice(0, 3).filter((each) => each.includes(true)).length).toBe(1);
+  expect(new Set(behind.map(([one]) => one)).size + new Set(behind.map(([, other]) => other)).size).toBe(4);
 });
 
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {

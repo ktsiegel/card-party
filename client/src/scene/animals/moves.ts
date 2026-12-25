@@ -69,6 +69,8 @@ const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep:
 const FRET: Pose = { hands: 'low', worry: 1, sweat: 1, flat: 1, shrug: 0.8, squash: 0.06, lean: -0.06, pep: 0.2, speed: 16 };
 /** Its face in one paw, shaking its head at what it just saw. */
 const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36, lean: 0.06, twist: 0.35, turn: -0.4, tilt: -0.08, shut: 1, flat: 1, shake: [['turn', 0.2, 0.9]] };
+/** How far the hips go to each side in a floss. */
+export const FLOSS_HIPS = 0.17;
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -139,10 +141,12 @@ export const MOVES: Record<AvatarAction, Action> = {
   },
   floss: {
     still: 1,
-    end: 3.1,
+    end: 3.2,
     poses: [
-      [0, { hands: 'out', flat: 1, speed: 20 }],
-      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
+      // A step back from the table, which low hands would hit.
+      [0, { hands: 'out', back: 0.4, flat: 1, speed: 20 }],
+      [0.12, { hands: 'floss', back: 0.4, flat: 1, speed: 20, shake: [['hips', FLOSS_HIPS, 1.9], ['squash', 0.035, 3.8]] }],
+      [2.9, { hands: 'rest', back: 0.4, flat: 1 }],
     ],
   },
   angry: {
