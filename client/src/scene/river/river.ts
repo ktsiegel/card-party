@@ -88,12 +88,12 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
       wider.value = widen(floating, viewport, camera);
     },
     sit: tubes.sit,
-    update({ seconds }) {
+    update({ seconds }, shadows) {
       tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius));
       whole.value = raft.parts[0]!.visible ? 1 : 0;
       water.follow(camera);
-      // In every frame, or whatever moves would fall into the shadow it cast in the last one.
-      daylight.shadow.needsUpdate = true;
+      // Three.js sets it back once they are drawn.
+      if (shadows) daylight.shadow.needsUpdate = true;
     },
   };
 };
