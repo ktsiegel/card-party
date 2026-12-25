@@ -124,6 +124,7 @@ if (stage) {
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
+  bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
@@ -139,7 +140,7 @@ if (stage) {
   const discards = document.querySelector<HTMLElement>('#discards')!;
   function showPieces(): void {
     pieces.show(seen(game), table.layout, hands.leaving);
-    // Those in the air join once they are out of the picture.
+    // Those in the air join once they have left the table.
     const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
     showDiscards(discards, { ...game, state: { ...game.state, discardStacks: discardStacks as never } });
   }

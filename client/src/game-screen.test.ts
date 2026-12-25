@@ -19,7 +19,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, pa
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
-  bomb: { strikes: 0, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
+  bomb: { strikes: 0, secret: false, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
   seat: vi.fn(),
@@ -38,13 +38,16 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
   makeTablePieces: () => ({ group: new Group(), show() {}, dispose() {} }),
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
+vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
+vi.mock('./ding.ts', () => ({ showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
+vi.mock('./card-drag.ts', () => ({ showCardDrag() {} }));
 vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed) }));
 vi.mock('./ending.ts', async (original) => ({
   ...(await original<object>()),
@@ -117,6 +120,7 @@ beforeEach(() => {
   });
   for (const panel of Object.values(panels)) panel.hidden = true;
   vi.stubGlobal('requestAnimationFrame', () => 0);
+  vi.stubGlobal('matchMedia', () => ({ matches: false }));
   const element = { hidden: true, classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => ({}) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
@@ -131,7 +135,7 @@ beforeEach(() => {
     for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
   };
   connection = connect('wss://hanabi.test/socket');
-  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, hush() {}, loop() {} });
+  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, call() {}, hush() {}, loop() {} });
   enter();
 });
 afterEach(() => vi.useRealTimers());
@@ -190,6 +194,16 @@ test('the end waits for the bomb, but not when coming back to a finished game', 
   step(0);
   expect(bomb.strike).toHaveBeenCalledOnce();
   expect(parts.ending.view().game).toBe(connection.view().game);
+});
+
+test('the bomb hides the lives left in "Throw It in a Hole" only', () => {
+  const rules = { ...recorded.rules, variant: { ...recorded.rules.variant, throwItInAHole: true } };
+  say(start(rules, moves[0]));
+  step(0);
+  expect(bomb.secret).toBe(true);
+  say(startAt(0));
+  step(0);
+  expect(bomb.secret).toBe(false);
 });
 
 test('the end never shows before the bomb when several strikes come at once', () => {

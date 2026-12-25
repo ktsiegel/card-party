@@ -163,6 +163,12 @@ impl GameSession {
         &self.saved
     }
 
+    /// Whose turn it is, unless the game is over.
+    pub fn current(&self) -> Option<PlayerIndex> {
+        let playing = self.state.end.is_none();
+        playing.then(|| PlayerIndex::new(self.state.active_player_index))?
+    }
+
     pub fn status(&self) -> Status {
         match self.state.end {
             None => Status::Playing,

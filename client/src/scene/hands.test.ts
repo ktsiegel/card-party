@@ -8,7 +8,7 @@ import { connect, type Game } from '../connection';
 import recorded from '../connection.game.json';
 import { type Cards, makeCards } from './cards';
 import { FLIGHT } from './flights';
-import { cardPlace, makeHands, seatFrom, WAIT } from './hands';
+import { cardPlace, makeHands, type Seen, seatFrom, WAIT } from './hands';
 import type { GameScene } from './scene';
 import { type Frame, TABLE_TOP } from './setting';
 import { onStack } from './table-pieces';
@@ -33,7 +33,7 @@ const started = (move: number, game = 7) => ({
   events: recorded.moves.slice(0, move + 1).flatMap(({ events }) => events as object[]),
 });
 
-function makeScene(landed?: (order: number) => void) {
+function makeScene(landed?: (order: number, seen: Seen) => void) {
   const [camera, cards] = [new PerspectiveCamera(), new Group()];
   const steps: ((frame: Frame) => void)[] = [];
   const setting = { darkWood: new MeshStandardNodeMaterial(), arrange() {} };
@@ -193,6 +193,50 @@ test('marks what you know about your own cards, and the same after coming back',
     }
   });
   expect(touched).toBeGreaterThan(0);
+});
+
+test('shows a teammate’s whole hand as they know it, for as long as it has the card that you hold down', () => {
+  const game = store();
+  const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
+  const [mark, warn] = [vi.spyOn(set, 'mark'), vi.spyOn(set, 'warn')];
+  say(started(20));
+  const update = () => hands.show({ game: game(), cards: set });
+  update();
+  const known = (player: number) => game().state.hands[player]!.map((order) => {
+    const { possibleCardsFromClues, possibleCardsForEmpathy } = game().state.deck[order]!;
+    return [hands.find(order), knownOf({ possibleCardsFromClues, possibleCards: possibleCardsForEmpathy })];
+  });
+  const changes = (change: () => void) => {
+    for (const spy of [mark, warn]) spy.mockClear();
+    change();
+    const yours = game().state.hands[YOU]!.map((order) => hands.find(order));
+    return { marked: mark.mock.calls.filter(([card]) => !yours.includes(card)), fronts: warn.mock.calls.length };
+  };
+
+  const [ana, , cleo] = game().state.hands;
+  // What you know about their cards, which is what they are, must not show.
+  expect(known(0).every(([, about]) => (about as ReturnType<typeof knownOf>)!.suits.left.length === 1)).toBe(false);
+  expect(changes(() => hands.empathize(ana![1]))).toEqual({ marked: known(0), fronts: cleo!.length });
+  expect(changes(() => hands.empathize(ana![2])).marked).toEqual(known(0));
+  expect(changes(() => hands.empathize(cleo![0])).marked).toEqual(known(2));
+  expect(changes(() => hands.empathize(game().state.hands[YOU]![0])).marked).toEqual([]);
+  expect(changes(() => hands.empathize())).toEqual({ marked: [], fronts: ana!.length + cleo!.length });
+
+  // It keeps up with the game, until the card leaves.
+  const later = recorded.moves.slice(21);
+  const gone = (order: number) => later.findIndex(({ events }) => (events as { type: string; order?: number }[]).some((event) => event.type !== 'draw' && event.order === order));
+  const pointed = ana!.toSorted((a, b) => gone(b) - gone(a))[0]!;
+  hands.empathize(pointed);
+  let [stayed, left] = [0, 0];
+  for (const { events } of later) {
+    say({ type: 'gameEvents', events });
+    const { marked } = changes(update);
+    const there = game().state.hands[0]!.includes(pointed);
+    expect(marked).toEqual(there ? known(0) : []);
+    if (there) stayed++;
+    else left++;
+  }
+  expect(Math.min(stayed, left)).toBeGreaterThan(0);
 });
 
 test('warns of teammates’ last 1s to 4s that are still needed, and never of yours', () => {
@@ -446,9 +490,11 @@ test('a drawn card flies from the pile to your right, and to the left of a teamm
   }
 });
 
-test('a played card lands on its stack, and any other out of the picture in the upper left, but a wrong one waits first', () => {
+test('a played card lands on its stack, and any other over the table, but a wrong one waits first', () => {
   const landings: number[] = [];
-  const scene = makeScene((order) => {
+  const places = new Map<number, Seen>();
+  const scene = makeScene((order, seen) => {
+    places.set(order, seen);
     expect(scene.hands.leaving.has(order)).toBe(false);
     landings.push(order);
   });
@@ -493,9 +539,17 @@ test('a played card lands on its stack, and any other out of the picture in the 
       if (game().state.playStacks[suitIndex]!.includes(order)) {
         expect(position.distanceTo(new Vector3().setFromMatrixPosition(onStack(scene.table.layout, game().variant, suitIndex, rank)))).toBeLessThan(1e-6);
       } else {
+        // Clear of the panels at the top, and the page knows where, to take it on from there.
         const { x, y } = position.clone().project(scene.camera);
-        expect(x).toBeLessThan(-1);
-        expect(y).toBeGreaterThan(0.5);
+        const seen = places.get(order)!;
+        expect(seen.x).toBeCloseTo(((x + 1) / 2) * 1280, 3);
+        expect(seen.y).toBeCloseTo(((1 - y) / 2) * 800, 3);
+        expect(seen.x).toBeGreaterThan(200);
+        expect(seen.x).toBeLessThan(1000);
+        expect(seen.y).toBeGreaterThan(150);
+        expect(seen.y).toBeLessThan(500);
+        expect(seen.width).toBeGreaterThan(40);
+        expect(seen.width).toBeLessThan(120);
       }
     });
   }
@@ -600,4 +654,50 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
   const [x, y] = places[0]!;
   expect(x).toBe(0); // In the middle of the table, and not with the discards.
   expect(y).toBeLessThan(TABLE_TOP - 0.5); // Out of sight.
+});
+
+test('a card that is carried stays where it is held, then goes back to its place or on from there', () => {
+  const game = store();
+  say(started(7));
+  show(game());
+  frame(1280, 800);
+  const order = game().state.hands[YOU]![1]!;
+  const card = hands.find(order)!;
+  const [home, held] = [card.position.clone(), new Vector3(0, 3, 0)];
+  const place = () => new Matrix4().compose(held, card.quaternion, card.scale);
+  hands.carry(order, place());
+  vi.advanceTimersByTime(FLIGHT);
+  frame(1280, 800);
+  expect([card.position.equals(held), hands.moving]).toEqual([true, false]);
+  hands.carry(order);
+  expect(hands.moving).toBe(true);
+  // Picked up again on its way.
+  vi.advanceTimersByTime(FLIGHT / 2);
+  frame(1280, 800);
+  hands.carry(order, place());
+  expect(hands.moving).toBe(false);
+  hands.carry(order);
+  vi.advanceTimersByTime(FLIGHT);
+  frame(1280, 800);
+  expect(card.position.equals(home)).toBe(true);
+  hands.carry(99_999, place()); // Not in a hand.
+});
+
+test('your card that is discarded while it is carried lands at once, where it was held', () => {
+  const landed = vi.fn();
+  ({ camera, cards, table, hands, show, frame } = makeScene(landed));
+  const game = store();
+  const move = recorded.moves.findIndex(({ events }) => events.some((event) => event.type === 'discard' && event.playerIndex === YOU));
+  say(started(move - 1));
+  show(game());
+  frame(1280, 800);
+  const { order } = recorded.moves[move]!.events.find(({ type }) => type === 'discard') as unknown as { order: number };
+  const { quaternion, scale } = hands.find(order)!;
+  const held = new Vector3(-2, 3, 0);
+  hands.carry(order, new Matrix4().compose(held, quaternion, scale));
+  say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+  show(game());
+  expect(hands.leaving.size).toBe(0);
+  const at = held.project(camera);
+  expect(landed).toHaveBeenCalledExactlyOnceWith(order, expect.objectContaining({ x: expect.closeTo(((at.x + 1) / 2) * 1280), y: expect.closeTo(((1 - at.y) / 2) * 800) }));
 });

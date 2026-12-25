@@ -22,6 +22,8 @@ export interface Flights {
   send(card: Mesh, to: Matrix4, motion: Motion, landed?: () => void): void;
   /** Moves every card on, or puts them all in place. Returns whether there were any. */
   update(finish?: boolean): boolean;
+  /** Forgets the move of a card, and leaves it where it is. */
+  stop(card: Mesh): void;
   /** Forgets all moves, and leaves the cards where they are. */
   clear(): void;
 }
@@ -66,6 +68,7 @@ export function makeFlights(): Flights {
       }
       return any;
     },
+    stop: (card) => void flights.delete(card),
     clear: () => flights.clear(),
   };
 }

@@ -1,13 +1,14 @@
-import { Box3, Light, MathUtils, Mesh, type Object3D, Vector3, Vector4 } from 'three/webgpu';
+import { Box3, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
 import type { Avatar, AvatarAction } from '../../messages';
 import { BODIES } from '../animal-light';
 import { CARD, RAISED } from '../cards';
-import { makeLabel } from '../label';
+import { GOLD, makeLabel } from '../label';
 import type { Layout } from '../layout';
+import { drawPointer } from '../pointer';
 import type { GameScene } from '../scene';
-import { TABLE_TOP } from '../setting';
-import type { Solid } from '../shared';
+import { type Frame, TABLE_TOP } from '../setting';
+import { type Solid, UNREFLECTED } from '../shared';
 import type { TableView } from '../table-view';
 import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
@@ -26,6 +27,15 @@ const ABOVE = 1.15;
 const PANELS = { corners: 130, middle: 109, wide: 412 };
 /** `ABOVE` on a phone, for the others. Their names are smaller there, and would seem to touch the ears. */
 const ABOVE_ON_PHONE = 1.8;
+/**
+ * The arrow at the name of whoever's turn it is. `size` is its height, or `large` where there is room, `gap` is between it
+ * and the name, and `bob` is how far it moves up and down, all as shares of the height of the letters.
+ */
+const ARROW = { size: 1.9, large: 2.7, gap: 0.3, bob: 0.12 };
+/** Where the panels in the corners of a large window end, in CSS pixels. From style.css. */
+const cornersEnd = (height: number): number => 16 + Math.max(0.28 * height, 160);
+/** On an upright phone, the panel that says whose turn it is ends right above the names, this far from the middle in CSS pixels. */
+const NOTE = 100;
 
 interface Kept extends Animal {
   parts: Parts;
@@ -49,8 +59,15 @@ export interface Seats {
   show(players: readonly Player[]): void;
   /** Makes an animal before it is seated, and draws it in `stage` until then. */
   prepare(avatar: Avatar, stage: Object3D): void;
-  /** Lights the name of the player whose turn it is, clockwise from you. It is you at first. */
+  /** Lights the name of the player whose turn it is, with an arrow that points down at them, clockwise from you. It is you at first. */
   setTurn(seat: number | undefined): void;
+  /** Makes the name of one player blue, clockwise from you, or nobody's. */
+  setPicked(seat: number | undefined): void;
+  /**
+   * Whose animal or name is at a point of the page, in CSS pixels, clockwise from you. If none is, the nearest name no
+   * further than `reach`.
+   */
+  at(x: number, y: number, reach?: number): number | undefined;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
   /** Makes a player's animal act, clockwise from you. */
@@ -83,10 +100,15 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   let seated: Kept[] = [];
   let players: readonly Player[] = [];
   let current: number | undefined;
+  let picked: number | undefined;
   /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
   const labels = BODIES.map(() => makeLabel(9, true));
   group.add(...labels.map(({ sprite }) => sprite));
-  const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current));
+  const arrow = new Sprite(new SpriteNodeMaterial({ map: drawPointer(GOLD), transparent: true, depthTest: false, depthWrite: false, sizeAttenuation: false }));
+  arrow.renderOrder = 1;
+  arrow.layers.set(UNREFLECTED);
+  group.add(arrow);
+  const write = (): void => players.forEach(({ name }, i) => labels[i]!.write(name, i === current, i === picked));
 
   let layout: Layout | undefined;
   /** How many cards your hand has room for. */
@@ -166,8 +188,63 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     });
   }
 
+  const raycaster = new Raycaster();
+  raycaster.layers.enable(UNREFLECTED);
+  let picture = { width: 1, height: 1 };
+
+  /** How far a point of the page is from a name, in CSS pixels. */
+  function fromName(seat: number, x: number, y: number): number {
+    const { sprite: { position, scale }, wide } = labels[seat]!;
+    const { width, height } = picture;
+    const middle = position.clone().project(camera);
+    /** The height of its capitals. Its picture is 1.6 / 0.72 times as high. */
+    const letters = (scale.y * 0.45 * height) / (2 * Math.tan((camera.fov * Math.PI) / 360));
+    const across = Math.abs(((middle.x + 1) / 2) * width - x) - (wide * letters) / 2;
+    const down = Math.abs(((1 - middle.y) / 2) * height - y) - letters * 0.8;
+    return Math.hypot(Math.max(0, across), Math.max(0, down));
+  }
+
+  /** Above the name, or beside it where a panel is in the way. */
+  function placeArrow(letters: number, { seconds, viewport: { width, height } }: Frame): void {
+    const label = current === undefined ? undefined : labels[current];
+    arrow.visible = !!label?.sprite.visible;
+    if (!arrow.visible) return;
+    const { sprite: { position }, wide } = label!;
+    const depth = position.clone().sub(camera.position).dot(camera.getWorldDirection(new Vector3()));
+    const right = new Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    const up = new Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    /** From the middle of the picture to its side, in heights of the letters, as is all that follows. */
+    const edge = (Math.tan((camera.fov * Math.PI) / 360) * width) / height / letters;
+    const x = position.clone().sub(camera.position).dot(right) / depth / letters;
+    const fromMiddle = (Math.abs(x) * width) / 2 / edge;
+    const upright = camera.aspect < 1.1;
+    let clear = current === 0 || (low ? fromMiddle < (width > 600 ? PANELS.wide / 2 : NOTE) : !upright || fromMiddle > NOTE);
+    let size = ARROW.size;
+    if (!low && !upright) {
+      const y = position.clone().sub(camera.position).dot(up) / depth / letters;
+      const room = ((height / 2 - cornersEnd(height)) * edge * 2) / width - y - 0.5 - ARROW.gap - ARROW.bob;
+      if (fromMiddle < PANELS.wide / 2 || room > ARROW.large) size = ARROW.large;
+      else if (room > 1.2) size = room;
+      else clear = !current;
+    }
+    let [across, above] = [0, 0.5 + ARROW.gap + size / 2];
+    if (!clear) {
+      // On the side where its animal is. If that is right below, towards the middle, but on an upright phone away from the name next to it.
+      const toAnimal = layout!.players[current!]!.x - position.x;
+      const side = Math.abs(toAnimal) > 0.1 ? Math.sign(toAnimal) : Math.sign(x) * (upright ? 1 : -1) || 1;
+      const out = wide / 2 + ARROW.gap + size / 2;
+      across = side * out;
+      if (Math.abs(x + across) + size / 2 > edge) across = -across;
+      above = 0;
+    }
+    above += Math.sin(seconds * 5) * ARROW.bob;
+    arrow.position.copy(position).addScaledVector(right, across * letters * depth).addScaledVector(up, above * letters * depth);
+    arrow.scale.setScalar(size * letters);
+  }
+
   let lit = false;
   onFrame((frame) => {
+    picture = frame.viewport;
     if (!lit) {
       const found: Light[] = [];
       group.parent!.traverse((object) => void (object instanceof Light && !object.userData.standIn && found.push(object)));
@@ -187,7 +264,10 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     // And in a low picture, where the panels are close above them.
     const letters = Math.max(Math.min(table.layout.letters, low ? 12.5 : Infinity) * Math.min(1, width / 375), 10.1) * pixel;
     for (const { resize } of labels) resize(letters);
-    if (group.visible) placeNames(letters, width, height);
+    if (group.visible) {
+      placeNames(letters, width, height);
+      placeArrow(letters, frame);
+    }
     for (const { update } of seated) update(frame);
   });
 
@@ -210,6 +290,21 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setTurn(seat) {
       current = seat;
       write();
+    },
+    setPicked(seat) {
+      picked = seat;
+      write();
+    },
+    at(x, y, reach = 0) {
+      if (!group.visible) return undefined;
+      const names = seated.map((_, seat) => ({ seat, away: fromName(seat, x, y) })).sort((a, b) => a.away - b.away);
+      if (names[0]?.away === 0) return names[0].seat;
+      raycaster.setFromCamera(new Vector2((x / picture.width) * 2 - 1, 1 - (y / picture.height) * 2), camera);
+      // With what they sit in.
+      const hits = seated.map(({ body }, seat) => ({ seat, distance: raycaster.intersectObject(body)[0]?.distance ?? Infinity }));
+      const hit = hits.sort((a, b) => a.distance - b.distance)[0];
+      if (hit && hit.distance < Infinity) return hit.seat;
+      return names.find(({ away }) => away <= reach)?.seat;
     },
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));

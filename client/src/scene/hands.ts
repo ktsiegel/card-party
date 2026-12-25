@@ -27,6 +27,15 @@ const DRAWN: Motion = {
   turn: [0, 0.4],
 };
 const PLAYED: Motion = { lift: 1.6, turn: [0.2, 0.8] };
+/** Up over the table, where it shows its front. */
+const DISCARDED: Motion = { lift: 0.5, turn: [0.1, 0.7] };
+
+/** Where a card is in the picture, in CSS pixels. `x` and `y` are its middle. */
+export interface Seen {
+  x: number;
+  y: number;
+  width: number;
+}
 
 export interface Hands {
   /**
@@ -49,6 +58,16 @@ export interface Hands {
    * once the bomb is no longer `burning`, but not after the last strike: then they blow up with the table.
    */
   discardWrong(): void;
+  /**
+   * Holds a card of a hand somewhere else, as while you drag it. It is yours to move until it leaves the hand, and flies
+   * on from there, or is in the discards at once. Without `place`, it goes back to its place.
+   */
+  carry(order: number, place?: Matrix4): void;
+  /**
+   * Shows a teammate's hand as they know it, in place of its fronts: the hand that has this card, for as long as it
+   * does. None shows every front again.
+   */
+  empathize(order?: number): void;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -99,17 +118,22 @@ function lightOf(variant: Variant, suitIndex: number): Color {
 /**
  * Everyone's cards, standing in rails on the table, and the ways to and from there.
  *
- * `landed` runs when a card that was played or discarded has come to rest, on its stack or out of the picture, and is
- * no longer in `leaving`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
+ * `landed` runs when a card that was played or discarded has come to rest, on its stack or over the table, and is no
+ * longer in `leaving`. Discards are gone from the picture then, and the page takes them on from where they were `seen`. It is the moment to show the table's pieces again. It doesn't run for cards that were still
  * in the air when another game started, and for a wrong card only after `discardWrong`.
  */
-export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameScene, 'cards' | 'camera' | 'setting' | 'onFrame'>, table: TableView, landed?: (order: number) => void): Hands {
+export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameScene, 'cards' | 'camera' | 'setting' | 'onFrame'>, table: TableView, landed?: (order: number, seen: Seen) => void): Hands {
   let game: Game | undefined;
   /** The cards in hands, by their order in the deck. */
   const held = new Map<number, Mesh>();
   const leaving = new Map<number, Mesh>();
   /** Those in `leaving` that wait over a stack, or are on their way there. */
   const wrong = new Set<number>();
+  /** Held somewhere else, see `carry`. */
+  let carried: number | undefined;
+  let cards: Cards | undefined;
+  /** See `empathize`. */
+  let empathized: number | undefined;
   const flights = makeFlights();
   let rails: Mesh[] = [];
   /** One on each rail. */
@@ -130,6 +154,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     held.clear();
     leaving.clear();
     wrong.clear();
+    carried = empathized = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
   }
@@ -204,24 +229,55 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   }
 
   /** Where a card goes that was played or discarded. */
-  function wayOut({ state, variant }: Game, order: number): Matrix4 {
+  function wayOut({ state, variant }: Game, order: number, card: Mesh): Matrix4 {
     const { playStacks, hole }: { playStacks: readonly (readonly number[])[]; hole: readonly number[] } = state;
     const suit = playStacks.findIndex((stack) => stack.includes(order));
     if (suit >= 0) return onStack(table.layout, variant, suit, playStacks[suit]!.indexOf(order) + 1);
     // Nobody is told whether these plays worked, so all go the same way.
     if (hole.includes(order)) return inHole(table.layout);
-    // Out of the picture in the upper left, where the page has the discards. It turns its front to you.
-    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6);
-    const size = table.layout.card * 0.6;
-    return new Matrix4().compose(towards.add(camera.position), camera.quaternion, new Vector3(size, size, size));
+    // Up, and a little towards the upper left, where the page has the discards. On phones, that is still below the panels.
+    const towards = new Vector3(-1.2, 0.8, 0.5).unproject(camera).sub(camera.position).setLength(6).add(camera.position);
+    const place = card.position.clone().lerp(towards, 0.24);
+    place.y += 1.5;
+    return new Matrix4().compose(place, camera.quaternion, new Vector3().setScalar(table.layout.card * 0.9));
+  }
+
+  function seenAt({ position, scale }: Mesh): Seen {
+    camera.updateMatrixWorld();
+    const right = new Vector3(CARD.width * scale.x, 0, 0).applyQuaternion(camera.quaternion).add(position).project(camera);
+    const middle = position.clone().project(camera);
+    return { x: ((middle.x + 1) / 2) * picture.width, y: ((1 - middle.y) / 2) * picture.height, width: ((right.x - middle.x) / 2) * picture.width };
   }
 
   /** Sends a card that has left a hand to where it goes. */
   function letGo(order: number, card: Mesh, now: Game): void {
-    flights.send(card, wayOut(now, order), PLAYED, () => {
+    const discarded = now.state.discardStacks.some((stack) => stack.some((each) => each === order));
+    const land = () => {
       leaving.delete(order);
+      const seen = seenAt(card);
       retire(card);
-      landed?.(order);
+      landed?.(order, seen);
+    };
+    // Someone dropped it on the discards, so it is there already.
+    if (discarded && order === carried) land();
+    else flights.send(card, wayOut(now, order, card), discarded ? DISCARDED : PLAYED, land);
+  }
+
+  /** What is on the cards in hands. */
+  function showFaces(): void {
+    if (!game || !cards) return;
+    const { state, seat: you, watching, shown } = game;
+    state.hands.forEach((hand, player) => {
+      const yours = player === you && !watching;
+      const asHolder = !yours && hand.some((order) => order === empathized);
+      for (const order of hand) {
+        const [card, about] = [held.get(order)!, state.deck[order]];
+        const face = yours ? undefined : shown[order];
+        // What their holder can tell, as far as you know: they also see your cards, which can rule out more.
+        const known = about && (yours ? knownOf(about) : asHolder ? knownOf({ ...about, possibleCards: about.possibleCardsForEmpathy }) : undefined);
+        if (known) cards!.mark(card, known);
+        else if (face) cards!.warn(card, face, isDangerous(game!, face));
+      }
     });
   }
 
@@ -262,6 +318,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         // Nothing may show there either that a card was wrong.
         if (state.strikes.some((strike) => strike.order === order) && !state.hole.some((each) => each === order)) wrong.add(order);
         else letGo(order, card, next);
+        if (order === carried) carried = undefined;
       }
       const drawn = new Set<number>();
       // In the order of the deck, so that the scene is the same whether you watched or came back.
@@ -276,13 +333,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         drawn.add(order);
         group.add(card);
       }
-      for (const [order, card] of held) {
-        const about = state.deck[order];
-        const known = about && yours.has(order) ? knownOf(about) : undefined;
-        if (known) now.cards.mark(card, known);
-        const face = yours.has(order) ? undefined : shown[order];
-        if (face) now.cards.warn(card, face, isDangerous(next, face));
-      }
+      cards = now.cards;
+      showFaces();
       settle(next, drawn);
       if (another) move(true);
     },
@@ -293,6 +345,19 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     discardWrong() {
       for (const order of wrong) letGo(order, leaving.get(order)!, game!);
       wrong.clear();
+    },
+    carry(order, place) {
+      const card = held.get(order);
+      if (!card || !game) return;
+      flights.stop(card);
+      carried = place && order;
+      if (place) place.decompose(card.position, card.quaternion, card.scale);
+      else settle(game);
+    },
+    empathize(order) {
+      if (order === empathized) return;
+      empathized = order;
+      showFaces();
     },
     skip: () => move(true),
     find: (order) => held.get(order),

@@ -3,12 +3,16 @@
 import { CardStatus } from '@hanabi-live/game';
 import { showAvatarActions } from './avatar-actions.ts';
 import { showCardActions } from './card-actions.ts';
+import { showCardDrag } from './card-drag.ts';
+import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
+import { showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
-import { isAway, showPanels } from './panels.ts';
+import { makeNotes } from './notes.ts';
+import { isAway, landingTime, showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
@@ -17,9 +21,11 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
+import { makeDropMark } from './scene/drop-mark.ts';
 import { LIFETIME, makeFireworks, RISE } from './scene/fireworks.ts';
-import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
+import { makeHands, type Seen, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
+import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
@@ -106,6 +112,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const clueArrows = makeClueArrows(scene, hands, pointer);
+  const notes = makeNotes(connection);
+  const noteTags = makeNoteTags(hands, notes);
+  const dropMark = makeDropMark();
+  scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
   const rehearse = makeRehearsal(scene, table, seats);
@@ -133,6 +143,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let wait = 0;
   /** Seconds that the firework of a completed stack, or those for a win, still burn. */
   let burning = 0;
+  /** Where discards were last in the picture, by their order. */
+  const seen = new Map<number, Seen>();
   /** Cards that will be missed once they land in the discards. */
   let lost: number[] = [];
   /** The game ended while this browser watched, short of the highest score but without a blast. Its music is still to come. */
@@ -190,14 +202,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (game) set.pieces.show(game, table.layout, hands.leaving);
   }
 
-  function land(order: number): void {
+  function land(order: number, from: Seen): void {
     showPieces();
     if (!game) return;
-    sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
-    if (lost.includes(order)) {
-      sounds.play('danger-discard');
-      wait = Math.max(wait, TRUMPET);
+    if (game.state.discardStacks.some((stack) => stack.some((each) => each === order))) {
+      // From here, the panels show it on its way.
+      seen.set(order, from);
+      const time = landingTime();
+      sounds.play('card-discard', time);
+      if (lost.includes(order)) sounds.play('danger-discard', time);
+      wait = Math.max(wait, time + (lost.includes(order) ? TRUMPET : 0.5));
+      return;
     }
+    sounds.play('card-play');
     const suit = suitCompletedBy(game, order);
     if (suit < 0) return;
     wait = FIREWORK;
@@ -305,6 +322,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (another) {
         wait = burning = 0;
         lost = [];
+        seen.clear();
         sad = blast = false;
         feeling = undefined;
         sounds.hush();
@@ -314,10 +332,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         pinch.showWhole();
         if (game) pinch.showHint();
       }
+      bomb.secret = !!game?.variant.throwItInAHole;
       // The blast shakes the camera more from close by.
       if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });
       clueArrows.show(game);
+      noteTags.show(game);
       showPieces();
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
@@ -382,10 +402,20 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
-  showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
-  showPanels(landed, discards, turns, find('clues-left'));
-  showClues(landed, clues, turns, discards, canvas, pointer);
+  const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  showCardDrag(now, scene, hands, table, canvas, cardMoves, discards, dropMark);
+  showPanels(landed, discards, turns, find('clues-left'), seen);
+  const cardNotes = showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note'));
+  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, {
+    at(x, y, reach) {
+      const place = seats.at(x, y, reach);
+      return game && place !== undefined ? (game.seat + place) % game.players.length : undefined;
+    },
+    highlight: (who) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
+  }, cardNotes);
+  notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point);
+  showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
