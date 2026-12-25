@@ -236,6 +236,39 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with both arms 
   expect(new Set(behind.map(([one]) => one)).size + new Set(behind.map(([, other]) => other)).size).toBe(4);
 });
 
+test.each(['tRex', 'cow'] as const)('%s can sob for twice as long', (name) => {
+  /** Seconds until its paws are at rest again. */
+  const lasts = (long: boolean): number => {
+    const { body, update, play } = make(name);
+    const paw = body.skeleton.bones[9]!.position;
+    update(0);
+    const rest = paw.clone();
+    play('sob', long);
+    let last = 0;
+    for (let frame = 1; frame < 600; frame++) {
+      update(frame / 60);
+      if (paw.distanceTo(rest) > 0.1) last = frame / 60;
+    }
+    return last;
+  };
+  const times = lasts(true) / lasts(false);
+  expect(times).toBeGreaterThan(1.9);
+  expect(times).toBeLessThan(2.1);
+});
+
+test('a cry ends early when the animal is told to rest', () => {
+  const { body, update, play, rest } = make('cow');
+  const paw = body.skeleton.bones[9]!.position;
+  update(0);
+  const before = paw.clone();
+  play('sob', true);
+  for (let frame = 1; frame <= 60; frame++) update(frame / 60);
+  expect(paw.distanceTo(before)).toBeGreaterThan(0.3);
+  rest();
+  for (let frame = 61; frame <= 120; frame++) update(frame / 60);
+  expect(paw.distanceTo(before)).toBeLessThan(0.05);
+});
+
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {
   const { update, play, points } = make(name, true);
   let seconds = 0;
