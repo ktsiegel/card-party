@@ -25,7 +25,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
-import type { Sounds } from './sound.ts';
+import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
@@ -286,6 +286,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       const { left, top, right } = panel.getBoundingClientRect();
       return { left, top, right, bottom: top + height };
     });
+    // In large windows the turns are beside the clues.
+    sides[1]!.right = Math.max(sides[1]!.right, turns.getBoundingClientRect().right);
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
@@ -379,10 +381,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with the sound once for all of them. */
+  /** Makes the animals in some places act, with a sound that they share only once. */
   function act(action: AvatarAction, ...places: number[]): void {
     for (const place of places) seats.play(place, action);
-    sounds.play(action);
+    const animals = game ? animalsOf(game, connection.view().room) : [];
+    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) if (sound) sounds.play(sound);
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));

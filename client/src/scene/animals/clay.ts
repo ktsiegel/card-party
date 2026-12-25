@@ -87,7 +87,7 @@ export function repaint(geometry: BufferGeometry, second: (point: Vector3, norma
 export const lined = (geometry: BufferGeometry, color: string): BufferGeometry => repaint(geometry, (_, { z }) => [color, (z - 0.76) / 0.16]);
 
 /** What a face can do. Each is a morph target of the parts it changes. */
-export const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh'] as const;
+export const EXPRESSIONS = ['shut', 'joy', 'flat', 'wail', 'laugh', 'cross'] as const;
 
 /** Gives part of a face other shapes, with as many vertices, for some expressions. */
 export function express(part: BufferGeometry, shapes: Partial<Record<(typeof EXPRESSIONS)[number], BufferGeometry>>): BufferGeometry {
@@ -324,7 +324,7 @@ export class Clay {
 
   /**
    * Two shiny eyes, with highlights on the same side of both, as from one lantern. Shut or in joy they
-   * become curved lines, without the highlights.
+   * become curved lines, without the highlights. Cross, they have slanted lids, and brows that are out of sight before.
    */
   eyes(x: number, y: number, size: number): BufferGeometry[] {
     return [-x, x].flatMap((side) => {
@@ -338,7 +338,7 @@ export class Clay {
         paint(new SphereGeometry(1, detail, Math.round(detail * 0.6)).scale(...half).translate(...at), coat);
       /** The highlights lie on the ink. */
       const spots: Point[] = [[-0.27, 0.38, 0.55], [0.24, -0.4, 0.55]];
-      return [
+      const lids = [
         // Brown light gathers at the bottom, opposite the highlight.
         repaint(eye(18, INK, [0, 0, 0.2], [0.88, 1.06, 0.38]), ({ x, y }) => ['#b5662e', 0.8 * smoothstep(-y - Math.abs(x) * 0.4, 0.1, 1)]),
         eye(16, SPARKLE, spots[0]!, [0.29, 0.31, 0.06]),
@@ -353,8 +353,15 @@ export class Clay {
             point.set(x, Math.max(y, i ? y : -0.15) * 0.11 + height + x * x * bend - x * Math.sign(side) * 0.18, z);
           }).applyMatrix4(place);
         const [shut, joy] = [closed(-0.35, 0.4), closed(0.3, -0.6)];
-        return express(part.applyMatrix4(place), { shut, joy });
+        // The lid comes down towards the nose.
+        const cross = reshape(part.clone(), (point) => void point.setY(Math.min(point.y, 0.3 + 0.55 * point.x * Math.sign(side) - (i ? 0.12 : 0)))).applyMatrix4(place);
+        return express(part.applyMatrix4(place), { shut, joy, cross });
       });
+      const out = Math.sign(side);
+      // Made small, as thin limbs have fewer corners.
+      const brow = limb(LINE, [[-0.095 * out, 0.012, 0.062], [0, 0.062, 0.072], [0.105 * out, 0.11, 0.045]], [0.017, 0.024, 0.015]).scale(10, 10, 10).applyMatrix4(place);
+      const hidden = reshape(brow.clone(), (each) => void each.sub(point).multiplyScalar(0.01).add(point));
+      return [...lids, express(hidden, { cross: brow })];
     });
   }
 }
