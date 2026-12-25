@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
+  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
 } from 'three/webgpu';
 import { attribute, cameraPosition, Fn, If, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -228,6 +228,16 @@ export interface Crowd {
   arrange(table: Arrangement['table']): void;
 }
 
+/** Puts attributes side by side in one buffer, as WebGPU draws nothing from more than 8. */
+function share(geometry: BufferGeometry, sizes: Record<string, number>, make: (stride: number) => InterleavedBuffer): void {
+  const buffer = make(Object.values(sizes).reduce((sum, size) => sum + size, 0));
+  let offset = 0;
+  for (const [name, size] of Object.entries(sizes)) {
+    geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, size, offset));
+    offset += size;
+  }
+}
+
 /** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
 const PERSONAL = 3.1;
 
@@ -241,12 +251,16 @@ export function makeCrowd(): Crowd {
     const shape = makeLook(look, record, i * ROWS, i ? 0.55 : 0.8);
     const geometry = new InstancedBufferGeometry();
     geometry.index = shape.index;
-    for (const [name, values] of Object.entries(shape.attributes)) geometry.setAttribute(name, values);
     const color = shape.getAttribute('color');
     const codes = Array.from({ length: color.count }, (_, j) => (color.getY(j) === 0 && color.getZ(j) === 0 && color.getX(j) > 0 ? (color.getX(j) < 0.0005 ? 1 : 2) : 0));
-    geometry.setAttribute('aNeon', new Float32BufferAttribute(codes, 1));
-    const fields = { aPlace: 4, aDance: 4, aFirst: 3, aSecond: 3 };
-    for (const [name, size] of Object.entries(fields)) geometry.setAttribute(name, new InstancedBufferAttribute(new Float32Array(MOST * size), size));
+    shape.setAttribute('aNeon', new Float32BufferAttribute(codes, 1));
+    const own = Object.entries(shape.attributes);
+    share(geometry, Object.fromEntries(own.map(([name, { itemSize }]) => [name, itemSize])), (stride) => new InterleavedBuffer(new Float32Array(color.count * stride), stride));
+    for (const [name, values] of own) {
+      const shared = geometry.getAttribute(name);
+      for (let j = 0; j < color.count; j++) for (let k = 0; k < values.itemSize; k++) shared.setComponent(j, k, values.getComponent(j, k));
+    }
+    share(geometry, { aPlace: 4, aDance: 4, aFirst: 3, aSecond: 3 }, (stride) => new InstancedInterleavedBuffer(new Float32Array(MOST * stride), stride));
     geometry.instanceCount = 0;
     const mesh = new Mesh(geometry, fur);
     mesh.frustumCulled = false;
@@ -262,9 +276,9 @@ export function makeCrowd(): Crowd {
     if (i >= MOST) return;
     geometry.instanceCount = i + 1;
     const set = (name: string, values: number[]) => {
-      const attribute = geometry.getAttribute(name) as InstancedBufferAttribute;
-      attribute.array.set(values, i * attribute.itemSize);
-      attribute.needsUpdate = true;
+      const attribute = geometry.getAttribute(name) as InterleavedBufferAttribute;
+      values.forEach((value, k) => attribute.setComponent(i, k, value));
+      attribute.data.needsUpdate = true;
     };
     set('aPlace', [x, z, turn, size]);
     const rowOf = (each: Dance): number => row + NAMES.indexOf(each) * (MOMENTS + 1);
