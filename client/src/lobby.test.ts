@@ -337,6 +337,17 @@ test('only someone who comes back is asked whether it is them', () => {
   expect(startOver).toHaveBeenCalled();
 });
 
+test('Exit gives up the seat, and leads back to the start screen', () => {
+  token = '0'.repeat(32);
+  open(room(0, [ana, ben]));
+  startOver.mockClear();
+  part('#exit').click();
+  expect([lobby.hidden, sent]).toEqual([true, [{ type: 'leaveRoom' }]]);
+  expect(startOver).not.toHaveBeenCalled(); // That would also clear their name.
+  say({ type: 'hello', version: 1 });
+  expect([lobby.hidden, sent.length]).toEqual([true, 1]); // It doesn't take the seat back.
+});
+
 test('the invite link can be copied by hand if the browser refuses', async () => {
   open(room(0, [ana]));
   part('#link').hidden = true; // As in index.html.
