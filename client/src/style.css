@@ -641,6 +641,7 @@ body {
 #lobby #animals #customize {
   /* No higher than the heading, but with more room to press. */
   position: relative;
+  align-items: center;
   height: 1.9rem;
   padding: 0 0.8rem;
   border-color: rgb(255 207 135 / 0.7);
