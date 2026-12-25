@@ -15,7 +15,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, rest, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -26,10 +26,11 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, pa
   setTurn: vi.fn(),
   setAway: vi.fn(),
   play: vi.fn(),
+  rest: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, rest, solids: () => [] }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -383,9 +384,9 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   say(goOn(last));
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
-  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob']);
+  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob', 'sob']);
   const { players } = connection.view().game!;
-  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob']));
+  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob', true]));
 
   play.mockClear();
   bomb.exploded = false;
@@ -407,7 +408,10 @@ test('nobody sobs over the bomb in a new game, or once you leave', () => {
     bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
     while (!bomb.exploded) step(ARRIVED);
     expect(heard()).toContain('explosion');
+    rest.mockClear();
     next();
+    // Nor do they go on with what they were doing.
+    expect(rest).toHaveBeenCalledOnce();
     for (let i = 0; i < 9; i++) step(ARRIVED);
     expect(play).not.toHaveBeenCalled();
   }
@@ -452,7 +456,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(setAway).toHaveBeenLastCalledWith([1]);
   expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
-  expect(play).toHaveBeenLastCalledWith(1, 'wave');
+  expect(play).toHaveBeenLastCalledWith(1, 'wave', false);
   expect(hear).toHaveBeenLastCalledWith('wave');
   // Each is angry in its own voice.
   parts.act(1, 'angry');
@@ -586,7 +590,7 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   expect(play).not.toHaveBeenCalled(); // Only once the first firework bursts.
   for (let i = 0; i < 5; i++) step(1);
   expect(launch.mock.calls.length).toBeGreaterThan(4);
-  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay']));
+  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay', false]));
   expect(parts.ending.view().game).toBeDefined();
   launch.mockClear();
   say({ ...startAt(0), game: 8 } as ServerMessage);
