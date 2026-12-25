@@ -88,7 +88,10 @@ beforeEach(() => {
   });
   vi.stubGlobal('fetch', async (url: string) => ({ ok: !missing.has(nameOf(url)), arrayBuffer: async () => nameOf(url) }));
 });
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 function setUp(after?: Promise<unknown>) {
   const button = new FakeButton();
@@ -170,6 +173,36 @@ test('at the rave a completed stack brings other music, which starts on a beat a
   expect((started[2]!.stopped! - 0.1 - 10) / beat).toBeCloseTo(48);
   sounds.loop('rave', false);
   expect([started[2]!.stopped, sounds.position('rave')]).toEqual([0, undefined]);
+});
+
+test('when the clock of the sound stands still though it says that it runs, nothing keeps to it, and the next tap starts it again', async () => {
+  let now = 1000;
+  vi.spyOn(performance, 'now').mockImplementation(() => now);
+  const { sounds } = setUp();
+  sounds.loop('rave', true);
+  await tap();
+  const [audio] = contexts;
+  const states: string[] = [];
+  const show = audio!.onstatechange;
+  audio!.onstatechange = () => {
+    states.push(audio!.state);
+    show();
+  };
+  audio!.currentTime = 11;
+  expect(sounds.position('rave')).toBeCloseTo(1);
+  now += 100;
+  expect(sounds.position('rave')).toBeCloseTo(1);
+  await tap();
+  expect(states).not.toContain('suspended');
+  now += 1000;
+  expect(sounds.position('rave')).toBeUndefined();
+  await tap();
+  expect(states.slice(-2)).toEqual(['suspended', 'running']);
+  // Given time to start again.
+  expect(sounds.position('rave')).toBeCloseTo(1);
+  audio!.currentTime = 11.5;
+  now += 500;
+  expect(sounds.position('rave')).toBeCloseTo(1.5);
 });
 
 test('the same sound many times at once plays once', async () => {
