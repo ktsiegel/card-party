@@ -1688,6 +1688,29 @@ body:has(#watching.you:not([hidden])) #leave {
   stroke-width: 9;
   paint-order: stroke;
 }
+/* Large windows have room for the turns beside the clues, which are nearer the middle. */
+@media (min-width: 1400px) and (min-height: 501px) {
+  #panels {
+    /* Giving a clue wraps before the two lists get too narrow. */
+    grid-template-columns: minmax(26rem, 1fr) minmax(0, auto) minmax(26rem, 1fr);
+  }
+  #history {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 18.5rem));
+    justify-content: end;
+    align-items: start;
+    gap: 0.5rem;
+    /* Nothing is below the clues. */
+    --heading: 0rem;
+  }
+  #history > #clues:not([open]) {
+    justify-self: end;
+  }
+  /* Stays in its place while the clues are hidden. */
+  #turns {
+    grid-column: 2;
+  }
+}
 @media (max-width: 600px) {
   #panels {
     left: calc(0.75rem + var(--safe-left));
