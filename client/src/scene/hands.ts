@@ -19,6 +19,8 @@ import { hewnBeam } from './wood';
 
 /** From the middle of one card to the next. */
 export const SPACING = 0.9;
+/** The size of the rails that hold them. */
+export const RAIL = { width: 0.2, height: 0.12 };
 /** How long a drawn card stays on the pile, in milliseconds, so that the card before it is out of its way. */
 export const WAIT = 250;
 /** When the first card of a new game leaves the pile, and the last one, in milliseconds. They land with the taps in deal.mp3, after its shuffle. */
@@ -172,7 +174,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   function setUp({ metadata, players }: Game): void {
     const end = new Vector3((getCardsPerHand(metadata.options) * SPACING) / 2 + 0.03, 0.06, 0);
     rails = players.map((_, seat) => {
-      const rail = new Mesh(hewnBeam(new Vector3(-end.x, end.y, 0), end, [0.2, 0.12], 1, 20 + seat), setting.darkWood);
+      const rail = new Mesh(hewnBeam(new Vector3(-end.x, end.y, 0), end, [RAIL.width, RAIL.height], 1, 20 + seat), setting.darkWood);
       rail.castShadow = rail.receiveShadow = true;
       rail.layers.set(UNREFLECTED);
       rail.layers.enable(ON_TABLE);
