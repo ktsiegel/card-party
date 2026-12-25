@@ -6,6 +6,7 @@ import { showCardActions } from './card-actions.ts';
 import { showCardDrag } from './card-drag.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
+import { showDing } from './ding.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
@@ -400,6 +401,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showPanels(landed, discards, turns, find('clues-left'), seen);
   showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize);
   const clueing = showGiving(player, giving, pointer.point);
+  showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
