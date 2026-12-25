@@ -12,7 +12,7 @@ import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
 import { makeNotes } from './notes.ts';
-import { isAway, landingTime, showPanels, showTurns } from './panels.ts';
+import { isAway, isBlindPlay, landingTime, showPanels, showTurns } from './panels.ts';
 import { pastOf, showPast } from './past.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
@@ -259,6 +259,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (next.state.cardsRemainingInTheDeck < last.state.cardsRemainingInTheDeck) sounds.play('card-draw', WAIT / 1000);
     const news = next.state.log.slice(last.state.log.length);
     if (news.some(({ type }) => type === 'clue')) sounds.play('clue');
+    if (news.some(isBlindPlay)) sounds.play('blind');
     lost.push(...lostBetween(last, next));
     // Where wrong cards are hidden, everyone still sees when too few were played.
     sad ||= news.some((entry) => entry.type === 'gameOver' && entry.endCondition !== 'strikeout' && entry.score < next.variant.maxScore);
