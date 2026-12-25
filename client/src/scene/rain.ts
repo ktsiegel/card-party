@@ -45,8 +45,8 @@ function makeCloud(): Mesh {
 }
 
 export interface Rain {
-  /** A cloud comes and rains on the middle of the table, or on what is under it once that is `gone`. If it rains already, it goes on for as long again. */
-  pour(gone: boolean): void;
+  /** A cloud comes and rains on the middle of the table, or on what is under it once that is `gone`. If it rains already, it goes on for as long again. `long` is for tears that last twice as long. */
+  pour(gone: boolean, long?: boolean): void;
   /** Ends it at once, as for a new game. */
   stop(): void;
 }
@@ -132,12 +132,13 @@ export function makeRain({ effects, setting, onFrame }: Pick<GameScene, 'effects
   });
 
   return {
-    pour(gone) {
+    pour(gone, long) {
       const { deck, water: level } = setting.landing;
       ground.value = !gone ? TABLE_TOP : deck ? 0 : level;
       // A cloud that is about to go stays.
-      age = age === undefined ? 0 : Math.min(age, last.value);
-      last.value = Math.max(age, COMES) + POURS;
+      if (age === undefined) age = last.value = 0;
+      age = Math.min(age, last.value);
+      last.value = Math.max(last.value, Math.max(age, COMES) + POURS * (long ? 2 : 1));
     },
     stop: () => void (age = undefined),
   };

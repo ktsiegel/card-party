@@ -292,4 +292,8 @@ test('everyone cries only while all of their tears overlap', () => {
   expect(seats.allCry()).toBe(true);
   seats.play(1, 'yay');
   expect(seats.allCry()).toBe(false);
+  seats.play(1, 'sob', true);
+  expect(seats.allCry()).toBe(true);
+  seats.rest();
+  expect(seats.allCry()).toBe(false);
 });

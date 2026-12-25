@@ -50,6 +50,13 @@ test('more tears while it rains make it go on, with the same cloud', () => {
   expect(run(9)).toBeGreaterThan(POURS);
 });
 
+test('it rains twice as long over the long tears after the bomb', () => {
+  rain.pour(true, true);
+  const shown = run(15);
+  expect(shown).toBeGreaterThan(2 * POURS);
+  expect(shown).toBeLessThan(2 * POURS + 1);
+});
+
 test('a new game ends it', () => {
   rain.pour(false);
   run(1);
