@@ -70,7 +70,7 @@ class FakeElement {
     return selector === this.tag || selector === ':focus-visible' || selector.split(', ').some((name) => this.classes.has(name.slice(1)));
   }
   closest(selector: string): FakeElement | undefined {
-    return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.order)) ? this : this.parent?.closest(selector);
+    return (selector === 'summary' ? this.tag === selector : (this.dataset.clue ?? this.dataset.turn ?? this.dataset.order)) ? this : this.parent?.closest(selector);
   }
   contains(other: FakeElement): boolean {
     return other === this || (!!other.parent && this.contains(other.parent));
@@ -110,19 +110,20 @@ function open(change = (view: View) => view) {
   const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'p', 'ol'].map((tag) => new FakeElement(tag)));
   panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
+  const turns = new FakeElement('details', new FakeElement('ol'));
   const canvas = new FakeElement('canvas');
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const notes = { show: vi.fn(), write: vi.fn((_: number) => false) };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
-  showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);
-  showClues(connection, panel as never, discards as never, canvas as never, pointer, notes);
+  showPanels(connection, discards as never, turns as never, new FakeElement('div') as never);
+  showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, notes);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
   const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2, preventDefault() {} });
   return {
-    connection, notes, panel, summary, canvas, pointer, discards, list, choice, mouse,
+    connection, notes, panel, turns, summary, canvas, pointer, discards, list, choice, mouse,
     pick(order?: number) {
       choice.value = `${order ?? ''}`;
       choice.listeners.get('change')!({});
@@ -180,8 +181,8 @@ function when(list: unknown, type: string, order: number): number | undefined {
   const at = events(list).findIndex((event) => event.type === type && 'order' in event && Number(event.order) === order);
   return at < 0 ? undefined : at;
 }
-/** Checks each clue and each card against the events. */
-function check(list: unknown, { row, mouse, pointed, marked, pick, inSight, status, names, lines, discards }: ReturnType<typeof open>) {
+/** Checks each clue, each turn and each card against the events. */
+function check(list: unknown, { row, turns, mouse, pointed, marked, pick, inSight, status, names, lines, discards }: ReturnType<typeof open>) {
   const clues = cluesIn(list);
   expect(lines()).toHaveLength(clues.length);
   const discarded = discards.querySelectorAll('canvas').map(({ dataset }) => Number(dataset.order));
@@ -190,6 +191,17 @@ function check(list: unknown, { row, mouse, pointed, marked, pick, inSight, stat
     mouse('pointermove', row(i));
     expect(pointed()).toEqual([orders, 'clued']);
     expect(marked('clued').sort()).toEqual(orders.filter((order) => discarded.includes(order)).sort());
+  });
+  const played = events(list).flatMap((event) =>
+    event.type === 'clue' ? [event.orders.map(Number)] : event.type === 'play' || event.type === 'discard' || event.type === 'misplay' ? [[Number(event.order)]] : [],
+  );
+  const rows = turns.querySelectorAll('button');
+  expect(rows).toHaveLength(played.length);
+  played.forEach((orders, i) => {
+    mouse('pointermove', rows[i]!);
+    expect(pointed()).toEqual([orders, 'clued']);
+    expect(marked('clued').sort()).toEqual(orders.filter((order) => discarded.includes(order)).sort());
+    expect(rows.flatMap(({ attributes }, j) => (attributes.get('aria-pressed') === 'true' ? j : []))).toEqual([i]);
   });
   const drawn = events(list).flatMap((event) => (event.type === 'draw' ? Number(event.order) : []));
   expect([...names().keys()].sort((a, b) => a - b)).toEqual(drawn);
@@ -391,4 +403,38 @@ test('a mouse click on a card writes its note, and a tap only picks it', () => {
   mouse('click', canvas);
   expect(choice.value).toBe('');
   expect(notes.show).toHaveBeenLastCalledWith(undefined, false);
+});
+
+test('a turn points to its cards under the mouse or the focus, and a click keeps that', () => {
+  const { mouse, pick, pointed, choice, turns, canvas, connection } = open();
+  say(start(moves.slice(0, 25).flat()));
+  const row = (i: number) => turns.querySelectorAll('button')[i]!;
+  const cards = (i: number) => {
+    const entry = connection.view().game!.state.log.filter(({ type }) => type === 'clue' || type === 'play' || type === 'discard')[i]!;
+    return entry.type === 'clue' ? entry.action.orders : 'action' in entry && 'order' in entry.action ? [entry.action.order] : [];
+  };
+  mouse('pointermove', row(22));
+  expect(pointed()).toEqual([cards(22), 'clued']);
+  mouse('pointermove', canvas);
+  expect(pointed()).toEqual([[], 'clued']);
+  turns.listeners.get('focusin')!({ target: row(3) });
+  expect(pointed()).toEqual([cards(3), 'clued']);
+  turns.listeners.get('focusout')!({});
+  expect(pointed()).toEqual([[], 'clued']);
+
+  mouse('click', row(23), 'touch');
+  say({ type: 'gameEvents', events: moves[25]! }); // A new turn changes nothing about that.
+  expect([pointed(), row(23).attributes.get('aria-pressed')]).toEqual([[cards(23), 'clued'], 'true']);
+  mouse('click', row(23), 'touch');
+  expect(pointed()).toEqual([[], 'clued']);
+  // The card whose clues are listed stays.
+  pick(3);
+  mouse('click', row(22), 'touch');
+  expect([pointed(), choice.value]).toEqual([[cards(22), 'clued'], '3']);
+  page.get('keydown')!({ key: 'Escape' });
+  expect([pointed(), choice.value]).toEqual([[[], 'clued'], '']);
+  // A new game lets go, before its own turns are there.
+  mouse('click', row(22), 'touch');
+  say(start(moves[0]));
+  expect(pointed()).toEqual([[], 'clued']);
 });
