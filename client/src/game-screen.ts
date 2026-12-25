@@ -3,6 +3,7 @@
 import { CardStatus } from '@hanabi-live/game';
 import { showAvatarActions } from './avatar-actions.ts';
 import { showCardActions } from './card-actions.ts';
+import { showCardDrag } from './card-drag.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
@@ -379,7 +380,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
   const player = { ...now, send: sendMove };
-  showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  showCardDrag(now, scene, hands, table, canvas, cardMoves, { discards, play: find('drop-play'), discard: find('drop-discard') });
   showPanels(landed, discards, turns, find('clues-left'));
   showClues(landed, clues, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);

@@ -1954,6 +1954,55 @@ body:has(#watching.you:not([hidden])) #leave {
   display: block;
   font-size: 0.6875rem;
 }
+/* Where you can drop a card that you drag. card-drag.ts places them. */
+.drop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  box-sizing: border-box;
+  border: 2px dashed rgb(255 207 135 / 0.75);
+  border-radius: 0.8rem;
+  background: rgb(255 207 135 / 0.07);
+  pointer-events: none;
+}
+.drop b {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  padding: 0.2rem 0.7rem;
+  border-radius: 1rem;
+  background: #0b1226;
+  color: #ffcf87;
+  font-size: 0.875rem;
+  white-space: nowrap;
+  translate: -50% 50%;
+}
+/* Above the stacks, as the card comes from below. */
+#drop-play b {
+  top: 0;
+  bottom: auto;
+  translate: -50% -50%;
+}
+.drop.over {
+  border: 3px solid #ffcf87;
+  background: rgb(255 207 135 / 0.2);
+}
+.drop.over b {
+  background: #ffcf87;
+  color: #060b1a;
+}
+.drop.refused {
+  border-color: rgb(244 234 216 / 0.4);
+  background: none;
+}
+.drop.refused b {
+  background: #0b1226;
+  color: rgb(244 234 216 / 0.8);
+}
+/* The card is in the picture, so it shows through them. */
+#discards.under > * {
+  opacity: 0.25;
+}
 #corner button {
   height: 2.75rem;
   padding: 0 0.7rem;

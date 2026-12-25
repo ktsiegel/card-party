@@ -49,6 +49,11 @@ export interface Hands {
    * once the bomb is no longer `burning`, but not after the last strike: then they blow up with the table.
    */
   discardWrong(): void;
+  /**
+   * Holds a card of a hand somewhere else, as while you drag it. It is yours to move until it leaves the hand, and flies
+   * on from there. Without `place`, it goes back to its place.
+   */
+  carry(order: number, place?: Matrix4): void;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -293,6 +298,13 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     discardWrong() {
       for (const order of wrong) letGo(order, leaving.get(order)!, game!);
       wrong.clear();
+    },
+    carry(order, place) {
+      const card = held.get(order);
+      if (!card || !game) return;
+      flights.stop(card);
+      if (place) place.decompose(card.position, card.quaternion, card.scale);
+      else settle(game);
     },
     skip: () => move(true),
     find: (order) => held.get(order),
