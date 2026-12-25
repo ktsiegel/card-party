@@ -3,7 +3,7 @@ import { float, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
 import { BODIES } from '../animal-light';
 import { type Arrangement, type Frame, TABLE_TOP } from '../setting';
-import { cheer, PARTY, partyAge, power } from './beat';
+import { beat, cheer, PARTY, partyAge, power } from './beat';
 import { makeRave } from './rave';
 import { makeTable } from './table';
 
@@ -55,6 +55,39 @@ test('the lights for a completed stack grow, and are back to normal afterwards',
   run(beats(PARTY.end));
   expect(power.value).toBeCloseTo(normal, 1);
   expect(cheer.value).toBe(0);
+});
+
+test.each([
+  ['stands still', () => 5],
+  ['runs slow', (t: number) => 5 + t / 2],
+  ['jumps back and forth', (t: number) => 5 + t + 3 * Math.sign(Math.sin(t * 9))],
+  ['comes and goes', (t: number) => (t % 2 < 1 ? 5 : undefined)],
+])('everyone dances on when the clock of the music %s', (_, clock) => {
+  const { setting } = rave();
+  let t = 0;
+  setting.listen!(() => clock(t));
+  const step = 124 / 3600;
+  let halts = 0;
+  for (let i = 0; i < 1200; i++) {
+    t += 1 / 60;
+    const before = beat.value;
+    setting.update({ delta: 1 / 60, still: false } as Frame, true);
+    const moved = (beat.value - before + 64) % 64;
+    // Only when the music is heard again does it go to another place.
+    if (moved < step * 0.49 || moved > step * 1.51) halts++;
+  }
+  expect(halts).toBeLessThan(12);
+});
+
+test('the dance keeps to the music that is heard', () => {
+  const { setting } = rave();
+  let heard = 7;
+  setting.listen!(() => heard);
+  for (let i = 0; i < 600; i++) {
+    heard += 1 / 60;
+    setting.update({ delta: 1 / 60, still: false } as Frame, true);
+  }
+  expect(beat.value).toBeCloseTo((heard * 124) / 60 % 64, 1);
 });
 
 test('for someone who prefers reduced motion, nobody jumps and no confetti falls', () => {

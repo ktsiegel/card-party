@@ -11,8 +11,7 @@ class FakeElement {
   height = 150;
   parentElement: FakeElement | undefined;
   child: FakeElement | undefined;
-  drawImage = vi.fn();
-  clearRect() {}
+  putImageData = vi.fn();
   getContext = () => this;
   querySelector = () => this;
   append(child: FakeElement) {
@@ -43,10 +42,16 @@ function open(changes: object = {}) {
   let view = { status: 'connected', room, ...changes } as unknown as View;
   let listener = () => {};
   let step = (_: object) => {};
-  const portraits = { play: vi.fn(), draw: vi.fn() };
+  /** The size of what was drawn last, as its picture. */
+  let last = {};
+  const portraits = {
+    play: vi.fn(),
+    draw: vi.fn((avatar: string, _hat: unknown, _floating: boolean, _frame: unknown, width: number, height: number) => void (last = { avatar, width, height })),
+    take: vi.fn(async () => last),
+  };
   const sounds = { play: vi.fn() };
   const connection = { view: () => view, subscribe: (next: () => void) => ((listener = next), () => {}) };
-  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next) } as never, portraits, { width: 2000, height: 1000 } as never, sounds, lobby as never);
+  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next) } as never, portraits as never, sounds, lobby as never);
   return {
     pictures, preview, dialog, lobby, portraits, sounds, room,
     change(next: object) {
@@ -56,138 +61,184 @@ function open(changes: object = {}) {
     act(seat: number, action: string) {
       this.change({ latest: { type: 'avatarAction', seat, action } });
     },
-    run(seconds: number) {
-      for (let i = 0; i < Math.round(seconds * 20); i++) step({ seconds: 0, delta: 0.05, still: false });
+    async run(seconds: number) {
+      for (let i = 0; i < Math.round(seconds * 20); i++) {
+        step({ seconds: 0, delta: 0.05, still: false });
+        await new Promise((resolve) => setTimeout(resolve));
+      }
     },
   };
 }
 
-test('an animal acts over its picture, with its sound, and the picture comes back', () => {
+test('an animal acts over its picture, with its sound, and the picture comes back', async () => {
   const page = open();
-  page.run(2);
+  await page.run(2);
   expect(page.pictures.map(({ child }) => child)).toEqual([undefined, undefined, undefined]);
   page.act(1, 'golf');
-  page.run(1);
+  await page.run(1);
   expect(page.portraits.play.mock.calls).toEqual([['bear', 'golf']]);
   expect(page.sounds.play.mock.calls).toEqual([['golf']]);
   const canvas = page.pictures[1]!.child!;
   // At most two pixels for each of CSS, with the room for swinging arms.
   expect([canvas.width, canvas.height]).toEqual([350, 372]);
-  expect(canvas.drawImage).toHaveBeenLastCalledWith(expect.anything(), 0, 0, 350, 372, 0, 0, 350, 372);
+  expect(canvas.putImageData).toHaveBeenLastCalledWith({ avatar: 'bear', width: 350, height: 372 }, 0, 0);
   expect(page.pictures[0]!.child).toBeUndefined();
-  page.run(4);
+  await page.run(4);
   expect(page.pictures[1]!.child).toBeUndefined();
   const { length } = page.portraits.draw.mock.calls;
-  page.run(1);
+  await page.run(1);
   expect(page.portraits.draw).toHaveBeenCalledTimes(length); // At rest it costs nothing.
 });
 
-test('everyone is made ready in the scenery that shows, before anyone acts', () => {
+test('everyone is made ready in the scenery that shows, before anyone acts', async () => {
   const page = open();
-  page.run(2);
+  await page.run(2);
   const drawn = () => new Set(page.portraits.draw.mock.calls.map(([avatar, , floating]) => `${avatar} ${floating}`));
   expect(drawn()).toEqual(new Set(['fox false', 'bear false']));
   page.change({ room: { ...page.room, setting: 'river' } });
-  page.run(2);
+  await page.run(2);
   expect(drawn()).toEqual(new Set(['fox false', 'bear false', 'fox true', 'bear true']));
   expect(page.portraits.play).not.toHaveBeenCalled();
 });
 
-test('a second move takes over from the first, on the same canvas', () => {
+test('a second move takes over from the first, on the same canvas', async () => {
   const page = open();
-  page.run(2);
+  await page.run(2);
   page.act(0, 'wave');
-  page.run(1);
+  await page.run(1);
   const canvas = page.pictures[0]!.child;
   page.act(0, 'floss');
-  page.run(4);
+  await page.run(4);
   expect(page.portraits.play.mock.calls).toEqual([['fox', 'wave'], ['fox', 'floss']]);
   expect(page.pictures[0]!.child).toBe(canvas);
 });
 
-test('each animal is angry in its own voice', () => {
+test('each animal is angry in its own voice', async () => {
   const page = open();
-  page.run(2);
+  await page.run(2);
   page.act(0, 'angry');
   page.act(1, 'angry');
-  page.run(1);
+  await page.run(1);
   expect(page.sounds.play.mock.calls).toEqual([['angry-fox'], ['angry-bear']]);
 });
 
-test('someone with a hat is drawn once, and again when something about it changes', () => {
+test('someone with a hat is drawn once, and again when something about it changes', async () => {
   const page = open();
   const dressed = { ...player('bear'), hat: 'crown' };
   page.change({ room: { ...page.room, players: [player('fox'), dressed] } });
-  page.run(2);
+  await page.run(2);
   const canvas = page.pictures[1]!.child!;
   expect(page.pictures[0]!.child).toBeUndefined();
   expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'crown', false, 'still', 350, 372);
   const draws = () => page.portraits.draw.mock.calls.length;
   const before = draws();
-  page.run(1);
+  await page.run(1);
   expect(draws()).toBe(before);
   page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, hat: 'duck' }] } });
-  page.run(1);
+  await page.run(1);
   expect(draws()).toBe(before + 1);
   // lobby.ts makes a new picture for each change.
   page.pictures[1] = new FakeElement();
-  page.run(1);
+  await page.run(1);
   expect(page.pictures[1].child).toBe(canvas);
   // After an action it stands still again, in its hat.
   page.act(1, 'yay');
-  page.run(5);
+  await page.run(5);
   expect(page.pictures[1].child).toBe(canvas);
   expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372);
   page.change({ room: page.room });
-  page.run(0.1);
+  await page.run(0.1);
   expect(page.pictures[1].child).toBeUndefined();
 });
 
-test('while you choose a hat, your animal is there, on its feet', () => {
+test('while you choose a hat, your animal is there, on its feet', async () => {
   const page = open();
   page.change({ room: { ...page.room, setting: 'river' } });
   page.dialog.open = true;
-  page.run(2);
+  await page.run(2);
   expect(page.preview.child).toBeDefined();
   expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372);
   page.dialog.open = false;
-  page.run(1);
+  await page.run(1);
   expect(page.preview.child).toBeUndefined();
 });
 
-test('nothing moves for an open place, someone who left, or once there is a game', () => {
+test('nothing moves for an open place, someone who left, or once there is a game', async () => {
   const page = open();
-  page.run(2);
+  await page.run(2);
   page.act(2, 'yay');
-  page.run(1);
+  await page.run(1);
   expect(page.portraits.play).not.toHaveBeenCalled();
   page.act(1, 'yay');
-  page.run(1);
+  await page.run(1);
   expect(page.pictures[1]!.child).toBeDefined();
   page.change({ room: { ...page.room, players: [player('fox')] } });
-  page.run(0.1);
+  await page.run(0.1);
   expect(page.pictures[1]!.child).toBeUndefined();
   page.act(0, 'yay');
-  page.run(1);
+  await page.run(1);
   expect(page.pictures[0]!.child).toBeDefined();
   page.lobby.hidden = true;
   page.change({ game: {} });
-  page.run(0.1);
+  await page.run(0.1);
   expect(page.pictures[0]!.child).toBeUndefined();
   page.act(0, 'nope');
-  page.run(1);
+  await page.run(1);
   expect(page.portraits.play).toHaveBeenCalledTimes(2);
 });
 
-test('if drawing fails, the pictures stay and the scene goes on', () => {
+test('if drawing fails, the pictures stay and the scene goes on', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => {});
   const page = open();
   page.portraits.draw.mockImplementation(() => {
     throw new Error('No graphics');
   });
-  page.run(1);
+  await page.run(1);
   page.act(0, 'yay');
-  page.run(1);
+  await page.run(1);
   expect(page.pictures[0]!.child).toBeUndefined();
   expect(page.portraits.draw).toHaveBeenCalledOnce();
+});
+
+test('each animal stays itself while others move, however late the drawings come', async () => {
+  const page = open();
+  await page.run(2);
+  const waiting: (() => void)[] = [];
+  const { take } = page.portraits;
+  const now = take.getMockImplementation()!;
+  take.mockImplementation(async () => {
+    const image = await now();
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    return image;
+  });
+  page.act(0, 'wave');
+  page.act(1, 'floss');
+  await page.run(0.5);
+  expect(page.pictures[0]!.child).toBeUndefined();
+  // The newest first, so that the older ones are too late.
+  for (const resolve of waiting.reverse()) {
+    resolve();
+    await new Promise((resolve) => setTimeout(resolve));
+  }
+  const seen = page.pictures.map(({ child }) => child?.putImageData as ReturnType<typeof vi.fn> | undefined);
+  expect(seen[0]!.mock.calls).toEqual([[expect.objectContaining({ avatar: 'fox' }), 0, 0]]);
+  expect(seen[1]!.mock.calls).toEqual([[expect.objectContaining({ avatar: 'bear' }), 0, 0]]);
+  // Nor does one come back that has left by then.
+  await page.run(0.05);
+  page.change({ room: { ...page.room, players: [player('fox')] } });
+  await page.run(0.05);
+  for (const resolve of waiting.splice(0)) resolve();
+  await page.run(0.05);
+  expect(page.pictures[1]!.child).toBeUndefined();
+});
+
+test('if a drawing never comes, the pictures stay', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+  const page = open();
+  await page.run(2);
+  page.portraits.take.mockRejectedValue(new Error('No graphics'));
+  page.act(0, 'yay');
+  await page.run(1);
+  expect(page.pictures[0]!.child).toBeUndefined();
+  expect(page.portraits.take).toHaveBeenCalledOnce();
 });

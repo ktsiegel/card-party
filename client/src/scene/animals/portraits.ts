@@ -1,6 +1,6 @@
 // Draws the lobby's animals as they act, just like their pictures there: animals.webp, and animals-in-tubes.webp for the river.
 
-import { DirectionalLight, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderPipeline, RenderTarget, Scene, Vector3, Vector4, type WebGPURenderer } from 'three/webgpu';
+import { DirectionalLight, HalfFloatType, HemisphereLight, MathUtils, Mesh, MeshBasicNodeMaterial, PerspectiveCamera, PlaneGeometry, RenderPipeline, RenderTarget, Scene, Vector3, WebGLCoordinateSystem, type WebGPURenderer } from 'three/webgpu';
 import { renderOutput, texture, vec4 } from 'three/tsl';
 import type { Avatar, AvatarAction, Hat } from '../../messages';
 import { LAMPS } from '../animal-light';
@@ -69,13 +69,18 @@ export interface Portraits {
   /** Starts an action the next time that the animal is drawn. */
   play(avatar: Avatar, action: AvatarAction): void;
   /**
-   * Draws an animal in its hat, or `still` as in its picture, in the top left corner of the renderer's canvas, `width` by `height` device pixels with `ROOM` round it, so
-   * copy it from there before anything else is drawn. Its shaders may not be ready the first few times.
+   * Draws an animal in its hat, or `still` as in its picture, `width` by `height` device pixels with `ROOM` round it. Its shaders may not be ready the first few times.
    */
   draw(avatar: Avatar, hat: Hat | undefined, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number): void;
+  /** The animal that was just drawn. Ask before anything else is drawn, though the answer comes a little later. */
+  take(): Promise<ImageData>;
 }
 
-/** These are other animals than those in the game, which stay as they are at the table. */
+/**
+ * These are other animals than those in the game, which stay as they are at the table. They are never drawn on the
+ * renderer's own canvas: Safari counts each copy of a WebGPU canvas as a new frame of it, so that the animals would mix
+ * with each other and with the scene.
+ */
 export function makePortraits(renderer: WebGPURenderer): Portraits {
   const kept = new Map<Avatar, Animal & { parts: Parts; tube?: Tubes }>();
   let studios: { dock: Studio; river: Studio } | undefined;
@@ -86,8 +91,9 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
   const pipeline = new RenderPipeline(renderer);
   pipeline.outputColorTransform = false;
   const seen = texture(target.texture);
-  // Tone mapping is for the color itself, not for one that is mixed with nothing at the animal's edge.
-  pipeline.outputNode = vec4(renderOutput(vec4(seen.rgb.div(seen.a.max(0.001)), 1)).rgb.mul(seen.a), seen.a);
+  // Tone mapping is for the color itself, not for one that is mixed with nothing at the animal's edge. ImageData wants it like that too.
+  pipeline.outputNode = vec4(renderOutput(vec4(seen.rgb.div(seen.a.max(0.001)), 1)).rgb, seen.a);
+  const finished = new RenderTarget(1, 1, { depthBuffer: false });
 
   /** Those that may not stand as in their pictures now. */
   const moved = new Set<Avatar>();
@@ -140,29 +146,36 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
       camera.setViewOffset(wide, tall, (wide - width) / 2, -tall * ROOM.top, width, height);
 
       const before = LAMPS.map(({ position, color }) => [position.value.clone(), color.value.clone()] as const);
-      const [output, viewport] = [renderer.getRenderTarget(), renderer.getViewport(new Vector4())];
-      const ratio = renderer.getPixelRatio();
+      const output = renderer.getRenderTarget();
       try {
         LAMPS.forEach(({ position, color }, i) => {
           position.value.copy(lamps[i]!.position);
           color.value.setRGB(...lamps[i]!.color);
         });
         target.setSize(width, height);
+        finished.setSize(width, height);
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
-        renderer.setRenderTarget(null);
-        // Half a pixel more, as the renderer rounds down.
-        renderer.setViewport(0, 0, (width + 0.5) / ratio, (height + 0.5) / ratio);
+        renderer.setRenderTarget(finished);
         pipeline.render();
       } finally {
         renderer.setRenderTarget(output);
-        renderer.setViewport(viewport);
         LAMPS.forEach(({ position, color }, i) => {
           position.value.copy(before[i]![0]);
           color.value.copy(before[i]![1]);
         });
         scene.remove(body);
       }
+    },
+    async take() {
+      const { width, height } = finished;
+      const pixels = await renderer.readRenderTargetPixelsAsync(finished, 0, 0, width, height);
+      const image = new ImageData(width, height);
+      const row = width * 4;
+      // WebGL starts at the bottom.
+      const upside = renderer.coordinateSystem === WebGLCoordinateSystem;
+      for (let y = 0; y < height; y++) image.data.set(pixels.subarray(y * row, (y + 1) * row), (upside ? height - 1 - y : y) * row);
+      return image;
     },
   };
 }
