@@ -1,0 +1,324 @@
+import {
+  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
+} from 'three/webgpu';
+import { attribute, cameraPosition, Fn, If, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import type { Avatar } from '../../messages';
+import { BODIES } from '../animal-light';
+import { ANIMALS } from '../animals/animals';
+import { coarsely, EXPRESSIONS } from '../animals/clay';
+import { makeRig } from '../animals/rig';
+import type { Arrangement } from '../setting';
+import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
+import { beat, cheer } from './beat';
+import { type Dance, DANCES, strike } from './dances';
+import { type Gear, GEAR, type On } from './gear';
+import { fromStage, ink, inSmoke, washOn } from './lights';
+import { BOOTH, STAGE } from './stage';
+
+/** Moments kept of each dance's four beats. In between, the graphics card blends two of them. */
+const MOMENTS = 32;
+const NAMES = Object.keys(DANCES) as Dance[];
+/** The bones that move, by their places in the rig: without the golf club, the tears and the curses. */
+const [FIRST_PROP, PROPS] = [14, 12];
+const BONES = 14 + 3;
+const ON: Record<On, number> = { hips: 1, chest: 2, head: 3, foot: 4, otherFoot: 5, hand: 9, otherHand: 13 };
+
+/** A dancer: an animal in an outfit. Everyone who looks the same is drawn at once. */
+interface Look {
+  avatar: Avatar;
+  gear: Gear[];
+  joy: 'joy' | 'laugh' | 'plain';
+}
+const LOOKS: Look[] = [
+  { avatar: 'bunny', gear: ['visor', 'necklace', 'boots', 'sticks'], joy: 'laugh' },
+  { avatar: 'fox', gear: ['shades', 'vest', 'bracelets'], joy: 'plain' },
+  { avatar: 'bear', gear: ['bucket', 'necklace', 'sticks'], joy: 'laugh' },
+  { avatar: 'cow', gear: ['shades', 'tutu', 'bracelets', 'boots'], joy: 'laugh' },
+  { avatar: 'penguin', gear: ['visor', 'necklace', 'wings'], joy: 'plain' },
+  { avatar: 'dog', gear: ['headphones', 'vest', 'sticks'], joy: 'laugh' },
+  { avatar: 'reindeer', gear: ['shades', 'necklace', 'bracelets', 'boots'], joy: 'joy' },
+  { avatar: 'tRex', gear: ['visor', 'necklace', 'tutu'], joy: 'laugh' },
+  { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
+  { avatar: 'sheep', gear: ['bucket', 'shades', 'necklace', 'boots'], joy: 'plain' },
+  { avatar: 'bunny', gear: ['bracelets', 'wings', 'tutu'], joy: 'joy' },
+  { avatar: 'fox', gear: ['visor', 'necklace', 'sticks', 'boots'], joy: 'laugh' },
+  { avatar: 'cow', gear: ['bucket', 'vest', 'necklace', 'sticks'], joy: 'joy' },
+  { avatar: 'dog', gear: ['visor', 'necklace', 'bracelets', 'boots'], joy: 'laugh' },
+  { avatar: 'penguin', gear: ['bucket', 'shades', 'bracelets'], joy: 'laugh' },
+  { avatar: 'reindeer', gear: ['visor', 'vest', 'sticks'], joy: 'plain' },
+];
+const DJ: Look = { avatar: 'sheep', gear: ['headphones', 'shades', 'necklace', 'bracelets'], joy: 'laugh' };
+
+const NEONS = ['#ff2ea6', '#22e6ff', '#b6ff1f', '#ff8a1c', '#a04bff', '#ffe62b', '#2bff9a'].map((color) => new Color(color));
+
+/** The dances of all looks, one row for each moment and three pixels for each bone. */
+function makeRecord(rows: number) {
+  const width = BONES * 3;
+  const data = new Uint16Array(width * rows * 4);
+  const map = new DataTexture(data, width, rows, RGBAFormat, HalfFloatType);
+  map.minFilter = map.magFilter = LinearFilter;
+  return { map, data, width, rows };
+}
+
+/** Leaves out the triangles that belong to props, and renumbers the bones behind those. */
+function withoutProps(geometry: BufferGeometry): BufferGeometry {
+  const flat = geometry.getIndex()!.array;
+  const bones = geometry.getAttribute('skinIndex');
+  const kept: number[] = [];
+  const isProp = (i: number): boolean => bones.getX(i) >= FIRST_PROP && bones.getX(i) < FIRST_PROP + PROPS;
+  const places = new Map<number, number>();
+  const index: number[] = [];
+  for (const i of flat) {
+    if (isProp(i)) continue;
+    if (!places.has(i)) {
+      places.set(i, kept.length);
+      kept.push(i);
+    }
+    index.push(places.get(i)!);
+  }
+  const next = new BufferGeometry();
+  for (const name of ['position', 'normal', 'color', 'second', 'finish', 'skinIndex', 'skinWeight']) {
+    const { array, itemSize } = geometry.getAttribute(name);
+    const values = kept.flatMap((i) => [...array.slice(i * itemSize, (i + 1) * itemSize)]);
+    next.setAttribute(name, new Float32BufferAttribute(name === 'skinIndex' ? values.map((bone) => (bone >= FIRST_PROP ? bone - PROPS : bone)) : values, itemSize));
+  }
+  return next.setIndex(index);
+}
+
+/** Ties all of a part to one bone. */
+function tieTo(part: BufferGeometry, bone: number): BufferGeometry {
+  const { count } = part.getAttribute('position');
+  const fill = (values: number[]) => new Float32BufferAttribute(Array.from({ length: count }, () => values).flat(), 4);
+  part.setAttribute('skinIndex', fill([bone, 0, 0, 0]));
+  part.setAttribute('skinWeight', fill([1, 0, 0, 0]));
+  return part;
+}
+
+/** One dancer's shape, with its face fixed in an expression. Its dances are written to the record from `row` on. */
+function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRecord>, row: number, detail: number): BufferGeometry {
+  return coarsely(detail, () => {
+    const parts = ANIMALS[avatar]();
+    const rig = makeRig(parts);
+    const { body, face } = rig;
+    const { bones, boneInverses } = body.skeleton;
+    const matrix = new Matrix4();
+    NAMES.forEach((dance, i) => {
+      // One more, the same as the first, to blend to.
+      for (let moment = 0; moment <= MOMENTS; moment++) {
+        strike(rig, dance, ((moment % MOMENTS) / MOMENTS) * 4);
+        body.updateMatrixWorld(true);
+        let bone = 0;
+        bones.forEach((each, j) => {
+          if (j >= FIRST_PROP && j < FIRST_PROP + PROPS) return;
+          const { elements } = matrix.multiplyMatrices(each.matrixWorld, boneInverses[j]!);
+          for (let k = 0; k < 3; k++) {
+            const at = ((row + i * (MOMENTS + 1) + moment) * record.width + bone * 3 + k) * 4;
+            for (let l = 0; l < 4; l++) record.data[at + l] = DataUtils.toHalfFloat(elements[l * 4 + k]!);
+          }
+          bone++;
+        });
+      }
+    });
+    const shown = joy === 'plain' ? [] : joy === 'laugh' ? ['laugh'] : ['joy'];
+    const features = face.geometry;
+    for (const name of ['position', 'normal'] as const) {
+      const values = features.getAttribute(name);
+      for (const each of shown) {
+        const other = features.morphAttributes[name]![EXPRESSIONS.indexOf(each as 'joy')]!;
+        for (let i = 0; i < values.count; i++) for (let j = 0; j < 3; j++) {
+          // Each part of a face changes for its own expressions only.
+          values.setComponent(i, j, other.getComponent(i, j));
+        }
+      }
+    }
+    features.morphAttributes = {};
+    const worn = gear.flatMap((each) => GEAR[each](parts)).map(({ part, on }) => {
+      part.deleteAttribute('uv');
+      return tieTo(part, ON[on]);
+    });
+    const skin = withoutProps(body.geometry);
+    return mergeGeometries([skin, tieTo(features, ON.head), ...worn])!;
+  });
+}
+
+/** Lit by the stage behind, the lamps overhead and what glows around them. Everything is worked out here, without the scene's lights. */
+function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
+  const place = attribute('aPlace', 'vec4');
+  const dance = attribute('aDance', 'vec4');
+  const [bones, weights] = [attribute('skinIndex', 'vec4'), attribute('skinWeight', 'vec4')];
+  const moment = beat.add(dance.z).div(4).fract().mul(MOMENTS).add(0.5);
+  const bend = (from: Float) => {
+    const row = from.add(moment).div(record.rows);
+    const rowOf = (bone: Float, k: number) => texture(record.map, vec2(bone.mul(3).add(k + 0.5).div(record.width), row), 0);
+    return [0, 1, 2].map((k) => {
+      let sum = rowOf(bones.x, k).mul(weights.x);
+      for (const each of ['y', 'z', 'w'] as const) sum = sum.add(rowOf(bones[each], k).mul(weights[each])) as typeof sum;
+      return sum;
+    });
+  };
+  const across = bend(dance.x).map((row) => row.toVar());
+  const [cos, sin] = [place.z.cos(), place.z.sin()];
+  const turned = (at: Vec3): Vec3 => vec3(at.x.mul(cos).add(at.z.mul(sin)), at.y, at.z.mul(cos).sub(at.x.mul(sin)));
+  const at = Fn(() => {
+    // For a completed stack, everyone jumps with both hands in the air.
+    If(cheer.greaterThan(0), () => bend(dance.y).forEach((row, i) => across[i]!.assign(mix(across[i]!, row, cheer))));
+    const point = vec4(positionGeometry, 1);
+    const moved = vec3(point.dot(across[0]!), point.dot(across[1]!), point.dot(across[2]!));
+    return turned(moved).mul(place.w).add(vec3(place.x, dance.w, place.y));
+  })();
+  const facing = Fn(() => {
+    const way = normalGeometry;
+    return turned(vec3(way.dot(across[0]!.xyz), way.dot(across[1]!.xyz), way.dot(across[2]!.xyz)));
+  })();
+
+  const material = new MeshBasicNodeMaterial();
+  material.positionNode = at;
+  const normal = varying(facing).normalize();
+  const finish = attribute('finish', 'vec2');
+  const second = attribute('second', 'vec4');
+  const own = mix(attribute('color', 'vec3'), second.rgb, smoothstep(0, 1, second.a));
+  // Colors that stand for the wearer's own: see `FIRST` in gear.ts.
+  const code = attribute('aNeon', 'float');
+  const neon = mix(varying(attribute('aFirst', 'vec3')), varying(attribute('aSecond', 'vec3')), smoothstep(1.4, 1.6, code));
+  const color = mix(own, neon, smoothstep(0.4, 0.6, code)).toVar();
+
+  const toStage = vec3(0, 5.5, -13).sub(positionWorld).normalize();
+  const toViewer = cameraPosition.sub(positionWorld).normalize();
+  const edge = smoothstep(0.55, 0.95, normal.dot(toViewer).clamp(0, 1).oneMinus());
+  const above = normal.y.mul(0.5).add(0.5);
+  const stage = fromStage(positionWorld);
+  const behind = normal.dot(toStage);
+  // Darker further down, between all the others.
+  const deep = smoothstep(-0.2, 2.2, positionWorld.y.sub(dance.w)).mul(0.75).add(0.25);
+  const pools = varying(washOn(at, facing.normalize()));
+  // It swells on the kick. Behind the head of whoever faces us it only shows at the edges.
+  const back = mix(ink(0), ink(1), smoothstep(-4, 4, positionWorld.x.add(beat.mul(Math.PI / 8).sin().mul(5))));
+  const light = mix(vec3(0.012, 0.009, 0.028), vec3(0.036, 0.027, 0.075), above)
+    .add(back.mul(behind.mul(0.75).add(0.25).clamp(0, 1).pow(1.4)).mul(stage).mul(0.62))
+    .add(pools.mul(0.72))
+    // From the front, so that faces show.
+    .add(vec3(0.06, 0.045, 0.085).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
+    // The DJ has lamps of their own at the decks.
+    .add(ink(1).mul(0.35).add(vec3(0.42, 0.36, 0.4)).mul(smoothstep(STAGE.height - 0.1, STAGE.height, dance.w)).mul(normal.dot(vec3(0.2, 0.25, 0.94)).mul(0.65).add(0.35).clamp(0, 1)).mul(1.5))
+    // The lamp over the table.
+    .add(vec3(1, 0.86, 0.7).mul(smoothstep(8.5, 4.5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3.4, 0).sub(positionWorld).normalize()).mul(0.75).add(0.25).clamp(0, 1)));
+  const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.1));
+  const seen = color.mul(light.mul(deep)).add(rim.mul(color.mul(0.85).add(0.1)).mul(deep));
+  // The middle of a tube of light is nearly white.
+  const tube = smoothstep(1, 1.2, finish.y);
+  const hot = normal.dot(toViewer).clamp(0, 1).pow(2.5).mul(tube).mul(0.6);
+  material.colorNode = inSmoke(seen.mul(tube.oneMinus()), positionWorld).add(mix(color, vec3(1), hot).mul(finish.y));
+  return material;
+}
+
+/** Darkness on the floor under every dancer. */
+function makeShade(most: number): InstancedMesh {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: '#000000' });
+  material.opacityNode = smoothstep(1, 0.15, uv().sub(0.5).length().mul(2)).mul(0.8);
+  const shade = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, most);
+  shade.layers.set(UNREFLECTED);
+  shade.frustumCulled = false;
+  return shade;
+}
+
+export interface Crowd {
+  meshes: Mesh[];
+  /** Fills the floor round the table. Whoever plays must have a place already. */
+  arrange(table: Arrangement['table']): void;
+}
+
+/** Puts attributes side by side in one buffer, as WebGPU draws nothing from more than 8. */
+function share(geometry: BufferGeometry, sizes: Record<string, number>, make: (stride: number) => InterleavedBuffer): void {
+  const buffer = make(Object.values(sizes).reduce((sum, size) => sum + size, 0));
+  let offset = 0;
+  for (const [name, size] of Object.entries(sizes)) {
+    geometry.setAttribute(name, new InterleavedBufferAttribute(buffer, size, offset));
+    offset += size;
+  }
+}
+
+/** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
+const PERSONAL = 3.1;
+
+export function makeCrowd(): Crowd {
+  const ROWS = NAMES.length * (MOMENTS + 1);
+  const looks = [DJ, ...LOOKS];
+  const record = makeRecord(ROWS * looks.length);
+  const fur = makeFur(record);
+  const MOST = 9;
+  const dancers = looks.map((look, i) => {
+    const shape = makeLook(look, record, i * ROWS, i ? 0.55 : 0.8);
+    const geometry = new InstancedBufferGeometry();
+    geometry.index = shape.index;
+    const color = shape.getAttribute('color');
+    const codes = Array.from({ length: color.count }, (_, j) => (color.getY(j) === 0 && color.getZ(j) === 0 && color.getX(j) > 0 ? (color.getX(j) < 0.0005 ? 1 : 2) : 0));
+    shape.setAttribute('aNeon', new Float32BufferAttribute(codes, 1));
+    const own = Object.entries(shape.attributes);
+    share(geometry, Object.fromEntries(own.map(([name, { itemSize }]) => [name, itemSize])), (stride) => new InterleavedBuffer(new Float32Array(color.count * stride), stride));
+    for (const [name, values] of own) {
+      const shared = geometry.getAttribute(name);
+      for (let j = 0; j < color.count; j++) for (let k = 0; k < values.itemSize; k++) shared.setComponent(j, k, values.getComponent(j, k));
+    }
+    share(geometry, { aPlace: 4, aDance: 4, aFirst: 3, aSecond: 3 }, (stride) => new InstancedInterleavedBuffer(new Float32Array(MOST * stride), stride));
+    geometry.instanceCount = 0;
+    const mesh = new Mesh(geometry, fur);
+    mesh.frustumCulled = false;
+    mesh.layers.set(UNREFLECTED);
+    return { mesh, geometry, row: i * ROWS };
+  });
+  record.map.needsUpdate = true;
+  const shade = makeShade(MOST * LOOKS.length);
+
+  const add = (which: number, x: number, z: number, turn: number, size: number, dance: Dance, late: number, height: number, colors: [Color, Color]): void => {
+    const { geometry, row } = dancers[which]!;
+    const i = geometry.instanceCount;
+    if (i >= MOST) return;
+    geometry.instanceCount = i + 1;
+    const set = (name: string, values: number[]) => {
+      const attribute = geometry.getAttribute(name) as InterleavedBufferAttribute;
+      values.forEach((value, k) => attribute.setComponent(i, k, value));
+      attribute.data.needsUpdate = true;
+    };
+    set('aPlace', [x, z, turn, size]);
+    const rowOf = (each: Dance): number => row + NAMES.indexOf(each) * (MOMENTS + 1);
+    set('aDance', [rowOf(dance), rowOf('jump'), late, height]);
+    set('aFirst', colors[0].toArray());
+    set('aSecond', colors[1].toArray());
+  };
+
+  return {
+    meshes: [shade, ...dancers.map(({ mesh }) => mesh)],
+    arrange(table) {
+      for (const { geometry } of dancers) geometry.instanceCount = 0;
+      add(0, 0, BOOTH.z - 1.05, 0, 1.45, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
+      const random = seededRandom(21);
+      // In the lobby the players stand further back, as pictures over the scene.
+      const behind = table.z + (BODIES.some(({ y }) => y < 50) ? 3.7 : 6);
+      const spacing = 2.05;
+      let which = 0;
+      shade.count = 0;
+      const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+      for (let row = 0; row < 11; row++) {
+        for (let column = -8; column <= 8; column++) {
+          const x = (column + (row % 2) / 2) * spacing + (random() - 0.5) * 0.7;
+          const z = -10.6 + row * 1.72 + (random() - 0.5) * 0.6;
+          const [turning, size, late] = [random(), 1.22 + random() * 0.24, (random() - 0.5) * 0.14];
+          const dance = pick(NAMES.slice(0, -1));
+          const first = Math.floor(random() * NEONS.length);
+          const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
+          if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
+          // Room for the table, for whoever plays and for the cards in the picture.
+          const beside = Math.abs(x) - table.x;
+          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
+          if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < PERSONAL)) continue;
+          // Half of them face the DJ, and the others each other, or us.
+          const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;
+          shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
+          add(1 + (which++ % LOOKS.length), x, z, turn, size, dance, late, 0, [NEONS[first]!, NEONS[second]!]);
+        }
+      }
+      shade.instanceMatrix.needsUpdate = true;
+    },
+  };
+}

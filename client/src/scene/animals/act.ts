@@ -2,7 +2,7 @@
 
 import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { AvatarAction } from '../../messages';
-import type { Frame } from '../setting';
+import type { Frame, Groove } from '../setting';
 import { type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
 
@@ -30,8 +30,8 @@ export interface Animal {
   rest(): void;
   /** Whether it is acting out a sob. */
   crying(): boolean;
-  /** Answers whether it does more than breathe and look around. */
-  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): boolean;
+  /** Answers whether it does more than breathe, look around and move to the music, which it does with a `groove` while it isn't acting. */
+  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, groove?: Groove): boolean;
 }
 
 /** 0 at rest, rising to 1 and back during the last `length` seconds of every `period`. */
@@ -184,6 +184,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** The size of the club, which pops in and out. */
   let clubSize = 0;
   let clock = 0;
+  /** How far it has got into the music, from 0 to 1. */
+  let grooving = 0;
+  /** Everyone sways the other way from the last, and has their own idea of how much of what. */
+  const side = Math.round(offset / 7.3) % 2 ? -1 : 1;
+  const [swaying, twisting] = [0.75 + 0.25 * Math.sin(offset * 1.3), 0.75 + 0.25 * Math.cos(offset * 2.1)];
   /** For how long nothing has moved but breath, blinks and the loose parts. */
   let rested = 0;
 
@@ -363,7 +368,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       rested = 0;
     },
     rest: () => (action = undefined),
-    update(frame) {
+    update(frame, groove) {
       const { seconds, delta } = frame;
       still = frame.still;
       clock = seconds;
@@ -377,7 +382,19 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const tilt = (pulse(t, 13, 3.2) - pulse(t + 6, 17, 3.6)) * moving;
       const flick = (pulse(t, 6.1, 0.4) + pulse(t + 0.45, 6.1, 0.4)) * moving;
 
-      const { height, total } = squash();
+      const busy = !!action && elapsed < action.end;
+      grooving += (+(!!groove && !busy && !still) - grooving) * (1 - Math.exp(-delta * (busy ? 9 : 3)));
+      if (grooving < 0.001) grooving = 0;
+      const { beats, cheer } = groove ?? { beats: 0, cheer: 0 };
+      const much = grooving * (1 + 0.45 * cheer);
+      /** Into the knees on every beat, and from one hip to the other in two, held a little at each. */
+      const drop = much * (0.5 + 0.5 * Math.cos(beats * Math.PI * 2)) ** 1.4;
+      const sway = much * side * Math.sin(1.25 * Math.sin((beats + 0.5) * Math.PI));
+      // The shoulders roll round at half that pace, and wind up a little more in every other bar.
+      const roll4 = much * side * Math.sin((beats * Math.PI) / 2) * (Math.floor(beats / 8) % 2 ? 1.5 : 0.8);
+
+      const { height, total: pressed } = squash();
+      const total = pressed + 0.1 * drop;
       const pep = now('pep');
       const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
       root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
@@ -387,13 +404,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.
         const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(stride) * (i ? 1 : -1));
-        const toes = i ? Math.max(0, now('tap')) : 0;
+        // To the music, the foot without the weight on it taps.
+        const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
         foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
         foot.rotation.x = height * 0.5 + step * 3 - toes;
       });
-      chest.rotation.set(now('lean'), now('twist') - now('turn') * 0.2, 0);
+      chest.rotation.set(now('lean') + 0.06 * drop, now('twist') - now('turn') * 0.2 + 0.3 * twisting * roll4, 0);
       // Arms too short to dance leave it all to the hips.
-      const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1);
+      const swing = now('hips') * (stretch < LONGEST ? 1.7 : 1) + 0.15 * swaying * sway;
       hips.position.set(swing, WAIST[1] - GROUND[1] + Math.abs(swing) * 0.2, 0);
       hips.rotation.set(now('lean') * 0.4, chest.rotation.y * 0.4, swing * 1.5);
       // The shoulders and head go the other way from the hips.
@@ -405,8 +423,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const shrug = now('shrug');
       head.position.set(-swing * 0.5, NECK[1] - HEART[1] - 0.14 * shrug, 0.04 * shrug);
       head.rotation.set(
-        now('nod') + Math.sin(t * 0.6) * 0.015 * moving,
-        now('turn') + Math.sin(t * 0.43) * 0.05 * moving,
+        now('nod') + Math.sin(t * 0.6) * 0.015 * moving + 0.17 * drop - 0.05 * much,
+        now('turn') - 0.2 * twisting * roll4 + Math.sin(t * 0.43) * 0.05 * moving,
         now('tilt') + tilt * 0.13 - now('turn') * 0.12 + swing * 0.6 - roll * 0.6,
       );
       follow(delta, steps, flick, moving);
@@ -419,11 +437,18 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       face.morphTargetInfluences = [shut * (1 - joy), joy, flat * (1 - wail), wail * wobble, laugh * (1 - wail), MathUtils.clamp(now('cross'), 0, 1), MathUtils.clamp(now('worry'), 0, 1)];
 
       // The rest is for the arms and what they hold.
-      if (rested > 1 && !(action && elapsed < action.end)) return false;
+      const acting = rested <= 1 || busy;
+      if (!acting && !grooving) return false;
       arms.forEach((each, i) => {
         // A top speed smooths the moment a hand slips from one side of the body to another.
         // On the club, both hands go exactly where the swing does, and in a floss where the hips do.
         const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1)).lerp(placeHand('floss', each.side), flossing);
+        if (grooving) {
+          // Loose fists before the chest, that pump in turn. For a celebration they go up.
+          const pump = Math.sin(beats * Math.PI + (each.side * side > 0 ? 0 : Math.PI));
+          const fists = new Vector3(each.side * (shoulder.x + 0.24), 0.84 + 0.15 * pump - 0.05 * drop, belly + 0.1 + 0.07 * pump);
+          target.lerp(fists.lerp(placeHand('high', each.side).add(new Vector3(0.1 * sway, 0.14 * (1 - drop), 0)), cheer), grooving);
+        }
         // A hand behind the body comes round its own side, not through it: first out, then forward.
         if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
@@ -485,7 +510,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         sign.rotation.z = Math.sin(t * 9 + i * 2) * 0.3 * moving;
         sign.scale.setScalar(1.25 * cursing * Math.sin(Math.PI * flown) ** 0.4);
       });
-      return true;
+      return acting;
     },
   };
 }

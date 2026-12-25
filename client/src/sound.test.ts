@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { EFFECTS, LOOPS, makeSounds } from './sound';
+import { EFFECTS, LOOPS, makeSounds, PARTY } from './sound';
 
 /** What was started: the file, when, and whether it loops. */
 let started: { file: string; at: number; loop: boolean; stopped?: number }[];
@@ -101,7 +101,7 @@ async function tap(on?: EventTarget) {
 }
 
 test('every sound has a file, and there are no others', () => {
-  const names = [...EFFECTS, ...Object.keys(LOOPS)].map((name) => `./sounds/${name}.mp3`);
+  const names = [...EFFECTS, ...Object.keys(LOOPS), PARTY.file].map((name) => `./sounds/${name}.mp3`);
   expect(Object.keys(import.meta.glob('./sounds/*.mp3')).sort()).toEqual(names.sort());
 });
 
@@ -145,6 +145,31 @@ test('a loop runs once however often it is asked for, and stops', async () => {
   sounds.loop('river', false);
   await settle();
   expect(started).toHaveLength(1);
+});
+
+test('at the rave a completed stack brings other music, which starts on a beat and gives way to the loop on a bar', async () => {
+  const beat = LOOPS.rave.seconds / 128;
+  const { sounds } = setUp();
+  sounds.celebrate(); // Nothing plays yet.
+  sounds.loop('rave', true);
+  await tap();
+  // Started at 10.
+  contexts[0]!.currentTime = 10 + 5.3 * beat;
+  expect(sounds.position('rave')).toBeCloseTo(5.3 * beat);
+  sounds.celebrate();
+  await settle();
+  const [, first] = started;
+  expect(first).toMatchObject({ file: 'rave-party', loop: false });
+  expect(first!.at).toBeCloseTo(10 + 6 * beat);
+  expect((first!.stopped! - 0.1 - 10) / beat).toBeCloseTo(40);
+  // Another stack goes on with it, without a second build-up.
+  contexts[0]!.currentTime = 10 + 20.5 * beat;
+  sounds.celebrate();
+  await settle();
+  expect(first!.stopped).toBeCloseTo(10 + 21 * beat);
+  expect((started[2]!.stopped! - 0.1 - 10) / beat).toBeCloseTo(48);
+  sounds.loop('rave', false);
+  expect([started[2]!.stopped, sounds.position('rave')]).toEqual([0, undefined]);
 });
 
 test('the same sound many times at once plays once', async () => {
