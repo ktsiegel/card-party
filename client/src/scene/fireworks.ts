@@ -26,7 +26,7 @@ import { flash, type Float, noise, ON_TABLE, seededRandom, type Vec3 } from './s
 /** Fireworks that can be in the air at once. Another takes the place of the oldest. */
 export const MOST = 5;
 /** Seconds from launch to burst, and from launch until the last ember is out. */
-const RISE = 1.35;
+export const RISE = 1.35;
 export const LIFETIME = 7;
 /** Seconds between launches, at least. More than three flashes a second can set off seizures. */
 export const GAP = 0.4;

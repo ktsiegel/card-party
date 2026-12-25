@@ -17,7 +17,7 @@ import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeClueArrows } from './scene/clue-arrows.ts';
-import { LIFETIME, makeFireworks } from './scene/fireworks.ts';
+import { LIFETIME, makeFireworks, RISE } from './scene/fireworks.ts';
 import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
 import { makePointer } from './scene/pointer.ts';
@@ -31,7 +31,7 @@ import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
-/** How long the end of the game waits, in seconds, so that everyone sees the last firework first, or the bomb and the tears after it. */
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the tears after it. */
 const [FIREWORK, BLAST] = [4, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
@@ -138,8 +138,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let sad = false;
   /** The bomb was struck for the last time, and hasn't blown up yet. */
   let blast = false;
-  /** Seconds until everyone sobs over the bomb, if they are going to. */
-  let shock: number | undefined;
+  /** What everyone is about to do by themselves over the end of the game, and in how many seconds. */
+  let feeling: { action: AvatarAction; seconds: number } | undefined;
   let handled: View['latest'];
   /** A move is on its way to the server. */
   let moving = false;
@@ -205,6 +205,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     const last = game.state.log.findLast((entry) => entry.type === 'play');
     if (isWon(game) && last?.action.order === order && !game.state.playStacks.flat().some((each) => hands.leaving.has(each))) {
       winShow.start(game.variant, suit);
+      feeling = { action: 'yay', seconds: RISE };
       burning += LAST;
       sounds.play('win-fireworks');
       sounds.play('win-music');
@@ -293,7 +294,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         wait = burning = 0;
         lost = [];
         sad = blast = false;
-        shock = undefined;
+        feeling = undefined;
         sounds.hush();
         winShow.stop();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
@@ -341,10 +342,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (blast && bomb.exploded) {
       sounds.play('explosion');
       blast = false;
-      shock = SHOCK;
-    } else if (shock !== undefined && (shock -= frame.delta) <= 0) {
-      shock = undefined;
-      act('sob', ...game!.players.keys());
+      feeling = { action: 'sob', seconds: SHOCK };
+    } else if (feeling && (feeling.seconds -= frame.delta) <= 0) {
+      act(feeling.action, ...game!.players.keys());
+      feeling = undefined;
     }
     scene.camera.position.add(bomb.shake);
 

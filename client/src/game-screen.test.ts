@@ -279,7 +279,7 @@ test('every move is heard, and a win has its own music', () => {
       "clue -",
       "card-draw - card-play",
       "card-draw - card-discard",
-      "card-draw - card-play win-fireworks win-music",
+      "card-draw - card-play win-fireworks win-music yay",
     ]
   `);
 });
@@ -543,10 +543,11 @@ test('a win starts with the firework of the last stack, even if another one is o
   expect(hear.mock.calls.filter(([name]) => name === 'win-music')).toHaveLength(1);
 });
 
-test('a win sets off many fireworks, but not for someone who comes back later, and a new game ends them', () => {
+test('a win sets off many fireworks and everyone cheers once, but not for someone who comes back later, and a new game ends them', () => {
   say(startAt(45));
   for (let i = 0; i < 5; i++) step(1);
   expect(launch).not.toHaveBeenCalled();
+  expect(play).not.toHaveBeenCalled();
 
   say(startAt(0));
   say(startAt(44));
@@ -555,6 +556,7 @@ test('a win sets off many fireworks, but not for someone who comes back later, a
   step(ARRIVED);
   for (let i = 0; i < 5; i++) step(1);
   expect(launch.mock.calls.length).toBeGreaterThan(4);
+  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay']));
   expect(parts.ending.view().game).toBeDefined();
   launch.mockClear();
   say({ ...startAt(0), game: 8 } as ServerMessage);
