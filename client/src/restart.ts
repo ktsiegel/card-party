@@ -7,8 +7,8 @@ const NOTE = 6000;
 
 /** What to say if it didn't work. */
 const PROBLEMS = {
-  restart: { soon: 'It’s too soon to restart.', failed: 'The game couldn’t be restarted. Try again.', dropped: 'The connection dropped, so the restart may not have worked.' },
-  returnToLobby: { soon: 'It’s too soon to go back to the lobby.', failed: 'Going back to the lobby didn’t work. Try again.', dropped: 'The connection dropped, so you may still be in the game.' },
+  restart: { failed: 'The game couldn’t be restarted. Try again.', dropped: 'The connection dropped, so the restart may not have worked.' },
+  returnToLobby: { failed: 'Going back to the lobby didn’t work. Try again.', dropped: 'The connection dropped, so you may still be in the game.' },
 };
 
 /**
@@ -48,7 +48,7 @@ export function showRestart(
     }
     if (news?.type === 'error' && waiting) {
       const seconds = news.retryAfterSeconds;
-      say(seconds ? `${PROBLEMS[waiting].soon} Try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : PROBLEMS[waiting].failed);
+      say(seconds ? `It’s too soon to restart. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : PROBLEMS[waiting].failed);
     }
     if (waiting && status !== 'connected') say(PROBLEMS[waiting].dropped);
     // The others' moves, on their way before the answer, don't count as one.

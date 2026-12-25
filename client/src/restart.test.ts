@@ -88,8 +88,8 @@ test('takes everyone back to the lobby, and says who did', () => {
   button.press();
   lobby.press();
   expect([dialog.open, send.mock.calls]).toEqual([false, [[{ type: 'returnToLobby', game: 7 }]]]);
-  latest({ type: 'error', code: 'any', retryAfterSeconds: 1 });
-  expect(note.textContent).toBe('It’s too soon to go back to the lobby. Try again in 1 second.');
+  latest({ type: 'error', code: 'any' });
+  expect(note.textContent).toBe('Going back to the lobby didn’t work. Try again.');
   button.press();
   change({ game: undefined, latest: { type: 'returnedToLobby', seat: 0 } as never });
   expect([dialog.open, button.hidden, note.textContent]).toEqual([false, true, '<b>Ana</b> took everyone back to the lobby']);
