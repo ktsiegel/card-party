@@ -4,6 +4,7 @@ import { knownOf } from '../clue-marks';
 import type { Game } from '../connection';
 import { suitLook } from '../suits';
 import { CARD, type Cards, RAISED } from './cards';
+import { ON_SHEET } from './card-sheets';
 import { drawArrowMaterial, makeDrawArrow } from './draw-arrow';
 import { FLIGHT, makeFlights, type Motion } from './flights';
 import { inHole } from './hole';
@@ -327,7 +328,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     return flights.moving || dealing();
   });
   const raycaster = new Raycaster();
-  raycaster.layers.enable(UNREFLECTED);
+  for (const layer of [UNREFLECTED, ON_SHEET]) raycaster.layers.enable(layer);
 
   return {
     show(now, fresh) {

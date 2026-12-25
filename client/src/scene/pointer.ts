@@ -1,5 +1,6 @@
 import { Box2, CanvasTexture, Color, Group, Mesh, MeshBasicNodeMaterial, Raycaster, Sprite, SpriteNodeMaterial, SRGBColorSpace, Vector2, Vector3 } from 'three/webgpu';
 import { vec3 } from 'three/tsl';
+import { ON_SHEET } from './card-sheets';
 import { CARD } from './cards';
 import type { GameScene } from './scene';
 import { time, UNREFLECTED } from './shared';
@@ -109,7 +110,7 @@ export function makePointer({ camera, onFrame }: GameScene, find: (order: number
   }
 
   const raycaster = new Raycaster();
-  raycaster.layers.enable(UNREFLECTED);
+  for (const layer of [UNREFLECTED, ON_SHEET]) raycaster.layers.enable(layer);
   return {
     covers: (order) => shown.length > 0 && ((looked.length ? how : 'clued') === 'clued' || shown.includes(order)),
     point(orders) {
