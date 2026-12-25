@@ -41,7 +41,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const upper = elbow.clone().sub(shoulder);
   const lower = hand.clone().sub(elbow);
   const lowerWay = lower.clone().normalize();
-  const arms = rig.arms.map((arm) => ({ ...arm, spot: 'chin' as Spot, press: 0, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * arm.side) }));
+  const arms = rig.arms.map((arm) => ({ ...arm, spot: 'chin' as Spot, press: 0, spread: 0, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * arm.side) }));
   const loose = rig.ends.map((end) => ({ ...end, aim: new Vector3(), at: new Vector3(NaN), speed: new Vector3() }));
 
   const neck = new Vector3(...NECK);
@@ -56,6 +56,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     face: () => clay.head.touch(eye[0] * 0.78, eye[1] + cover + stroke()),
     // Above the eyes. It wipes from side to side as it sways.
     brow: () => clay.head.touch(eye[0] * 0.5 - MathUtils.clamp(now('sway'), -0.2, 0.2), eye[1] + cover + 0.09),
+    // Between the eyes, for a single paw to cover most of both.
+    palm: () => clay.head.touch(eye[0] * 0.18, eye[1] + cover + stroke()),
     chin: () => clay.head.hit(new Vector3(0.1, 0.55 + stroke(), 1.1), new Vector3(0, 0.62, -0.78)),
     // Beside the eyes, where a hand gets to without a longer arm, and shows from both the front and behind.
     side: () => clay.head.touch(0, Math.min(eye[1], 1.6) + stroke(), itch ?? 1.42),
@@ -90,6 +92,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     out: () => new Vector3(shoulder.x + 0.5, 0.95, 0.3),
     face: () => nearHead('face'),
     brow: () => nearHead('brow'),
+    palm: () => nearHead('palm'),
     chin: () => nearHead('chin'),
     side: () => nearHead('side'),
     // Low in front of the belly at the ground, and up beside the shoulder at the end of the swing, one hand above the other.
@@ -122,15 +125,16 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** The same as it is being placed. Kept, as it is worked out in every frame. */
   const placed = paw.map((each) => each.clone());
   const middleOfPaw = paw.reduce((sum, each) => sum.add(each), new Vector3()).divideScalar(paw.length);
-  /** Paws over eyes are a little larger, to cover them. */
-  const larger = (): number => 1 + 0.15 * MathUtils.clamp(-now('elbows'), 0, 1);
+  /** Paws over eyes are a little larger, to cover them, and more so where one covers both. */
+  const larger = ({ spread }: (typeof arms)[number]): number => 1 + 0.15 * MathUtils.clamp(-now('elbows'), 0, 1) + 0.22 * spread;
   /** Where an arm's bone has to be for the middle of its paw, as it lies now, to rest on a spot. */
-  const against = (spot: Spot, { side, lying }: (typeof arms)[number]): Vector3 => {
+  const against = (spot: Spot, arm: (typeof arms)[number]): Vector3 => {
+    const { side, lying } = arm;
     const point = spots[spot]();
     point.x *= side;
     const normal = clay.head.normal(point);
     const turn = head.quaternion.clone().invert().multiply(lying());
-    const size = larger();
+    const size = larger(arm);
     const lay = (each: Vector3): Vector3 => each.setX(each.x * side).applyQuaternion(turn).multiplyScalar(size);
     point.sub(lay(middleOfPaw.clone()).projectOnPlane(normal));
     placed.forEach((each, i) => lay(each.copy(paw[i]!)).add(point));
@@ -199,7 +203,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const target = placeHand(place, side);
       const pressed = place in spots;
       if (pressed) arm.spot = place as Spot;
-      arm.press += (+pressed - arm.press) * (1 - Math.exp(-delta * (still ? 4 : 14)));
+      const closer = 1 - Math.exp(-delta * (still ? 4 : 14));
+      arm.press += (+pressed - arm.press) * closer;
+      arm.spread += (+(place === 'palm') - arm.spread) * closer;
       if (!pressed && place !== 'rest') target.add(new Vector3(now('sway'), now('lift'), 0));
       target.toArray(goal, handSlot(i));
     });
@@ -287,7 +293,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     arm.bend.lerp(middle, 1 - Math.exp(-delta * 18));
     arm.bend.sub(from).clampLength(0, a * most).add(from);
     end.sub(arm.bend).clampLength(0, b * most).add(arm.bend);
-    arm.lay(arm.bend, end, from, larger());
+    arm.lay(arm.bend, end, from, larger(arm));
     arm.end.copy(end).setX(end.x * arm.side);
   }
 

@@ -145,6 +145,7 @@ pub enum AvatarAction {
     Floss,
     Angry,
     Sweat,
+    Facepalm,
 }
 
 /// A message from a browser. The variants without fields have braces because serde would otherwise
