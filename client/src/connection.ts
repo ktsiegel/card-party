@@ -58,6 +58,8 @@ export interface View {
   readonly code?: string | undefined;
   readonly room?: Received<'room'> | undefined;
   readonly game?: Game | undefined;
+  /** How long it had been each player's turn in `game`, by seat, in milliseconds, and when that was by this browser's clock. */
+  readonly turnTimes?: { readonly times: readonly number[]; readonly at: number } | undefined;
   /**
    * The last thing that happened, already part of `game`. Animate `gameEvents`, but not
    * `gameStarted`, which can be a whole history. A refused move is an `error`.
@@ -238,12 +240,14 @@ export function connect(
       }
       case 'gameStarted':
         returning = false;
-        return { game: startGame(message), latest: message };
+        return { game: startGame(message), turnTimes: undefined, latest: message };
       case 'gameEvents':
         if (!view.game) {
           throw new Error('Received events without a game.');
         }
         return { game: applyEvents(view.game, message.events), latest: message };
+      case 'turnTimes':
+        return { turnTimes: { times: message.times, at: Date.now() } };
       case 'avatarAction':
       case 'dinged':
       case 'restarted':

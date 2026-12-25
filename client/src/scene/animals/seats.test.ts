@@ -229,6 +229,26 @@ test.each([[320, 568], [360, 640], [393, 852], [393, 659], [852, 393], [852, 343
   }
 });
 
+test('a time shows right under the name of one player', () => {
+  const { animals, seats, frame } = start();
+  seats.show(ALL.slice(0, 4));
+  const sprites = animals.children.filter((child) => child instanceof Sprite);
+  frame();
+  const shown = sprites.filter(({ visible }) => visible);
+  written = [];
+  seats.setTime({ seat: 2, time: '4:07' });
+  frame();
+  frame();
+  expect(written).toMatchObject([{ text: '4:07' }]);
+  const [time, ...others] = sprites.filter((sprite) => sprite.visible && !shown.includes(sprite));
+  expect(others).toEqual([]);
+  expect(time!.position.x).toBeCloseTo(sprites[2]!.position.x);
+  expect(time!.position.y).toBeLessThan(sprites[2]!.position.y);
+  seats.setTime(undefined);
+  frame();
+  expect(time!.visible).toBe(false);
+});
+
 test('finds the animal at a point of the page, by its body or its name, and nobody beside them', () => {
   const [width, height] = [1280, 800];
   const camera = new PerspectiveCamera(50, width / height);
