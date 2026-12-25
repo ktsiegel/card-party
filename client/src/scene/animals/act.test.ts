@@ -51,7 +51,7 @@ function make(name: Avatar, still = false) {
     }
     return { gap, stretch: Math.max(...[0, 2].map((i) => body.skeleton.bones[first + i]!.scale.y)) };
   };
-  return { ...animal, update, points, paw };
+  return { ...animal, step: animal.update, update, points, paw };
 }
 /** The farthest that any point moved. */
 const change = (before: Vector3[], after: Vector3[]): number => Math.max(...before.map((point, i) => point.distanceTo(after[i]!)));
@@ -324,4 +324,31 @@ test('an animal says while it acts, and breathing alone is calm', () => {
   expect([...during(1)]).toEqual([true]);
   during(10);
   expect([...during(5)]).toEqual([false]);
+});
+
+test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not while it acts or with reduced motion', (name) => {
+  const { points, play, step } = make(name);
+  let clock = 0;
+  /** How far anything gets from where it was at the start, and whether it said that it acts. */
+  const run = (seconds: number, still = false) => {
+    const before = points();
+    let [far, acting] = [0, false];
+    for (const until = clock + seconds; clock < until; ) {
+      clock += 0.06;
+      acting = step({ seconds: still ? 0 : clock, delta: 0.06, still }, { beats: clock * 2, cheer: 0 });
+      const now = points();
+      far = Math.max(far, change(before, now));
+      expect(Math.min(...now.map(({ y }) => y))).toBeGreaterThan(-0.03);
+    }
+    return { far, acting };
+  };
+  run(2);
+  const grooving = run(1);
+  expect(grooving.far).toBeGreaterThan(0.15);
+  // It never asks for more frames than a calm table gets.
+  expect(grooving.acting).toBe(false);
+  play('wave');
+  expect(run(0.5).acting).toBe(true);
+  run(4, true);
+  expect(run(1, true).far).toBeLessThan(0.01);
 });

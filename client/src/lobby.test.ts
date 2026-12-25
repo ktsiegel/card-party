@@ -319,7 +319,7 @@ test('the host picks the scenery, and the others see only that', () => {
   const state = () => shown().map(({ textContent, attributes }) => [textContent, attributes.get('aria-pressed'), attributes.get('aria-disabled')]);
   open(room(0, [ana, ben]));
   expect(part('#settings-title').textContent).toBe('Scenery');
-  expect(state()).toEqual([['Night lake', 'true', 'false'], ['River', 'false', 'false']]);
+  expect(state()).toEqual([['Night lake', 'true', 'false'], ['River', 'false', 'false'], ['Rave', 'false', 'false']]);
   shown()[1]!.click();
   expect(sent).toEqual([{ type: 'chooseSetting', setting: 'river' }]);
 

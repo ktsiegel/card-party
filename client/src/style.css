@@ -452,7 +452,7 @@ body {
   filter: brightness(0.93) drop-shadow(0 0 0.5rem rgb(255 170 90 / 0.35));
 }
 /* While an animal acts, it is drawn live over its picture, with room round it for what it swings (ROOM in portraits.ts). */
-#seats:is(.river, .nightLake) span:has(canvas) {
+#seats:is(.river, .nightLake, .rave) span:has(canvas) {
   background: none;
 }
 #seats canvas {
@@ -708,6 +708,10 @@ body {
 }
 #lobby #settings .river {
   background-image: url(./settings/river.webp);
+}
+
+#lobby #settings .rave {
+  background-image: url(./settings/rave.webp);
 }
 #settings span {
   position: absolute;
