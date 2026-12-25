@@ -29,8 +29,8 @@ const RIM = 0.045;
 /** Moves an arrow up and down, but the scene's clock stands still for someone who prefers reduced motion. */
 export const bobbing = vec3(0, time.mul(5).sin().mul(0.04), 0);
 
-/** Hollow arrows are for cards on a stack. */
-function arrowMaterial(up: boolean, color: string, hollow = false): SpriteNodeMaterial {
+/** A picture of an arrow, almost as tall as the picture. */
+export function drawPointer(color: string, up = false, hollow = false): CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const context = canvas.getContext('2d')!;
@@ -48,6 +48,12 @@ function arrowMaterial(up: boolean, color: string, hollow = false): SpriteNodeMa
   context.stroke(arrow);
   const map = new CanvasTexture(canvas);
   map.colorSpace = SRGBColorSpace;
+  return map;
+}
+
+/** Hollow arrows are for cards on a stack. */
+function arrowMaterial(up: boolean, color: string, hollow = false): SpriteNodeMaterial {
+  const map = drawPointer(color, up, hollow);
   const material = new SpriteNodeMaterial({ map, transparent: true, depthTest: false, depthWrite: false });
   material.positionNode = bobbing;
   return material;
