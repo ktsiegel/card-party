@@ -89,6 +89,18 @@ test('a setting can be swapped, and comes back as it was', () => {
   expect(calls.slice(1).map((call) => call.split(' ')[0])).toEqual(['setting', 'render']);
 });
 
+test('what only one setting has goes when it does', () => {
+  const sit = () => 1;
+  const view = startScene(stage, makeNightWater);
+  const makeOther: MakeSetting = (...args) => ({ ...makeSetting(...args), sit });
+  view.useSetting(makeOther);
+  expect(view.setting.sit).toBe(sit);
+  view.useSetting(makeNightWater);
+  expect(view.setting.sit).toBeUndefined();
+  view.useSetting(makeOther);
+  expect(view.setting.sit).toBe(sit);
+});
+
 test('the clock skips long pauses, and stands still with reduced motion', () => {
   const seen: Frame[] = [];
   startScene(stage, makeSetting).onFrame((each) => seen.push(each));

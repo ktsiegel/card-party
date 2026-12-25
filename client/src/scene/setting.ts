@@ -30,6 +30,8 @@ export interface Arrangement {
   viewport: Viewport;
   /** What the setting should keep important things clear of, such as the moon. */
   panels: readonly Panel[];
+  /** Where the lobby's animals lie on the water, if they float: each one's outline there fills its box. */
+  floating?: readonly Panel[] | undefined;
 }
 
 /** What broken pieces of the table come down on. */

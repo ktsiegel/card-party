@@ -24,6 +24,7 @@ import type { Layout } from './scene/layout.ts';
 import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
 import type { GameScene } from './scene/scene.ts';
+import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import type { Sounds } from './sound.ts';
@@ -130,8 +131,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let set: { recipe: string; cards: Cards; pieces: TablePieces } | undefined;
   /** The layout that the bomb and the pieces have their places in. */
   let layout: Layout | undefined;
-  /** How far down the page the water reaches that the lobby's animals float in. */
-  let floating: number | undefined;
+  /** Where the lobby's animals float, as text to compare. */
+  let floating = '[]';
   /** Seconds that the end of the game still waits. */
   let wait = 0;
   /** Seconds that the firework of a completed stack, or those for a win, still burn. */
@@ -252,17 +253,26 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     landed.show({ ...view, game: { ...game, state: { ...game.state, discardStacks } } });
   }
 
-  /** Where the lobby's animals end, in a setting where they float. The table comes right in front of them, where the river is widest. */
-  function findFloating(): number | undefined {
-    const place = scene.setting.sit && !lobby.hidden ? lobby.querySelector('#seats div') : undefined;
-    // As if it isn't scrolled, or the table would move along.
-    return place ? Math.round(place.getBoundingClientRect().bottom + lobby.scrollTop) : undefined;
+  /** Where the lobby's animals lie on the water, in a setting where they float, and where more could. */
+  function findFloating(): Panel[] {
+    const places = scene.setting.sit && !lobby.hidden ? lobby.querySelectorAll('#seats div') : [];
+    return Array.from(places, (place) => {
+      const { left, right, bottom, height } = place.getBoundingClientRect();
+      // As if it isn't scrolled, or the table would move along.
+      const end = Math.round(bottom + lobby.scrollTop);
+      // As high as the dark water under them in style.css.
+      return { left: Math.round(left), right: Math.round(right), top: Math.round(end - height * 0.35), bottom: end };
+    });
   }
 
   /** The moon and the fireworks keep clear of the panels. */
   function layTable(): void {
     fireworks.arrange(game ? panels.filter(({ hidden }) => !hidden).map((panel) => panel.getBoundingClientRect()) : []);
-    if (!game) return table.show(LOBBY.players, { sky: LOBBY.sky, edge: (floating = findFloating()) });
+    if (!game) {
+      const places = findFloating();
+      floating = JSON.stringify(places);
+      return table.show(LOBBY.players, { sky: LOBBY.sky, floating: places });
+    }
     // The panels change with every turn, but the moon stays: it keeps clear of the most room
     // that the sides take, and of giving a clue.
     if (!giving.hidden && !giving.querySelector('details')!.hidden) {
@@ -315,7 +325,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       showNotes();
       showPieces();
     }
-    if (!game && findFloating() !== floating) layTable();
+    if (!game && JSON.stringify(findFloating()) !== floating) layTable();
     const animals = game ? animalsOf(game, view.room) : [];
     if (JSON.stringify(animals) !== seated) seats.show(animals);
     seated = JSON.stringify(animals);
