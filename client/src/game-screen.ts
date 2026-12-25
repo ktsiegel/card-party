@@ -15,6 +15,7 @@ import { makeNotes } from './notes.ts';
 import { isAway, landingTime, showPanels, showTurns } from './panels.ts';
 import { pastOf, showPast } from './past.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
+import { makeQueue, showQueue } from './queue.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
 import { showRules } from './rules-panel.ts';
@@ -388,6 +389,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     showLanded();
   }
 
+  /** Nothing of the last move is still to be seen, and the bomb is quiet. */
+  const isCalm = (): boolean => !bomb.burning && !hands.moving && (!game || bomb.strikes >= strikesOf(game));
+
   scene.onFrame((frame) => {
     if (table.layout !== layout) {
       layout = table.layout;
@@ -419,6 +423,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     wait -= frame.delta;
     burning -= frame.delta;
     makeWay();
+    queue.tick();
     // The end waits while someone looks back, and once it is there, style.css hides it.
     if (past) return;
     const done = isOver(game) && calm && !due && (bomb.strikes === STRIKES || !hands.leaving.size) && wait <= 0;
@@ -435,8 +440,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
+  const queue = makeQueue(now, sendMove, () => !!past || !isCalm() || hands.leaving.size > 0 || wait > 0);
   const player = { ...laid, send: sendMove };
-  const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
+  const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'), queue);
   showCardDrag(laid, scene, hands, table, canvas, cardMoves, discards, dropMark);
   showPanels(landed, discards, find('clues-left'), seen);
   showTurns(now, turns);
@@ -450,7 +456,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     highlight: (who) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
   }, cardNotes);
   notes.subscribe(() => noteTags.show(game));
-  const clueing = showGiving(player, giving, pointer.point);
+  const clueing = showGiving(player, giving, pointer.point, queue);
+  showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
