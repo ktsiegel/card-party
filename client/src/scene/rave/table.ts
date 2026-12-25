@@ -10,7 +10,7 @@ import { ink } from './lights';
 const RADIUS = 3;
 const THICKNESS = 0.24;
 /** Half its width and depth. */
-const size = uniform(new Vector2(6, 2.5));
+export const size = uniform(new Vector2(6, 2.5));
 /** How wide it is at a depth, from -1 at the back to 1, as shares. The cut corners leave room for the players there. */
 const reach = (depth: number): number => Math.min(1 + 0.5 * (depth + 0.05), 1, 1 - 0.6 * Math.max(0, depth - 0.55));
 const PANELS = 4;
@@ -49,7 +49,7 @@ export function makeTable(): Table {
   // Pale birch, with a fine grain that runs along each panel.
   const own = at.add(vec2(plank.w.mul(17), plank.w.mul(5)));
   const cloudy = noise(own.mul(vec2(0.045, 0.16))).r;
-  const grain = noise(own.mul(vec2(0.05, 1.7))).r.mul(0.65).add(noise(own.mul(vec2(0.11, 4.3))).a.mul(0.35));
+  const grain = noise(own.mul(vec2(0.1, 1.7))).r.mul(0.65).add(noise(own.mul(vec2(0.23, 4.3))).a.mul(0.35));
   const birch = mix(vec3(0.62, 0.47, 0.33), vec3(0.8, 0.67, 0.51), smoothstep(0.25, 0.75, grain)).mul(cloudy.mul(0.4).add(0.8)).mul(plank.w.mul(0.12).add(0.94));
   // Scuffed by many nights.
   const scuffs = smoothstep(0.6, 0.74, noise(own.mul(vec2(0.07, 1.3)).add(0.37)).a).mul(0.1);
@@ -57,8 +57,8 @@ export function makeTable(): Table {
   const depth = at.y.div(size.y);
   const wide = depth.add(0.05).mul(0.5).add(1).min(1).min(depth.sub(0.55).max(0).mul(0.6).oneMinus()).mul(size.x);
   const inside = wide.sub(at.x.abs()).mul(0.94).min(size.y.sub(at.y.abs()));
-  const metal = smoothstep(0.135, 0.12, inside).max(smoothstep(0.9, 0.6, normalWorldGeometry.y));
-  const shadowed = smoothstep(0.12, 0.2, inside).mul(0.35).add(0.65);
+  const metal = smoothstep(0.075, 0.065, inside).max(smoothstep(0.9, 0.6, normalWorldGeometry.y));
+  const shadowed = smoothstep(0.065, 0.16, inside).mul(0.35).add(0.65);
   const seam = smoothstep(0.012, 0.03, plank.y.fract().mul(size.y).div(RADIUS).sub(at.y.sub(plank.x.mul(size.y).div(RADIUS)).abs())).mul(0.6).add(0.4);
   // Somebody left a smiley on it.
   const face = at.div(size).sub(vec2(0.855, 0.34)).mul(size).div(0.27);
@@ -68,13 +68,13 @@ export function makeTable(): Table {
   const mouth = smoothstep(0.075, 0.045, turned.length().sub(0.62).abs()).mul(smoothstep(0.02, 0.1, turned.y));
   const sticker = mix(vec3(0.95, 0.68, 0.02), vec3(0.02), eyes.max(mouth).max(smoothstep(0.88, 0.92, turned.length())));
   const wooden = mix(birch.mul(scuffs.oneMinus()), sticker, on).mul(shadowed);
-  const color = mix(wooden, mix(vec3(0.03, 0.028, 0.036), vec3(0.3, 0.3, 0.33).mul(cloudy.mul(0.4).add(0.7)), smoothstep(0.6, 0.9, normalWorldGeometry.y)), metal).mul(seam);
+  const color = mix(wooden, mix(vec3(0.03, 0.028, 0.036), vec3(0.4, 0.4, 0.44).mul(cloudy.mul(0.4).add(0.7)), smoothstep(0.6, 0.9, normalWorldGeometry.y)), metal).mul(seam);
   const material = new MeshStandardNodeMaterial();
   material.colorNode = color;
   material.roughnessNode = mix(vec3(0.7), vec3(0.36), metal).x;
   // A thin strip of light runs round its side.
   const up = positionWorld.y.sub(TABLE_TOP - THICKNESS * 0.55).abs();
-  const strip = smoothstep(0.028, 0.02, up).mul(1.25).add(up.mul(-24).exp().mul(0.16)).mul(kick.mul(0.35).add(0.75)).mul(smoothstep(0.5, 0.2, normalWorldGeometry.y.abs()));
+  const strip = smoothstep(0.028, 0.02, up).mul(1.25).add(up.mul(-13).exp().mul(0.24)).mul(kick.mul(0.35).add(0.75)).mul(smoothstep(0.5, 0.2, normalWorldGeometry.y.abs()));
   material.emissiveNode = mix(color.mul(0.05), ink(0).mul(0.03), metal).add(mix(ink(0), vec3(1), 0.12).mul(strip));
   const top = new Mesh(topShape(), material);
   top.position.y = TABLE_TOP;

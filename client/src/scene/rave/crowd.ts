@@ -13,7 +13,7 @@ import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
 import { beat, cheer } from './beat';
 import { type Dance, DANCES, strike } from './dances';
 import { type Gear, GEAR, type On } from './gear';
-import { fromStage, ink, inSmoke, washOn } from './lights';
+import { fromStage, ink, inSmoke, onScreen, washOn } from './lights';
 import { BOOTH, STAGE } from './stage';
 
 /** Moments kept of each dance's four beats. In between, the graphics card blends two of them. */
@@ -33,10 +33,10 @@ interface Look {
 const LOOKS: Look[] = [
   { avatar: 'bunny', gear: ['visor', 'necklace', 'boots', 'sticks'], joy: 'laugh' },
   { avatar: 'fox', gear: ['shades', 'vest', 'bracelets'], joy: 'plain' },
-  { avatar: 'bear', gear: ['bucket', 'necklace', 'sticks'], joy: 'laugh' },
+  { avatar: 'bear', gear: ['headphones', 'necklace', 'sticks'], joy: 'laugh' },
   { avatar: 'cow', gear: ['shades', 'tutu', 'bracelets', 'boots'], joy: 'laugh' },
   { avatar: 'penguin', gear: ['visor', 'necklace', 'wings'], joy: 'plain' },
-  { avatar: 'dog', gear: ['headphones', 'vest', 'sticks'], joy: 'laugh' },
+  { avatar: 'dog', gear: ['bucket', 'vest', 'sticks'], joy: 'laugh' },
   { avatar: 'reindeer', gear: ['shades', 'necklace', 'bracelets', 'boots'], joy: 'joy' },
   { avatar: 'tRex', gear: ['shades', 'bracelets', 'tutu'], joy: 'laugh' },
   { avatar: 'hippo', gear: ['shades', 'tutu', 'wings', 'bracelets'], joy: 'joy' },
@@ -209,15 +209,17 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const pools = varying(washOn(at, facing.normalize()));
   // It swells on the kick. Behind the head of whoever faces us it only shows at the edges.
   const back = mix(ink(0), ink(1), smoothstep(-4, 4, positionWorld.x.add(beat.mul(Math.PI / 8).sin().mul(5))));
-  const light = mix(vec3(0.012, 0.009, 0.028), vec3(0.036, 0.027, 0.075), above)
+  const night = mix(vec3(0.018, 0.014, 0.038), vec3(0.055, 0.044, 0.1), above)
     .add(back.mul(behind.mul(0.75).add(0.25).clamp(0, 1).pow(1.4)).mul(stage).mul(0.62))
     .add(pools.mul(0.72))
     // From the front, so that faces show.
-    .add(vec3(0.1, 0.08, 0.135).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
+    .add(vec3(0.15, 0.13, 0.17).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
     // The DJ has lamps of their own at the decks.
     .add(ink(1).mul(0.35).add(vec3(0.42, 0.36, 0.4)).mul(smoothstep(STAGE.height - 0.1, STAGE.height, dance.w)).mul(normal.dot(vec3(0.2, 0.25, 0.94)).mul(0.65).add(0.35).clamp(0, 1)).mul(1.5))
     // The lamp over the table.
     .add(vec3(1, 0.86, 0.7).mul(smoothstep(8.5, 4.5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3.4, 0).sub(positionWorld).normalize()).mul(0.75).add(0.25).clamp(0, 1)));
+  // When all lamps have the color of a completed stack, everyone still keeps some of their own.
+  const light = mix(night, vec3(luminance(night)).mul(vec3(0.85, 0.85, 1.15)), onScreen.mul(0.34));
   const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.7));
   // Whoever is further off is darker and paler, so that the rows stand apart and the players stand out.
   const near = smoothstep(14, 5, positionWorld.xz.length());
@@ -311,7 +313,7 @@ export function makeCrowd(): Crowd {
     meshes: [shade, ...dancers.map(({ mesh }) => mesh)],
     arrange(table) {
       for (const { geometry } of dancers) geometry.instanceCount = 0;
-      add(0, 0, BOOTH.z - 0.98, 0, 1.34, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
+      add(0, 0, BOOTH.z - 0.95, 0, 1.27, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
       const random = seededRandom(21);
       // In the lobby the players stand further back, as pictures over the scene.
       const behind = table.z + (BODIES.some(({ y }) => y < 50) ? 3.7 : 6);
@@ -319,32 +321,39 @@ export function makeCrowd(): Crowd {
       const others: { avatar: Avatar; x: number; z: number }[] = [];
       shade.count = 0;
       const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
-      // Tries one place after another, and keeps those with room round them. Later tries fill what is left.
-      for (let i = 0; i < 1500; i++) {
-        const [x, z] = [(random() - 0.5) * 29, -10.4 + random() * 13.6];
-        if (z < -8 && Math.abs(x) > 10) continue;
-        // Room for the table, for whoever plays and for the cards in the picture.
-        const beside = Math.abs(x) - table.x;
-        if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
-        // More of it behind them than beside them, as that is where they are seen against the crowd.
-        if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
-        // Everyone can see the DJ.
-        const under = z < -7.4 && Math.abs(x) < 2.6;
-        if (under && Math.abs(x) < 1) continue;
-        // Seen from the table, nobody hides who is just behind them.
-        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (Math.abs(other.x * VIEW / (10 - other.z) - x * VIEW / (10 - z)) < 0.95 && Math.abs(other.z - z) < 3.4));
-        if (crowded) continue;
+      const join = (x: number, z: number, size: number): void => {
         // Nobody dances beside someone of their own kind.
         let look = which++ % LOOKS.length;
         for (let j = 0; j < LOOKS.length && others.some((other) => other.avatar === LOOKS[look]!.avatar && Math.hypot(other.x - x, other.z - z) < 4.4); j++) look = which++ % LOOKS.length;
         others.push({ avatar: LOOKS[look]!.avatar, x, z });
-        const [turning, size, late] = [random(), under ? 1.08 : 1.2 + random() * 0.22, (random() - 0.5) * 0.14];
+        const [turning, late] = [random(), (random() - 0.5) * 0.14];
         const first = Math.floor(random() * NEONS.length);
         const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
         // Some of them face the DJ, and the others each other, or us.
         const turn = turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
         shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
         add(1 + look, x, z, turn, size, pick(NAMES.slice(0, -1)), late, 0, [NEONS[first]!, NEONS[second]!]);
+      };
+      const seenAt = (x: number, z: number): number => (x * VIEW) / (10 - z);
+      // The first row stands along the whole stage, but lower where the DJ is.
+      for (let x = -9.4; x < 9.5; x += 1.7) join(x + (random() - 0.5) * 0.4, -11 + random() * 0.5, Math.abs(x) < 2.6 ? 0.93 : 1.04 + random() * 0.14);
+      // Tries one place after another, and keeps those with room round them. Later tries fill what is left.
+      for (let i = 0; i < 1500; i++) {
+        const [x, z] = [(random() - 0.5) * 29, -9.6 + random() * 12.8];
+        if (z < -8 && Math.abs(x) > 10) continue;
+        // Room for the table, for whoever plays and for the cards in the picture.
+        const beside = Math.abs(x) - table.x;
+        if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -behind) continue;
+        // More of it behind them than beside them, as that is where they are seen against the crowd.
+        if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
+        // Nor does anyone look over their shoulder.
+        if (BODIES.some((body) => z < body.y && z > body.y - 5.6 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.35)) continue;
+        // Everyone can see the DJ.
+        if (z < -6 && Math.abs(x) < 1.6) continue;
+        // Seen from the table, nobody hides who is just behind them.
+        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (other.z > -10.4 && Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 0.95 && Math.abs(other.z - z) < 3.4));
+        if (crowded) continue;
+        join(x, z, 1.2 + random() * 0.22);
       }
       shade.instanceMatrix.needsUpdate = true;
     },

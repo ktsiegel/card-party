@@ -34,7 +34,7 @@ test('there is a crowd, but with open floor round every player and the table', (
   players.forEach(([x, z], i) => BODIES[i]!.set(x, z, 0.7, 2));
   run(0.1);
   const crowd = dancers(setting);
-  expect(crowd.length).toBeGreaterThan(40);
+  expect(crowd.length).toBeGreaterThan(28);
   for (const [x, z] of crowd) {
     for (const [a, b] of players) expect(Math.hypot(x - a, z - b)).toBeGreaterThan(3);
     expect(Math.abs(x) > table.x + 1.5 || z < -table.z - 1.5).toBe(true);

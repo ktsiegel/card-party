@@ -207,7 +207,7 @@ export function makeLights(group: Group): Lights {
   const random = seededRandom(8);
   const LASERS = 7;
   const lasers: Ray[] = [-1, 1].flatMap((side) =>
-    Array.from({ length: LASERS }, () => ({ from: new Vector3(side * 9.6, 7.4, -12.4), to: new Vector3(), width: [0.01, 0.022] as [number, number], ink: 2, strength: 0.8 + random() * 0.3 })),
+    Array.from({ length: LASERS }, () => ({ from: new Vector3(side * 9.6, 7.4, -15.3), to: new Vector3(), width: [0.016, 0.03] as [number, number], ink: 2, strength: 0.6 + random() * 0.25 })),
   );
   const drawn = [makeRays([...beams, ...fan], false), makeRays(lasers, true)];
   group.add(...drawn.map(({ mesh }) => mesh), makeConfetti());
@@ -256,7 +256,8 @@ export function makeLights(group: Group): Lights {
         const z = to[1] + Math.cos(turn * 2 + phase) * swing[1];
         const strength = (0.75 + 0.45 * pulse) * growing;
         beams[i]!.to.set(x, 0, z);
-        beams[i]!.strength = strength * 0.85;
+        // In a single color, wide beams would run together.
+        beams[i]!.strength = strength * (0.85 - 0.26 * screen);
         (pools.array[i] as Vector4).set(x, z, 1.75 + 0.5 * cheer.value, strength);
         (poolColors.array[i] as Color).copy(inks[color]!);
       });
@@ -274,10 +275,10 @@ export function makeLights(group: Group): Lights {
       lasers.forEach((ray, i) => {
         const side = i < LASERS ? -1 : 1;
         const spread = ((i % LASERS) / (LASERS - 1)) * 2 - 1;
-        // They cross over the front of the stage, never over the cards.
+        // They cross behind the DJ, never over the cards.
         const sweep = Math.sin((beats / 8) * Math.PI + side) * 0.14;
         const width = 0.2 + 0.12 * Math.sin((beats / 16) * Math.PI);
-        ray.to.copy(ray.from).add(new Vector3(-side, -0.12 + spread * width + sweep, 0.12 + 0.1 * spread).normalize().multiplyScalar(26));
+        ray.to.copy(ray.from).add(new Vector3(-side, -0.12 + spread * width + sweep, 0.015 * spread).normalize().multiplyScalar(26));
       });
       for (const each of drawn) each.update();
     },

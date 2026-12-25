@@ -67,7 +67,9 @@ export const GEAR = {
     const reach = Math.max(size * 1.65, 0.15);
     const out = Math.max(x, reach + 0.03);
     const lens = (side: number): BufferGeometry[] => {
-      const front = Math.max(clay.head.touch(side * out, y).z, clay.head.touch(side * x, y).z) + 0.09;
+      const brow = Math.max(clay.head.touch(side * out, y).z, clay.head.touch(side * x, y).z) + 0.09;
+      // A big snout would come through the lower half.
+      const front = Math.min(brow + 0.13, Math.max(brow, clay.head.touch(side * out, y - reach * 0.8).z + 0.05));
       const place = (part: BufferGeometry): BufferGeometry => part.rotateY(side * 0.22).translate(side * out, y, front);
       return [
         place(ball({ color: '#0b0a12' }, [0, 0, 0], [reach, reach, 0.03])),
@@ -79,8 +81,10 @@ export const GEAR = {
   },
   bucket(parts: Parts): Piece[] {
     const { top } = headAt(parts, 0, 0);
-    const [low, high] = [headAt(parts, top - 0.34, top - 0.2).wide + 0.02, headAt(parts, top - 0.16, top).wide + 0.02];
-    const shape: [number, number][] = [[0, 0.05], [high * 0.86, 0.045], [high, 0], [low, -0.2], [low * 1.28, -0.35], [low * 1.29, -0.38], [low * 0.98, -0.27]];
+    const low = headAt(parts, top - 0.34, top - 0.2).wide + 0.02;
+    // On a pointed head it would look like a cone.
+    const high = Math.max(low * 0.78, headAt(parts, top - 0.16, top).wide + 0.02);
+    const shape: [number, number][] = [[0, 0.055], [high * 0.6, 0.053], [high * 0.86, 0.042], [high * 0.96, 0.022], [high, -0.012], [low, -0.2], [low * 1.28, -0.35], [low * 1.29, -0.38], [low * 0.98, -0.27]];
     const hat = new LatheGeometry(shape.map(([x, y]) => new Vector2(x, y)).reverse(), 32).rotateX(-0.1).translate(0, top, -0.03);
     // As wide as the hat is there.
     const trim = new TorusGeometry(high + (low - high) * 0.85 + 0.006, 0.024, 6, 32).rotateX(Math.PI / 2 - 0.1).translate(0, top - 0.17, -0.015);
@@ -123,10 +127,15 @@ export const GEAR = {
     };
     return [{ part: mirror(stick(SECOND)), on: 'otherHand' }, { part: stick(FIRST), on: 'hand' }];
   },
-  /** Fluffy boots. */
+  /** Ribbed leg warmers, which widen over the feet. */
   boots(): Piece[] {
-    const boot = [ball({ ...cloth(SECOND), glow: 0.22 }, [0.23, foot(0.13), 0.06], [0.215, 0.14, 0.265]), ball({ ...cloth(SECOND), glow: 0.22 }, [0.21, foot(0.27), 0.01], [0.2, 0.1, 0.2])];
-    return boot.flatMap((part) => [{ part: mirror(part), on: 'legs' as const }, { part, on: 'legs' as const }]);
+    const RIBS = 4;
+    const line = Array.from({ length: RIBS * 4 + 1 }, (_, i) => {
+      const up = i / (RIBS * 4);
+      return new Vector2(0.17 + 0.05 * (1 - up) ** 2 + 0.012 * Math.sin(up * RIBS * Math.PI * 2), foot(0.09 + up * 0.25));
+    });
+    const wool = paint(new LatheGeometry([new Vector2(0.14, line[0]!.y), ...line, new Vector2(0.12, foot(0.35))], 18).translate(0.235, 0, 0.025), { ...cloth(SECOND), glow: 0.08 });
+    return [{ part: mirror(wool), on: 'legs' }, { part: wool, on: 'legs' }];
   },
   /** Two pairs of fluffy wings on the back. */
   wings({ clay }: Parts): Piece[] {
@@ -140,16 +149,16 @@ export const GEAR = {
   /** A short net skirt that sticks out. */
   tutu({ clay }: Parts): Piece[] {
     const width = clay.body.touch(0, 0.24, Math.PI / 2).x;
-    const layers = [0, 1].map((i) => {
-      const geometry = new LatheGeometry([new Vector2(width * 0.93, 0.3 - i * 0.05), new Vector2(width * 1.5, 0.21 - i * 0.1), new Vector2(width * 1.48, 0.19 - i * 0.1), new Vector2(width * 0.9, 0.24 - i * 0.05)].reverse(), 80);
+    const layers = [0, 1, 2].map((i) => {
+      const geometry = new LatheGeometry([new Vector2(width * 0.93, 0.32 - i * 0.04), new Vector2(width * (1.36 - i * 0.05), 0.17 - i * 0.065), new Vector2(width * (1.34 - i * 0.05), 0.15 - i * 0.065), new Vector2(width * 0.9, 0.26 - i * 0.04)].reverse(), 96);
       const position = geometry.getAttribute('position');
       for (let j = 0; j < position.count; j++) {
         const out = Math.hypot(position.getX(j), position.getZ(j));
         const angle = Math.atan2(position.getZ(j), position.getX(j));
-        position.setY(j, position.getY(j) + Math.sin(angle * 10 + i * 2) * 0.05 * ((out - width) / (width * 0.5)));
+        position.setY(j, position.getY(j) + Math.sin(angle * 16) * 0.04 * Math.max(0, (out - width) / (width * 0.35)));
       }
       geometry.computeVertexNormals();
-      return paint(geometry, { ...cloth(i ? SECOND : FIRST), glow: 0.1 });
+      return paint(geometry, { ...cloth(i % 2 ? SECOND : FIRST), glow: 0.1 });
     });
     return layers.map((part) => ({ part, on: 'trunk' as const }));
   },
@@ -168,7 +177,7 @@ export const GEAR = {
         const at = clay.body.touch(0, low + ((high - low) * row) / (rows - 1), turn);
         const normal = clay.body.normal(at);
         // Its hem turns in, so that no gap shows under it.
-        at.addScaledVector(normal, row ? 0.042 : -0.02);
+        at.addScaledVector(normal, row && row < rows - 1 ? 0.042 : -0.015);
         points.push(...at.toArray());
         normals.push(...normal.toArray());
         stripes.push(row === 4 || row === 5 || row === 8);

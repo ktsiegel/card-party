@@ -7,7 +7,7 @@ import { lit } from './hall';
 import { ink, onScreen } from './lights';
 
 export const STAGE = { front: -12.2, back: -18, half: 10, height: 1.65 };
-export const BOOTH = { z: -13, height: 0.85, half: 1.9 };
+export const BOOTH = { z: -12.8, height: 0.85, half: 1.9 };
 /** Where the lamps behind the DJ stand. */
 export const FAN_Z = -16.4;
 export const UPLIGHTS = Array.from({ length: 8 }, (_, i) => (((i + 0.5) / 8) * 2 - 1) * 8.5);
@@ -113,11 +113,8 @@ function makeStructure(): Mesh[] {
   box([SCREEN.width + 0.5, SCREEN.height + 0.5, 0.3], [0, SCREEN.y, SCREEN.z - 0.2]);
   // The booth.
   box([BOOTH.half * 2, BOOTH.height, 0.9], [0, height + BOOTH.height / 2, BOOTH.z]);
-  // The lamps at the back stand in boxes, and the DJ's own speakers lie in front.
+  // The lamps at the back stand in boxes.
   for (const x of UPLIGHTS) box([0.5, 0.42, 0.5], [x, height + 0.21, FAN_Z]);
-  for (const x of [-7.4, -4.6, 4.6, 7.4]) {
-    black.push(new BoxGeometry(1.5, 0.62, 0.7).rotateX(0.5).translate(x, height + 0.24, front - 0.62));
-  }
   const dark = new MeshBasicNodeMaterial();
   const skirt = smoothstep(front - 0.02, front - 0.01, positionWorld.z).mul(smoothstep(0.5, 0.9, normalWorldGeometry.z)).mul(smoothstep(height, height - 0.05, positionWorld.y));
   const ribs = smoothstep(0.08, 0.14, positionWorld.x.div(0.5).fract().sub(0.5).abs().mul(-1).add(0.5)).mul(0.75).add(0.25);
@@ -131,6 +128,8 @@ function makeStructure(): Mesh[] {
       }
     }
   }
+  // Smaller ones on the stage, for the DJ.
+  for (const side of [-1, 1]) for (let row = 0; row < 2; row++) cabinets.push(new BoxGeometry(1.88, 1.48, 1.4).scale(0.62, 0.62, 0.62).rotateY(-side * 0.22).translate(side * 4.6, height + 0.47 + row * 0.94, -14.6));
   const speaker = new MeshBasicNodeMaterial();
   // Two cones to a cabinet, which push out with the kick.
   const inside = uv().sub(0.5).mul(vec2(1.9, 1.5));
@@ -143,7 +142,7 @@ function makeStructure(): Mesh[] {
   const edge = smoothstep(0.03, 0.05, vec2(0.95, 0.75).sub(inside.abs()).x.min(vec2(0.95, 0.75).sub(inside.abs()).y));
   // A ring of light round each cone.
   const halo = smoothstep(0.022, 0.006, cone.sub(0.435).abs());
-  speaker.colorNode = lit(vec3(0.07).add(rim.mul(0.5).add(cup.mul(0.42)).mul(face_)).add(edge.oneMinus().mul(0.45)).mul(vec3(1, 0.98, 1.08))).add(ink(0).mul(halo).mul(face_).mul(kick.mul(0.3).add(0.05)));
+  speaker.colorNode = lit(vec3(0.07).add(rim.mul(0.5).add(cup.mul(0.56)).mul(face_)).add(edge.oneMinus().mul(0.45)).mul(vec3(1, 0.98, 1.08))).add(ink(0).mul(halo).mul(face_).mul(kick.mul(0.3).add(0.05)));
 
   // A strip of light along the edge of the stage, and the front of the booth.
   const strips: BufferGeometry[] = [];
