@@ -59,7 +59,7 @@ vi.mock('./ding.ts', () => ({ followName() {}, showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./snowball.ts', () => ({
-  showSnowball(_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown, _____: unknown, ducked: typeof parts.ducked) {
+  showSnowball(_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown, ducked: typeof parts.ducked) {
     [parts.thrown, parts.ducked] = [thrown, ducked];
     return { warn };
   },
