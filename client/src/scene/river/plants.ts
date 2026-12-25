@@ -2,7 +2,7 @@ import { DoubleSide, IcosahedronGeometry, InstancedBufferAttribute, InstancedBuf
 import { attribute, mix, normalize, positionGeometry, positionWorld, smoothstep, uv, varying, vec3 } from 'three/tsl';
 import { noise, seededRandom, time, tint, UNREFLECTED } from '../shared';
 import { alongBanks, inAir, spun } from './banks';
-import { curve, RIVER, SUN, travel } from './course';
+import { curve, RIVER, SHALLOWS, SUN, travel } from './course';
 
 /** Reeds with brown heads and tufts of grass at the water's edge, in uneven clumps. */
 export function makeReeds(): Mesh {
@@ -50,8 +50,10 @@ export function makeRocks(): Mesh {
   const [places, looks]: [number[][], number[][]] = [[], []];
   for (let i = 0; i < 54; i++) {
     const along = Math.floor(i / 3) * 7.3 + random() * 2.4;
-    places.push([i % 6 < 3 ? -1 : 1, (random() - 0.62) * 1.5, along, 0.22 + random() ** 2 * 0.75]);
-    looks.push([random() * 6.28, 0.5 + random() * 0.35, 0.75 + random() * 0.5, random()]);
+    const [inland, size] = [(random() - 0.62) * 1.5, 0.22 + random() ** 2 * 0.75];
+    const look = [random() * 6.28, 0.5 + random() * 0.35, 0.75 + random() * 0.5, random()];
+    places.push([i % 6 < 3 ? -1 : 1, Math.max(inland, size * Math.max(1, look[2]!) - SHALLOWS), along, size]);
+    looks.push(look);
   }
   const { mesh, material, at, size, look } = alongBanks(new IcosahedronGeometry(1, 2), places, looks);
   const dents = positionGeometry.mul(2.3).add(look.w.mul(40)).sin();

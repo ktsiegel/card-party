@@ -21,10 +21,10 @@ export interface TableView {
   readonly layout: Layout;
   /**
    * Lays the table for 2 to 5 players. On a narrow screen, `sky` moves the picture down, to make room for something
-   * above the lake. `edge` puts the table's far edge that many CSS pixels from the top of the picture instead. Call it
-   * again when the panels have moved, as the moon keeps clear of them.
+   * above the lake. With `floating`, see `Arrangement`, the table's far edge comes right in front of the animals instead.
+   * Call it again when the panels have moved, as the moon keeps clear of them.
    */
-  show(players: number, options?: { sky?: number; edge?: number; panels?: readonly Panel[] }): void;
+  show(players: number, options?: { sky?: number; floating?: readonly Panel[] | undefined; panels?: readonly Panel[] }): void;
   /** How far it is zoomed in. At 1, the whole table shows. Another layout, as after turning a phone, starts at 1 again. */
   readonly zoom: number;
   /**
@@ -62,7 +62,7 @@ export function discardWidth(width: number, height: number, players: number): nu
 /** Fits the table and the camera to the screen. Call this before adding steps that read the layout. */
 export function makeTableView({ camera, setting, onFrame }: GameScene): TableView {
   let [players, sky, panels] = [4, 0, [] as readonly Panel[]];
-  let edge: number | undefined;
+  let floating: readonly Panel[] | undefined;
   let layout = layoutFor(1, players);
   /** The height that the camera looks at. */
   let aim = layout.camera.aim;
@@ -92,6 +92,7 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
   }
   function findAim(height: number): number {
     const { camera: { y, z, aim }, table } = layout;
+    const edge = floating?.[0]?.bottom;
     if (edge === undefined) return aim + (camera.aspect < 1.1 ? sky : 0);
     // How far below the horizon it is, and how far above the middle of the picture it has to be.
     const down = Math.atan((y - TABLE_TOP) / (z + table.z));
@@ -119,7 +120,7 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
       placeCamera(0, 0);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      setting.arrange({ table: layout.table, viewport, panels });
+      setting.arrange({ table: layout.table, viewport, panels, floating });
       findEdges();
       stayOnTable();
     }
@@ -135,9 +136,9 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     get layout() {
       return layout;
     },
-    show(nextPlayers, { sky: nextSky = 0, edge: nextEdge, panels: nextPanels = [] } = {}) {
+    show(nextPlayers, { sky: nextSky = 0, floating: nextFloating, panels: nextPanels = [] } = {}) {
       layout = layoutFor(camera.aspect, nextPlayers); // First, as it refuses other numbers.
-      [players, sky, edge, panels] = [nextPlayers, nextSky, nextEdge, nextPanels];
+      [players, sky, floating, panels] = [nextPlayers, nextSky, nextFloating, nextPanels];
       shown = undefined; // The next frame fits the rest to it.
     },
     get zoom() {
