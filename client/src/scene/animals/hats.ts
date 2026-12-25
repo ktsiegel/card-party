@@ -95,6 +95,16 @@ const pom = (coat: Paint, [x, y, z]: Point, size: number): BufferGeometry =>
     point.multiplyScalar(size * (1 + 0.13 * tufts)).add(new Vector3(x, y, z));
   }));
 
+/** Like a ball of long wool, pressed flat. */
+const fluff = (coat: Paint, [x, y, z]: Point, [w, h, d]: Point): BufferGeometry =>
+  smooth(reshape(repaint(paint(new SphereGeometry(1, 64, 44), coat), (point) => ['#d3e9f6', 0.3 + 0.3 * tufted(point)]), (point) => {
+    point.multiplyScalar(1 + 0.05 * tufted(point)).multiply(new Vector3(w, h, d)).add(new Vector3(x, y, z));
+  }));
+/** From -1 between the tufts to 1 at their tips. */
+function tufted({ x, y, z }: Vector3): number {
+  return Math.sin(x * 15 + 1 + Math.sin(y * 7)) * Math.sin(y * 14 + Math.sin(z * 8)) * Math.sin(z * 14 + 2 + Math.sin(x * 6));
+}
+
 /** Fluffy trim round the edge. */
 const fur = (coat: Paint, y: number, out: number, thick: number): BufferGeometry =>
   smooth(reshape(paint(new TorusGeometry(out, thick, 12, 64).rotateX(Math.PI / 2).translate(0, y, 0), coat), (point) => {
@@ -159,15 +169,25 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
       pom({ color: mint, roughness: 1 }, [0, 1.88, 0], 0.3),
     ];
   },
-  topHat() {
-    const silk: Paint = { color: '#474b66', roughness: 0.42 };
-    const ribbon: Paint = { color: '#b5485a', roughness: 0.4 };
+  earmuffs(rest, girth) {
+    const wool: Paint = { color: '#8dbfe2', roughness: 1 };
+    const cream: Paint = { color: '#f7ead6', roughness: 0.5 };
+    // Over where the ears of a person are.
+    const low = -0.8;
+    const side = girth(Math.PI / 2, low) + 0.1;
+    /** From one side to the other. */
+    const arch = Array.from({ length: 25 }, (_, i) => {
+      const turn = (i / 12 - 1) * (Math.PI / 2);
+      return { x: Math.sign(turn) * Math.abs(Math.sin(turn)) ** 0.85 * side, up: Math.max(0, Math.cos(turn)) ** 0.85 };
+    });
+    // High enough to stand a little off the head everywhere.
+    const high = Math.max(...arch.filter(({ x }) => Math.abs(x) < 1.05).map(({ x, up }) => (rest(x, 0) + 0.07 - low) / up));
     return [
-      brim(silk, 1.52, 0.06, ({ x, z }) => 0.2 * smoothstep(Math.abs(x), 0.85, 1.55) - 0.06 * smoothstep(Math.abs(z), 0.9, 1.5)),
-      turned(silk, [[0.96, 0], [0.91, 0.3], [0.89, 0.65], [0.92, 1], [1, 1.27], [1.01, 1.33], [0.98, 1.385], [0.92, 1.41], [0.75, 1.42], [0, 1.4]], 48),
-      turned(ribbon, [[0.94, 0.05], [0.985, 0.07], [0.965, 0.37], [0.9, 0.4]], 48),
-      // Tied at the side.
-      ...ribbons({ color: '#f6e6cc', roughness: 0.5 }, 0.36, 0.27, '#d9bd96').map((part) => pinned(part, 1.08, 0.24, 0.75)),
+      limb(cream, arch.map(({ x, up }): Point => [x, low + high * up, 0]), [0.1, 0.1]),
+      ...[1, -1].flatMap((way) => [
+        bead(cream, [way * (side - 0.13), low, 0], [0.2, 0.56, 0.56], 24),
+        fluff(wool, [way * (side + 0.03), low, 0], [0.36, 0.7, 0.7]),
+      ]),
     ];
   },
   crown() {
@@ -530,18 +550,24 @@ interface Glasses {
   edge: (turn: number) => [x: number, y: number];
   /** How high the bars between the lenses are. */
   bars: number[];
+  /** Where the outside of the frame is, next to the lens's edge, if it isn't as thick all round. */
+  brow?: (at: [x: number, y: number]) => [x: number, y: number];
+  /** How much thicker the bar and the arms are than the frame, with a rivet at each corner. */
+  heavy?: number;
 }
 
 /** Unlike the hats, they leave the hair on top as it is. */
 const GLASSES = {
+  // Thick frames, with a straight top that sweeps up at the corners, and lenses that get narrower further down.
   sunglasses: {
-    frame: { color: '#7f8a45', roughness: 0.3 }, lens: { color: '#2d2b3d', roughness: 0.06 }, shine: '#a9b1da', fade: '#7a5280', rim: 0.024, size: [1, 1, 1], bars: [0.35],
+    frame: { color: '#1d1c22', roughness: 0.16 }, lens: { color: '#27302e', roughness: 0.05 }, shine: '#dbe6e0', fade: '#66776f', rim: 0.03, size: [1.04, 0.98, 1], bars: [0.5], heavy: 1.9,
     edge(turn) {
       const [x, y] = [Math.sin(turn), Math.cos(turn)];
       const out = (Math.abs(x) ** 3 + Math.abs(y) ** 3) ** (-1 / 3);
-      // Wider at the top, with the outer corner up.
-      return [x * out * (1 + 0.1 * y * out), y * out + 0.2 * x * out * Math.max(0, y * out)];
+      const [u, v] = [x * out, y * out];
+      return [u * (0.97 + 0.1 * v), v * (v > 0 ? 0.92 : 1.02) + 0.08 * u * Math.max(0, v + 0.2)];
     },
+    brow: ([u, v]) => [u + 0.13 * Math.max(0, u) * smoothstep(v, -0.4, 0.9), v + 0.12 * smoothstep(v, 0, 0.8) + 0.05 * Math.max(0, u) * smoothstep(v, 0, 0.8)],
   },
   heartGlasses: {
     frame: { color: '#d9485f', roughness: 0.3 }, lens: { color: '#f08aa6', roughness: 0.06, glow: 0.05 }, shine: '#ffe6ee', fade: '#d95c86', rim: 0.022, size: [1.1, 1.22, 1], bars: [0.28],
@@ -561,21 +587,21 @@ const GLASSES = {
 export const isGlasses = (hat: Hat): hat is keyof typeof GLASSES => hat in GLASSES;
 
 /** Glasses, over the eyes. They are made in place. */
-function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge, bars }: Glasses, head: Clay, [x, y, size]: Point): BufferGeometry[] {
+function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge, bars, brow = (at) => at, heavy }: Glasses, head: Clay, [x, y, size]: Point): BufferGeometry[] {
   const eye = head.touch(x, y);
   // Turned a little to the side and up, like the face.
   const facing = head.normal(eye).lerp(FRONT, 0.45).setY(0.04).normalize();
   const place = new Matrix4().compose(eye.addScaledVector(facing, size * 0.72), new Quaternion().setFromUnitVectors(FRONT, facing), new Vector3(1, 1, 1));
   const [wide, high] = [Math.min(x, 0.212) * 0.76 * across, size * 1.28 * tall];
-  const pane = (coat: Paint, more: number, thick: number, near: number): BufferGeometry =>
+  const pane = (coat: Paint, more: number, thick: number, near: number, shape = edge): BufferGeometry =>
     smooth(reshape(paint(new SphereGeometry(1, 64, 24).rotateX(Math.PI / 2), coat), (point) => {
       const out = Math.hypot(point.x, point.y);
-      const [u, v] = edge(Math.atan2(point.x, point.y));
+      const [u, v] = shape(Math.atan2(point.x, point.y));
       point.set(u * out * (wide + more), v * out * (high + more), near + Math.sign(point.z) * Math.abs(point.z) ** 0.5 * thick);
     }));
   const glass = pane(lens, 0, 0.012, 0.018);
   if (fade) repaint(glass, (point) => [fade, smoothstep(-point.y / high, -0.5, 0.9)]);
-  const lenses = [pane(frame, rim, 0.02, 0), glass].map((part) => part.applyMatrix4(place));
+  const lenses = [pane(frame, rim, heavy ? 0.028 : 0.02, 0, (turn) => brow(edge(turn))), glass, ...(heavy ? [bead({ color: '#e3e6ea', roughness: 0.2, glow: 0.1 }, [wide * 1.1 + rim * 0.5, high * 0.8 + rim * 0.5, 0.022], [0.013, 0.007, 0.008], 10)] : [])].map((part) => part.applyMatrix4(place));
   /** Two streaks of light, which lean the same way on both lenses. */
   const streaks = (side: number): BufferGeometry[] =>
     [[-0.035, 0.011], [0.002, 0.005]].map(([off, thick]) =>
@@ -585,8 +611,8 @@ function makeGlasses({ frame, lens, shine, fade, rim, size: [across, tall], edge
   const at = (dx: number, dy: number): Point => new Vector3(dx, dy, 0).applyMatrix4(place).toArray();
   /** Half sunk in the fur. */
   const beside = (turn: number, down = 0): Point => head.touch(0, y + 0.05 - down, turn).toArray();
-  const thin = Math.max(0.013, rim * 0.9);
-  const arm = limb(frame, [at(wide * 0.98, high * 0.5), beside(1.1), beside(1.4), beside(1.55), beside(1.65, 0.02), beside(1.7, 0.06)], [thin, thin]);
+  const thin = heavy ? 0.013 * heavy : Math.max(0.013, rim * 0.9);
+  const arm = limb(frame, [at(wide * 0.98, high * 0.5), beside(1.1), beside(1.4), beside(1.55), beside(1.65, 0.02), beside(1.7, 0.06)], [thin, thin * (heavy ? 0.65 : 1)]);
   return [
     ...[...lenses, arm].flatMap(both), ...streaks(1), ...streaks(-1),
     ...bars.map((bar) => {

@@ -38,8 +38,8 @@ test('an animal changes its hat in place, without another drawing step', () => {
   const { children } = body;
   const meshes = [...children];
   expect(wear()).toBe(false);
-  expect(wear('topHat')).toBe(true);
-  expect(wear('topHat')).toBe(false);
+  expect(wear('earmuffs')).toBe(true);
+  expect(wear('earmuffs')).toBe(false);
   expect(body.geometry).not.toBe(bare);
   expect(Object.keys(body.geometry.attributes).sort()).toEqual(Object.keys(bare.attributes).sort());
   expect(body.children).toEqual(meshes);

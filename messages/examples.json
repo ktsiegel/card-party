@@ -17,7 +17,7 @@
     {"type": "chooseAvatar", "avatar": "cow"},
     {"type": "chooseHat"},
     {"type": "chooseHat", "hat": "party"},
-    {"type": "chooseHat", "hat": "topHat"},
+    {"type": "chooseHat", "hat": "earmuffs"},
     {"type": "chooseHat", "hat": "crown"},
     {"type": "chooseHat", "hat": "cowboy"},
     {"type": "chooseHat", "hat": "santa"},

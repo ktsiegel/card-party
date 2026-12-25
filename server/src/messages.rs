@@ -128,7 +128,7 @@ pub enum Avatar {
 #[serde(rename_all = "camelCase")]
 pub enum Hat {
     Party,
-    TopHat,
+    Earmuffs,
     Crown,
     Cowboy,
     Santa,

@@ -9,7 +9,7 @@ type Player = NonNullable<View['room']>['players'][number];
 
 export const HATS: Record<Hat, string> = {
   party: 'Party hat',
-  topHat: 'Top hat',
+  earmuffs: 'Earmuffs',
   crown: 'Crown',
   cowboy: 'Cowboy',
   santa: 'Santa hat',

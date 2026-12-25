@@ -353,10 +353,10 @@ mod tests {
         assert!(store.load("B").unwrap().is_none());
 
         let mut with_hat = game();
-        with_hat.seats[0].hat = Some(Hat::TopHat);
+        with_hat.seats[0].hat = Some(Hat::Earmuffs);
         store.save("B", &with_hat, at(0)).unwrap();
         let seat = &store.load("B").unwrap().unwrap().seats[0];
-        assert_eq!(seat.hat, Some(Hat::TopHat));
+        assert_eq!(seat.hat, Some(Hat::Earmuffs));
     }
 
     #[test]
