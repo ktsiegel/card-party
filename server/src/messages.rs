@@ -187,6 +187,10 @@ pub enum ClientMessage {
     AvatarAction {
         action: AvatarAction,
     },
+    /// Reminds this player that it is their turn. Ignored if it isn't, or if someone has just done it.
+    Ding {
+        to: PlayerIndex,
+    },
     /// Replaces this game with a new one for everyone in the room. Any player may send it.
     Restart {
         /// The number in `gameStarted`.
@@ -278,6 +282,11 @@ pub enum ServerMessage {
     AvatarAction {
         seat: PlayerIndex,
         action: AvatarAction,
+    },
+    /// The player in `seat` reminded the one in `to` that it is their turn.
+    Dinged {
+        seat: PlayerIndex,
+        to: PlayerIndex,
     },
     /// This player, by their seat before the restart, restarted the game. `room` and `gameStarted`
     /// follow, with the new seats.
@@ -462,9 +471,10 @@ impl ServerMessage {
             Self::Hello { .. } | Self::Alive {} | Self::Joined { .. } | Self::Error { .. } => {
                 Audience::Connection
             }
-            Self::AvatarAction { .. } | Self::Restarted { .. } | Self::ReturnedToLobby { .. } => {
-                Audience::Room
-            }
+            Self::AvatarAction { .. }
+            | Self::Dinged { .. }
+            | Self::Restarted { .. }
+            | Self::ReturnedToLobby { .. } => Audience::Room,
         }
     }
 

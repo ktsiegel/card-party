@@ -147,6 +147,28 @@ test('your own cards show what is known about them, and pictures that no card ha
   expect(first.material).toBe(plain);
 });
 
+test('a teammate’s card can show what they know, and then its front again', async () => {
+  const cards = makeCards(variant);
+  const card = cards.make(red1);
+  const front = card.material;
+  const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  await nextFrame();
+  await nextFrame();
+  const known = { suits: { left: [0, 1], gone: [] }, ranks: { left: [1], gone: [] } };
+  cards.mark(card, known);
+  expect(pictures()).toEqual([{ picture: 'back' }]); // Until its own is drawn. Cards share it, so no front may show on it.
+  await nextFrame();
+  expect(pictures()).toEqual([{ picture: known }]);
+  const freed = vi.fn();
+  materialOf(card).addEventListener('dispose', freed);
+  vi.useFakeTimers({ toFake: ['setTimeout'] });
+  cards.warn(card, red1, false);
+  vi.runAllTimers();
+  vi.useRealTimers();
+  expect(card.material).toBe(front);
+  expect(freed).toHaveBeenCalledOnce();
+});
+
 test('a warning goes on and off one card, and off once the card is played', async () => {
   const cards = makeCards(variant);
   const [card, equal] = [cards.make(red1), cards.make(red1)] as const;

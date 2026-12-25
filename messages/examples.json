@@ -40,6 +40,7 @@
     {"type": "avatarAction", "action": "floss"},
     {"type": "avatarAction", "action": "angry"},
     {"type": "avatarAction", "action": "facepalm"},
+    {"type": "ding", "to": 1},
     {"type": "restart", "game": 4294967295},
     {"type": "returnToLobby", "game": 1},
     {"type": "removePlayer", "name": "Ben"}
@@ -167,6 +168,7 @@
       ]
     },
     {"type": "avatarAction", "seat": 2, "action": "golf"},
+    {"type": "dinged", "seat": 0, "to": 1},
     {"type": "restarted", "seat": 4},
     {"type": "returnedToLobby", "seat": 4},
     {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 600},
@@ -252,6 +254,8 @@
       "action": {"type": "clue", "receiverIndex": 1, "clue": {"type": "color", "rank": 1}}
     },
     {"type": "avatarAction", "action": "dance"},
+    {"type": "ding"},
+    {"type": "ding", "to": 5},
     {"type": "hello", "version": 1}
   ],
   "badServer": [
