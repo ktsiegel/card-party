@@ -228,6 +228,9 @@ export interface Crowd {
   arrange(table: Arrangement['table']): void;
 }
 
+/** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
+const PERSONAL = 3.1;
+
 export function makeCrowd(): Crowd {
   const ROWS = NAMES.length * (MOMENTS + 1);
   const looks = [DJ, ...LOOKS];
@@ -291,8 +294,8 @@ export function makeCrowd(): Crowd {
           if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
           // Room for the table, for whoever plays and for the cards in the picture.
           const beside = Math.abs(x) - table.x;
-          if (beside < 1.6 + Math.max(0, z) * 0.35 && z > -table.z - 1.9) continue;
-          if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < 1.75)) continue;
+          if (beside < 2.3 + Math.max(0, z) * 0.35 && z > -table.z - 2.7) continue;
+          if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < PERSONAL)) continue;
           // Half of them face the DJ, and the others each other, or us.
           const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;
           shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));

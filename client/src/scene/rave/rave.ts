@@ -11,7 +11,7 @@ import type { Color } from 'three/webgpu';
 
 /** The lamp over the table, just above the picture. The only light that casts real shadows. */
 function makeLamp(): SpotLight {
-  const lamp = new SpotLight('#ffe9d2', 190, 0, 0.66, 0.8, 2);
+  const lamp = new SpotLight('#ffeedd', 235, 0, 0.74, 0.75, 2);
   lamp.position.set(-1.1, 7.6, 2.6);
   lamp.target.position.set(0, 0.8, -0.2);
   lamp.castShadow = true;

@@ -49,7 +49,7 @@ export function makeTable(): Table {
   const own = at.add(vec2(plank.w.mul(17), plank.w.mul(5)));
   const cloudy = noise(own.mul(vec2(0.045, 0.16))).r;
   const grain = noise(own.mul(vec2(0.05, 1.7))).r.mul(0.65).add(noise(own.mul(vec2(0.11, 4.3))).a.mul(0.35));
-  const birch = mix(vec3(0.5, 0.36, 0.235), vec3(0.72, 0.58, 0.42), smoothstep(0.25, 0.75, grain)).mul(cloudy.mul(0.4).add(0.8)).mul(plank.w.mul(0.12).add(0.94));
+  const birch = mix(vec3(0.62, 0.47, 0.33), vec3(0.8, 0.67, 0.51), smoothstep(0.25, 0.75, grain)).mul(cloudy.mul(0.4).add(0.8)).mul(plank.w.mul(0.12).add(0.94));
   // Scuffed by many nights.
   const scuffs = smoothstep(0.6, 0.74, noise(vec2(at.dot(vec2(0.8, 0.6)).mul(0.13), at.dot(vec2(-0.6, 0.8)).mul(1.9))).a).mul(0.14);
   // Aluminium along the outer edge.
