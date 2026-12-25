@@ -459,6 +459,10 @@ body {
 /* At the river, everyone floats in an inner tube. table-view.ts keeps the raft and the far trees clear of them. */
 #seats.river {
   --shape: 3 / 4;
+  /* How far apart they float. A little more than a tube, but with room for a name. */
+  --apart: max(var(--tall) * 0.82, 8.5rem);
+  grid-template-columns: repeat(5, min((100% - 0.8rem) / 5, var(--apart)));
+  justify-content: center;
 }
 #seats.river span {
   z-index: 1;
@@ -851,6 +855,9 @@ body {
     gap: 0;
     /* Almost to the edges of the screen. */
     width: calc(100% + 1rem);
+  }
+  #seats.river {
+    --apart: calc(var(--tall) * 0.95);
   }
   /* A tube is wider than an animal on its feet. */
   #lobby #seats.river button {
