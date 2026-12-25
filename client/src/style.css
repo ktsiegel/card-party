@@ -2653,8 +2653,8 @@ body:has(#watching.you:not([hidden])) #leave {
   #panels:not(.low, :has(#giving details[open]:not([hidden]), #past:not([hidden]))) {
     --side: calc(max(6.5rem, 43dvh - 13rem) + var(--room, 9.5rem));
   }
-  /* The button makes that line higher. */
-  #panels:has(#ding:not([hidden])) {
+  /* A button makes that line higher. */
+  #panels:has(:is(#ding, #queue-move):not([hidden])) {
     --room: 8.2rem;
   }
   /* Your next move is a second line. */

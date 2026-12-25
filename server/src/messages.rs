@@ -230,7 +230,8 @@ pub enum ClientMessage {
     },
     /// Ducks, so that a snowball may go over. Ignored unless there is a game in the snow.
     Duck {},
-    /// Reminds this player that it is their turn. Ignored if it isn't, or if someone has just done it.
+    /// Reminds this player that it is their turn. Ignored if it isn't, if it has only just begun, or if
+    /// someone has just done this.
     Ding {
         to: PlayerIndex,
     },

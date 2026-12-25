@@ -40,6 +40,8 @@ const ACTIONS: Limit = Limit {
     burst: 3,
     refill: Duration::from_secs(1),
 };
+/// How long a turn has to last before its player can be dinged. `ding.ts` waits as long.
+const PATIENCE: Duration = Duration::from_secs(15);
 
 /// A browser, with or without a seat.
 pub struct Player {
@@ -293,7 +295,9 @@ impl Live {
             ClientMessage::Ding { to } => {
                 let index = self.rooms.seat(seat)?;
                 let game = self.rooms.room(seat)?.0.game();
-                let waiting = to != index && game.and_then(|(_, game)| game.current()) == Some(to);
+                let late =
+                    |game: &GameSession| game.current() == Some(to) && game.waited(now) >= PATIENCE;
+                let waiting = to != index && game.is_some_and(|(_, game)| late(game));
                 // Dropped without an error, like the actions. The player may just have made their move.
                 if waiting && self.rooms.take_ding(seat, now)? {
                     self.broadcast(code, |_, _| Some(ServerMessage::Dinged { seat: index, to }));
@@ -677,14 +681,15 @@ mod tests {
             let message = format!(r#"{{"type":"dinged","seat":{from},"to":0}}"#);
             std::array::from_fn::<_, 4, _>(|_| vec![message.clone()])
         };
-        assert_eq!(heard(&mut live, 1, 2, 0), nothing, "not their turn");
-        assert_eq!(heard(&mut live, 0, 0, 0), nothing, "themselves");
-        assert!(heard(&mut live, 3, 0, 0)[..3].iter().all(Vec::is_empty));
-        assert_eq!(heard(&mut live, 1, 0, 0), seen(1));
+        assert_eq!(heard(&mut live, 1, 0, 14), nothing, "too soon");
+        assert_eq!(heard(&mut live, 1, 2, 15), nothing, "not their turn");
+        assert_eq!(heard(&mut live, 0, 0, 15), nothing, "themselves");
+        assert!(heard(&mut live, 3, 0, 15)[..3].iter().all(Vec::is_empty));
+        assert_eq!(heard(&mut live, 1, 0, 15), seen(1));
         // Nor can another player at once.
-        assert_eq!(heard(&mut live, 1, 0, 9), nothing);
-        assert_eq!(heard(&mut live, 2, 0, 9), nothing);
-        assert_eq!(heard(&mut live, 2, 0, 10), seen(2));
+        assert_eq!(heard(&mut live, 1, 0, 44), nothing);
+        assert_eq!(heard(&mut live, 2, 0, 44), nothing);
+        assert_eq!(heard(&mut live, 2, 0, 45), seen(2));
     }
 
     #[test]
