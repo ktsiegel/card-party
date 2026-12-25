@@ -437,39 +437,67 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
     ];
   },
   skiGoggles(_, girth) {
-    const frame: Paint = { color: '#f7f3ec', roughness: 0.5 };
+    const frame: Paint = { color: '#f7f3ec', roughness: 0.45 };
     const strap: Paint = { color: '#4c7f9e', roughness: 0.9 };
-    /** About how far out a head is at a height. */
-    const out = (y: number): number => Math.sqrt(Math.max(0, 3.09 - (y + 1.445) ** 2));
-    /** Something puffed on the forehead, `half` of the way round and `high` to each side of its middle. */
-    const pad = (coat: Paint, half: number, high: number, near: number, puff: number): BufferGeometry =>
-      smooth(reshape(repaint(paint(new SphereGeometry(1, 56, 32).rotateX(Math.PI / 2), coat), ({ z }) => [strap.color, (-0.3 - z) / 0.1]), (point) => {
-        const corner = Math.hypot(point.x, point.y) / ((Math.abs(point.x) ** 3.4 + Math.abs(point.y) ** 3.4) ** (1 / 3.4) || 1);
-        const [u, v] = [point.x * corner, point.y * corner];
-        // With a notch for the nose.
-        const y = 0.02 + v * high + 0.15 * smoothstep(-v, 0, 1) * Math.exp(-((u / 0.24) ** 2));
-        // It stands more upright than the head does there.
-        const away = MathUtils.lerp(out(y), out(-0.3), 0.55) + near + Math.sign(point.z) * Math.abs(point.z) ** 0.6 * (point.z < 0 ? puff + 0.12 : puff);
-        point.set(Math.sin(u * half) * away, y + 0.12, Math.cos(u * half) * away);
-      }));
-    const lens = pad({ color: '#f09a5c', roughness: 0.08, glow: 0.06 }, 0.86, 0.29, 0.13, 0.13);
+    const foam = '#57556a';
+    // Pushed up on the forehead, where they lean back a little.
+    const lean = 0.42;
+    const [ahead, up] = [new Vector3(0, Math.sin(lean), Math.cos(lean)), new Vector3(0, Math.cos(lean), -Math.sin(lean))];
+    const middle = new Vector3(0, 0.05, girth(0, 0.05)).addScaledVector(ahead, 0.4);
+    /** Seen from the front: `turn` round from the top, `inset` from the outside, with a notch for the nose. `out` is 0 in the middle. */
+    const edge = (turn: number, inset: number, out = 1): [x: number, y: number] => {
+      const [x, y] = [Math.sin(turn), Math.cos(turn)];
+      const corner = out / (Math.abs(x) ** 3.2 + Math.abs(y) ** 3.2) ** (1 / 3.2);
+      const [u, v] = [x * corner * (1 - inset), y * corner * (0.47 - inset)];
+      return [u, v + 0.18 * smoothstep(-v, 0, 0.4) * Math.exp(-((u / 0.27) ** 2))];
+    };
+    /** In front of the face, bent round it less than the head is. */
+    const at = ([x, y]: [x: number, y: number], near: number): Vector3 => middle.clone().setX(x).addScaledVector(up, y).addScaledVector(ahead, near - 0.4 * x * x);
+    /** Straight back from there to the head. */
+    const back = (from: Vector3): Vector3 => {
+      const point = from.clone();
+      for (let i = 0; i < 60 && (point.y > 0.3 || Math.hypot(point.x, point.z) > girth(Math.atan2(point.x, point.z), point.y)); i++) point.addScaledVector(ahead, -0.02);
+      return point;
+    };
+    // From the lens over the rim, and back along the side to the foam on the head.
+    const rim: [inset: number, near: number][] = [[0.13, -0.05], [0.115, 0.02], [0.09, 0.05], [0.05, 0.055], [0.015, 0.035], [0, -0.01], [0, -0.06], [0.012, -0.085], [0.03, -0.1]];
+    const walls = [0.12, 0.35, 0.6, 0.66, 0.85, 1];
+    const [around, along] = [72, rim.length + walls.length - 1];
+    const shell = paint(new PlaneGeometry(1, 1, around, along), frame);
+    const backs = Array.from({ length: around + 1 }, (_, i) => back(at(edge((i / around) * Math.PI * 2, 0.03), -0.1)));
+    repaint(shell, ({ y }) => [foam, Math.round((y + 0.5) * along) >= rim.length + 3 || Math.round((y + 0.5) * along) === 0 ? 1 : 0]);
+    smooth(reshape(shell, (point) => {
+      const [i, j] = [Math.round((point.x + 0.5) * around), Math.round((point.y + 0.5) * along)];
+      const turn = (i / around) * Math.PI * 2;
+      const [inset, near] = rim[Math.min(j, rim.length - 1)]!;
+      point.copy(at(edge(turn, inset), near));
+      if (j >= rim.length) point.lerp(backs[i]!, walls[j - rim.length]!);
+    }));
+    /** On the lens, which bulges. */
+    const glass = (turn: number, out: number, off = 0): Vector3 => at(edge(turn, 0.115, out), 0.005 + 0.13 * Math.sqrt(1 - Math.min(1, out) ** 2.6) + off);
+    const lens = paint(new PlaneGeometry(1, 1, around, 14), { color: '#f09a5c', roughness: 0.06, glow: 0.06 });
+    // Like a mirror in the sunset.
+    repaint(lens, ({ x, y }) => {
+      const [u, v] = edge((0.5 - x) * Math.PI * 2, 0, 0.5 - y);
+      return ['#a35fc0', smoothstep(v + u * 0.2, -0.22, 0.3)];
+    });
+    smooth(reshape(lens, (point) => void point.copy(glass((0.5 - point.x) * Math.PI * 2, 1 - (point.y + 0.5)))));
     return [
       // Round the back of the head, with a stripe.
       repaint(smooth(reshape(paint(new TorusGeometry(1, 1, 8, 48).rotateX(Math.PI / 2), strap), (point, normal) => {
         const around = Math.atan2(point.x - normal.x, point.z - normal.z);
         const outwards = normal.x * Math.sin(around) + normal.z * Math.cos(around);
         const y = 0.02 + 0.17 * normal.y;
-        const away = girth(around, y) + 0.035 + 0.04 * outwards;
+        const away = girth(around, y) + 0.05 + 0.04 * outwards;
         point.set(Math.sin(around) * away, y, Math.cos(around) * away);
       })), ({ y }) => [frame.color, (0.045 - Math.abs(y - 0.02)) / 0.03]),
-      pad(frame, 1, 0.37, 0.05, 0.12),
-      // Like a mirror in the sunset.
-      repaint(lens, ({ x, y }) => ['#b86fc0', smoothstep(y + x * 0.25, -0.15, 0.35)]),
-      ...[-0.45, -0.3].map((x, i) => limb({ color: '#ffe9d2', roughness: 0.1, glow: 0.15 }, [-0.13, 0, 0.13].map((v): Point => {
-        const [y, around] = [0.06 + v, x + v * 0.45];
-        const away = MathUtils.lerp(out(y), out(-0.3), 0.55) + 0.262;
-        return [Math.sin(around) * away, y + 0.12, Math.cos(around) * away];
-      }), [i ? 0.014 : 0.03, i ? 0.014 : 0.03])),
+      shell,
+      lens,
+      // Light on the lens.
+      ...[[-0.5, 0.034], [-0.36, 0.015]].map(([x, thick]) => limb({ color: '#fff1df', roughness: 0.1, glow: 0.2 }, [-0.5, 0, 0.5].map((v): Point => {
+        const [u, w] = [x! + v * 0.16, v * 0.34 + 0.04];
+        return glass(Math.atan2(u / 0.885, w / 0.355), Math.hypot(u / 0.885, w / 0.355), 0.004).toArray();
+      }), [thick!, thick!])),
     ];
   },
   // The kind with a big tinted shield that comes down over the face.

@@ -415,7 +415,7 @@ test.each(AVATARS)('%s ducks low enough for a snowball to go over it in every ha
   const run = (seconds: number) => {
     for (const until = clock + seconds; clock < until; ) update((clock += 1 / 60));
   };
-  for (const hat of [undefined, 'cowboy', 'crown', 'party', 'propeller'] as const) {
+  for (const hat of [undefined, 'cowboy', 'crown', 'party', 'propeller', 'skiGoggles'] as const) {
     wear(hat);
     run(3);
     const rest = points();
@@ -461,4 +461,24 @@ test.each(AVATARS)('%s ducks low enough for a snowball to go over it in every ha
   expect(under(0)).toBe(true);
   play('wave');
   expect(under(0)).toBeUndefined();
+});
+
+test('after a move, the groove goes on', () => {
+  const { points, play, step } = make('fox');
+  let clock = 0;
+  const run = (seconds: number): number => {
+    const before = points();
+    let far = 0;
+    for (const until = clock + seconds; clock < until; ) {
+      clock += 0.06;
+      step({ seconds: clock, delta: 0.06, still: false }, { beats: clock * 2, cheer: 0 });
+      far = Math.max(far, change(before, points()));
+    }
+    return far;
+  };
+  for (const move of ['twerk', 'wave'] as const) {
+    play(move);
+    run(8);
+    expect(run(1)).toBeGreaterThan(0.15);
+  }
 });
