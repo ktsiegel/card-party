@@ -4,6 +4,7 @@ import { type CardOrder, clueToMsgClue, doesCardMatchClue, getClueCost, getClueN
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import { clueIcon, isAway, player } from './panels.ts';
+import type { Queue } from './queue.ts';
 
 /** A clue that the variant has, for one player. */
 export interface Choice {
@@ -32,18 +33,23 @@ export interface Giving {
 }
 
 /**
- * Opens the panel at the start of each of your turns, and only says whose turn it is on the others. `point`
+ * Opens the panel at the start of each of your turns. On the others it says whose turn it is, and a button opens it to
+ * choose a clue for `queue`. While a move is queued, the panel leaves its room to that. `point`
  * receives the cards that the picked clue touches, or none, after every change.
  */
 export function showGiving(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
   panel: HTMLElement,
   point: (orders: readonly CardOrder[]) => void,
+  queue: Pick<Queue, 'view' | 'subscribe' | 'add'>,
 ): Giving {
   const find = <Found extends HTMLElement>(selector: string) => panel.querySelector<Found>(selector)!;
   const [note, details, form] = [find('p'), find<HTMLDetailsElement>('details'), find('form')];
   const [people, options, give] = [find<HTMLFieldSetElement>('.people'), find<HTMLFieldSetElement>('.options'), find<HTMLButtonElement>('form button')];
+  const ahead = find<HTMLButtonElement>('#queue-move');
   let game: Game | undefined;
+  /** Choosing a clue for your next turn. */
+  let early = false;
   let handled = connection.view().latest;
   let status: View['status'] | undefined;
   /** Whose turn it is has lost their connection. */
@@ -68,7 +74,7 @@ export function showGiving(
   }
 
   function startTurn(now: Game): void {
-    const { state, seat, players, variant } = now;
+    const { seat, players, variant } = now;
     const others = players.map((_, i) => ((seat + i) % players.length) as PlayerIndex).slice(1);
     const teammates = others.map((other) => radio('receiver', player(other, game!, ''), () => (receiver = other)));
     people.replaceChildren(...teammates.map(({ label }) => label));
@@ -89,9 +95,6 @@ export function showGiving(
     const colors = variant.clueColors.length;
     options.replaceChildren(element('div', ...labels.slice(0, colors)), element('div', ...labels.slice(colors)));
     radios = clues.map(({ input }) => input);
-    if (isYou(now, state.turn.currentPlayerIndex)) {
-      details.open = true;
-    }
   }
 
   function refresh(): void {
@@ -99,13 +102,17 @@ export function showGiving(
     const current = game?.past === undefined ? game?.state.turn.currentPlayerIndex : undefined;
     panel.hidden = current === undefined;
     const yourTurn = !!game && isYou(game, current);
-    details.hidden = held || !yourTurn;
+    const queued = !!queue.view();
+    details.hidden = queued || (yourTurn ? held : !early);
+    ahead.hidden = !game || !!game.watching || current === undefined || yourTurn || early || queued;
     const choices = game && !details.hidden && receiver !== undefined ? cluesFor(game, receiver) : [];
     radios.forEach((input, i) => input.classList.toggle('blocked', choices[i]?.allowed === false));
     const choice = picked === undefined ? undefined : choices[picked];
-    const affordable = !!game && game.state.clueTokens >= getClueCost(game.variant);
+    // Until your turn, someone can still discard.
+    const affordable = !!game && (!yourTurn || game.state.clueTokens >= getClueCost(game.variant));
     people.disabled = options.disabled = !affordable || sent;
     give.disabled = !affordable || sent || !choice?.allowed || connection.view().status !== 'connected';
+    give.textContent = yourTurn ? 'Give clue' : 'Queue clue';
     point(details.open && affordable && choice ? choice.touched : []);
 
     if (!game || current === undefined) {
@@ -113,8 +120,8 @@ export function showGiving(
     }
     const name = (seat: number) => player(seat, game!, 'You');
     const say = (...text: (Node | string)[]) => note.replaceChildren(...text);
-    if (!yourTurn) say(name(current), away ? '’s turn (away)' : '’s turn');
-    else if (held) say('Your turn');
+    if (details.hidden && !yourTurn) say(name(current), away ? '’s turn (away)' : '’s turn');
+    else if (details.hidden) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more.');
     else if (receiver === undefined) say(); // The open panel says enough.
     else if (!choice) say('Pick a color or number');
@@ -129,10 +136,27 @@ export function showGiving(
       return;
     }
     const { clue } = cluesFor(game, receiver)[picked]!;
-    sent = connection.send({ type: 'move', game: game.number, action: { type: 'clue', receiverIndex: receiver, clue } });
+    const action = { type: 'clue', receiverIndex: receiver, clue } as const;
+    if (isYou(game, game.state.turn.currentPlayerIndex)) sent = connection.send({ type: 'move', game: game.number, action });
+    else {
+      early = false;
+      startTurn(game);
+      queue.add(action);
+    }
     refresh();
   });
-  details.addEventListener('toggle', refresh);
+  ahead.addEventListener('click', (event) => {
+    event.stopPropagation(); // Or the table under it would take the click.
+    early = details.open = true;
+    refresh();
+    find('summary').focus();
+  });
+  details.addEventListener('toggle', () => {
+    // Folding it up between your turns brings the button back.
+    if (early && !details.hidden && !details.open) early = false;
+    refresh();
+  });
+  queue.subscribe(refresh);
 
   const update = () => {
     const { game: next, latest, status: now, room } = connection.view();
@@ -149,10 +173,16 @@ export function showGiving(
       sent = false; // It's still your turn.
     }
     if (next !== game) {
+      // What you have begun to choose stays, also once your turn comes.
+      const going = early && next?.number === game?.number;
+      const yours = !!next && next.past === undefined && isYou(next, next.state.turn.currentPlayerIndex);
       game = next;
       sent = false;
-      if (game) {
-        startTurn(game);
+      if (!going) early = false;
+      if (game && !going) startTurn(game);
+      if (yours) {
+        early = false;
+        details.open = true;
       }
     }
     refresh();
