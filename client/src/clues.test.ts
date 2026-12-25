@@ -6,6 +6,7 @@ import recorded from './connection.game.json';
 import { connect, type Connection, type View } from './connection.ts';
 import games from './ending.games.json';
 import type { ServerMessage } from './messages.ts';
+import { makeNotes } from './notes.ts';
 import { showPanels } from './panels.ts';
 
 // Node has no canvas.
@@ -20,6 +21,8 @@ class FakeElement {
   scrollHeight = 500;
   clientHeight = 100;
   value = '';
+  placeholder = '';
+  readonly blur = vi.fn();
   readonly dataset: Record<string, string> = {};
   offsetHeight = 90;
   readonly style = { minHeight: '', setProperty() {} };
@@ -107,7 +110,7 @@ let page: Map<string, (event: object) => void>;
 function open(change = (view: View) => view) {
   const discards = new FakeElement('div', new FakeElement('div'));
   const summary = new FakeElement('summary');
-  const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'p', 'ol'].map((tag) => new FakeElement(tag)));
+  const panel = new FakeElement('details', summary, ...['button', 'select', 'button', 'input', 'p', 'ol'].map((tag) => new FakeElement(tag)));
   panel.querySelector('select')!.append(new FakeElement('option'));
   panel.hidden = true; // As in index.html.
   const canvas = new FakeElement('canvas');
@@ -115,13 +118,14 @@ function open(change = (view: View) => view) {
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, new FakeElement('details', new FakeElement('ol')) as never, new FakeElement('div') as never);
-  showClues(connection, panel as never, discards as never, canvas as never, pointer);
+  const notes = makeNotes(connection);
+  showClues(connection, panel as never, discards as never, canvas as never, pointer, notes);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
   const clean = (text: string) => text.replace(/[\u2068\u2069]/g, '');
   const mouse = (type: string, target: FakeElement, pointerType = 'mouse') => page.get(type)!({ target, pointerType, clientX: 1, clientY: 2, preventDefault() {} });
   return {
-    connection, panel, summary, canvas, pointer, discards, list, choice, mouse,
+    connection, notes, field: panel.querySelector('input')!, panel, summary, canvas, pointer, discards, list, choice, mouse,
     pick(order?: number) {
       choice.value = `${order ?? ''}`;
       choice.listeners.get('change')!({});
@@ -369,4 +373,45 @@ test('a clue in the list of a card points to all its cards, without losing the c
   expect([pointed(), choice.value, inSight(), row(index).attributes.get('aria-pressed')]).toEqual([[orders, 'clued'], `${orders[0]}`, own, 'true']);
   mouse('click', row(index), 'touch');
   expect([pointed(), row(index).attributes.get('aria-pressed')]).toEqual([[[orders[0]], 'picked'], 'false']);
+});
+
+test('a note is written on the picked card, which stays while someone writes', () => {
+  const { field, notes, pick, mouse, canvas, pointer, choice } = open();
+  say(start(moves.slice(0, 20).flat()));
+  expect(field.hidden).toBe(true);
+  const write = (text: string) => {
+    field.value = text;
+    field.listeners.get('input')!({});
+  };
+  pick(5);
+  expect([field.hidden, field.value, field.placeholder]).toEqual([false, '', 'Add a note']);
+  write('red or green');
+  pick(6);
+  expect(field.value).toBe('');
+  write('not 5');
+  pick(5);
+  expect([field.value, notes.of(5), notes.of(6)]).toEqual(['red or green', 'red or green', 'not 5']);
+
+  Object.assign(document, { activeElement: field });
+  pointer.at.mockReturnValue(6);
+  mouse('pointermove', canvas);
+  expect([choice.value, field.value]).toEqual(['5', 'red or green']);
+  // New moves don't touch what is being written.
+  field.value = 'red';
+  say({ type: 'gameEvents', events: moves[20]! });
+  expect(field.value).toBe('red');
+  field.blur.mockClear();
+  field.listeners.get('keydown')!({ key: 'Enter' });
+  expect(field.blur).toHaveBeenCalledOnce();
+
+  Object.assign(document, { activeElement: undefined });
+  mouse('pointermove', canvas);
+  expect([choice.value, field.value]).toEqual(['6', 'not 5']);
+  pointer.at.mockReturnValue(7);
+  mouse('pointermove', canvas);
+  expect([field.value, field.placeholder]).toEqual(['', 'Click to add a note']);
+  mouse('click', canvas);
+  expect(field.placeholder).toBe('Add a note');
+  mouse('click', canvas);
+  expect(field.hidden).toBe(true);
 });

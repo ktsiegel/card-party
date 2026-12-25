@@ -1461,6 +1461,32 @@ body {
   text-align: center;
   text-overflow: ellipsis;
 }
+#clues input {
+  box-sizing: border-box;
+  display: block;
+  width: calc(100% - 1rem);
+  height: 2.25rem;
+  margin: 0 0.5rem 0.2rem;
+  padding: 0 0.5rem;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.4rem;
+  /* The paper of the note on the card. */
+  background: #fff3c4;
+  color: #2a1608;
+  /* Any smaller, and an iPhone zooms in on it. */
+  font: 1rem system-ui, sans-serif;
+}
+#clues input[hidden] {
+  display: none;
+}
+#clues input::placeholder {
+  color: inherit;
+  opacity: 0.65;
+}
+#clues input:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 1px;
+}
 #clues option {
   background: #0b1226;
 }
@@ -1710,6 +1736,11 @@ body:has(#watching.you:not([hidden])) #leave {
   #clues[open]:has(.one) summary,
   #clues[open]:has(.one) + #turns {
     display: none;
+  }
+  /* The note leaves no room for how many there are. The list shows it too, and this is still read out. */
+  #clues p:has(+ ol > li:not([hidden])) {
+    position: absolute;
+    clip-path: inset(50%);
   }
   /* Closed, the turns are beside the heading of the clues, which leaves the list more room. */
   #history:has(#turns:not([open])) {

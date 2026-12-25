@@ -3,6 +3,7 @@
 import { getCardName, getClueName, type StateClue } from '@hanabi-live/game';
 import { type Connection, type Game, isYou } from './connection.ts';
 import { element, isolate } from './element.ts';
+import type { Notes } from './notes.ts';
 import { clueIcon, player, sortedDiscards, watchEnd } from './panels.ts';
 import type { Pointer } from './scene/pointer.ts';
 
@@ -20,7 +21,8 @@ interface Target {
 /**
  * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now, and pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
- * something about it too. A click or a tap keeps that until the next, or until Escape.
+ * something about it too. A click or a tap keeps that until the next, or until Escape. Then the player can also write a
+ * note on the card.
  *
  * It listens to the whole page, but acts only on `canvas`, on clues and on discards. Call it after `showPanels`, which
  * draws the discards that this marks.
@@ -31,10 +33,12 @@ export function showClues(
   discards: HTMLElement,
   canvas: HTMLElement,
   pointer: Pointer,
+  notes: Pick<Notes, 'of' | 'write'>,
 ): void {
   const list = panel.querySelector('ol')!;
   const [back, next] = panel.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
   const choice = panel.querySelector('select')!;
+  const field = panel.querySelector('input')!;
   const status = panel.querySelector('p')!;
   let game: Game | undefined;
   /** Under the mouse, or a clue that has the keyboard's focus. */
@@ -82,6 +86,9 @@ export function showClues(
     });
     list.classList.toggle('one', card !== undefined);
     choice.value = `${card ?? ''}`;
+    field.hidden = card === undefined;
+    field.placeholder = card === held.card ? 'Add a note' : 'Click to add a note';
+    if (card !== listed) field.value = card === undefined ? '' : notes.of(card);
     status.textContent =
       card === undefined ? ''
       : count ? `Clues that touched this card: ${touching} of ${count}`
@@ -159,6 +166,7 @@ export function showClues(
     show();
   }
   function hover(target: Target | undefined): void {
+    if (document.activeElement === field) return; // The card must stay while someone writes about it.
     if (!target && hovered?.card !== undefined) {
       // Otherwise the whole list would flash between two cards.
       leaving ??= setTimeout(change, GAP, undefined);
@@ -167,6 +175,7 @@ export function showClues(
     }
   }
   const hold = (target: Target) => {
+    field.blur();
     change(undefined, target);
     discards.querySelector('.clued, .picked')?.scrollIntoView({ block: 'nearest' });
   };
@@ -211,6 +220,9 @@ export function showClues(
       hover(undefined);
     }
   });
+
+  field.addEventListener('input', () => listed !== undefined && notes.write(listed, field.value));
+  field.addEventListener('keydown', ({ key }) => key === 'Enter' && field.blur());
 
   // The first option is all cards.
   const pick = (value: string) => hold(value ? { card: Number(value) } : {});

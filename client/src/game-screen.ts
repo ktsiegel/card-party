@@ -8,6 +8,7 @@ import type { Connection, Game, View } from './connection.ts';
 import { isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
+import { makeNotes } from './notes.ts';
 import { isAway, showPanels } from './panels.ts';
 import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
@@ -20,6 +21,7 @@ import { makeClueArrows } from './scene/clue-arrows.ts';
 import { LIFETIME, makeFireworks } from './scene/fireworks.ts';
 import { makeHands, seatFrom, WAIT } from './scene/hands.ts';
 import type { Layout } from './scene/layout.ts';
+import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
 import type { GameScene } from './scene/scene.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
@@ -105,6 +107,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const hands = makeHands(scene, table, land);
   const pointer = makePointer(scene, (order) => hands.find(order) ?? set?.pieces.find(order));
   const clueArrows = makeClueArrows(scene, hands, pointer);
+  const notes = makeNotes(connection);
+  const noteTags = makeNoteTags(hands, notes);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
   const rehearse = makeRehearsal(scene, table, seats);
@@ -188,6 +192,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     set.pieces.group.visible = !!game;
     if (game) set.pieces.show(game, table.layout, hands.leaving);
   }
+
+  /** As low as for a phone held sideways in style.css. */
+  const showNotes = () => noteTags.show(game, innerHeight <= 500);
 
   function land(order: number): void {
     showPieces();
@@ -305,6 +312,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
       hands.show(game && { game, cards: cardsFor(game) });
       clueArrows.show(game);
+      showNotes();
       showPieces();
     }
     if (!game && findFloating() !== floating) layTable();
@@ -370,7 +378,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const player = { ...now, send: sendMove };
   showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'));
   showPanels(landed, discards, turns, find('clues-left'));
-  showClues(landed, clues, discards, canvas, pointer);
+  showClues(landed, clues, discards, canvas, pointer, notes);
+  notes.subscribe(showNotes);
   const clueing = showGiving(player, giving, pointer.point);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
@@ -388,6 +397,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   window.addEventListener('resize', () => {
     asked = undefined;
     layTable();
+    showNotes();
   });
   connection.subscribe(update);
   layTable();
