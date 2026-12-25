@@ -1371,6 +1371,42 @@ body {
     }
   }
 }
+/* Closed, it leaves the choices free: it is in the row of the other buttons. */
+@media (max-width: 760px), (max-height: 480px) {
+  #lobby-moves:not([open]) {
+    right: calc(12.4rem + var(--safe-right));
+    bottom: var(--low);
+    min-height: 0;
+    summary {
+      position: static;
+      line-height: calc(2.75rem - 2px);
+    }
+  }
+  #lobby:has(#lobby-moves:not([open])) {
+    padding-bottom: calc(var(--low) + 3.5rem);
+  }
+}
+@media (max-width: 600px) and (min-height: 481px) {
+  #lobby-moves:not([open]) {
+    right: calc(7.25rem + var(--safe-right));
+  }
+}
+/* On a phone on its side, that is the right corner, across from Exit. */
+@media (max-height: 480px) {
+  #lobby-moves:not([open]) {
+    --heading: 3.1rem;
+    right: calc(0.75rem + var(--safe-right));
+    left: auto;
+    font-size: 0.8125rem;
+    /* No room for the arrow. */
+    summary::after {
+      content: none;
+    }
+  }
+  #lobby:has(#lobby-moves:not([open])) {
+    padding-bottom: calc(0.6rem + var(--safe-bottom));
+  }
+}
 #discards {
   /* panels.ts sets `--card`, the width of a card. */
   width: fit-content;
