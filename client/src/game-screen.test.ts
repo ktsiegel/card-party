@@ -41,6 +41,7 @@ vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, show
 vi.mock('./clues.ts', () => ({ showClues() {} }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
+vi.mock('./ding.ts', () => ({ showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
@@ -134,7 +135,7 @@ beforeEach(() => {
     for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
   };
   connection = connect('wss://hanabi.test/socket');
-  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, hush() {}, loop() {} });
+  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, call() {}, hush() {}, loop() {} });
   enter();
 });
 afterEach(() => vi.useRealTimers());

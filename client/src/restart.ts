@@ -51,8 +51,8 @@ export function showRestart(
       say(seconds ? `It’s too soon to restart. Try again in ${seconds} second${seconds === 1 ? '' : 's'}.` : PROBLEMS[waiting].failed);
     }
     if (waiting && status !== 'connected') say(PROBLEMS[waiting].dropped);
-    // The others' moves, on their way before the answer, don't count as one.
-    const answered = news && news.type !== 'gameEvents' && news.type !== 'avatarAction';
+    // What the others did, on its way before the answer, doesn't count as one.
+    const answered = news && !['gameEvents', 'avatarAction', 'dinged'].includes(news.type);
     if (answered || status !== 'connected') waiting = undefined;
     // Someone else restarted, or may do so while this player is away. A Yes would end a game they haven't seen.
     if (now?.number !== game?.number || status !== 'connected') dialog.close();

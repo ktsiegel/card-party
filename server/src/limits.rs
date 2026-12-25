@@ -1,6 +1,6 @@
 //! Limits on how fast browsers can open connections and send messages.
 //!
-//! `Rooms` has its own limits on wrong codes, on creating rooms and on restarting games.
+//! `Rooms` has its own limits on wrong codes, on creating rooms, on restarting games and on dings.
 
 use crate::join_limiter::{Prefix, prefixes};
 use std::collections::HashMap;
