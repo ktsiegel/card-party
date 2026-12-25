@@ -3,7 +3,7 @@ import { float, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
 import { BODIES } from '../animal-light';
 import { type Arrangement, type Frame, TABLE_TOP } from '../setting';
-import { cheer, PARTY, partyAge, power } from './beat';
+import { beat, cheer, PARTY, partyAge, power } from './beat';
 import { makeRave } from './rave';
 import { makeTable } from './table';
 
@@ -55,6 +55,38 @@ test('the lights for a completed stack grow, and are back to normal afterwards',
   run(beats(PARTY.end));
   expect(power.value).toBeCloseTo(normal, 1);
   expect(cheer.value).toBe(0);
+});
+
+test('everyone dances on when the clock of the music stands still or runs slow', () => {
+  for (const pace of [0, 0.5]) {
+    const { setting } = rave();
+    let heard = 5;
+    setting.listen!(() => heard);
+    let slowest = Infinity;
+    for (let second = 0; second < 20; second++) {
+      let moved = 0;
+      for (let i = 0; i < 60; i++) {
+        const before = beat.value;
+        heard += pace / 60;
+        setting.update({ delta: 1 / 60, still: false } as Frame, true);
+        moved += Math.abs(beat.value - before);
+        expect(beat.value).not.toBe(before);
+      }
+      slowest = Math.min(slowest, moved);
+    }
+    expect(slowest).toBeGreaterThan(1);
+  }
+});
+
+test('the dance keeps to the music that is heard', () => {
+  const { setting } = rave();
+  let heard = 7;
+  setting.listen!(() => heard);
+  for (let i = 0; i < 600; i++) {
+    heard += 1 / 60;
+    setting.update({ delta: 1 / 60, still: false } as Frame, true);
+  }
+  expect(beat.value).toBeCloseTo((heard * 124) / 60 % 64, 1);
 });
 
 test('for someone who prefers reduced motion, nobody jumps and no confetti falls', () => {

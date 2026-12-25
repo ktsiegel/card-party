@@ -10,13 +10,14 @@ export const beat = uniform(0);
 
 /**
  * Counts on, and answers with the count. With `heard`, the seconds into the music, it keeps to that, though not all at once,
- * as a browser tells the time of its music in small jumps.
+ * as a browser tells the time of its music in small jumps. It never slows to less than half, so that nobody stops dancing.
  */
 export function keepTime(delta: number, heard?: number): number {
-  let next = beat.value + (delta * TEMPO) / 60;
+  const step = (delta * TEMPO) / 60;
+  let next = beat.value + step;
   if (heard !== undefined) {
     const off = ((((heard * TEMPO) / 60 - next) % ROUND) + ROUND * 1.5) % ROUND - ROUND / 2;
-    next += Math.abs(off) > 1 ? off : off * Math.min(1, delta * 3);
+    next += Math.abs(off) > 1 ? off : Math.max(-step / 2, Math.min(step / 2, off * Math.min(1, delta * 3)));
   }
   beat.value = (next + ROUND) % ROUND;
   return beat.value;
