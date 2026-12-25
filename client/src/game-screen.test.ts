@@ -9,6 +9,7 @@ import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
+import { PAUSE, type Queue } from './queue.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
@@ -33,7 +34,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   pour: vi.fn(),
   throwAt: vi.fn(),
   stopSnow: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; look: (turns?: number) => void },
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; look: (turns?: number) => void; queue: Queue },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
@@ -57,7 +58,13 @@ vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unkn
 vi.mock('./snowball.ts', () => ({ showSnowball: (_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown) => (parts.thrown = thrown) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
-vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
+vi.mock('./card-actions.ts', () => ({
+  showCardActions(...given: unknown[]) {
+    parts.actions = given[0] as Connection;
+    parts.queue = given.at(-1) as Queue;
+  },
+}));
+vi.mock('./queue.ts', async (original) => ({ ...(await original<object>()), showQueue() {} }));
 vi.mock('./card-drag.ts', () => ({ showCardDrag() {} }));
 vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed), showTurns: (feed: Connection) => (parts.turns = feed) }));
 vi.mock('./ending.ts', async (original) => ({
@@ -85,6 +92,8 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 const trouble = { textContent: '' };
+/** The moves that went to the server. */
+let sent: object[];
 let connection: Connection;
 /** The panels at the top. Giving a clue is one line on someone else’s turn. */
 const [discards, clues, turns, details] = [{ hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }];
@@ -109,6 +118,7 @@ beforeEach(() => {
   bomb.strike.mockImplementation(() => bomb.strikes++);
   bomb.show.mockImplementation((strikes: number) => (bomb.strikes = strikes));
   trouble.textContent = '';
+  sent = [];
   class Socket {
     static readonly OPEN = 1;
     readonly readyState = 1;
@@ -117,7 +127,9 @@ beforeEach(() => {
     constructor() {
       socket = this;
     }
-    send() {}
+    send(text: string) {
+      if (JSON.parse(text).type === 'move') sent.push(JSON.parse(text));
+    }
     close() {}
   }
   vi.stubGlobal('WebSocket', Socket);
@@ -599,6 +611,24 @@ test('giving a clue waits until the firework of a completed stack is out', () =>
   step(ARRIVED);
   say({ ...startAt(0), game: 8 } as ServerMessage);
   expect(hold).toHaveBeenLastCalledWith(false);
+});
+
+test('a queued move waits until the last one has come to rest, and while you look back', () => {
+  say(startAt(18));
+  step(0);
+  const action = { type: 'play', order: connection.view().game!.state.hands[1]![0]! } as const;
+  parts.queue.add(action);
+  say(goOn(moves[19])); // Then it is your turn.
+  expect(parts.queue.view()?.state).toBe('going');
+  step(0);
+  parts.look(4);
+  step(ARRIVED);
+  step(PAUSE / 1000);
+  step(PAUSE / 1000);
+  expect(sent).toEqual([]);
+  parts.look();
+  for (let i = 0; i < 5; i++) step(ARRIVED);
+  expect(sent).toEqual([{ type: 'move', game: 7, action }]);
 });
 
 test('a win starts with the firework of the last stack, even if another one is overdue', () => {
