@@ -2,7 +2,7 @@ import { Mesh, PerspectiveCamera } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
 import { showCardNotes } from './card-notes.ts';
 
-vi.mock('./clues.ts', () => ({ cardNames: () => new Map([[1, 'Your card 1'], [3, 'Ana’s card 1: Red 3']]) }));
+vi.mock('./clues.ts', () => ({ cardNames: () => new Map([[1, 'Your card 1'], [2, 'Your card 2']]) }));
 
 function part(parts: Record<string, object> = {}) {
   const listeners: Record<string, ((event: object) => void)[]> = {};
@@ -21,7 +21,7 @@ function setUp() {
   const popover = part({ p: text, button });
   const dialog = part({ h2: title, textarea: field, form, '.close': cancel });
   form.requestSubmit.mockImplementation(() => form.fire('submit'));
-  const cards = new Map([1, 3].map((order) => [order, new Mesh()]));
+  const cards = new Map([1, 2, 3].map((order) => [order, new Mesh()]));
   for (const card of cards.values()) card.position.set(0, 0, -5);
   const written = new Map<number, string>();
   const listeners: (() => void)[] = [];
@@ -30,7 +30,7 @@ function setUp() {
     write: (order: number, note: string) => (written.set(order, note), listeners.forEach((listener) => listener())),
     subscribe: (listener: () => void) => void listeners.push(listener),
   };
-  const newGame = () => ({ game: { metadata: {}, seat: 1, state: { hands: [[3], [1]] } } });
+  const newGame = (watching = false) => ({ game: { metadata: {}, seat: 1, watching, state: { hands: [[3], [1, 2]] } } });
   let view: object = newGame();
   let [update, step] = [() => {}, () => {}];
   const connection = { view: () => view, subscribe: (listener: () => void) => (update = listener) };
@@ -40,7 +40,7 @@ function setUp() {
     text, button, title, field, form, cancel, popover, dialog, cards, written, show,
     write: (order: number) => (show(order, true), button.fire('click')),
     step: () => step(),
-    restart: () => ((view = newGame()), update()),
+    restart: (watching?: boolean) => ((view = newGame(watching)), update()),
   };
 }
 
@@ -71,15 +71,27 @@ test('a note shows above its card, and a picked card has a button to write one',
   expect(popover.hidden).toBe(true);
 });
 
+test('only your own cards have notes, and none while you watch', () => {
+  const { popover, written, show, restart } = setUp();
+  written.set(3, 'she knows');
+  show(3, true);
+  expect(popover.hidden).toBe(true);
+  show(1, true);
+  expect(popover.hidden).toBe(false);
+  restart(true);
+  show(1, true);
+  expect(popover.hidden).toBe(true);
+});
+
 test('the pop-up saves with its button or Enter, and not with Cancel', () => {
   const { title, field, form, cancel, dialog, written, write, button, text } = setUp();
-  write(9); // Not in a hand.
+  write(3); // Someone else's.
   expect(dialog.showModal).not.toHaveBeenCalled();
-  write(3);
-  expect(title.textContent).toBe('Ana’s card 1: Red 3');
-  field.value = ' she knows ';
+  write(2);
+  expect(title.textContent).toBe('Your card 2');
+  field.value = ' a red one ';
   form.fire('submit');
-  expect(written.get(3)).toBe('she knows');
+  expect(written.get(2)).toBe('a red one');
 
   write(1);
   expect([title.textContent, field.value]).toEqual(['Your card 1', '']);

@@ -39,10 +39,10 @@ const PLAYER = 'player ';
  * Lists the clues of the current game. Pointing at a clue marks the cards it touched, wherever they are now. Pointing at
  * a turn marks the cards of its clue, or the one that was played or discarded. Pointing
  * at a card leaves only the clues that its hand got while it was there. Those that touched it stand out, but the others say
- * something about it too. Pointing at a card also shows its note.
+ * something about it too. Pointing at one of your own cards also shows its note.
  *
  * A click or a tap filters the clues until the next, or until Escape: on a card, to those that touched it, and on a
- * player, to those that they were given. A card in a hand then also gets a button to write its note.
+ * player, to those that they were given. One of your own cards then also gets a button to write its note.
  *
  * Holding the mouse button or a finger down on a teammate's card shows what they know about their whole hand.
  *
