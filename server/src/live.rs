@@ -203,6 +203,10 @@ impl Live {
                 self.rooms.choose_avatar(seat, avatar, now)?;
                 self.send_room(code, now);
             }
+            ClientMessage::ChooseHat { hat } => {
+                self.rooms.choose_hat(seat, hat)?;
+                self.send_room(code, now);
+            }
             ClientMessage::ChooseVariant { variant } => {
                 self.rooms.choose_variant(seat, &variant, now)?;
                 self.send_room(code, now);
