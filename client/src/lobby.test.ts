@@ -155,15 +155,15 @@ test('a hat and a shirt can be picked in a pop-up, and everyone sees them', () =
 
   // The second choice comes before the server has answered the first one.
   item('hats', 'Crown').click();
-  item('shirts', 'Heart').click();
-  expect(sent).toEqual([{ type: 'chooseOutfit', hat: 'crown' }, { type: 'chooseOutfit', hat: 'crown', shirt: 'heart' }]);
-  say(room(0, [{ ...ana, hat: 'crown', shirt: 'heart' }, ben]));
-  expect([pressed('hats'), pressed('shirts')]).toEqual([['Crown'], ['Heart']]);
-  expect(seats()[0]).toBe('Fox, Crown, Heart shirt Ana You, Host');
+  item('shirts', 'Hoodie').click();
+  expect(sent).toEqual([{ type: 'chooseOutfit', hat: 'crown' }, { type: 'chooseOutfit', hat: 'crown', shirt: 'hoodie' }]);
+  say(room(0, [{ ...ana, hat: 'crown', shirt: 'hoodie' }, ben]));
+  expect([pressed('hats'), pressed('shirts')]).toEqual([['Crown'], ['Hoodie']]);
+  expect(seats()[0]).toBe('Fox, Crown, Hoodie Ana You, Host');
 
   sent = [];
   item('hats', 'None').click();
-  expect(sent).toEqual([{ type: 'chooseOutfit', shirt: 'heart' }]);
+  expect(sent).toEqual([{ type: 'chooseOutfit', shirt: 'hoodie' }]);
   part('#outfit-close').click();
   expect(part('#outfit').open).toBe(false);
 

@@ -53,7 +53,7 @@ export const avatarSchema = z.enum([
 ]);
 export const hatSchema = z.enum(['party', 'topHat', 'crown', 'cowboy', 'santa', 'cap', 'beanie', 'wizard', 'flowers']);
 export type Hat = z.infer<typeof hatSchema>;
-export const shirtSchema = z.enum(['striped', 'aloha', 'tuxedo', 'sweater', 'heart', 'star', 'fireworks', 'rainbow', 'raincoat']);
+export const shirtSchema = z.enum(['sailor', 'aloha', 'tuxedo', 'sweater', 'overalls', 'hoodie', 'varsity', 'happi', 'raincoat']);
 export type Shirt = z.infer<typeof shirtSchema>;
 /** What an animal wears. It is bare without either. */
 export interface Outfit {

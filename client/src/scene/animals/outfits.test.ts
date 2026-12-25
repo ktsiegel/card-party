@@ -31,7 +31,7 @@ for (const avatar of avatarSchema.options) {
     const { clay, arm } = ANIMALS[avatar]();
     for (const shirt of shirtSchema.options) {
       const { trunk, sleeve } = makeShirt(shirt, clay.body, arm.parts[0]!);
-      for (const point of [...trunk, sleeve].flatMap(points)) expect(point.toArray().every(Number.isFinite), shirt).toBe(true);
+      for (const point of [...trunk, ...sleeve].flatMap(points)) expect(point.toArray().every(Number.isFinite), shirt).toBe(true);
       // All but its inner hem lies outside the body.
       const outside = points(trunk[0]!).filter((point) => clay.body.distance(point) > 0.02);
       expect(outside.length / points(trunk[0]!).length, shirt).toBeGreaterThan(0.6);

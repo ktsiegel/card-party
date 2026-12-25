@@ -19,21 +19,24 @@ const HATS: Record<Hat, string> = {
   flowers: 'Flowers',
 };
 const SHIRTS: Record<Shirt, string> = {
-  striped: 'Sailor',
+  sailor: 'Sailor',
   aloha: 'Aloha',
   tuxedo: 'Tuxedo',
   sweater: 'Sweater',
-  heart: 'Heart',
-  star: 'Star',
-  fireworks: 'Fireworks',
-  rainbow: 'Rainbow',
+  overalls: 'Overalls',
+  hoodie: 'Hoodie',
+  varsity: 'Varsity',
+  happi: 'Happi',
   raincoat: 'Raincoat',
 };
+
+/** What follows their names in a sentence. The rest say what they are. */
+const KINDS: Partial<Record<Shirt, string>> = { sailor: ' shirt', aloha: ' shirt', varsity: ' jacket', happi: ' coat' };
 
 /** What an animal wears in words, such as "Top hat, Aloha shirt". */
 export const describe = ({ hat, shirt }: Outfit): string[] => [
   ...(hat ? [HATS[hat]] : []),
-  ...(shirt ? [`${SHIRTS[shirt]}${shirt === 'sweater' || shirt === 'raincoat' || shirt === 'tuxedo' ? '' : ' shirt'}`] : []),
+  ...(shirt ? [`${SHIRTS[shirt]}${KINDS[shirt] ?? ''}`] : []),
 ];
 
 /** Returns what shows your animal's clothes, and closes the pop-up without a player. */

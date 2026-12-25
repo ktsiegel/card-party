@@ -141,14 +141,14 @@ pub enum Hat {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub enum Shirt {
-    Striped,
+    Sailor,
     Aloha,
     Tuxedo,
     Sweater,
-    Heart,
-    Star,
-    Fireworks,
-    Rainbow,
+    Overalls,
+    Hoodie,
+    Varsity,
+    Happi,
     Raincoat,
 }
 
