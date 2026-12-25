@@ -333,23 +333,23 @@ test('the deal is heard when a game starts or restarts, but not on coming back t
   expect(heard()).toEqual([]);
 });
 
-test('a game that ends without a blast or the highest score has sad music', () => {
+test('a game that ends without a blast or the highest score has a nope and then sad music', () => {
   const list = Object.entries(games).map(([name, { rules, players, before, last }]) => {
     say(start(rules, before, players));
     step(0);
     heard();
     say(goOn(last));
-    for (let i = 0; i < 12; i++) step(1);
+    for (let i = 0; i < 18; i++) step(1);
     const live = heard();
     say(start(rules, [...before, ...last], players));
-    for (let i = 0; i < 12; i++) step(1);
+    for (let i = 0; i < 18; i++) step(1);
     return [name, live.join(' '), heard().join(' ')];
   });
   expect(list).toMatchInlineSnapshot(`
     [
       [
         "deck",
-        "blind card-play firework imperfect-end",
+        "blind card-play firework nope imperfect-end",
         "",
       ],
       [
@@ -359,7 +359,7 @@ test('a game that ends without a blast or the highest score has sad music', () =
       ],
       [
         "noPoints",
-        "card-draw card-play firework imperfect-end",
+        "card-draw card-play firework nope imperfect-end",
         "",
       ],
       [
@@ -369,6 +369,49 @@ test('a game that ends without a blast or the highest score has sad music', () =
       ],
     ]
   `);
+});
+
+test('after a score that isn’t perfect, everyone is angry and then says nope before the score, but not on coming back later', () => {
+  const { rules, players, before, last } = games.deck;
+  say(start(rules, before, players));
+  step(0);
+  say(goOn(last));
+  while (!play.mock.calls.length) step(0.1);
+  const all = (action: string) => Array.from({ length: players }, (_, place) => [place, action, false]);
+  expect(play.mock.calls).toEqual(all('angry'));
+  step(3.5);
+  expect(play).toHaveBeenCalledTimes(players); // The slowest is still angry.
+  step(0.3);
+  expect(play.mock.calls).toEqual([...all('angry'), ...all('nope')]);
+  step(2.5);
+  expect(parts.ending.view().game).toBeUndefined();
+  expect(heard()).not.toContain('imperfect-end');
+  step(0.5);
+  step(0);
+  expect(parts.ending.view().game).toBeDefined();
+  expect(heard()).toEqual(['imperfect-end']);
+  for (let i = 0; i < 9; i++) step(1);
+  expect(play).toHaveBeenCalledTimes(2 * players);
+
+  play.mockClear();
+  say(start(rules, [...before, ...last], players));
+  for (let i = 0; i < 18; i++) step(1);
+  expect(play).not.toHaveBeenCalled();
+  expect(parts.ending.view().game).toBeDefined();
+});
+
+test('nobody goes on being angry in a new game', () => {
+  const { rules, players, before, last } = games.deck;
+  say(start(rules, before, players));
+  step(0);
+  say(goOn(last));
+  while (!play.mock.calls.length) step(0.1);
+  play.mockClear();
+  say({ ...start(rules, before, players), game: 8 } as ServerMessage);
+  heard();
+  for (let i = 0; i < 18; i++) step(1);
+  expect(play).not.toHaveBeenCalled();
+  expect(heard()).toEqual([]);
 });
 
 test('a trumpet for each discard that lowers the best score still possible', () => {
