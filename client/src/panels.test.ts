@@ -277,28 +277,31 @@ test('a discard flies from the table to its place, and grows a little as it land
   land(30, 34);
   land(34, 35); // A wrong card, which draws all of them again.
   expect([coming(), onPage.size]).toEqual([2, 2]);
-  const [, second] = onPage;
   copy!.animation.onfinish();
   expect([coming(), copy!.classes.has('landed'), onPage.size]).toEqual([1, false, 2]); // Only the newest has the ring.
   expect(grown(copy!)).toEqual(['none', 'scale(1.2)', 'none']);
   copy!.animation.onfinish();
-  second!.animation.onfinish();
-  expect([coming(), second!.classes.has('landed'), onPage.size]).toEqual([0, true, 1]);
+  expect([coming(), onPage.size]).toEqual([1, 1]);
 
-  // Again with the cards that have landed, and with none on its way.
+  // Coming back to the game, all are in their places.
   say(start(moves.slice(0, 35)));
   expect([coming(), onPage.size]).toEqual([0, 0]);
+  land(35, 39);
+  const [newest] = onPage;
+  newest!.animation.onfinish();
+  expect([coming(), newest!.classes.has('landed')]).toEqual([0, true]);
+  newest!.animation.onfinish();
 
   // Scrolled above the panel.
   discards.top = 50;
-  land(35, 39);
-  expect(discards.querySelectorAll('canvas')).toHaveLength(4);
+  land(39, 42);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(5);
   expect([coming(), onPage.size]).toEqual([0, 0]);
 
   discards.top = 40;
   vi.stubGlobal('matchMedia', () => ({ matches: true }));
-  land(39, 42);
-  expect(discards.querySelectorAll('canvas')).toHaveLength(5);
+  land(42, 45);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(6);
   expect([coming(), onPage.size]).toEqual([0, 0]);
 });
 
