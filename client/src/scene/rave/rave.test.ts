@@ -1,9 +1,11 @@
-import { type InstancedBufferGeometry, Mesh, PerspectiveCamera, type WebGPURenderer } from 'three/webgpu';
+import { type BufferGeometry, type InstancedBufferGeometry, Mesh, PerspectiveCamera, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { float, vec3 } from 'three/tsl';
 import { expect, test } from 'vitest';
 import { BODIES } from '../animal-light';
-import type { Frame } from '../setting';
+import { type Arrangement, type Frame, TABLE_TOP } from '../setting';
 import { cheer, PARTY, partyAge, power } from './beat';
 import { makeRave } from './rave';
+import { makeTable } from './table';
 
 const table = { x: 6.1, z: 2.5 };
 const viewport = { width: 1200, height: 800, pixelRatio: 1 };
@@ -61,4 +63,29 @@ test('for someone who prefers reduced motion, nobody jumps and no confetti falls
   run(6, true);
   expect(cheer.value).toBe(0);
   expect(partyAge.value).toBeLessThanOrEqual(PARTY.grown);
+});
+
+test.each([[6.2, 2.6], [3.1, 2.5]])('a table of %f by %f breaks into sheets that together are as large as it was', (x, z) => {
+  const table = makeTable();
+  table.arrange({ x, z } as Arrangement['table']);
+  const { parts } = table.wreck(vec3(0), float(0));
+  const [sheets, bars, cases] = parts.map(({ pieces }) => pieces(new Vector3(x * 0.6, TABLE_TOP, z * 0.5)));
+  // Seen from above, as each has a side below too.
+  const areaOf = (piece: BufferGeometry): number => {
+    const at = piece.getAttribute('position');
+    let sum = 0;
+    for (let i = 0; i < at.count; i += 3) {
+      sum += Math.abs((at.getX(i + 1) - at.getX(i)) * (at.getZ(i + 2) - at.getZ(i)) - (at.getX(i + 2) - at.getX(i)) * (at.getZ(i + 1) - at.getZ(i))) / 4;
+    }
+    return sum;
+  };
+  const whole = Array.from({ length: 200 }, (_, i) => (i + 0.5) / 100 - 1).reduce((sum, depth) => sum + Math.min(1 + 0.5 * (depth + 0.05), 1, 1 - 0.6 * Math.max(0, depth - 0.55)) * 2 * x * (z / 100), 0);
+  expect(sheets!.reduce((sum, piece) => sum + areaOf(piece), 0)).toBeCloseTo(whole, 0);
+  expect(sheets!.length).toBeGreaterThan(8);
+  expect(sheets!.length).toBeLessThan(26);
+  // Each corner costs time to draw.
+  expect(sheets!.reduce((sum, piece) => sum + piece.getAttribute('position').count, 0)).toBeLessThan(20000);
+  for (const piece of [...sheets!, ...bars!, ...cases!]) {
+    for (const { array } of Object.values(piece.attributes)) expect(array.every(Number.isFinite)).toBe(true);
+  }
 });

@@ -1,10 +1,11 @@
 import { type BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, BoxGeometry, Shape, Vector2 } from 'three/webgpu';
 import { attribute, float, mix, normalWorldGeometry, positionWorld, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
-import { type Arrangement, TABLE_TOP } from '../setting';
+import { type Arrangement, TABLE_TOP, type Wreck } from '../setting';
 import { noise } from '../shared';
 import { beat, kick } from './beat';
 import { ink } from './lights';
+import { makeWreck } from './wreck';
 
 /** The top is built this far from its middle to its sides, then stretched to fit. */
 const RADIUS = 3;
@@ -41,6 +42,7 @@ function topShape(): BufferGeometry {
 export interface Table {
   darkWood: MeshStandardNodeMaterial;
   parts: Mesh[];
+  wreck: Wreck;
   arrange(table: Arrangement['table']): void;
 }
 
@@ -105,6 +107,7 @@ export function makeTable(): Table {
   return {
     darkWood: rail,
     parts,
+    wreck: makeWreck(top, () => ({ half: size.value, top: TABLE_TOP, reach, sheet: SHEET })),
     arrange({ x, z }) {
       size.value.set(x, z);
       top.scale.set(x / RADIUS, 1, z / RADIUS);

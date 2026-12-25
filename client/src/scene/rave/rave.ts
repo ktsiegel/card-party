@@ -9,10 +9,10 @@ import { makeStage } from './stage';
 import { makeTable } from './table';
 import type { Color } from 'three/webgpu';
 
-/** The lamp over the table, just above the picture. The only light that casts real shadows. */
+/** The lamp over the table. The only light that casts real shadows. It hangs so high that a card doesn't turn white when the bomb throws it up. */
 function makeLamp(): SpotLight {
-  const lamp = new SpotLight('#ffeedd', 118, 0, 0.98, 0.7, 1.7);
-  lamp.position.set(-1.1, 7.6, 2.6);
+  const lamp = new SpotLight('#ffeedd', 235, 0, 0.8, 0.7, 1.7);
+  lamp.position.set(-1.65, 11, 4);
   lamp.target.position.set(0, 0.8, -0.2);
   lamp.castShadow = true;
   lamp.shadow.bias = -0.0004;
@@ -44,7 +44,7 @@ export const makeRave: MakeSetting = () => {
     group,
     darkWood: table.darkWood,
     table: table.parts,
-    metalTable: true,
+    wreck: table.wreck,
     landing: { water: -0.4, deck: { left: -17, right: 17, back: -12, front: 14 }, posts: [] },
     bursts: [0.4, 0.6, 0.46, 0.54],
     farthest: 17,
