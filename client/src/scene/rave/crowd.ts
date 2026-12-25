@@ -263,7 +263,7 @@ function share(geometry: BufferGeometry, sizes: Record<string, number>, make: (s
 }
 
 /** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
-const PERSONAL = 3.3;
+const PERSONAL = 3.6;
 /** How far the crowd's middle is from the viewer. */
 const VIEW = 17;
 
@@ -342,7 +342,7 @@ export function makeCrowd(): Crowd {
       // The first row stands along the whole stage, but lower where the DJ is.
       for (let x = -9.4; x < 9.5; x += 1.7) join(x + (random() - 0.5) * 0.4, -11 + random() * 0.5, Math.abs(x) < 2.6 ? 0.93 : 1.04 + random() * 0.14);
       // Tries one place after another, and keeps those with room round them. Later tries fill what is left.
-      for (let i = 0; i < 1500; i++) {
+      for (let i = 0; i < 4000; i++) {
         const [x, z] = [(random() - 0.5) * 29, -9.6 + random() * 11.2];
         if (z < -8 && Math.abs(x) > 10) continue;
         // Room for the table, for whoever plays and for the cards in the picture.
@@ -351,11 +351,11 @@ export function makeCrowd(): Crowd {
         // More of it behind them than beside them, as that is where they are seen against the crowd.
         if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
         // Nor does anyone look over their shoulder.
-        if (BODIES.some((body) => z < body.y && z > body.y - 5.6 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.7)) continue;
+        if (BODIES.some((body) => z < body.y && z > body.y - 4.8 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.95)) continue;
         // Everyone can see the DJ.
-        if (z < -6 && Math.abs(x) < 1.6) continue;
+        if (z < -6 && Math.abs(x) < 1.1) continue;
         // Seen from the table, nobody hides who is just behind them.
-        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.95 || (other.z > -10.4 && Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 1.15 && Math.abs(other.z - z) < 4.4));
+        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.5 || (Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 0.5 && Math.abs(other.z - z) < 2));
         if (crowded) continue;
         join(x, z, 1.2 + random() * 0.22);
       }
