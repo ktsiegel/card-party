@@ -2,6 +2,9 @@
 
 import type { AvatarAction } from '../../messages';
 
+/** All that an animal can act out: also throwing a snowball, and being hit by one. */
+export type Act = AvatarAction | 'throw' | 'hit';
+
 /** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 unless given. */
 export interface Manner {
   /** How quickly it moves. */
@@ -23,16 +26,17 @@ export interface Manner {
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
  * `rump` tips the hips back and up, or below 0 tucks them in, while the chest stays where it is, and `dip` goes deep into the knees, with the feet wide,
- * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, and `pep` brings out the manner.
+ * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
+ * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'tap', 'back', 'pep',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -58,6 +62,8 @@ export interface Action {
   end: number;
   /** Every animal does it in the same time, because its sound has a beat. */
   onBeat?: boolean;
+  /** When a snowball leaves the hand at -x. */
+  release?: number;
 }
 
 /** The same action, twice as long. It stays that much longer in the pose at `still`, which is what it is about. */
@@ -93,10 +99,12 @@ const SHOW_OFF: Pose = { hands: 'knees', elbows: 0.7, rounds: 0.35, back: 0.28, 
 const POPS: Pose['shake'] = [['rump', 1, 3.33]];
 /** How far the hips go to each side in a floss. */
 export const FLOSS_HIPS = 0.17;
+/** Bent down to the snow, with both paws in it. */
+const STOOP: Pose = { hands: 'snow', aside: 1.5, aim: 0.2, back: 0.55, lean: 0.85, nod: -0.25, squash: 0.2 };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
-export const MOVES: Record<AvatarAction, Action> = {
+export const MOVES: Record<Act, Action> = {
   nope: {
     still: 1,
     end: 2.5,
@@ -264,6 +272,34 @@ export const MOVES: Record<AvatarAction, Action> = {
       [3.2, { ...AKIMBO, flat: 0, rounds: 1, joy: 1, laugh: 1, tilt: 0.2 }],
     ],
   },
+  throw: {
+    still: 3,
+    end: 3.1,
+    release: 2.06,
+    poses: [
+      // Has an idea, and turns away from the table to the snow beside it.
+      [0, { hands: 'low', squash: 0.08, joy: 1, nod: -0.05, aim: 0.4, back: 0.2, speed: 14 }],
+      [0.22, { ...STOOP, hands: 'low', lean: 0.3, squash: 0, speed: 13 }],
+      [0.48, { ...STOOP, speed: 12, shake: [['sway', 0.06, 3.2], ['lift', 0.05, 3.2]] }],
+      // Packs it, with an eye on where it will go.
+      [1.02, { hands: 'pack', ball: 1, aim: 0.85, back: 0.35, nod: 0.2, joy: 1, shrug: 0.4, speed: 13, shake: [['lift', 0.05, 5], ['tilt', 0.06, 2.5]] }],
+      [1.6, { hands: ['low', 'cocked'], ball: 1, aim: 1, back: 0.4, twist: -0.6, turn: 0.45, lean: -0.14, nod: -0.08, squash: -0.05, joy: 1, speed: 13 }],
+      [1.96, { hands: ['rest', 'thrown'], ball: 1, aim: 1, back: 0.15, twist: 0.5, turn: -0.35, lean: 0.3, squash: 0.05, laugh: 1, joy: 1, speed: 24 }],
+      [2.5, { hands: 'low', aim: 0.8, squash: -0.04, nod: -0.06, joy: 1, laugh: 1, pep: 0.6, speed: 11, shake: [['tilt', 0.08, 2.4]] }],
+    ],
+  },
+  hit: {
+    still: 1,
+    end: 2.3,
+    poses: [
+      [0, { hands: 'out', squash: 0.16, nod: -0.4, lean: -0.2, back: 0.15, shut: 1, flat: 1, speed: 26 }],
+      // Stands there with snow all over its face.
+      [0.3, { hands: 'out', squash: 0.03, nod: 0.05, shut: 1, flat: 1, speed: 14 }],
+      // As a wet dog does, fast enough to fling it off.
+      [0.75, { hands: 'low', nod: 0.16, squash: 0.05, shut: 1, flat: 1, speed: 38, shake: [['turn', 0.85, 5.4], ['tilt', 0.26, 5.4], ['twist', 0.2, 5.4]] }],
+      [1.5, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
+    ],
+  },
 };
 
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
@@ -339,4 +375,4 @@ const HANG_HEAD: Action = {
 };
 
 /** How an animal does these with arms that reach nothing. */
-export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE, sweat: SHAKE_OFF, facepalm: HANG_HEAD };
+export const SHORT_ARMED: Partial<Record<Act, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE, sweat: SHAKE_OFF, facepalm: HANG_HEAD };

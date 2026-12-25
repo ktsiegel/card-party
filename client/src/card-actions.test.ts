@@ -7,6 +7,7 @@ import { connect } from './connection.ts';
 // A rainbow game of 3, as the player in seat 1 saw it. See connection.test.ts.
 import recorded from './connection.game.json';
 import type { ServerMessage } from './messages.ts';
+import type { Queued } from './queue.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
 import { makeHands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -94,6 +95,14 @@ let camera: PerspectiveCamera;
 let spare: number;
 let connection: ReturnType<typeof connect>;
 let moves: CardMoves;
+let queued: Queued | undefined;
+let queueListener: () => void;
+let added: Queued['action'][];
+const queue = {
+  view: () => queued,
+  subscribe: (listener: () => void) => ((queueListener = listener), () => {}),
+  add: (action: Queued['action']) => void added.push(action),
+};
 
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
@@ -140,7 +149,7 @@ beforeEach(() => {
   menu.children = [play, discard];
   menu.hidden = true;
   focused = undefined;
-  sent = [];
+  [sent, added, queued] = [[], [], undefined];
   page = new EventTarget();
   vi.stubGlobal('addEventListener', page.addEventListener.bind(page));
   spare = 0;
@@ -185,7 +194,7 @@ beforeEach(() => {
   };
   connection = connect('wss://hanabi.test/socket');
   // Before the hands know about a new game, as the order of the listeners must not matter.
-  moves = showCardActions(connection, view, hands, canvas as never, keys as never, menu as never);
+  moves = showCardActions(connection, view, hands, canvas as never, keys as never, menu as never, queue);
   let cards: Cards | undefined;
   connection.subscribe(() => {
     const { game } = connection.view();
@@ -248,10 +257,9 @@ test('offers nothing for a teammate’s card', () => {
   expect(shown()).toBeUndefined();
 });
 
-test('offers nothing while it is not your turn, and appears by itself once your turn starts with the mouse on a card', () => {
+test('a mouse opens nothing while it is not your turn, but once your turn starts it appears by itself', () => {
   open(6);
   move(middle(2));
-  tap(middle(2));
   frame();
   expect(shown()).toBeUndefined();
   say(goOn(7));
@@ -268,6 +276,47 @@ test('offers nothing while it is not your turn, and appears by itself once your 
   press('Escape');
   frame();
   expect(shown()).toBeUndefined();
+});
+
+test('before your turn, a tap offers to queue a move, also while the others go on', () => {
+  open(5);
+  tap(middle(2));
+  expect([shown(), menu.classes.has('next')]).toEqual(['Your card 3', true]);
+  say(goOn(6));
+  frame();
+  expect(shown()).toBe('Your card 3');
+  wait();
+  const order = hand()[2]!;
+  click(play);
+  expect([added, sent, shown()]).toEqual([[{ type: 'play', order }], [], undefined]);
+  // Someone can still give a clue until your turn.
+  open(3);
+  expect(moves.refusal).toBe('');
+
+  // Once your turn comes, the same press plays the card, but not at that very moment.
+  open(6);
+  tap(middle(2));
+  wait();
+  say(goOn(7));
+  frame();
+  expect([shown(), menu.classes.has('next')]).toEqual(['Your card 3', false]);
+  click(play);
+  expect(sent).toEqual([]);
+  wait();
+  click(play);
+  expect([sent, added.length]).toEqual([[sentMove('play', order)], 1]);
+});
+
+test('offers nothing while a queued move goes out', () => {
+  open(7);
+  queued = { action: { type: 'play', order: hand()[0]! }, state: 'going' };
+  queueListener();
+  tap(middle(1));
+  expect(shown()).toBeUndefined();
+  queued = { ...queued, state: 'stopped' };
+  queueListener();
+  tap(middle(1));
+  expect(shown()).toBe('Your card 2');
 });
 
 test('stays open for a mouse on its way to the buttons, however slow, and closes for one that leaves', () => {
@@ -458,7 +507,8 @@ test('dragging a card goes by the same rules as the popover', () => {
   open(6); // Not your turn.
   const at = (touch = false) => moves.at(middle(1).x, middle(1).y, touch);
   const order = hand()[1]!;
-  expect([at(), moves.can(order)]).toEqual([undefined, false]);
+  expect([at(), moves.can(order), moves.send('discard', order), moves.sending]).toEqual([order, true, true, false]);
+  expect([sent, added]).toEqual([[], [{ type: 'discard', order }]]);
   open(4);
   expect([at(), moves.can(order), moves.refusal]).toEqual([order, true, 'Clues are full']);
   open(7);

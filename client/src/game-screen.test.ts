@@ -9,6 +9,7 @@ import { type Connection, connect } from './connection.ts';
 import games from './ending.games.json';
 import { showGame } from './game-screen.ts';
 import type { ServerMessage } from './messages.ts';
+import { PAUSE, type Queue } from './queue.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
@@ -16,7 +17,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, throwAt, stopSnow, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -31,11 +32,14 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   rest: vi.fn(),
   allCry: vi.fn(() => false),
   pour: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; look: (turns?: number) => void },
+  throwAt: vi.fn(),
+  stopSnow: vi.fn(),
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; look: (turns?: number) => void; queue: Queue },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
 vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
+vi.mock('./scene/snowball.ts', () => ({ makeSnowballs: () => ({ throwAt, stop: stopSnow }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -51,9 +55,16 @@ vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./ding.ts', () => ({ showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
+vi.mock('./snowball.ts', () => ({ showSnowball: (_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown) => (parts.thrown = thrown) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
-vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
+vi.mock('./card-actions.ts', () => ({
+  showCardActions(...given: unknown[]) {
+    parts.actions = given[0] as Connection;
+    parts.queue = given.at(-1) as Queue;
+  },
+}));
+vi.mock('./queue.ts', async (original) => ({ ...(await original<object>()), showQueue() {} }));
 vi.mock('./card-drag.ts', () => ({ showCardDrag() {} }));
 vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed), showTurns: (feed: Connection) => (parts.turns = feed) }));
 vi.mock('./ending.ts', async (original) => ({
@@ -81,6 +92,8 @@ let socket: { onmessage(event: { data: string }): void; onclose(): void };
 const say = (...messages: ServerMessage[]) => messages.forEach((message) => socket.onmessage({ data: JSON.stringify(message) }));
 const enter = () => say({ type: 'hello', version: 1 }, { type: 'joined', code: 'H7KM2X', token: '0'.repeat(32) });
 const trouble = { textContent: '' };
+/** The moves that went to the server. */
+let sent: object[];
 let connection: Connection;
 /** The panels at the top. Giving a clue is one line on someone else’s turn. */
 const [discards, clues, turns, details] = [{ hidden: true }, { hidden: true }, { hidden: true }, { hidden: true }];
@@ -105,6 +118,7 @@ beforeEach(() => {
   bomb.strike.mockImplementation(() => bomb.strikes++);
   bomb.show.mockImplementation((strikes: number) => (bomb.strikes = strikes));
   trouble.textContent = '';
+  sent = [];
   class Socket {
     static readonly OPEN = 1;
     readonly readyState = 1;
@@ -113,7 +127,9 @@ beforeEach(() => {
     constructor() {
       socket = this;
     }
-    send() {}
+    send(text: string) {
+      if (JSON.parse(text).type === 'move') sent.push(JSON.parse(text));
+    }
     close() {}
   }
   vi.stubGlobal('WebSocket', Socket);
@@ -597,6 +613,24 @@ test('giving a clue waits until the firework of a completed stack is out', () =>
   expect(hold).toHaveBeenLastCalledWith(false);
 });
 
+test('a queued move waits until the last one has come to rest, and while you look back', () => {
+  say(startAt(18));
+  step(0);
+  const action = { type: 'play', order: connection.view().game!.state.hands[1]![0]! } as const;
+  parts.queue.add(action);
+  say(goOn(moves[19])); // Then it is your turn.
+  expect(parts.queue.view()?.state).toBe('going');
+  step(0);
+  parts.look(4);
+  step(ARRIVED);
+  step(PAUSE / 1000);
+  step(PAUSE / 1000);
+  expect(sent).toEqual([]);
+  parts.look();
+  for (let i = 0; i < 5; i++) step(ARRIVED);
+  expect(sent).toEqual([{ type: 'move', game: 7, action }]);
+});
+
 test('a win starts with the firework of the last stack, even if another one is overdue', () => {
   // As the last stack is that of the first suit in the recorded game, the first two change places.
   const swapped = (list: unknown) => JSON.parse(JSON.stringify(list), (key, value) => (key === 'suitIndex' && value < 2 ? 1 - value : value));
@@ -721,4 +755,15 @@ test('a new game ends looking back', () => {
   parts.look(4);
   say(startAt(0));
   expect(parts.actions.view().game).toBe(connection.view().game);
+});
+
+test('a snowball is thrown and heard as its snow is scooped up, and a new game ends it', () => {
+  say(startAt(0));
+  parts.thrown(1, 2);
+  expect(throwAt.mock.calls).toEqual([[1, 2]]);
+  expect(hear).toHaveBeenCalledWith('snowball-scoop', expect.any(Number));
+  stopSnow.mockClear();
+  say({ ...startAt(0), game: 8 } as ServerMessage);
+  step(0);
+  expect(stopSnow).toHaveBeenCalled();
 });

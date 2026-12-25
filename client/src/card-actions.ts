@@ -4,6 +4,7 @@ import { type CardOrder, isDiscardAllowed } from '@hanabi-live/game';
 import { Vector3 } from 'three/webgpu';
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { CARD } from './scene/cards.ts';
+import type { Queue } from './queue.ts';
 import type { Hands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 
@@ -16,7 +17,7 @@ const REACH = 22;
 
 /** What dragging a card needs to know, and does. See card-drag.ts. */
 export interface CardMoves {
-  /** Your card at a point of the page, while you can play or discard. A finger can miss it a little. */
+  /** Your card at a point of the page, while you can play or discard, now or as your next move. A finger can miss it a little. */
   at(x: number, y: number, touch: boolean): CardOrder | undefined;
   /** You can still play or discard this card. */
   can(order: CardOrder): boolean;
@@ -26,12 +27,13 @@ export interface CardMoves {
   readonly refusal: string;
   /** Closes the popover. */
   close(): void;
-  /** Sends the move. Returns whether it went out. */
+  /** Sends the move, or queues it before your turn. Returns whether that worked. */
   send(type: 'play' | 'discard', order: CardOrder): boolean;
 }
 
 /**
- * On your turn, offers to play or discard the card that you hover, tap or focus. Each turn sends one move at most.
+ * On your turn, offers to play or discard the card that you hover, tap or focus. Each turn sends one move at most. Before
+ * your turn, a click, a tap or the focus offers the same for `queue`.
  *
  * `keys` gets an unseen button for each of your cards, for keyboards and screen readers, also between your turns.
  * `menu` is the popover. More lines can go above its buttons.
@@ -43,6 +45,7 @@ export function showCardActions(
   canvas: HTMLCanvasElement,
   keys: HTMLElement,
   menu: HTMLElement,
+  queue: Pick<Queue, 'view' | 'subscribe' | 'add'>,
 ): CardMoves {
   const [play, discard] = menu.querySelectorAll('button') as unknown as [HTMLButtonElement, HTMLButtonElement];
   const reason = discard.querySelector('small')!;
@@ -51,6 +54,8 @@ export function showCardActions(
   let game: Game | undefined;
   /** You can choose a card now. */
   let open = false;
+  /** It is your turn. Otherwise what you choose is queued. */
+  let turn = false;
   /** Set from sending a move until the server answers. `latest` is from just before. */
   let sent: Pick<View, 'latest'> | undefined;
   /** The card that the popover is for, by its order in the deck, and its place in your hand. */
@@ -140,7 +145,7 @@ export function showCardActions(
   }
 
   function hover(target: CardOrder | undefined): void {
-    if (!open || pinned) return;
+    if (!open || !turn || pinned) return;
     if (chosen === undefined || target === chosen || (target !== undefined && !aiming)) return choose(target);
     // Heading for the popover starts the wait again with every move, so a slow mouse gets there too.
     if (waiting !== undefined && target === next && !aiming) return;
@@ -209,6 +214,11 @@ export function showCardActions(
     send(type, chosen);
   }
   function send(type: 'play' | 'discard', order: CardOrder): boolean {
+    if (!turn) {
+      queue.add({ type, order });
+      choose(undefined);
+      return true;
+    }
     const { latest } = connection.view();
     if (!connection.send({ type: 'move', game: game!.number, action: { type, order } })) return false;
     sent = { latest };
@@ -222,11 +232,20 @@ export function showCardActions(
     const { status, game: now, latest } = connection.view();
     // An error can also be about something else. Then a second move can go out, and the server refuses it.
     if (now !== game || (latest?.type === 'error' && latest !== sent?.latest)) sent = undefined;
-    const nowOpen = !!now && now.past === undefined && status === 'connected' && !sent && isYou(now, now.state.turn.currentPlayerIndex);
-    if (now === game && nowOpen === open) return;
+    const current = now?.state.turn.currentPlayerIndex;
+    const leaves = queue.view()?.state;
+    const nowOpen =
+      !!now && !now.watching && now.past === undefined && status === 'connected' && !sent && typeof current === 'number' && leaves !== 'going' && leaves !== 'sent';
+    const nowTurn = !!now && isYou(now, current ?? undefined);
+    if (now === game && nowOpen === open && nowTurn === turn) return;
+    // The others' moves don't close it while you choose your next one.
+    const stays = open && !turn && nowOpen && now.number === game?.number && chosen !== undefined && now.state.hands[now.seat]!.includes(chosen);
+    if (stays && nowTurn) openedAt = performance.now(); // A press now would no longer only queue it.
     game = now;
-    open = untouched = nowOpen;
-    choose(undefined);
+    [open, turn] = [nowOpen, nowTurn];
+    untouched = open && turn && !stays;
+    if (!stays) choose(undefined);
+    menu.classList.toggle('next', !turn);
     while (keys.children.length > yours().length) keys.lastElementChild!.remove();
     while (keys.children.length < yours().length) {
       const key = document.createElement('button');
@@ -236,13 +255,16 @@ export function showCardActions(
     }
     if (!game) return;
     const { state, variant } = game;
-    const allowed = isDiscardAllowed(state.clueTokens, variant);
+    // Until your turn, someone can still give a clue.
+    const allowed = !turn || isDiscardAllowed(state.clueTokens, variant);
     discard.setAttribute('aria-disabled', `${!allowed}`);
     reason.textContent = allowed ? '' : 'Clues are full';
     // Also in games such as "Orange-Ones", where it is a number that is orange.
     note.textContent = variant.hasInverted ? 'Swapped for orange cards' : '';
+    if (stays) fit();
   }
   connection.subscribe(update);
+  queue.subscribe(update);
   update();
 
   let picture: object | undefined;

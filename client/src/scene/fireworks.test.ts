@@ -243,3 +243,16 @@ test('a firework asks for smooth frames until its last ember is out', () => {
   run(0.2);
   expect(step(frame)).toBe(false);
 });
+
+test('seen from high above, a firework bursts at the horizon, but over a valley in the picture', () => {
+  camera.lookAt(0, -4, -4);
+  camera.updateMatrixWorld();
+  const height = () => {
+    launched();
+    return latest().to.clone().project(camera).y;
+  };
+  expect(height()).toBeGreaterThan(1);
+  Object.assign(setting, { valley: true });
+  run(LIFETIME);
+  expect(height()).toBeLessThan(0.9);
+});

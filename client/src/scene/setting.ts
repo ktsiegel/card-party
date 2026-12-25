@@ -67,6 +67,8 @@ export interface Setting {
   bursts: readonly number[];
   /** How far off they may burst at most, so that nothing stands before them. */
   farthest: number;
+  /** The ground ends before them, so they may also burst below the horizon. */
+  valley?: true;
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**
@@ -79,6 +81,8 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
+  /** There is snow on the ground, for the animals to throw. */
+  snowballs?: true;
   /** The music that the players move to while they do nothing else. Undefined without it, and they stand quietly. */
   groove?(): Groove;
   /** Marks a completed stack in its own way, with the colors of its suit. Without it there are fireworks. */

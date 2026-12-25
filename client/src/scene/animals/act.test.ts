@@ -350,6 +350,37 @@ test('an animal says while it acts, and breathing alone is calm', () => {
   expect([...during(5)]).toEqual([false]);
 });
 
+test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a longer arm or a jump', (name) => {
+  const { body, update, play, throwAt, snowball, points } = make(name);
+  const { bones } = body.skeleton;
+  let clock = 0;
+  update(0);
+  const rest = points();
+  expect(snowball()).toBeUndefined();
+  for (const angle of [0, 1.2, -1.2, 3]) {
+    let [low, thrown, before] = [Infinity, 0, points()];
+    throwAt(angle);
+    for (let i = 1; i <= 260; i++) {
+      update((clock += 1 / 60));
+      const [after, ball] = [points(), snowball()];
+      expect(change(before, after)).toBeLessThan(0.7);
+      // The snow is soft.
+      expect(Math.min(...after.map(({ y }) => y))).toBeGreaterThan(-0.13);
+      expect(Math.max(...[6, 8, 10, 12].map((bone) => bones[bone]!.scale.y))).toBeLessThan(4 / 3 + 0.001);
+      if (ball && !ball.thrown) low = Math.min(low, ball.at.y);
+      if (ball?.thrown && !thrown) thrown = i / 60;
+      before = after;
+    }
+    // Down to the snow, as far as its arms reach, and away in the same moment to every side.
+    expect(low).toBeLessThan(name === 'tRex' ? 0.35 : 0.15);
+    expect(thrown).toBeGreaterThan(1.7);
+    expect(thrown).toBeLessThan(2.4);
+  }
+  play('hit');
+  for (let i = 0; i < 300; i++) update((clock += 1 / 60));
+  expect(change(rest, points())).toBeLessThan(0.3);
+});
+
 test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not while it acts or with reduced motion', (name) => {
   const { points, play, step } = make(name);
   let clock = 0;

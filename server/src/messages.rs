@@ -132,6 +132,7 @@ pub enum Setting {
     NightLake,
     River,
     Rave,
+    Snow,
 }
 
 /// Something that an avatar acts out for everyone. It never changes the game and is never saved.
@@ -193,6 +194,10 @@ pub enum ClientMessage {
     },
     AvatarAction {
         action: AvatarAction,
+    },
+    /// Throws a snowball at another player. Ignored unless there is a game in the snow.
+    Snowball {
+        to: PlayerIndex,
     },
     /// Reminds this player that it is their turn. Ignored if it isn't, or if someone has just done it.
     Ding {
@@ -295,6 +300,11 @@ pub enum ServerMessage {
     AvatarAction {
         seat: PlayerIndex,
         action: AvatarAction,
+    },
+    /// The player in `seat` throws a snowball at the one in `to`. It never changes the game.
+    Snowball {
+        seat: PlayerIndex,
+        to: PlayerIndex,
     },
     /// The player in `seat` reminded the one in `to` that it is their turn.
     Dinged {
@@ -486,6 +496,7 @@ impl ServerMessage {
             }
             Self::TurnTimes { .. }
             | Self::AvatarAction { .. }
+            | Self::Snowball { .. }
             | Self::Dinged { .. }
             | Self::Restarted { .. }
             | Self::ReturnedToLobby { .. } => Audience::Room,
