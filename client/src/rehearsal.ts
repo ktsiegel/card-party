@@ -33,10 +33,13 @@ function dummyGame(): Game {
   const metadata = getDefaultMetadata(PLAYERS, recipe);
   const face: KnownCardIdentity = { suitIndex: 0, rank: 1 };
   const orders = Array.from({ length: PLAYERS * 4 }, (_, i) => i as CardOrder);
-  const state = orders.reduce((now, order) => {
+  const dealt = orders.reduce((now, order) => {
     const playerIndex = Math.floor(order / 4) as PlayerIndex;
     return gameReducer(now, { type: 'draw', playerIndex, order, ...(playerIndex ? face : { suitIndex: -1, rank: -1 }) }, 'seat', metadata);
   }, getInitialGameState(metadata));
+  // A teammate has a clue, as clued cards glow.
+  const clue = { type: 'rank', rank: 1 } as const;
+  const state = gameReducer(dealt, { type: 'clue', clue, playerIndex: 0, receiverIndex: 1, orders: orders.slice(4, 8), ignoreNegative: false }, 'seat', metadata);
   const shown = Object.fromEntries(orders.slice(4).map((order) => [order, face]));
   return { number: 0, seat: 0, players: ['', '', '', ''], variant: getDefaultVariant(), metadata, state, shown, earlier: [] };
 }

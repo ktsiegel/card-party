@@ -241,6 +241,37 @@ test('shows a teammate’s whole hand as they know it, for as long as it has the
   expect(Math.min(stayed, left)).toBeGreaterThan(0);
 });
 
+test.each([false, true])('the cards that a clue has touched glow in every hand but yours, until they leave it, watching: %s', (watching) => {
+  const game = store();
+  const glow = cards.children[2] as InstancedMesh;
+  let [clued, yours] = [0, 0];
+  for (let move = 0; move < recorded.moves.length; move++) {
+    if (move) say({ type: 'gameEvents', events: recorded.moves[move]!.events });
+    else say(started(0));
+    show({ ...game(), watching });
+    frame(1280, 800);
+    const { hands: all, clues } = game().state;
+    const touched = all.flatMap((hand, player) => {
+      const some = hand.filter((order) => clues.some(({ list }) => list.some((each) => each === order)));
+      if (player === YOU) yours += some.length;
+      return player === YOU && !watching ? [] : some;
+    });
+    clued += touched.length;
+    const places = Array.from({ length: glow.count }, (_, i) => {
+      const place = new Matrix4();
+      glow.getMatrixAt(i, place);
+      return new Vector3().setFromMatrixPosition(place);
+    });
+    expect(places).toHaveLength(touched.length);
+    touched.forEach((order, i) => expect(places[i]!.distanceTo(hands.find(order)!.position)).toBeLessThan(1e-4));
+  }
+  expect(Math.min(clued, yours)).toBeGreaterThan(0);
+
+  hands.show();
+  frame(1280, 800);
+  expect(glow.count).toBe(0);
+});
+
 test('warns of teammates’ last 1s to 4s that are still needed, and never of yours', () => {
   const game = store();
   const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
@@ -350,8 +381,8 @@ test('another game replaces every card, even with the same number, and leaves th
   const face = { suitIndex: (shown[order]!.suitIndex + 1) % 5, rank: shown[order]!.rank };
   const other = { ...game(), metadata: { ...game().metadata }, state, shown: { ...shown, [order]: face } } as Game;
   const gone: unknown[] = [];
-  for (const thing of cards.children.slice(2)) thing.addEventListener('dispose' as never, () => gone.push(thing));
-  const old = cards.children.slice(2);
+  for (const thing of cards.children.slice(3)) thing.addEventListener('dispose' as never, () => gone.push(thing));
+  const old = cards.children.slice(3);
   show(other);
   vi.advanceTimersByTime(2000);
   expect(new Set(gone)).toEqual(new Set(old)); // Three.js would keep them for as long as their materials.
@@ -365,7 +396,7 @@ test('another game replaces every card, even with the same number, and leaves th
 
   hands.show();
   expect(freed).toEqual([]); // The stacks still use them.
-  expect(cards.children).toHaveLength(2); // The lights and shadows, which every game uses.
+  expect(cards.children).toHaveLength(3); // The lights, the shadows and the glow, which every game uses.
   frame(1280, 800);
 });
 
@@ -464,7 +495,7 @@ function expectAllInPlace(game: Game, scene = { cards, hands, table }): void {
   }));
   expect(scene.hands.leaving.size).toBe(0);
   expect(scene.hands.moving).toBe(false);
-  expect(scene.cards.children).toHaveLength(2 + all.length + all.flat().length); // The light and shadows, and the rails.
+  expect(scene.cards.children).toHaveLength(3 + all.length + all.flat().length); // The light, shadows and glow, and the rails.
 }
 const move = (i: number) => say({ type: 'gameEvents', events: recorded.moves[i]!.events });
 
