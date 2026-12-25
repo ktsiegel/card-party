@@ -1,4 +1,4 @@
-import { Bone, type BufferGeometry, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
+import { Bone, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { AvatarAction } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
@@ -100,7 +100,9 @@ export const ears = (part: BufferGeometry, [px, py, pz]: Point, [tx, ty, tz]: Po
 const [ROOT, HIPS, CHEST, HEAD, FOOT, OTHER_FOOT, ARM, OTHER_ARM, CLUB, TEAR] = [0, 1, 2, 3, 4, 5, 6, 10, 14, 15] as const;
 const TEARS = 6;
 /** Each loose part has one more. There are as many for every animal, because each number of bones takes a shader of its own. */
-const LOOSE = TEAR + TEARS;
+const CURSE = TEAR + TEARS;
+const CURSES = 5;
+const LOOSE = CURSE + CURSES;
 const MOST_LOOSE = 3;
 
 /** The shortest turn from one direction to another, or a `share` of it. */
@@ -147,7 +149,27 @@ function makeTear(): BufferGeometry {
   return paint(tear, { color: '#6cc8ff', roughness: 0.1, glow: 0.45 });
 }
 
-/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club and the tears are out of sight. */
+/** What stands for words that can't be printed: #, !, a star, a bolt and a spiral, each around the origin and as clear from behind. */
+function makeCurses(): BufferGeometry[][] {
+  const coat = (color: string): Paint => ({ color, roughness: 0.4, glow: 0.4 });
+  /** A straight line with round ends. */
+  const stroke = (color: string, [x, y]: [number, number], [endX, endY]: [number, number]): BufferGeometry => {
+    const line = new Vector3(endX - x, endY - y);
+    const bar = new CapsuleGeometry(0.036, line.length(), 2, 6, 1).applyQuaternion(new Quaternion().setFromUnitVectors(UP, line.normalize()));
+    return paint(bar.translate((x + endX) / 2, (y + endY) / 2, 0), coat(color));
+  };
+  const winding = (i: number): Vector3 => new Vector3(Math.cos(i * 1.15), Math.sin(i * 1.15)).multiplyScalar(0.02 + i * 0.017);
+  const spiral = new TubeGeometry(new CatmullRomCurve3(Array.from({ length: 11 }, (_, i) => winding(i))), 22, 0.034, 4);
+  return [
+    [-0.07, 0.07].flatMap((at) => [stroke('#ff5a4a', [at - 0.03, -0.18], [at + 0.03, 0.18]), stroke('#ff5a4a', [-0.17, at], [0.17, at])]),
+    [stroke('#ffd23e', [0, -0.05], [0, 0.2]), stroke('#ffd23e', [0, -0.18], [0, -0.17])],
+    [[0, 0.18], [0.155, 0.09], [0.155, -0.09]].map(([x, y]) => stroke('#ff8a3c', [-x!, -y!], [x!, y!])),
+    [stroke('#ffe98a', [0.07, 0.21], [-0.08, 0.02]), stroke('#ffe98a', [-0.08, 0.02], [0.08, -0.01]), stroke('#ffe98a', [0.08, -0.01], [-0.06, -0.21])],
+    [paint(spiral, coat('#d97bff'))],
+  ];
+}
+
+/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears and the curses are out of sight. */
 export function makeRig({ body: trunk, head: skull, clay, eye, face: features, arm, loose }: Parts) {
   const shoulder = new Vector3(...arm.shoulder);
   const hand = new Vector3(...arm.hand);
@@ -192,6 +214,7 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
     }),
     ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
     ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
+    ...makeCurses().flatMap((sign, i) => sign.map((part) => tie(part, () => [[CURSE + i, 1]]))),
   ]);
 
   const bones: Bone[] = [];
@@ -246,7 +269,8 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
   });
   const club = bone(HEART, chest, HEART, [0, 0, 0]);
   const tears = Array.from({ length: TEARS }, () => bone(NECK, head, NECK, [0, 0, 0]));
-  for (const prop of [club, ...tears]) prop.scale.setScalar(0);
+  const curses = Array.from({ length: CURSES }, () => bone(NECK, head, NECK, [0, 0, 0]));
+  for (const prop of [club, ...tears, ...curses]) prop.scale.setScalar(0);
   const ends = Array.from({ length: MOST_LOOSE }, (_, i) => {
     const { on = 'head', pivot = NECK, tip = [0, 2, 0], twitch = 0, wag = 0 }: Partial<Loose> = loose[i] ?? {};
     const [parent, from] = on === 'head' ? [head, NECK] : [hips, WAIST];
@@ -269,5 +293,5 @@ export function makeRig({ body: trunk, head: skull, clay, eye, face: features, a
     mesh.layers.set(UNREFLECTED);
     mesh.layers.enable(ON_TABLE);
   }
-  return { body, face, root, hips, chest, head, feet, arms, club, tears, ends, shoulder, elbow, hand };
+  return { body, face, root, hips, chest, head, feet, arms, club, tears, curses, ends, shoulder, elbow, hand };
 }
