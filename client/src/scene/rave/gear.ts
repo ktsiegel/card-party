@@ -1,6 +1,6 @@
 // What the dancers wear. Each piece is made to fit the animal, and tied to one of its bones.
 
-import { type BufferGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, LatheGeometry, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three/webgpu';
+import { type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, LatheGeometry, Quaternion, TorusGeometry, TubeGeometry, Vector2, Vector3 } from 'three/webgpu';
 import { ball, limb, mirror, type Paint, paint, type Point } from '../animals/clay';
 import type { Parts } from '../animals/rig';
 import { foot } from '../animals/rig';
@@ -40,35 +40,50 @@ function band(at: (turn: number) => Vector3, normal: (point: Vector3) => Vector3
   return paint(tube, coat);
 }
 
-const crown = ({ clay }: Parts, x = 0, z = -0.02): Vector3 => clay.head.hit(new Vector3(x, 3, z), new Vector3(0, -1, 0));
+/** How far out the head reaches at some heights, wool and tufts included but not the ears. */
+function headAt({ head }: Parts, low: number, high: number): { top: number; wide: number } {
+  let [top, wide] = [0, 0];
+  for (const part of head) {
+    const at = part.getAttribute('position');
+    for (let i = 0; i < at.count; i++) {
+      top = Math.max(top, at.getY(i));
+      if (at.getY(i) > low && at.getY(i) < high) wide = Math.max(wide, Math.hypot(at.getX(i), at.getZ(i)));
+    }
+  }
+  return { top, wide };
+}
 
 export const GEAR = {
-  /** One wide lens across both eyes. */
-  visor({ clay, eye }: Parts): Piece[] {
-    const [, y] = eye;
-    return [
-      { part: band((turn) => clay.head.touch(0, y, turn), (at) => clay.head.normal(at).setY(0).normalize(), glowing(FIRST), 0.05, 0.05, -1.05, 1.05, 2.3), on: 'head' },
-      { part: band((turn) => clay.head.touch(0, y, turn), (at) => clay.head.normal(at).setY(0).normalize(), BLACK, 0.025, 0.025, 1, Math.PI * 2 - 1, 1.6), on: 'head' },
-    ];
+  /** One wide lens across both eyes: a dark frame with a strip of light in it. */
+  visor({ clay, eye: [, y] }: Parts): Piece[] {
+    const round = (coat: Paint, thick: number, off: number, from: number, to: number, tall: number) => ({
+      part: band((turn) => clay.head.touch(0, y, turn), (at) => clay.head.normal(at).setY(0).normalize(), coat, thick, off, from, to, tall),
+      on: 'head' as const,
+    });
+    return [round(BLACK, 0.055, 0.045, -1.1, 1.1, 2.7), round(glowing(FIRST), 0.03, 0.085, -0.95, 0.95, 2.6), round(BLACK, 0.025, 0.025, 1, Math.PI * 2 - 1, 1.6)];
   },
-  /** Round dark glasses with bright rims. */
+  /** Round dark glasses with bright rims, and a glint on each lens. */
   shades({ clay, eye: [x, y, size] }: Parts): Piece[] {
     const reach = Math.max(size * 1.65, 0.15);
     const out = Math.max(x, reach + 0.03);
     const lens = (side: number): BufferGeometry[] => {
-      const at = clay.head.touch(side * out, y);
-      const front = Math.max(at.z, clay.head.touch(side * x, y).z) + 0.09;
+      const front = Math.max(clay.head.touch(side * out, y).z, clay.head.touch(side * x, y).z) + 0.09;
       const place = (part: BufferGeometry): BufferGeometry => part.rotateY(side * 0.22).translate(side * out, y, front);
-      return [place(ball({ color: '#0b0a12', glow: 0.02 }, [0, 0, 0], [reach, reach, 0.03])), place(paint(new TorusGeometry(reach, 0.026, 6, 22), glowing(FIRST)))];
+      return [
+        place(ball({ color: '#0b0a12' }, [0, 0, 0], [reach, reach, 0.03])),
+        place(ball({ color: '#cfe6ff', glow: 0.55 }, [-reach * 0.35, reach * 0.4, 0.03], [reach * 0.3, reach * 0.12, 0.012], [0, 0, 0.7])),
+        place(paint(new TorusGeometry(reach, 0.026, 6, 22), glowing(FIRST))),
+      ];
     };
     return [...lens(1), ...lens(-1)].map((part) => ({ part, on: 'head' as const }));
   },
   bucket(parts: Parts): Piece[] {
-    const top = crown(parts).y;
-    const width = Math.max(0.3, Math.abs(parts.clay.head.hit(new Vector3(2, top - 0.16, 0), new Vector3(-1, 0, 0)).x) + 0.03);
-    const shape = [[0, 0.17], [width * 0.72, 0.165], [width * 0.84, 0.12], [width, -0.1], [width * 1.42, -0.25], [width * 1.44, -0.28], [width * 0.98, -0.14]].map(([x, y]) => new Vector2(x, y));
-    const hat = new LatheGeometry(shape.reverse(), 22).rotateX(-0.12).translate(0, top - 0.02, -0.03);
-    return [{ part: paint(hat, { ...cloth(FIRST), glow: 0.12 }), on: 'head' }];
+    const { top } = headAt(parts, 0, 0);
+    const [low, high] = [headAt(parts, top - 0.34, top - 0.2).wide + 0.02, headAt(parts, top - 0.16, top).wide + 0.02];
+    const shape: [number, number][] = [[0, 0.05], [high * 0.86, 0.045], [high, 0], [low, -0.2], [low * 1.28, -0.35], [low * 1.29, -0.38], [low * 0.98, -0.27]];
+    const hat = new LatheGeometry(shape.map(([x, y]) => new Vector2(x, y)).reverse(), 24).rotateX(-0.1).translate(0, top, -0.03);
+    const trim = new TorusGeometry(low * 1.012, 0.024, 6, 26).rotateX(Math.PI / 2 - 0.1).translate(0, top - 0.17, -0.015);
+    return [{ part: paint(hat, { ...cloth(FIRST), glow: 0.1 }), on: 'head' }, { part: paint(trim, { ...cloth(SECOND), glow: 0.5 }), on: 'head' }];
   },
   headphones({ clay, eye }: Parts): Piece[] {
     const side = clay.head.touch(0, eye[1] - 0.02, Math.PI / 2);
@@ -104,8 +119,11 @@ export const GEAR = {
   sticks({ arm }: Parts): Piece[] {
     const [hand, elbow] = [new Vector3(...arm.hand), new Vector3(...arm.elbow)];
     const way = hand.clone().sub(elbow).normalize();
-    const at = (far: number): Point => hand.clone().addScaledVector(way, far).add(new Vector3(0.02, 0, 0.03)).toArray();
-    const stick = (color: string): BufferGeometry => limb(glowing(color), [at(-0.02), at(0.5)], [0.036, 0.036]);
+    const stick = (color: string): BufferGeometry => {
+      const middle = hand.clone().addScaledVector(way, 0.27);
+      const rod = new CapsuleGeometry(0.036, 0.5, 4, 8, 1).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way));
+      return paint(rod.translate(middle.x + 0.02, middle.y, middle.z + 0.03), glowing(color));
+    };
     return [{ part: mirror(stick(SECOND)), on: 'otherHand' }, { part: stick(FIRST), on: 'hand' }];
   },
   /** Fluffy boots. */

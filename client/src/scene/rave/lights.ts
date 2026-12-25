@@ -1,8 +1,8 @@
-import { AdditiveBlending, Color, type Group, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, Vector4 } from 'three/webgpu';
-import { attribute, cameraPosition, cross, exp, float, mix, positionGeometry, positionWorld, smoothstep, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
+import { AdditiveBlending, Color, DoubleSide, type Group, InstancedBufferAttribute, InstancedBufferGeometry, MathUtils, Mesh, MeshBasicNodeMaterial, PlaneGeometry, Vector3, Vector4 } from 'three/webgpu';
+import { attribute, cameraPosition, cross, exp, float, mix, positionGeometry, positionWorld, smoothstep, step, uniform, uniformArray, uv, varying, vec2, vec3 } from 'three/tsl';
 import type { Float, Vec2, Vec3 } from '../shared';
 import { noise, seededRandom, time, UNREFLECTED } from '../shared';
-import { beat, kick } from './beat';
+import { beat, cheer, kick, PARTY, partyAge, power, TEMPO } from './beat';
 
 /** A lamp that swings to and fro. Its light falls in a pool on the crowd. */
 interface Mover {
@@ -57,6 +57,21 @@ export function wash(at: Vec2): Vec3 {
   return sum;
 }
 
+/** The same on something that faces a way, so that it has a bright side and a dark one. */
+export function washOn(point: Vec3, facing: Vec3): Vec3 {
+  let sum: Vec3 = vec3(0);
+  MOVERS.forEach(({ from }, i) => {
+    const pool = pools.element(i) as unknown as ReturnType<typeof attribute<'vec4'>>;
+    // The pool of light leans towards its lamp further up.
+    const way = vec3(from.x, from.y, from.z).sub(point);
+    const middle = pool.xy.add(vec2(from.x, from.z).sub(pool.xy).mul(point.y.div(from.y)));
+    const away = point.xz.sub(middle).length().div(pool.z);
+    const side = facing.dot(way.normalize()).mul(0.72).add(0.28).clamp(0, 1);
+    sum = sum.add((poolColors.element(i) as unknown as Vec3).mul(exp(away.mul(away).mul(-1.4)).mul(pool.w).mul(side)));
+  });
+  return sum;
+}
+
 interface Ray {
   from: Vector3;
   to: Vector3;
@@ -97,7 +112,9 @@ function makeRays(rays: Ray[], thin: boolean): { mesh: Mesh; update(): void } {
   const out = uv().x.sub(0.5).abs().mul(2);
   const down = uv().y;
   if (thin) {
-    material.colorNode = color.mul(1.6).add(0.25).mul(smoothstep(1, 0.1, out)).mul(strength).mul(down.mul(0.75).oneMinus());
+    // It shows only where there is smoke.
+    const smoke = noise(positionWorld.xy.mul(0.09).add(positionWorld.zx.mul(0.05)).add(time.mul(vec2(0.012, -0.02)))).r;
+    material.colorNode = color.mul(1.5).add(0.12).mul(smoothstep(1, 0.1, out)).mul(strength).mul(smoothstep(0.3, 0.68, smoke).mul(1.1).add(0.08)).mul(smoothstep(1, 0.55, down));
   } else {
     // Brightest along its middle, and weaker as it spreads.
     const body = exp(out.mul(out).mul(-3.4)).sub(0.0334).max(0);
@@ -123,8 +140,59 @@ function makeRays(rays: Ray[], thin: boolean): { mesh: Mesh; update(): void } {
 }
 
 export interface Lights {
-  /** Call every frame with the count of beats. `still` keeps them steady. */
-  update(beats: number, still: boolean): void;
+  /** Call every frame with the count of beats and the seconds since the last. `still` keeps them steady. */
+  update(beats: number, delta: number, still: boolean): void;
+  /** All of them take these colors for a while, and grow ever brighter. */
+  celebrate(colors: readonly string[]): void;
+}
+
+/** The color of a lamp for a suit: purer than on its cards, as light bleaches it. Even black gives a little. */
+function lampColor(suit: string): Color {
+  const color = new Color(suit);
+  const strongest = Math.max(color.r, color.g, color.b, 0.02);
+  const strength = 0.3 + 0.7 * Math.sqrt(strongest);
+  const pure = (value: number): number => strength * (0.03 + 0.97 * (value / strongest) ** 1.35);
+  return color.setRGB(pure(color.r), pure(color.g), pure(color.b));
+}
+
+/** Paper shot into the air from both ends of the stage when the lights are at their brightest. */
+function makeConfetti(): Mesh {
+  const COUNT = 420;
+  const geometry = new InstancedBufferGeometry();
+  const paper = new PlaneGeometry(0.13, 0.085);
+  geometry.index = paper.index;
+  geometry.setAttribute('position', paper.getAttribute('position'));
+  geometry.instanceCount = COUNT;
+  const random = seededRandom(31);
+  const [from, speed, own] = [3, 3, 4].map((size) => new InstancedBufferAttribute(new Float32Array(COUNT * size), size)) as [InstancedBufferAttribute, InstancedBufferAttribute, InstancedBufferAttribute];
+  for (let i = 0; i < COUNT; i++) {
+    const side = i % 2 ? 1 : -1;
+    from.setXYZ(i, side * 8.8, 2.1, -11.6);
+    const out = random() ** 0.7;
+    speed.setXYZ(i, -side * (0.5 + out * 9.5), 9 + random() * 9, (random() - 0.35) * 9);
+    own.setXYZW(i, random(), random(), random(), random() * 0.5);
+  }
+  geometry.setAttribute('aFrom', from).setAttribute('aSpeed', speed).setAttribute('aOwn', own);
+  const mine = attribute('aOwn', 'vec4');
+  const age = partyAge.sub(PARTY.grown).mul(60 / TEMPO).sub(mine.w);
+  const t = age.max(0);
+  // Air stops it soon, and then it flutters down.
+  const flown = t.mul(-1.7).exp().oneMinus().div(1.7);
+  const flutter = t.mul(mine.x.mul(2).add(2.2)).add(mine.y.mul(6.3));
+  const middle = attribute('aFrom', 'vec3').add(attribute('aSpeed', 'vec3').mul(flown)).add(vec3(flutter.sin().mul(0.3), t.mul(mine.z.mul(0.35).add(0.75)).negate(), flutter.cos().mul(0.2)));
+  const [a, b] = [t.mul(mine.y.mul(5).add(4)).add(mine.x.mul(6)), t.mul(mine.x.mul(4).add(2))];
+  const flat = positionGeometry;
+  const tipped = vec3(flat.x, flat.y.mul(a.cos()), flat.y.mul(a.sin()));
+  const turned = vec3(tipped.x.mul(b.cos()).add(tipped.z.mul(b.sin())), tipped.y, tipped.z.mul(b.cos()).sub(tipped.x.mul(b.sin())));
+  const shown = step(0.001, age).mul(smoothstep(PARTY.end, PARTY.end - 3, partyAge));
+  const material = new MeshBasicNodeMaterial({ side: DoubleSide });
+  material.positionNode = middle.max(vec3(-99, 0.02, -99)).add(turned.mul(shown));
+  const color = varying(mix(palette.element(mine.x.mul(2.99).toInt()) as unknown as Vec3, vec3(0.9), step(0.72, mine.z)));
+  material.colorNode = color.mul(varying(a.sin().abs()).mul(0.9).add(0.35));
+  const mesh = new Mesh(geometry, material);
+  mesh.frustumCulled = false;
+  mesh.layers.set(UNREFLECTED);
+  return mesh;
 }
 
 /** The lamps on the trusses, with their beams, and the lasers over the stage. */
@@ -137,28 +205,54 @@ export function makeLights(group: Group): Lights {
     return { from: new Vector3(x * 8.5, 2.3, -16.4), to: new Vector3(), width: [0.09, 0.8], ink: 0, strength: 1 };
   });
   const random = seededRandom(8);
-  const LASERS = 9;
+  const LASERS = 7;
   const lasers: Ray[] = [-1, 1].flatMap((side) =>
-    Array.from({ length: LASERS }, () => ({ from: new Vector3(side * 7.6, 6.9, -13), to: new Vector3(), width: [0.012, 0.035] as [number, number], ink: 2, strength: 0.8 + random() * 0.3 })),
+    Array.from({ length: LASERS }, () => ({ from: new Vector3(side * 9.6, 7.4, -12.4), to: new Vector3(), width: [0.01, 0.022] as [number, number], ink: 2, strength: 0.8 + random() * 0.3 })),
   );
   const drawn = [makeRays([...beams, ...fan], false), makeRays(lasers, true)];
-  group.add(...drawn.map(({ mesh }) => mesh));
+  group.add(...drawn.map(({ mesh }) => mesh), makeConfetti());
+
+  let party: Color[] = [];
+  let age: number = PARTY.end;
+  const wanted = new Color();
 
   return {
-    update(beats, still) {
+    celebrate(colors) {
+      party = colors.map(lampColor);
+      // One that is under way goes on, and starts its brightest part again.
+      age = age < PARTY.over ? Math.min(age, PARTY.grown) : 0;
+    },
+    update(beats, delta, still) {
+      age = Math.min(PARTY.end, age + (delta * TEMPO) / 60);
+      // Nothing flies about for someone who prefers reduced motion.
+      partyAge.value = still && age < PARTY.end ? Math.min(age, PARTY.grown) : age;
+      const { grown, over, end } = PARTY;
+      const partying = age < end - 4;
+      // First they sink a little, which makes more of what follows.
+      const sunk = 1 - 0.5 * MathUtils.smoothstep(age, 0, 1.5);
+      const growing = age < grown ? sunk + 1.7 * (age / grown) ** 2.2 : MathUtils.lerp(2.5, 1, MathUtils.smoothstep(age, over, end));
+      cheer.value = still ? 0 : MathUtils.smoothstep(age, grown - 0.6, grown) * (1 - MathUtils.smoothstep(age, over, over + 1));
+      const screen = age < end ? MathUtils.smoothstep(age, 0, 1) * (1 - MathUtils.smoothstep(age, over + 2, end)) : 0;
+      onScreen.value = screen;
+
       const at = beats / LASTS;
       const [now, next] = [PALETTES[Math.floor(at) % PALETTES.length]!, PALETTES[(Math.floor(at) + 1) % PALETTES.length]!];
       const change = Math.max(0, (beats % LASTS) - (LASTS - CHANGES)) / CHANGES;
-      inks.forEach((color, i) => color.copy(now[i]!).lerp(next[i]!, change));
+      inks.forEach((color, i) => {
+        if (partying) wanted.copy(party[i % party.length]!);
+        else wanted.copy(now[i]!).lerp(next[i]!, change);
+        color.lerp(wanted, 1 - Math.exp(-delta * 5));
+      });
       const pulse = still ? 0.5 : Math.exp(-(beats % 1) * 2.6);
+      power.value = growing;
       MOVERS.forEach(({ to, swing, rate, phase, color }, i) => {
-        const turn = beats * rate * Math.PI * 2 * 0.5 + phase;
+        const turn = beats * rate * Math.PI + phase;
         const x = to[0] + Math.sin(turn) * swing[0];
         const z = to[1] + Math.cos(turn * 2 + phase) * swing[1];
-        const strength = 0.75 + 0.45 * pulse;
+        const strength = (0.75 + 0.45 * pulse) * growing;
         beams[i]!.to.set(x, 0, z);
-        beams[i]!.strength = strength;
-        (pools.array[i] as Vector4).set(x, z, 1.75, strength);
+        beams[i]!.strength = strength * 0.85;
+        (pools.array[i] as Vector4).set(x, z, 1.75 + 0.5 * cheer.value, strength);
         (poolColors.array[i] as Color).copy(inks[color]!);
       });
       fan.forEach((ray, i) => {
@@ -166,8 +260,10 @@ export function makeLights(group: Group): Lights {
         const open = 0.75 + 0.35 * Math.sin((beats / 8) * Math.PI);
         const lift = Math.sin((beats / 4) * Math.PI + i * 0.8) * 0.16;
         ray.to.copy(ray.from).add(new Vector3(x * open, 0.62 + lift, 0.55).normalize().multiplyScalar(13));
-        // They chase each other outwards.
-        ray.strength = 0.25 + 0.75 * (still ? 0.5 : Math.max(0, 1 - ((beats * 2 + Math.abs(i - 3.5)) % 4) / 2.4));
+        // They chase each other outwards, and join in one by one as the lights grow.
+        const chase = 0.25 + 0.75 * (still ? 0.5 : Math.max(0, 1 - ((beats * 2 + Math.abs(i - 3.5)) % 4) / 2.4));
+        const joined = MathUtils.smoothstep(age, Math.abs(i - 3.5) * 1.8, Math.abs(i - 3.5) * 1.8 + 1.5);
+        ray.strength = MathUtils.lerp(chase, (0.75 + 0.35 * pulse) * growing * joined, screen);
         ray.ink = i % 2;
       });
       lasers.forEach((ray, i) => {
@@ -176,21 +272,24 @@ export function makeLights(group: Group): Lights {
         // They cross over the front of the stage, never over the cards.
         const sweep = Math.sin((beats / 8) * Math.PI + side) * 0.14;
         const width = 0.2 + 0.12 * Math.sin((beats / 16) * Math.PI);
-        ray.to.copy(ray.from).add(new Vector3(-side, -0.12 + spread * width + sweep, 0.12 + 0.1 * spread).normalize().multiplyScalar(22));
+        ray.to.copy(ray.from).add(new Vector3(-side, -0.12 + spread * width + sweep, 0.12 + 0.1 * spread).normalize().multiplyScalar(26));
       });
       for (const each of drawn) each.update();
     },
   };
 }
 
+/** How much of the screen shows the celebration. */
+export const onScreen = uniform(0);
+
 /** How much of the light from the stage reaches a point: less further off. */
-export const fromStage = (at: Vec3): Float => float(1).div(at.z.add(14).max(0).mul(0.085).add(1)).mul(kick.mul(0.35).add(0.75));
+export const fromStage = (at: Vec3): Float => float(1).div(at.z.add(14).max(0).mul(0.085).add(1)).mul(kick.mul(0.35).add(0.75)).mul(power);
 
 /** The thin smoke between the viewer and something, lit by the stage: mixes it in with distance. */
 export function inSmoke(color: Vec3, point: Vec3): Vec3 {
   const far = cameraPosition.sub(point).length();
   const thick = smoothstep(9, 40, far).mul(0.62);
   const curls = noise(point.xy.mul(0.05).add(time.mul(vec2(0.01, 0.004)))).r;
-  const glow = mix(ink(2), ink(0), beat.mul(Math.PI / 16).sin().mul(0.5).add(0.5)).mul(0.1).add(vec3(0.012, 0.01, 0.03));
+  const glow = mix(ink(2), ink(0), beat.mul(Math.PI / 16).sin().mul(0.5).add(0.5)).mul(0.05).add(vec3(0.006, 0.005, 0.016));
   return mix(color, glow.mul(curls.mul(1.2).add(0.4)), thick);
 }

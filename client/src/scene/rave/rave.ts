@@ -1,17 +1,17 @@
 import { Group, HemisphereLight, SpotLight } from 'three/webgpu';
 import { BODIES, LAMPS, standIn } from '../animal-light';
 import type { Arrangement, MakeSetting } from '../setting';
-import { keepTime } from './beat';
+import { keepTime, power } from './beat';
 import { makeCrowd } from './crowd';
 import { makeHall } from './hall';
-import { ink, makeLights, palette } from './lights';
+import { makeLights, palette } from './lights';
 import { makeStage } from './stage';
 import { makeTable } from './table';
 import type { Color } from 'three/webgpu';
 
 /** The lamp over the table, just above the picture. The only light that casts real shadows. */
 function makeLamp(): SpotLight {
-  const lamp = new SpotLight('#ffe9d2', 150, 0, 0.72, 1, 2);
+  const lamp = new SpotLight('#ffe9d2', 190, 0, 0.66, 0.8, 2);
   lamp.position.set(-1.1, 7.6, 2.6);
   lamp.target.position.set(0, 0.8, -0.2);
   lamp.castShadow = true;
@@ -29,12 +29,13 @@ export const makeRave: MakeSetting = () => {
   const group = new Group();
   group.add(...makeHall(), ...makeStage(), ...crowd.meshes, ...table.parts);
   const lights = makeLights(group);
-  group.add(lamp, lamp.target, standIn(new HemisphereLight('#6a5aa8', '#20122c', 0.9)));
+  group.add(lamp, lamp.target, standIn(new HemisphereLight('#6a5aa8', '#20122c', 0.55)));
 
   // From the stage, for the animals at the table.
   LAMPS[0]!.position.value.set(-7, 6.5, -11);
   LAMPS[1]!.position.value.set(7, 6.5, -9);
 
+  let position: (() => number | undefined) | undefined;
   let arranged: Arrangement['table'] | undefined;
   /** Where the players were when the crowd last made room for them. */
   let seen = '';
@@ -56,12 +57,15 @@ export const makeRave: MakeSetting = () => {
       table.arrange(arranged);
       seen = '';
     },
-    update({ seconds, still }) {
-      const beats = keepTime(seconds);
-      lights.update(beats, still);
+    celebrate: lights.celebrate,
+    listen: (ask) => (position = ask),
+    update({ delta, still }) {
+      // For someone who prefers reduced motion, everyone stands still.
+      const beats = keepTime(still ? 0 : delta, still ? undefined : position?.());
+      lights.update(beats, delta, still);
       const inks = palette.array as Color[];
-      const pulse = 0.8 + 0.5 * Math.exp(-(beats % 1) * 2.6);
-      LAMPS.forEach(({ color }, i) => color.value.copy(inks[i]!).multiplyScalar(3.2 * pulse));
+      const pulse = (0.8 + 0.5 * Math.exp(-(beats % 1) * 2.6)) * (0.4 + 0.6 * power.value);
+      LAMPS.forEach(({ color }, i) => color.value.copy(inks[i]!).multiplyScalar(2.4 * pulse));
       const places = BODIES.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join();
       if (arranged && places !== seen) {
         seen = places;
@@ -72,4 +76,3 @@ export const makeRave: MakeSetting = () => {
     },
   };
 };
-void ink;

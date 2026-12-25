@@ -13,7 +13,7 @@ export function lit(color: Vec3): Vec3 {
   const toStage = vec3(0, 5, -13).sub(positionWorld).normalize();
   const stage = normalWorld.dot(toStage).mul(0.6).add(0.4).clamp(0, 1).mul(fromStage(positionWorld));
   const above = normalWorld.y.mul(0.5).add(0.5);
-  const light = vec3(0.05, 0.04, 0.1).add(ink(0).mul(stage).mul(0.55)).add(wash(positionWorld.xz).mul(above.mul(0.8).add(0.2)));
+  const light = vec3(0.018, 0.014, 0.04).add(ink(0).mul(stage).mul(0.32)).add(wash(positionWorld.xz).mul(0.7).mul(above.mul(0.8).add(0.2)));
   return inSmoke(color.mul(light), positionWorld);
 }
 

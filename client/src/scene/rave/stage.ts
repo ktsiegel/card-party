@@ -2,12 +2,12 @@ import { BoxGeometry, type BufferGeometry, CylinderGeometry, Mesh, MeshBasicNode
 import { exp, mix, positionWorld, smoothstep, step, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Float, noise, UNREFLECTED, type Vec2, type Vec3 } from '../shared';
-import { beat, kick } from './beat';
+import { beat, kick, partyAge, power } from './beat';
 import { lit } from './hall';
-import { ink } from './lights';
+import { ink, onScreen } from './lights';
 
-export const STAGE = { front: -12.2, back: -18, half: 10, height: 1.35 };
-export const BOOTH = { z: -13.2, height: 1, half: 1.9 };
+export const STAGE = { front: -12.2, back: -18, half: 10, height: 1.95 };
+export const BOOTH = { z: -13, height: 0.85, half: 1.9 };
 const SCREEN = { width: 17, height: 6.2, y: 5.4, z: -17.4 };
 
 /** What the screen shows, for a place on it in units: rings, bars and rays, four bars of music each. */
@@ -21,9 +21,23 @@ function show(at: Vec2): Vec3 {
   const rays = smoothstep(0.1, 0.5, angle.mul(8).add(beat.mul(Math.PI / 4)).sin()).mul(smoothstep(0.4, 1.4, round));
   const scene = beat.div(16).floor().mod(4);
   const is = (i: number): Float => step(scene.sub(i).abs(), 0.5);
-  return mix(ink(0), ink(1), round.mul(0.16).clamp(0, 1)).mul(rings).mul(is(0).add(is(3)))
-    .add(mix(ink(2), ink(0), at.y.add(3.1).div(6.2)).mul(bars).mul(is(1)))
+  // Mixed, two of the colors could turn grey, so each ring has one.
+  const every = round.mul(0.75).sub(beat.mul(0.75)).add(0.25).floor().mod(2);
+  return mix(ink(0), ink(1), every.abs()).mul(rings).mul(is(0).add(is(3)))
+    .add(mix(ink(2), ink(0), step(0.55, at.y.add(3.1).div(6.2))).mul(bars).mul(is(1)))
     .add(mix(ink(1), ink(2), rays).mul(rays.mul(0.85).add(0.1)).mul(is(2)));
+}
+
+/** For a completed stack: a burst of rays in its colors, which reaches further as the lights grow. */
+function burst(at: Vec2): Vec3 {
+  const round = at.length();
+  const angle = at.y.atan(at.x);
+  const spokes = smoothstep(0.15, 0.85, angle.mul(14).cos()).mul(0.85).add(smoothstep(0.5, 0.95, angle.mul(14).add(Math.PI).cos()).mul(0.4));
+  const out = round.mul(0.3).sub(beat.mul(0.5)).fract().oneMinus().pow(1.6);
+  const reach = partyAge.mul(1.25);
+  const third = angle.div(Math.PI * 2).add(0.5).mul(3).add(round.mul(0.1)).fract().mul(3);
+  const color = mix(mix(ink(0), ink(1), smoothstep(0.8, 1.2, third)), ink(2), smoothstep(1.8, 2.2, third));
+  return color.mul(spokes.mul(out.mul(0.9).add(0.15)).mul(smoothstep(reach, reach.sub(1.2), round)).add(exp(round.mul(-1.1)).mul(power).mul(0.6))).mul(1.25);
 }
 
 function makeScreen(): Mesh {
@@ -31,12 +45,12 @@ function makeScreen(): Mesh {
   const material = new MeshBasicNodeMaterial();
   const at = uv().sub(0.5).mul(vec2(width, height));
   // Made of small lamps, in panels.
-  const PITCH = 0.12;
+  const PITCH = 0.1;
   const dot = at.div(PITCH).fract().sub(0.5).length();
   const pixel = at.div(PITCH).floor().add(0.5).mul(PITCH);
   const panel = at.div(vec2(width / 10, height / 4)).fract().sub(0.5).abs();
   const seam = smoothstep(0.5, 0.49, panel.x.max(panel.y));
-  material.colorNode = show(pixel).mul(kick.mul(0.5).add(0.75)).mul(smoothstep(0.5, 0.3, dot).mul(0.85).add(0.15)).mul(seam).add(vec3(0.004, 0.004, 0.008));
+  material.colorNode = mix(show(pixel).mul(0.72), burst(pixel), onScreen).mul(kick.mul(0.5).add(0.75)).mul(smoothstep(0.5, 0.3, dot).mul(0.85).add(0.15)).mul(seam).add(vec3(0.004, 0.004, 0.008));
   const screen = new Mesh(new PlaneGeometry(width, height).translate(0, y, z), material);
   screen.layers.set(UNREFLECTED);
   return screen;
@@ -75,7 +89,7 @@ function makeStructure(): Mesh[] {
   const rim = smoothstep(0.43, 0.41, cone).mul(smoothstep(0.35, 0.37, cone));
   const cup = smoothstep(0.36, 0.34, cone).mul(cone.mul(2.4).add(0.12).sub(kick.mul(0.12)));
   const edge = smoothstep(0.03, 0.05, vec2(0.95, 0.75).sub(inside.abs()).x.min(vec2(0.95, 0.75).sub(inside.abs()).y));
-  speaker.colorNode = lit(vec3(0.05).add(rim.mul(0.35)).add(cup.mul(0.16)).add(edge.oneMinus().mul(0.12)));
+  speaker.colorNode = lit(vec3(0.07).add(rim.mul(0.75)).add(cup.mul(0.34)).add(edge.oneMinus().mul(0.35)).mul(vec3(1, 0.98, 1.08)));
 
   // A strip of light along the edge of the stage, and the front of the booth.
   const strips: BufferGeometry[] = [];

@@ -21,11 +21,18 @@ export type Effect = (typeof EFFECTS)[number];
 /** Undefined if it depends on the animal, and that isn't known. */
 export const soundOf = (action: AvatarAction, avatar: Avatar | undefined): Effect | undefined => (action === 'angry' ? avatar && `angry-${avatar}` : action);
 
-/** Heard over and over until turned off: how many seconds one round takes, and how loud it is from 0 to 1. */
+/** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
+const LOOP_RATE = 24_000;
+/** Seconds in a beat of the rave's music. The lights and the crowd keep to the same tempo, in scene/rave/beat.ts. */
+const BEAT = 60 / 124;
+/** Heard over and over until turned off: how many seconds one round takes, how loud it is from 0 to 1, and the rate that it is unpacked at. */
 export const LOOPS = {
-  lake: { seconds: 170, volume: 0.35 },
-  river: { seconds: 170, volume: 0.35 },
+  lake: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
+  river: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
+  rave: { seconds: 128 * BEAT, volume: 0.3, rate: 32_000 },
 } as const;
+/** Takes the place of the rave's music for a while after a completed stack: how many beats it is meant to last, and how many more it has. */
+export const PARTY = { file: 'rave-party', beats: 32, spare: 4 } as const;
 export type Loop = keyof typeof LOOPS;
 
 /**
@@ -39,8 +46,6 @@ const FADE = 1.5;
 const TOO_SOON = 0.08;
 /** Coming back to the tab, the sound takes a moment to go on. What plays within this many milliseconds waits for it. */
 const WAKING = 500;
-/** The rate of the lake's and the river's files. Unpacked at an iPhone's own rate they would take twice the memory, some 65 MB each. */
-const LOOP_RATE = 24_000;
 const MUTED_KEY = 'hanabi-muted';
 
 const files = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
@@ -57,6 +62,10 @@ export interface Sounds {
   hush(): void;
   /** Turns a loop on or off. It may be called as often as you like, and before the first tap: the loop starts with it. */
   loop(name: Loop, on: boolean): void;
+  /** Turns the rave's music celebratory for a while, from its next beat on. Another one while that lasts starts it again where it is loudest. */
+  celebrate(): void;
+  /** How many seconds into its round a loop is, as heard now. Undefined while it can't be heard. */
+  position(name: Loop): number | undefined;
 }
 
 /**
@@ -67,7 +76,8 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   let muted = useStorage((storage) => storage.getItem(MUTED_KEY)) === 'yes';
   /** Made by the first tap or key. */
   let context: AudioContext | undefined;
-  const loaded = new Map<Effect | Loop, Promise<AudioBuffer | undefined>>();
+  type File = Effect | Loop | typeof PARTY.file;
+  const loaded = new Map<File, Promise<AudioBuffer | undefined>>();
   const ready = new Map<Effect, AudioBuffer>();
   const lastPlayed = new Map<Effect, number>();
   /** The effects that can be heard now. */
@@ -75,10 +85,12 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   /** Done once the sound goes on. */
   let waking: Promise<void> | undefined;
   const wanted = new Set<Loop>();
-  const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode }>();
+  const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; since: number }>();
+  /** The celebration that is heard now, and when it started and ends, by the context's clock. */
+  let party: { source: AudioBufferSourceNode; gain: GainNode; since: number; end: number } | undefined;
 
   /** Undefined if it can't be loaded or played. The game goes on without it. Another tap tries again. */
-  function load(name: Effect | Loop, decoder: BaseAudioContext): Promise<AudioBuffer | undefined> {
+  function load(name: File, decoder: BaseAudioContext): Promise<AudioBuffer | undefined> {
     const known = loaded.get(name);
     if (known) return known;
     const loading = (async () => {
@@ -97,23 +109,26 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   }
 
   async function startLoop(name: Loop, audio: AudioContext): Promise<void> {
-    const buffer = await load(name, new OfflineAudioContext(1, 1, LOOP_RATE));
+    const { seconds, volume, rate } = LOOPS[name];
+    const decoder = new OfflineAudioContext(1, 1, rate);
+    if (name === 'rave') void load(PARTY.file, decoder);
+    const buffer = await load(name, decoder);
     // It may have been turned off, or started by another call, in the meantime.
     if (!buffer || !wanted.has(name) || playing.has(name) || muted || document.hidden) return;
-    const { seconds, volume } = LOOPS[name];
     const [source, gain] = [audio.createBufferSource(), audio.createGain()];
     Object.assign(source, { buffer, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + seconds });
     gain.gain.setValueAtTime(0, audio.currentTime);
     gain.gain.setTargetAtTime(volume, audio.currentTime, FADE / 5);
     source.connect(gain).connect(audio.destination);
     source.start(0, LOOP_START);
-    playing.set(name, { source, gain });
+    playing.set(name, { source, gain, since: audio.currentTime });
   }
 
   function stopLoop(name: Loop, audio: AudioContext): void {
     const found = playing.get(name);
     if (!found) return;
     playing.delete(name);
+    if (name === 'rave') endParty();
     // While the clock stands still, nothing fades, and many of them could pile up.
     if (audio.state !== 'running') return found.gain.disconnect();
     const { gain } = found.gain;
@@ -122,7 +137,45 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     found.source.stop(audio.currentTime + FADE);
   }
 
+  function endParty(): void {
+    party?.source.disconnect();
+    party = undefined;
+  }
+
+  async function celebrate(): Promise<void> {
+    const audio = context;
+    const buffer = audio && (await load(PARTY.file, audio));
+    const music = playing.get('rave');
+    if (!buffer || !music || audio.state !== 'running') return;
+    const now = audio.currentTime;
+    const beats = (at: number): number => (at - music.since) / BEAT;
+    const start = music.since + Math.ceil(beats(now + 0.03)) * BEAT;
+    // After the first two bars, which only build up to the rest.
+    const from = party && now < party.end ? 8 * BEAT : 0;
+    // Back at the start of a bar.
+    const end = music.since + Math.ceil(beats(start + PARTY.beats * BEAT - from) / 4 - 0.01) * 4 * BEAT;
+    if (party) party.source.stop(start);
+    const [source, gain] = [audio.createBufferSource(), audio.createGain()];
+    source.buffer = buffer;
+    source.connect(gain).connect(audio.destination);
+    const { volume } = LOOPS.rave;
+    gain.gain.setValueAtTime(volume, start);
+    gain.gain.setTargetAtTime(0, end, 0.012);
+    source.start(start, LOOP_START + from);
+    source.stop(end + 0.1);
+    const { gain: level } = music.gain;
+    level.cancelScheduledValues(now);
+    level.setTargetAtTime(0, start, 0.012);
+    level.setTargetAtTime(volume, end, 0.012);
+    party = { source, gain, since: start, end };
+  }
+
   function hush(): void {
+    if (party && context) {
+      endParty();
+      playing.get('rave')?.gain.gain.cancelScheduledValues(0);
+      playing.get('rave')?.gain.gain.setTargetAtTime(LOOPS.rave.volume, context.currentTime, FADE / 5);
+    }
     for (const source of sounding) source.disconnect();
     sounding.clear();
   }
@@ -208,6 +261,13 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
       void audio.resume().then(() => !muted && start(effect, buffer, audio, 0)).catch(() => {});
     },
     hush,
+    celebrate: () => void celebrate(),
+    position(name) {
+      const found = playing.get(name);
+      if (!found || !context || !audible()) return undefined;
+      const heard = context.currentTime - (context.outputLatency || 0) - found.since;
+      return heard < 0 ? undefined : heard % LOOPS[name].seconds;
+    },
     loop(name, on) {
       if (on === wanted.has(name)) return;
       if (on) wanted.add(name);

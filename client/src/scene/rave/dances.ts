@@ -39,13 +39,13 @@ export const DANCES = {
   /** One fist pumps on the beat, the other hand held before the chest. */
   pump: (t) => ({
     dip: down(t), hips: 0.05 * Math.sin(t * PI), nod: 0.2 * down(t) - 0.08, twist: 0.12, tilt: 0.06 * Math.sin(t * PI),
-    hands: [v(0.42, lerp(0.95, 0.5, down(t)), 0.3), v(0.2, 0.02 + 0.06 * down(t), 0.5)],
+    hands: [v(0.42, lerp(1.02, 0.35, down(t)), 0.3), v(0.2, 0.02 + 0.06 * down(t), 0.5)],
   }),
   /** Both hands in the air, off the ground between the beats. */
   jump: (t) => {
     const high = Math.abs(Math.sin(t * PI));
     return {
-      dip: down(t) * 1.3, hop: 0.34 * high ** 0.8, nod: -0.12 + 0.12 * down(t), feet: [0.1 * high, 0.1 * high],
+      dip: down(t) * 1.3, hop: 0.44 * high ** 0.8, nod: -0.12 + 0.12 * down(t), feet: [0.1 * high, 0.1 * high],
       hands: [v(0.4 + 0.05 * Math.sin(t * PI * 2), 0.95 - 0.12 * down(t), 0.12), v(0.4 + 0.05 * Math.cos(t * PI * 2), 0.95 - 0.12 * down(t), 0.12)],
     };
   },
@@ -53,8 +53,8 @@ export const DANCES = {
   shuffle: (t) => {
     const side = Math.sin(t * PI);
     return {
-      dip: down(t) * 0.8, hips: 0.13 * side, roll: -0.07 * side, tilt: 0.12 * side, nod: 0.1 * down(t), twist: 0.22 * side,
-      feet: [Math.max(0, -side) * 0.2, Math.max(0, side) * 0.2],
+      dip: down(t) * 0.8, hips: 0.17 * side, roll: -0.09 * side, tilt: 0.12 * side, nod: 0.1 * down(t), twist: 0.22 * side,
+      feet: [Math.max(0, -side) * 0.26, Math.max(0, side) * 0.26],
       hands: [v(0.32, -0.12 + 0.22 * side, 0.42 + 0.12 * side), v(0.32, -0.12 - 0.22 * side, 0.42 - 0.12 * side)],
     };
   },
@@ -62,7 +62,7 @@ export const DANCES = {
   sway: (t) => {
     const side = Math.sin((t * PI) / 1);
     return {
-      dip: down(t) * 0.5, hips: -0.08 * side, roll: 0.16 * side, tilt: 0.1 * side, nod: -0.14,
+      dip: down(t) * 0.5, hips: -0.08 * side, roll: 0.22 * side, tilt: 0.1 * side, nod: -0.14,
       hands: [v(0.4 - 0.22 * side, 0.95, 0.1), v(0.4 + 0.22 * side, 0.95, 0.1)],
     };
   },
@@ -74,7 +74,7 @@ export const DANCES = {
   /** Pushes the roof up on every beat. */
   roof: (t) => ({
     dip: down(t + 0.5) * 0.9, nod: -0.1 + 0.16 * down(t + 0.5), hips: 0.04 * Math.sin(t * PI), tilt: 0.05 * Math.sin((t * PI) / 2),
-    hands: [v(0.42, 0.45 + 0.42 * down(t), 0.16), v(0.42, 0.45 + 0.42 * down(t), 0.16)],
+    hands: [v(0.42, 0.3 + 0.65 * down(t), 0.16), v(0.42, 0.3 + 0.65 * down(t), 0.16)],
   }),
   /** Behind the decks: one hand on them, and the other up for the last two beats. */
   mix: (t) => {
@@ -106,7 +106,7 @@ export function strike(rig: Rig, dance: Dance, t: number): void {
   const { root, hips, chest, head, feet, arms, ends } = rig;
   const step: Step = DANCES[dance](t);
   const { dip = 0, hop = 0, hips: across = 0, lean = 0, twist = 0, roll = 0, nod = 0, turn = 0, tilt = 0, feet: lifted = [0, 0] } = step;
-  const squash = dip * 0.075 - hop * 0.09;
+  const squash = dip * 0.105 - hop * 0.1;
   root.position.y = hop;
   root.scale.set(1 + squash * 0.5, 1 - squash, 1 + squash * 0.5);
   hips.position.set(across, hips.position.y, 0);

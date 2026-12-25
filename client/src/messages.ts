@@ -51,7 +51,7 @@ export const avatarSchema = z.enum([
   'fox',
   'cow',
 ]);
-export const settingSchema = z.enum(['nightLake', 'river']);
+export const settingSchema = z.enum(['nightLake', 'river', 'rave']);
 export type Avatar = z.infer<typeof avatarSchema>;
 export const avatarActionSchema = z.enum(['nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'angry', 'sweat', 'facepalm']);
 export type AvatarAction = z.infer<typeof avatarActionSchema>;

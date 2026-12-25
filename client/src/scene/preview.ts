@@ -121,7 +121,8 @@ if (stage) {
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
-  sounds.loop(river ? 'river' : 'lake', true);
+  sounds.loop(river ? 'river' : rave ? 'rave' : 'lake', true);
+  view.setting.listen?.(() => sounds.position('rave'));
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
@@ -137,7 +138,8 @@ if (stage) {
     sounds.play(game.state.discardStacks.some((stack) => stack.some((each) => each === order)) ? 'card-discard' : 'card-play');
     if (seen(game).state.playStacks[suitIndex]![4] === order) {
       fireworks.launch(variant, suitIndex);
-      sounds.play('firework');
+      if (view.setting.celebrate) sounds.celebrate();
+      else sounds.play('firework');
     }
   });
   const discards = document.querySelector<HTMLElement>('#discards')!;

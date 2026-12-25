@@ -709,6 +709,10 @@ body {
 #lobby #settings .river {
   background-image: url(./settings/river.webp);
 }
+
+#lobby #settings .rave {
+  background-image: url(./settings/rave.webp);
+}
 #settings span {
   position: absolute;
   inset: auto 0 0;

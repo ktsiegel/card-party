@@ -71,6 +71,10 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
+  /** Marks a completed stack in its own way, with the colors of its suit. Without it there are fireworks. */
+  celebrate?(colors: readonly string[]): void;
+  /** Tells it how to ask for how many seconds into its music the player is, which is undefined while there is none to hear. */
+  listen?(position: () => number | undefined): void;
   /** Called every frame, after the camera has moved. */
   update(frame: Frame): void;
 }

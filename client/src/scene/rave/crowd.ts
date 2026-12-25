@@ -1,7 +1,7 @@
 import {
-  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, RGBAFormat, Vector3,
+  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferAttribute, InstancedBufferGeometry, InstancedMesh, LinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
 } from 'three/webgpu';
-import { attribute, cameraPosition, float, Fn, mat3, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, varying, vec2, vec3, vec4 } from 'three/tsl';
+import { attribute, cameraPosition, Fn, If, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Avatar } from '../../messages';
 import { BODIES } from '../animal-light';
@@ -10,10 +10,10 @@ import { coarsely, EXPRESSIONS } from '../animals/clay';
 import { makeRig } from '../animals/rig';
 import type { Arrangement } from '../setting';
 import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
-import { beat } from './beat';
+import { beat, cheer } from './beat';
 import { type Dance, DANCES, strike } from './dances';
 import { type Gear, GEAR, type On } from './gear';
-import { fromStage, ink, inSmoke, wash } from './lights';
+import { fromStage, ink, inSmoke, washOn } from './lights';
 import { BOOTH, STAGE } from './stage';
 
 /** Moments kept of each dance's four beats. In between, the graphics card blends two of them. */
@@ -147,17 +147,22 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const place = attribute('aPlace', 'vec4');
   const dance = attribute('aDance', 'vec4');
   const [bones, weights] = [attribute('skinIndex', 'vec4'), attribute('skinWeight', 'vec4')];
-  const moment = beat.add(dance.z).div(4).fract().mul(MOMENTS);
-  const row = dance.x.add(moment).add(0.5).div(record.rows);
-  const rowOf = (bone: Float, k: number) => texture(record.map, vec2(bone.mul(3).add(k + 0.5).div(record.width), row), 0);
-  const across = [0, 1, 2].map((k) => {
-    let sum = rowOf(bones.x, k).mul(weights.x);
-    for (const each of ['y', 'z', 'w'] as const) sum = sum.add(rowOf(bones[each], k).mul(weights[each])) as typeof sum;
-    return sum.toVar();
-  });
+  const moment = beat.add(dance.z).div(4).fract().mul(MOMENTS).add(0.5);
+  const bend = (from: Float) => {
+    const row = from.add(moment).div(record.rows);
+    const rowOf = (bone: Float, k: number) => texture(record.map, vec2(bone.mul(3).add(k + 0.5).div(record.width), row), 0);
+    return [0, 1, 2].map((k) => {
+      let sum = rowOf(bones.x, k).mul(weights.x);
+      for (const each of ['y', 'z', 'w'] as const) sum = sum.add(rowOf(bones[each], k).mul(weights[each])) as typeof sum;
+      return sum;
+    });
+  };
+  const across = bend(dance.x).map((row) => row.toVar());
   const [cos, sin] = [place.z.cos(), place.z.sin()];
   const turned = (at: Vec3): Vec3 => vec3(at.x.mul(cos).add(at.z.mul(sin)), at.y, at.z.mul(cos).sub(at.x.mul(sin)));
   const at = Fn(() => {
+    // For a completed stack, everyone jumps with both hands in the air.
+    If(cheer.greaterThan(0), () => bend(dance.y).forEach((row, i) => across[i]!.assign(mix(across[i]!, row, cheer))));
     const point = vec4(positionGeometry, 1);
     const moved = vec3(point.dot(across[0]!), point.dot(across[1]!), point.dot(across[2]!));
     return turned(moved).mul(place.w).add(vec3(place.x, dance.w, place.y));
@@ -185,20 +190,36 @@ function makeFur(record: ReturnType<typeof makeRecord>): MeshBasicNodeMaterial {
   const stage = fromStage(positionWorld);
   const behind = normal.dot(toStage);
   // Darker further down, between all the others.
-  const deep = smoothstep(-0.2, 2.4, positionWorld.y.sub(dance.w)).mul(0.75).add(0.25);
-  const light = mix(vec3(0.03, 0.022, 0.06), vec3(0.085, 0.06, 0.16), above)
-    .add(mix(ink(0), ink(1), 0.5).mul(behind.mul(0.6).add(0.4).clamp(0, 1).pow(1.6)).mul(stage).mul(0.75))
-    .add(wash(positionWorld.xz).mul(above.pow(1.5).mul(0.95).add(0.12)))
+  const deep = smoothstep(-0.2, 2.2, positionWorld.y.sub(dance.w)).mul(0.75).add(0.25);
+  const pools = varying(washOn(at, facing.normalize()));
+  // It swells on the kick. Behind the head of whoever faces us it only shows at the edges.
+  const back = mix(ink(0), ink(1), smoothstep(-4, 4, positionWorld.x.add(beat.mul(Math.PI / 8).sin().mul(5))));
+  const light = mix(vec3(0.012, 0.009, 0.028), vec3(0.036, 0.027, 0.075), above)
+    .add(back.mul(behind.mul(0.75).add(0.25).clamp(0, 1).pow(1.4)).mul(stage).mul(0.62))
+    .add(pools.mul(0.72))
     // From the front, so that faces show.
-    .add(vec3(0.17, 0.12, 0.22).mul(normal.z.mul(0.6).add(0.4).clamp(0, 1)))
+    .add(vec3(0.06, 0.045, 0.085).mul(normal.dot(vec3(0.35, 0.45, 0.82)).mul(0.7).add(0.3).clamp(0, 1)))
+    // The DJ has lamps of their own at the decks.
+    .add(ink(1).mul(0.35).add(vec3(0.42, 0.36, 0.4)).mul(smoothstep(STAGE.height - 0.1, STAGE.height, dance.w)).mul(normal.dot(vec3(0.2, 0.25, 0.94)).mul(0.65).add(0.35).clamp(0, 1)).mul(1.5))
     // The lamp over the table.
-    .add(vec3(1, 0.86, 0.7).mul(smoothstep(9.5, 5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3, 0).sub(positionWorld).normalize()).mul(0.6).add(0.4).clamp(0, 1)));
-  const rim = ink(1).add(0.12).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(0.9));
-  const seen = color.mul(light.mul(deep)).add(rim.mul(color.mul(0.7).add(0.3)).mul(deep));
-  material.colorNode = inSmoke(seen, positionWorld).add(color.mul(finish.y));
-  void mat3;
-  void float;
+    .add(vec3(1, 0.86, 0.7).mul(smoothstep(8.5, 4.5, positionWorld.xz.length()).mul(0.3)).mul(normal.dot(vec3(0, 3.4, 0).sub(positionWorld).normalize()).mul(0.75).add(0.25).clamp(0, 1)));
+  const rim = back.add(0.08).mul(edge.mul(smoothstep(-0.3, 0.4, behind)).mul(stage).mul(1.1));
+  const seen = color.mul(light.mul(deep)).add(rim.mul(color.mul(0.85).add(0.1)).mul(deep));
+  // The middle of a tube of light is nearly white.
+  const tube = smoothstep(1, 1.2, finish.y);
+  const hot = normal.dot(toViewer).clamp(0, 1).pow(2.5).mul(tube).mul(0.6);
+  material.colorNode = inSmoke(seen.mul(tube.oneMinus()), positionWorld).add(mix(color, vec3(1), hot).mul(finish.y));
   return material;
+}
+
+/** Darkness on the floor under every dancer. */
+function makeShade(most: number): InstancedMesh {
+  const material = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, color: '#000000' });
+  material.opacityNode = smoothstep(1, 0.15, uv().sub(0.5).length().mul(2)).mul(0.8);
+  const shade = new InstancedMesh(new PlaneGeometry(2, 2).rotateX(-Math.PI / 2), material, most);
+  shade.layers.set(UNREFLECTED);
+  shade.frustumCulled = false;
+  return shade;
 }
 
 export interface Crowd {
@@ -230,6 +251,7 @@ export function makeCrowd(): Crowd {
     return { mesh, geometry, row: i * ROWS };
   });
   record.map.needsUpdate = true;
+  const shade = makeShade(MOST * LOOKS.length);
 
   const add = (which: number, x: number, z: number, turn: number, size: number, dance: Dance, late: number, height: number, colors: [Color, Color]): void => {
     const { geometry, row } = dancers[which]!;
@@ -242,19 +264,21 @@ export function makeCrowd(): Crowd {
       attribute.needsUpdate = true;
     };
     set('aPlace', [x, z, turn, size]);
-    set('aDance', [row + NAMES.indexOf(dance) * (MOMENTS + 1), 0, late, height]);
+    const rowOf = (each: Dance): number => row + NAMES.indexOf(each) * (MOMENTS + 1);
+    set('aDance', [rowOf(dance), rowOf('jump'), late, height]);
     set('aFirst', colors[0].toArray());
     set('aSecond', colors[1].toArray());
   };
 
   return {
-    meshes: dancers.map(({ mesh }) => mesh),
+    meshes: [shade, ...dancers.map(({ mesh }) => mesh)],
     arrange(table) {
       for (const { geometry } of dancers) geometry.instanceCount = 0;
-      add(0, 0, BOOTH.z - 1.1, 0, 1.6, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
+      add(0, 0, BOOTH.z - 1.05, 0, 1.45, 'mix', 0, STAGE.height, [NEONS[1]!, NEONS[0]!]);
       const random = seededRandom(21);
       const spacing = 2.05;
       let which = 0;
+      shade.count = 0;
       const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
       for (let row = 0; row < 11; row++) {
         for (let column = -8; column <= 8; column++) {
@@ -264,17 +288,18 @@ export function makeCrowd(): Crowd {
           const dance = pick(NAMES.slice(0, -1));
           const first = Math.floor(random() * NEONS.length);
           const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
-          if (Math.abs(x) > 14 || (z < -8 && Math.abs(x) > 10.2)) continue;
+          if (Math.abs(x) > 14 || z < -10 || (z < -8 && Math.abs(x) > 10.2)) continue;
           // Room for the table, for whoever plays and for the cards in the picture.
           const beside = Math.abs(x) - table.x;
           if (beside < 1.6 + Math.max(0, z) * 0.35 && z > -table.z - 1.9) continue;
           if (BODIES.some((body) => Math.hypot(body.x - x, body.y - z) < 1.75)) continue;
           // Half of them face the DJ, and the others each other, or us.
           const turn = turning < 0.45 ? Math.PI + (turning - 0.22) * 2.5 : (turning - 0.72) * 4.2;
+          shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
           add(1 + (which++ % LOOKS.length), x, z, turn, size, dance, late, 0, [NEONS[first]!, NEONS[second]!]);
         }
       }
+      shade.instanceMatrix.needsUpdate = true;
     },
   };
 }
-void Vector3;
