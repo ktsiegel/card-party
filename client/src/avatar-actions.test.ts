@@ -73,11 +73,11 @@ test('everyone’s actions are played once, at their place clockwise from the pl
   expect(act.mock.calls).toEqual([[0, 'sob'], [1, 'sob'], [2, 'sob'], [3, 'sob']]);
 });
 
-test('anyone named Varun or VKG swings a golf club every 2 minutes', () => {
+test('anyone named Varun or VKG swings a golf club every minute', () => {
   const { act, change, send } = open();
-  vi.advanceTimersByTime(121_000);
+  vi.advanceTimersByTime(61_000);
   change({ game: { seat: 2, players: ['varun', 'Varuna', 'Cleo', 'VKG 2'] } });
-  vi.advanceTimersByTime(118_000);
+  vi.advanceTimersByTime(58_000);
   expect(act).not.toHaveBeenCalled();
   vi.advanceTimersByTime(2000);
   expect(act.mock.calls).toEqual([[2, 'golf'], [1, 'golf']]);

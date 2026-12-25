@@ -18,7 +18,7 @@ const TOO_SOON = 1000;
 /** Players with these names swing a golf club now and then, whether they want to or not. */
 const GOLFERS = /\b(varun|vkg)\b/i;
 /** In milliseconds. */
-const TEE_TIME = 2 * 60 * 1000;
+const TEE_TIME = 60 * 1000;
 
 /**
  * Lets the player act while there is a game. `act` runs for everyone's actions, also the player's own once the server has
