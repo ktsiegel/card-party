@@ -31,7 +31,7 @@ export const CHANNELS = [
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'chin' | 'side' | 'grip' | 'floss';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'chin' | 'side' | 'grip' | 'floss';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -65,6 +65,8 @@ const WEEP: Pose = {
 };
 /** Leaning over the table, to tell someone off. */
 const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep: 1, speed: 16 };
+/** Its face in one paw, shaking its head at what it just saw. */
+const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36, lean: 0.06, twist: 0.35, turn: -0.4, tilt: -0.08, shut: 1, flat: 1, shake: [['turn', 0.2, 0.9]] };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -153,6 +155,18 @@ export const MOVES: Record<AvatarAction, Action> = {
       [2.65, { ...AKIMBO, cross: 1, nod: -0.2, turn: 0.35, shut: 0.3 }],
     ],
   },
+  facepalm: {
+    still: 1,
+    end: 3.1,
+    poses: [
+      // Can't believe it, and winds up.
+      [0, { hands: ['rest', 'out'], squash: -0.05, nod: -0.16, flat: 1, speed: 16 }],
+      [0.4, { ...DESPAIR, speed: 20 }],
+      // The paw slides down the face, and the eyes come out over it.
+      [2.05, { ...DESPAIR, lift: -0.2, nod: 0.2, shut: 0.45, speed: 7, shake: [] }],
+      [2.6, { hands: 'low', squash: 0.09, nod: 0.16, tilt: 0.08, shut: 0.6, flat: 1, speed: 9 }],
+    ],
+  },
 };
 
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
@@ -203,5 +217,17 @@ const WHOLE_BODY_WAVE: Action = {
   ],
 };
 
+/** A facepalm for arms too short to reach any face: a try, a look at the claw, and then only the head hangs. */
+const HANG_HEAD: Action = {
+  still: 2,
+  end: 3.1,
+  poses: [
+    MOVES.facepalm.poses[0]!,
+    [0.35, { hands: ['rest', 'palm'], elbows: 1, nod: 0.3, lean: 0.1, shut: 0.8, flat: 1, speed: 20 }],
+    [1.2, { hands: 'low', nod: 0.55, lean: 0.12, squash: 0.08, shrug: 0.6, shut: 1, flat: 1, speed: 10, shake: [['turn', 0.32, 0.9]] }],
+    MOVES.facepalm.poses[3]!,
+  ],
+};
+
 /** How an animal does these with arms that reach nothing. */
-export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE };
+export const SHORT_ARMED: Partial<Record<AvatarAction, Action>> = { nope: NEARLY, sob: HOWL, hmm: STRAIN, wave: WHOLE_BODY_WAVE, facepalm: HANG_HEAD };

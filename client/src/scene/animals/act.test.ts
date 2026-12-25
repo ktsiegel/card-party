@@ -157,6 +157,19 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
   }
 });
 
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s has its face in its palm, without a longer arm', (name) => {
+  const { update, play, paw } = make(name);
+  update(0);
+  play('facepalm');
+  for (let frame = 1; frame <= 95; frame++) {
+    update(frame / 60);
+    if (frame < 65 || frame % 3) continue;
+    const { gap, stretch } = paw(-1);
+    expect(Math.abs(gap)).toBeLessThan(0.07);
+    expect(stretch).toBeLessThan(1.21);
+  }
+});
+
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {
   const { update, play, points } = make(name, true);
   let seconds = 0;

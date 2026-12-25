@@ -40,7 +40,8 @@ function open() {
 
 test('there is a button for each action, while there is a game', () => {
   const { panel, change, game } = open();
-  expect(buttons.map(({ textContent }) => textContent.toLowerCase())).toEqual(avatarActionSchema.options);
+  // One label has an invisible space to break at.
+  expect(buttons.map(({ textContent }) => textContent.replace('\u200b', '').toLowerCase())).toEqual(avatarActionSchema.options);
   expect(panel.hidden).toBe(true);
   change({ game });
   expect(panel.hidden).toBe(false);
