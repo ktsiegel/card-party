@@ -3,7 +3,7 @@
 import { MathUtils, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { AvatarAction } from '../../messages';
 import type { Frame } from '../setting';
-import { type Action, type Channel, CHANNELS, MOVES, type Place, type Pose } from './moves';
+import { type Action, type Channel, CHANNELS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
 
 const { smoothstep } = MathUtils;
@@ -22,8 +22,10 @@ const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as 
 export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
-  /** Starts an action at the next update, blending from whatever the animal is doing. */
-  play(action: AvatarAction): void;
+  /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
+  play(action: AvatarAction, long?: boolean): void;
+  /** Ends what it is doing, and it goes back to rest. */
+  rest(): void;
   update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): void;
 }
 
@@ -327,11 +329,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
   return {
     body,
-    play(id) {
-      action = moves[id];
+    play(id, long) {
+      action = long ? longer(moves[id]) : moves[id];
       elapsed = 0;
       rested = 0;
     },
+    rest: () => (action = undefined),
     update(frame) {
       const { seconds, delta } = frame;
       still = frame.still;
