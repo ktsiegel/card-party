@@ -225,7 +225,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     if (!low && !upright) {
       const y = position.clone().sub(camera.position).dot(up) / depth / letters;
       const room = ((height / 2 - cornersEnd(height)) * edge * 2) / width - y - 0.5 - ARROW.gap - ARROW.bob;
-      if (fromMiddle < PANELS.wide / 2 || room > ARROW.large) size = ARROW.large;
+      // Those across the table are between the corners.
+      if (Math.abs(layout!.players[current!]!.turn) < 0.5 || room > ARROW.large) size = ARROW.large;
       else if (room > 1.2) size = room;
       else clear = !current;
     }
