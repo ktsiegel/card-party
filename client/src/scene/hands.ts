@@ -324,6 +324,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     const moved = game && table.layout !== layout;
     if (moved) settle(game!);
     move(still || (!!moved && !dealing()));
+    return flights.moving || dealing();
   });
   const raycaster = new Raycaster();
   raycaster.layers.enable(UNREFLECTED);

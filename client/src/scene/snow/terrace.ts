@@ -1,5 +1,5 @@
 import { MathUtils, Vector3 } from 'three/webgpu';
-import { exp, float, normalize, vec3 } from 'three/tsl';
+import { float, normalize, vec3 } from 'three/tsl';
 import { LAMPS, pastBodies } from '../animal-light';
 import { flash, type Float, type Vec3 } from '../shared';
 
@@ -46,6 +46,3 @@ export function warmth(point: Vec3, normal: Vec3, shaded = true): Vec3 {
   const burst = normalize(flash.position.sub(point));
   return light.add(flash.color.rgb.mul(normal.dot(burst).mul(0.6).add(0.4).max(0)).mul(0.22));
 }
-
-/** How far the lamp over the table reaches along the ground. */
-export const nearTable = (point: Vec3): Float => exp(point.xz.dot(point.xz).mul(-0.012));

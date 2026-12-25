@@ -72,13 +72,14 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       const top = MathUtils.degToRad(camera.fov / 2) - down;
       mountains.group.rotation.x = Math.min(0, top - SKYLINE);
     },
-    update({ seconds }) {
+    update({ seconds }, shadows) {
       mountains.group.position.copy(camera.position);
       mountains.update(seconds);
       rim.visible = tabletop.visible;
       const flicker = 1 + Math.sin(seconds * 9.1) * 0.05 + Math.sin(seconds * 14.7 + 1) * 0.05 + Math.sin(seconds * 3.7) * 0.06;
       LAMPS[1]!.color.value.copy(fire).multiplyScalar(flicker);
-      lamp.shadow.needsUpdate = true;
+      // Three.js sets it back once they are drawn.
+      if (shadows) lamp.shadow.needsUpdate = true;
     },
   };
 };

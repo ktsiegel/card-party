@@ -256,27 +256,27 @@ test('every move is heard, and a win has its own music', () => {
   });
   expect(sounds.slice(0, 45).map(([atOnce, later]) => [...atOnce!, '-', ...later!].join(' '))).toMatchInlineSnapshot(`
     [
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
       "clue -",
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
       "clue -",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
       "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play firework",
-      "card-draw - card-play",
+      "card-draw blind - card-play firework",
+      "card-draw blind - card-play",
       "clue -",
-      "card-draw - card-play",
-      "card-draw - card-play",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
       "clue -",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
       "card-draw - card-play firework",
       "clue -",
       "card-draw - card-discard",
@@ -286,8 +286,8 @@ test('every move is heard, and a win has its own music', () => {
       "card-draw - card-play firework",
       "card-draw - card-discard",
       "clue -",
-      "card-draw - card-play",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
+      "card-draw blind - card-play",
       "clue -",
       "card-draw - fuse card-discard",
       "clue -",
@@ -295,12 +295,12 @@ test('every move is heard, and a win has its own music', () => {
       "clue -",
       "card-draw - card-discard",
       "clue -",
-      "card-draw - card-play firework",
+      "card-draw blind - card-play firework",
       "card-draw - card-discard",
       "clue -",
-      "card-draw - card-play",
+      "card-draw blind - card-play",
       "card-draw - card-discard",
-      "card-draw - card-play win-fireworks win-music yay",
+      "card-draw blind - card-play win-fireworks win-music yay",
     ]
   `);
 });
@@ -333,12 +333,12 @@ test('a game that ends without a blast or the highest score has sad music', () =
     [
       [
         "deck",
-        "card-play firework imperfect-end",
+        "blind card-play firework imperfect-end",
         "",
       ],
       [
         "strikes",
-        "card-draw fuse",
+        "card-draw blind fuse",
         "",
       ],
       [
@@ -348,7 +348,7 @@ test('a game that ends without a blast or the highest score has sad music', () =
       ],
       [
         "hole",
-        "card-play",
+        "blind card-play",
         "",
       ],
     ]
@@ -403,7 +403,7 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
   expect(hear).toHaveBeenLastCalledWith('sob', 3); // Again as the first one ends.
-  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob', 'sob']);
+  expect(heard()).toEqual(['card-draw', 'blind', 'fuse', 'explosion', 'sob', 'sob']);
   const { players } = connection.view().game!;
   expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob', true]));
   expect(pour).not.toHaveBeenCalled();

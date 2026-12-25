@@ -2018,12 +2018,24 @@ body:has(#past:not([hidden])) #ending {
   align-items: center;
   gap: 0.2rem;
 }
+#turns em {
+  font-size: 0.75em;
+  font-style: normal;
+  opacity: 0.75;
+}
 #panels :is(b, svg) {
   box-sizing: border-box;
   flex: none;
   min-width: 1.5rem;
   height: 1.5rem;
   border-radius: 0.3rem;
+}
+/* Narrower, so that "failed to play" still fits beside it on a computer. */
+#turns span:has(em) {
+  gap: 0.1rem;
+}
+#turns span:has(em) > b {
+  min-width: 1.1rem;
 }
 /* For someone who watches, in the place of their moves. */
 #watching {

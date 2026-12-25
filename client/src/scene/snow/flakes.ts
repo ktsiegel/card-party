@@ -1,5 +1,5 @@
 import { InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshBasicNodeMaterial, PlaneGeometry } from 'three/webgpu';
-import { attribute, cameraPosition, normalize, positionGeometry, smoothstep, time as _t, varying, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, normalize, positionGeometry, smoothstep, varying, vec3 } from 'three/tsl';
 import type { Quality } from '../quality';
 import { seededRandom, time, UNREFLECTED } from '../shared';
 import { warmth } from './terrace';
@@ -10,10 +10,10 @@ const BOX = { x: 34, y: 13, z: 26 };
 
 /** Snow falling gently, all about. */
 export function makeFlakes(): { mesh: Mesh; setQuality(quality: Quality): void } {
-  void _t;
   const square = new PlaneGeometry(2, 2);
   const geometry = new InstancedBufferGeometry();
   geometry.index = square.index;
+  geometry.instanceCount = MOST;
   geometry.setAttribute('position', square.getAttribute('position'));
   const random = seededRandom(9);
   geometry.setAttribute('aFlake', new InstancedBufferAttribute(new Float32Array(Array.from({ length: MOST * 4 }, () => random())), 4));

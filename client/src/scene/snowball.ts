@@ -1,6 +1,6 @@
 import { IcosahedronGeometry, InstancedMesh, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, Quaternion, Sprite, SpriteNodeMaterial, Vector3 } from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
-import { float, normalView, normalWorldGeometry, smoothstep, uv, vec3 } from 'three/tsl';
+import { float, normalView, normalWorldGeometry, smoothstep, uniform, uv, vec3 } from 'three/tsl';
 import { makeQuiet } from '../shaders';
 import type { Seats } from './animals/seats';
 import type { GameScene } from './scene';
@@ -78,17 +78,16 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   const up = normalWorldGeometry.y.mul(0.5).add(0.5);
   const edge = float(1).sub(normalView.z.abs()).pow(3);
   material.colorNode = vec3(0.3, 0.38, 0.62).mul(up.oneMinus()).add(vec3(0.86, 0.85, 0.93).mul(up)).add(vec3(0.16, 0.12, 0.14).mul(edge));
-  const [ball, splat] = [lump(3), makeSplat()];
+  const [ball, splat] = [lump(3, 6), makeSplat()];
   const balls = Array.from({ length: MOST }, () => new Mesh(ball, material));
   const splats = Array.from({ length: MOST }, () => new Mesh(splat, material));
   const crumbs = new InstancedMesh(lump(5, 1), material, MOST * CRUMBS);
   crumbs.frustumCulled = false;
-  const powder = new SpriteNodeMaterial({ color: '#b9c0dc', transparent: true, depthWrite: false });
-  powder.opacityNode = smoothstep(0.5, 0, uv().sub(0.5).length()).pow(1.6);
   const puffs = Array.from({ length: MOST }, () => {
-    const own = powder.clone();
-    own.opacityNode = powder.opacityNode;
-    return new Sprite(own);
+    const powder = new SpriteNodeMaterial({ color: '#c3cae4', transparent: true, depthWrite: false });
+    const thick = uniform(0);
+    powder.opacityNode = smoothstep(0.5, 0, uv().sub(0.5).length()).pow(1.6).mul(thick);
+    return Object.assign(new Sprite(powder), { thick });
   });
   const all = [...balls, ...splats, crumbs, ...puffs];
   for (const each of all) each.layers.set(UNREFLECTED);
@@ -151,7 +150,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     splatOf.scale.copy(face.scale).multiplyScalar(Math.max(TINY, stuck));
     puff.position.copy(face.position).addScaledVector(place.set(0, 0, 1).applyQuaternion(face.quaternion), 0.15);
     puff.scale.setScalar(face.scale.y * (0.5 + 1.7 * Math.sqrt(Math.min(1, hit / 0.5))));
-    puff.material.opacity = still ? 0 : 0.6 * (1 - MathUtils.smoothstep(hit, 0, 0.4));
+    puff.thick.value = still ? 0 : 0.7 * (1 - MathUtils.smoothstep(hit, 0, 0.45));
     if (!still) {
       ways.forEach(({ way, size: wide, late, spin }, i) => {
         const age = hit - (late ? SHAKES + 0.1 + (i % 5) * 0.09 : 0);
@@ -173,7 +172,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
     }
     const showing = throws.size > 0 || (!!warm && !cold);
     for (const each of all) each.visible = showing && !throws.size;
-    if (!showing) return;
+    if (!showing) return false;
     for (let i = 0; i < crumbs.count; i++) crumbs.setMatrixAt(i, nowhere);
     if (!throws.size) {
       for (const each of [...balls, ...splats, ...puffs]) each.scale.setScalar(TINY);
@@ -183,6 +182,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
       // What just ended is hidden from the next frame on.
     }
     crumbs.instanceMatrix.needsUpdate = true;
+    return true;
   });
 
   return {

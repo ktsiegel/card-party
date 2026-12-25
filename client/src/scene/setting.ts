@@ -73,8 +73,8 @@ export interface Setting {
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
   /** There is snow on the ground, for the animals to throw. */
   snowballs?: true;
-  /** Called every frame, after the camera has moved. */
-  update(frame: Frame): void;
+  /** Called every frame, after the camera has moved. `shadows` says to redraw them. */
+  update(frame: Frame, shadows: boolean): void;
 }
 
 export type MakeSetting = (camera: PerspectiveCamera, renderer: WebGPURenderer) => Setting;

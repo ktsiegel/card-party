@@ -3,9 +3,11 @@ import { interleavedGradientNoise, pass, renderOutput, screenCoordinate, screenU
 import { bloom } from 'three/addons/tsl/display/BloomNode.js';
 import type { Stage } from '../stage';
 import { LAMPS } from './animal-light';
-import { firstLevel, LEVELS, type Quality, watchFrames } from './quality';
+import { CALM_SHADOWS, firstLevel, LEVELS, PACE, type Quality, TRIAL, watchFrames } from './quality';
 import type { Frame, MakeSetting, Setting } from './setting';
 import { time, UNREFLECTED } from './shared';
+
+type Step = (frame: Frame) => boolean | void;
 
 export interface GameScene {
   /** Always the one in use, so read its parts when they are needed instead of keeping them. */
@@ -21,14 +23,20 @@ export interface GameScene {
   cards: Group;
   animals: Group;
   effects: Group;
-  /** Runs a step in every frame, before the setting's own. Steps run in the order they were added. */
-  onFrame(step: (frame: Frame) => void): void;
+  /**
+   * Runs a step in every frame, before the setting's own. Steps run in the order they were added. One answers `true` while
+   * it moves something that should look smooth. When none does, frames come at half the rate, and shadows trail behind.
+   */
+  onFrame(step: Step): void;
   /** Fixes the quality. Without it, the scene picks a level for the device and lowers it if frames are slow. */
   setQuality(quality: Quality): void;
 }
 
 /** Where the clock starts. For someone who prefers reduced motion, the scene always shows this moment. */
 const START = 20;
+
+/** Seconds at the full rate after a step last asked for it. */
+const TAIL = 0.1;
 
 /** Bloom, a darker rim, tone mapping and dithering, over the finished picture. */
 function makePipeline(renderer: Stage['renderer'], scene: Scene, camera: PerspectiveCamera): RenderPipeline {
@@ -81,24 +89,34 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
     return next.setting;
   }
   let current = change(makeSetting);
+  // Three.js would do this for the picture, each reflection and the shadows. Once a frame is enough.
+  scene.matrixWorldAutoUpdate = false;
   const setting = { ...current };
 
   let quality: Quality;
+  /** Seconds that frames still come at the full rate. */
+  let busy = 0;
+  /** Frames since the shadows were drawn. */
+  let age = 0;
   function setQuality(next: Quality): void {
     quality = next;
     setting.setQuality(next);
+    busy = TRIAL;
   }
   const level = firstLevel();
   let watch: ReturnType<typeof watchFrames> | undefined = watchFrames(level);
   setQuality(LEVELS[level]);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const steps: ((frame: Frame) => void)[] = [];
+  const steps: Step[] = [];
   let seconds = START;
   let previous: number | undefined;
   void renderer.setAnimationLoop((now) => {
     if (previous !== undefined) {
-      const lower = watch?.(now - previous);
+      const passed = now - previous;
+      if (passed < (busy > 0 ? PACE.busy : PACE.calm)) return;
+      // Calm frames are slow on purpose.
+      const lower = busy > 0 ? watch?.(passed) : null;
       if (lower) setQuality(LEVELS[lower]);
     }
     const viewport = stage.resize(quality);
@@ -109,10 +127,15 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
     if (!still) seconds += delta;
     time.value = seconds;
     const frame = { seconds, delta, still, viewport, quality };
-    for (const step of steps) step(frame);
+    busy = Math.max(0, busy - delta);
+    for (const step of steps) if (step(frame)) busy = Math.max(busy, TAIL);
     camera.updateProjectionMatrix();
     camera.updateMatrixWorld();
-    setting.update(frame);
+    // While something moves in every frame, or it would fall into the shadow that it cast in the last one.
+    const shadows = busy > 0 || ++age >= CALM_SHADOWS;
+    if (shadows) age = 0;
+    setting.update(frame, shadows);
+    scene.updateMatrixWorld();
     pipeline.render();
   });
 
@@ -125,7 +148,7 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
       scene.remove(old.group);
       // Not every setting has these, and without this the old one's would stay.
       Object.assign(setting, { sit: undefined, snowballs: undefined }, current);
-      setting.setQuality(quality);
+      setQuality(quality);
     },
     camera,
     cards,
