@@ -15,7 +15,7 @@ import {
 import { smoothstep, uv } from 'three/tsl';
 import type { Game } from '../connection';
 import { CARD, type Cards } from './cards';
-import { makeHole } from './hole';
+import { makeHole, RADIUS } from './hole';
 import { makeLabel } from './label';
 import type { Layout } from './layout';
 import { TABLE_TOP } from './setting';
@@ -76,6 +76,16 @@ export function onStack(layout: Layout, variant: Variant, suitIndex: number, num
   const { x, size } = stackSpot(layout, variant, suitIndex);
   const height = (number - 0.5) * CARD.thickness * PLAYED * size;
   return lie(x, height, layout.stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
+}
+
+/** The corners of what the stacks take up on the table, or the hole in "Throw It in a Hole". */
+export function playArea(layout: Layout, variant: Variant): Vector3[] {
+  let [across, deep] = [RADIUS * layout.card, RADIUS * layout.card];
+  if (!variant.throwItInAHole) {
+    const { x, size } = stackSpot(layout, variant, variant.suits.length - 1);
+    [across, deep] = [x + (CARD.width * PLAYED * size) / 2, (CARD.height * PLAYED * size) / 2];
+  }
+  return [-1, 1].flatMap((side) => [-1, 1].map((end) => new Vector3(side * across, TABLE_TOP, layout.stacks + end * deep)));
 }
 
 function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {
