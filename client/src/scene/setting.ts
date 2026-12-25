@@ -44,6 +44,14 @@ export interface Landing {
   posts: Solid[];
 }
 
+/** A moment of the music. */
+export interface Groove {
+  /** Beats so far. Whole numbers fall on the drum. */
+  beats: number;
+  /** From 0 to 1 while the music celebrates. */
+  cheer: number;
+}
+
 /** Where the game takes place: all that is around the cards and the animals. Everything else is shared. */
 export interface Setting {
   /** For people who can't see it. */
@@ -71,6 +79,12 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
+  /** The music that the players move to while they do nothing else. Undefined without it, and they stand quietly. */
+  groove?(): Groove;
+  /** Marks a completed stack in its own way, with the colors of its suit. Without it there are fireworks. */
+  celebrate?(colors: readonly string[]): void;
+  /** Tells it how to ask for how many seconds into its music the player is, which is undefined while there is none to hear. */
+  listen?(position: () => number | undefined): void;
   /** Called every frame, after the camera has moved. `shadows` says to redraw them. */
   update(frame: Frame, shadows: boolean): void;
 }

@@ -6,7 +6,7 @@ import { element } from './element.ts';
 
 type Room = NonNullable<View['room']>;
 
-const NAMES: Record<Room['setting'], string> = { nightLake: 'Night lake', river: 'River' };
+const NAMES: Record<Room['setting'], string> = { nightLake: 'Night lake', river: 'River', rave: 'Rave' };
 
 /** Returns what shows the room's setting. */
 export function makeSettingPicker(connection: Connection, lobby: HTMLElement): (room: Room, connected: boolean) => void {

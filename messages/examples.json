@@ -33,6 +33,7 @@
     {"type": "chooseVariant", "variant": "r-y-g-b-ra"},
     {"type": "chooseSetting", "setting": "nightLake"},
     {"type": "chooseSetting", "setting": "river"},
+    {"type": "chooseSetting", "setting": "rave"},
     {"type": "startGame"},
     {"type": "move", "game": 1, "action": {"type": "play", "order": 0}},
     {"type": "move", "game": 1, "action": {"type": "discard", "order": 127}},
