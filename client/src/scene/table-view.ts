@@ -106,7 +106,8 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     camera.lookAt(sideways * 0.08, aim, -4);
   }
   onFrame(({ seconds, still, viewport }) => {
-    if (viewport !== shown || setting.group !== around) {
+    const changed = viewport !== shown || setting.group !== around;
+    if (changed) {
       shown = viewport;
       around = setting.group;
       layout = layoutFor(camera.aspect, players);
@@ -131,6 +132,7 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     // Drifts a little, like someone sitting still. It is as little on the screen from close by.
     if (still) placeCamera(0, 0);
     else placeCamera(Math.sin(seconds * 0.11) / zoom, Math.sin(seconds * 0.083) / zoom);
+    return changed;
   });
   return {
     get layout() {

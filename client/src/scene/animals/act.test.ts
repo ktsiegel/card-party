@@ -15,8 +15,9 @@ function make(name: Avatar, still = false) {
   let clock = 0;
   const update = (seconds: number) => {
     // With reduced motion the scene's clock stands still.
-    animal.update({ seconds: still ? 0 : seconds, delta: seconds - clock, still });
+    const acting = animal.update({ seconds: still ? 0 : seconds, delta: seconds - clock, still });
     clock = seconds;
+    return acting;
   };
   const joints = body.geometry.getAttribute('skinIndex');
   // Every seventh point, without the club, tears and curses, which come and go.
@@ -227,4 +228,17 @@ test.each(AVATARS)('with reduced motion switched on halfway through a dance, %s 
     for (let frame = 1; frame <= cut + 500; frame++) update({ seconds: Math.min(frame, cut) / 60, delta: 1 / 60, still: frame > cut });
     expect(change(rest, paws())).toBeLessThan(0.05);
   }
+});
+
+test('an animal says while it acts, and breathing alone is calm', () => {
+  const { update, play } = make('bear');
+  let clock = 0;
+  /** What it answers during some seconds. */
+  const during = (seconds: number): Set<boolean> => new Set(Array.from({ length: seconds * 30 }, () => update((clock += 1 / 30))));
+  during(3);
+  expect([...during(10)]).toEqual([false]);
+  play('floss');
+  expect([...during(1)]).toEqual([true]);
+  during(10);
+  expect([...during(5)]).toEqual([false]);
 });
