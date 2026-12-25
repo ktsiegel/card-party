@@ -1,4 +1,4 @@
-// Your notes about cards: a popover above a card that shows its note, and a pop-up to write it. index.html has their
+// Your notes about your cards: a popover above a card that shows its note, and a pop-up to write it. index.html has their
 // elements, and style.css their style.
 
 import { Vector3 } from 'three/webgpu';
@@ -9,15 +9,15 @@ import { CARD } from './scene/cards.ts';
 import type { Hands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
 
-/** How far above a card the popover ends, clear of the arrows there. Those at the cards in front are lower. */
-const [ABOVE, ABOVE_FRONT] = [0.72, 0.32];
+/** How far above a card the popover ends, just enough for its tip. */
+const ABOVE = 0.08;
 /** What stays free at the edges of the window, in CSS pixels. */
 const MARGIN = 8;
 
 export interface CardNotes {
   /**
    * Shows the note of the card that someone looks at, if it has one. A card that is `picked`, by a tap, a click or the
-   * keyboard, also gets a button to write one. Only cards in hands have notes.
+   * keyboard, also gets a button to write one. Only your own cards have notes.
    */
   show(order: number | undefined, picked: boolean): void;
 }
@@ -40,9 +40,11 @@ export function showCardNotes(
   /** The card that the pop-up is for. */
   let writing: number | undefined;
 
+  const isYours = (order: number) => !!game && !game.watching && (game.state.hands[game.seat] as readonly number[]).includes(order);
+
   function draw(): void {
     const note = shown === undefined ? '' : notes.of(shown);
-    popover.hidden = shown === undefined || !hands.find(shown) || (!note && !picked);
+    popover.hidden = shown === undefined || !isYours(shown) || !hands.find(shown) || (!note && !picked);
     text.textContent = note;
     text.hidden = !note;
     open.hidden = !picked;
@@ -58,8 +60,7 @@ export function showCardNotes(
       popover.hidden = true; // It was played or discarded.
       return;
     }
-    const front = (game?.state.hands[game.seat] as readonly number[] | undefined)?.includes(shown!);
-    const { x, y } = card.localToWorld(new Vector3(0, CARD.height / 2 + (front ? ABOVE_FRONT : ABOVE), 0)).project(camera);
+    const { x, y } = card.localToWorld(new Vector3(0, CARD.height / 2 + ABOVE, 0)).project(camera);
     const middle = ((x + 1) / 2) * canvas.clientWidth;
     const left = Math.max(MARGIN, Math.min(canvas.clientWidth - popover.offsetWidth - MARGIN, middle - popover.offsetWidth / 2));
     const top = Math.max(MARGIN, ((1 - y) / 2) * canvas.clientHeight - popover.offsetHeight);
@@ -68,9 +69,9 @@ export function showCardNotes(
   }
 
   function write(order: number): void {
-    if (!game || !hands.find(order)) return;
+    if (!isYours(order)) return;
     writing = order;
-    title.textContent = cardNames(game).get(order) ?? '';
+    title.textContent = cardNames(game!).get(order) ?? '';
     field.value = notes.of(order);
     dialog.showModal();
     field.focus();
