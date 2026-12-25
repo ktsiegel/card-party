@@ -159,25 +159,28 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
 });
 
 // The arms of the T. rex are too short for this.
-test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which both swing to the same side', (name) => {
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which cross its belly but never its back', (name) => {
   const { body, update, play } = make(name);
   const hands = [9, 13].map((bone) => body.skeleton.bones[bone]!.position);
   const { clay } = ANIMALS[name]();
-  let together = 0;
+  let crossed = 0;
   update(0);
   play('floss');
   for (let frame = 1; frame <= 180; frame++) {
     update(frame / 60);
     if (frame < 30) continue;
     const [one, other] = hands as [Vector3, Vector3];
-    if (one.x * other.x > 0.05) together++;
+    if (one.x < 0 || other.x > 0) crossed++;
+    // No shoulder lets a hand get further round behind than this.
+    if (one.z < 0) expect(one.x).toBeGreaterThan(0.3);
+    if (other.z < 0) expect(other.x).toBeLessThan(-0.3);
     // The middle of its paws is outside its body, or nobody would see them from behind.
     for (const hand of hands) expect(clay.body.distance(new Vector3(...HEART).add(hand))).toBeGreaterThan(0);
     // Above its heart. Any higher, and it looks like a wave.
     expect(Math.max(one.y, other.y)).toBeLessThan(0.5);
   }
-  // About half of the time, as they pass its middle in between.
-  expect(together).toBeGreaterThan(75);
+  // Each arm goes behind in turn, so there isn't always one that crosses.
+  expect(crossed).toBeGreaterThan(20);
 });
 
 test.each(['tRex', 'cow'] as const)('%s can sob for twice as long', (name) => {

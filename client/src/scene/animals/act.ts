@@ -101,13 +101,15 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
     floss: (side) => {
-      // 1 out at its own side, and -1 as far as it gets round to the other.
+      // 1 out at its own side, and -1 as far round as it gets.
       const own = beat * side;
-      const round = ((1 - own) / 2) * 2.5;
-      const way = inFront[side as 1 | -1];
-      // Low past the body. Out at the side it aims further than it reaches, which keeps it straight.
+      const front = inFront[side as 1 | -1] > 0;
+      // In front it crosses the belly. A shoulder doesn't let it cross the back, so there it only gets behind its own hip.
+      const round = ((1 - own) / 2) * (front ? 2.5 : 0.85);
+      const low = front ? 0.45 : 0.35;
+      // Out at the side it aims further than it reaches, which keeps it straight.
       const out = Math.cos(round) * (girth.side + 0.5 * Math.max(0, own));
-      return new Vector3(out, 0.45 + (own > 0 ? 0.25 : 0.1) * own ** 2, Math.sin(round) * (way > 0 ? girth.front : -girth.back));
+      return new Vector3(out, MathUtils.lerp(low, own > 0 ? 0.6 : low + 0.05, own ** 2), Math.sin(round) * (front ? girth.front : -girth.back));
     },
   };
   const placeHand = (place: Place, side: number): Vector3 => {
