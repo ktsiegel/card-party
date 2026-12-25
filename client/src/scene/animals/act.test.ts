@@ -159,11 +159,11 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
 });
 
 // The arms of the T. rex are too short for this.
-test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which cross its belly but never its back', (name) => {
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which swing to the same side together', (name) => {
   const { body, update, play } = make(name);
   const hands = [9, 13].map((bone) => body.skeleton.bones[bone]!.position);
   const { clay } = ANIMALS[name]();
-  let crossed = 0;
+  let together = 0;
   /** Where each hand was a frame ago, and how far it moved to get there. */
   const before = hands.map((hand) => ({ at: hand.clone(), moved: new Vector3() }));
   update(0);
@@ -179,17 +179,19 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, 
     });
     if (frame < 30) continue;
     const [one, other] = hands as [Vector3, Vector3];
-    if (one.x < 0 || other.x > 0) crossed++;
-    // No shoulder lets a hand get further round behind than this.
-    if (one.z < 0) expect(one.x).toBeGreaterThan(0.3);
-    if (other.z < 0) expect(other.x).toBeLessThan(-0.3);
+    body.updateMatrixWorld(true);
+    const [left, right] = [9, 13].map((bone) => body.skeleton.bones[bone]!.getWorldPosition(new Vector3()));
+    if (left!.x * right!.x > 0) together++;
+    // No shoulder lets a hand cross the back. The chest turns instead.
+    if (one.z < 0) expect(one.x).toBeGreaterThan(0.1);
+    if (other.z < 0) expect(other.x).toBeLessThan(-0.1);
     // The middle of its paws is outside its body, or nobody would see them from behind.
     for (const hand of hands) expect(clay.body.distance(new Vector3(...HEART).add(hand))).toBeGreaterThan(0);
     // Above its heart. Any higher, and it looks like a wave.
     expect(Math.max(one.y, other.y)).toBeLessThan(0.5);
   }
-  // Each arm goes behind in turn, so there isn't always one that crosses.
-  expect(crossed).toBeGreaterThan(20);
+  // They pass its middle in between.
+  expect(together / 151).toBeGreaterThan(0.7);
 });
 
 test.each(['tRex', 'cow'] as const)('%s can sob for twice as long', (name) => {

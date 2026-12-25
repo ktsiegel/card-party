@@ -14,8 +14,8 @@ const UP = new Vector3(0, 1, 0);
 const LONGEST = 4 / 3;
 /** The same for a hand that is held against the head, which comes down to meet it instead. */
 const NATURAL = 1.2;
-/** How far flossing turns the shoulders, for the arm in front to get further round. */
-const SHOULDERS = 0.3;
+/** How far flossing turns the chest, which lets one arm cross in front and the other behind, as no shoulder does by itself. */
+const SHOULDERS = 0.7;
 /** How far a hand sinks into fur that it touches. */
 const SUNK = 0.012;
 /** Where each channel is among the springs. */
@@ -101,15 +101,13 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
     floss: (side) => {
-      // 1 out at its own side, and -1 as far round as it gets.
+      // 1 out at its own side, and -1 across the body, both as seen from the turned chest.
       const own = beat * side;
       const front = inFront[side as 1 | -1] > 0;
-      // In front it crosses the belly. A shoulder doesn't let it cross the back, so there it only gets behind its own hip.
-      const round = ((1 - own) / 2) * (front ? 2.5 : 0.85);
-      const low = front ? 0.45 : 0.35;
+      const round = front ? MathUtils.lerp(2.2, -0.9, (1 + own) / 2) : MathUtils.lerp(1.5, -0.4, (1 + own) / 2);
       // Out at the side it aims further than it reaches, which keeps it straight.
-      const out = Math.cos(round) * (girth.side + 0.5 * Math.max(0, own));
-      return new Vector3(out, MathUtils.lerp(low, own > 0 ? 0.6 : low + 0.05, own ** 2), Math.sin(round) * (front ? girth.front : -girth.back));
+      const far = 1 + 0.5 * Math.max(0, own);
+      return new Vector3(Math.cos(round) * girth.side * far, own > 0 ? 0.1 + 0.2 * own ** 2 : 0.1, Math.sin(round) * (front ? girth.front : -girth.back) * far);
     },
   };
   const placeHand = (place: Place, side: number): Vector3 => {
@@ -196,9 +194,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         if (beat > 0.6) inFront[1] = trade;
         if (beat < -0.6) inFront[-1] = -trade;
         if (!still) {
-          // The head doesn't turn with them.
-          goal[SLOTS.twist]! -= SHOULDERS * inFront[1];
-          goal[SLOTS.turn]! += SHOULDERS * inFront[1];
+          // The shoulder of the arm in front comes forward, for the arm that crosses. The head doesn't turn with them.
+          const turn = SHOULDERS * (beat > 0 ? -inFront[-1] : inFront[1]);
+          goal[SLOTS.twist]! -= turn;
+          goal[SLOTS.turn]! += turn;
         }
       } else if (still) continue;
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;

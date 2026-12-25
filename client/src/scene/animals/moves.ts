@@ -145,7 +145,7 @@ export const MOVES: Record<AvatarAction, Action> = {
     end: 3.1,
     poses: [
       [0, { hands: 'out', flat: 1, speed: 20 }],
-      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.17, 1.9], ['squash', 0.035, 3.8]] }],
+      [0.12, { hands: 'floss', flat: 1, speed: 20, shake: [['hips', 0.2, 1.9], ['squash', 0.035, 3.8]] }],
     ],
   },
   angry: {
