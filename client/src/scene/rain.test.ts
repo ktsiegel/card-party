@@ -86,3 +86,7 @@ test('it asks for smooth frames while it rains, and for no more after', () => {
   run(9);
   expect(step(frame)).toBe(false);
 });
+
+test('WebGPU can draw it while its shaders are made, before it ever rained', () => {
+  expect((water.geometry as InstancedBufferGeometry).instanceCount).toBeLessThan(Infinity);
+});

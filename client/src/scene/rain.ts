@@ -99,6 +99,8 @@ export function makeRain({ effects, setting, onFrame }: Pick<GameScene, 'effects
   const drops = Array.from({ length: DROPS }, () => [Math.sqrt(random()), random() * 6.28, random()]);
   // Each next to its splash, as lower qualities draw only the first ones.
   geometry.setAttribute('aDrop', new InstancedBufferAttribute(new Float32Array(drops.flatMap((each) => [...each, 0, ...each, 1])), 4));
+  // Endless until it is set, which WebGPU refuses to draw: the picture then stays black.
+  geometry.instanceCount = 2 * DROPS;
   const water = new Mesh(geometry, material);
   water.frustumCulled = false;
   water.layers.set(UNREFLECTED);
