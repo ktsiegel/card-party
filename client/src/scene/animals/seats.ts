@@ -294,7 +294,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       placeArrow(letters, frame);
       placeTime(letters);
     }
-    for (const { update } of seated) update(frame);
+    let acting = false;
+    for (const { update } of seated) acting = update(frame) || acting;
+    return acting;
   });
 
   return {

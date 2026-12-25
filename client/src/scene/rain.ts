@@ -117,11 +117,14 @@ export function makeRain({ effects, setting, onFrame }: Pick<GameScene, 'effects
     cloud.visible = water.visible = age !== undefined || !!warm;
     cloud.scale.setScalar(TINY);
     clock.value = 0;
-    if (age === undefined) return;
+    if (age === undefined) return !!warm;
     geometry.instanceCount = 2 * Math.round(DROPS * quality.particles);
     clock.value = still ? STILL_AGE : age;
     cloud.position.copy(middle.value);
-    if (still) return void cloud.scale.setScalar(SIZE);
+    if (still) {
+      cloud.scale.setScalar(SIZE);
+      return true;
+    }
     // Puffs up a little too far, heaves like someone crying, and shrinks away once it is empty.
     const come = MathUtils.clamp(age / COMES, 0, 1) - 1;
     const go = 1 - MathUtils.smoothstep(age, last.value, last.value + GOES);
@@ -129,6 +132,7 @@ export function makeRain({ effects, setting, onFrame }: Pick<GameScene, 'effects
     const heave = Math.sin(seconds * 17) * 0.025;
     cloud.scale.set(size * (1 + heave), size * (1 - heave), size * (1 + heave));
     cloud.position.y += Math.sin(seconds * 2.3) * 0.04;
+    return true;
   });
 
   return {

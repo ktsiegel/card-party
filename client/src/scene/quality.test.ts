@@ -11,7 +11,9 @@ test('each level is less work than the one above', () => {
   const work = ({ pixelRatio, pixels, reflections, every, shadows }: (typeof LEVELS)[Level]) => [pixelRatio, pixels, reflections, 1 / every, shadows];
   const [high, medium, low] = Object.values(LEVELS).map(work);
   high!.forEach((amount, i) => {
-    expect(medium![i]).toBeLessThan(amount);
+    // Reflections take the same turns in both.
+    if (i !== 3) expect(medium![i]).toBeLessThan(amount);
+    else expect(medium![i]).toBe(amount);
     expect(low![i]).toBeLessThanOrEqual(medium![i]!);
   });
 });
@@ -40,5 +42,5 @@ test('redraws take turns, and all happen at once after a change', () => {
   for (const each of three) each.setQuality(LEVELS.low);
   expect(run(7)).toEqual(['xxx', '.x.', '..x', 'x..', '.x.', '..x', 'x..']);
   for (const each of three) each.setQuality(LEVELS.high);
-  expect(run(3)).toEqual(['xxx', 'xxx', 'xxx']);
+  expect(run(4)).toEqual(['xxx', '.x.', 'x.x', '.x.']);
 });
