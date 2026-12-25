@@ -96,6 +96,7 @@ export function makeRain({ effects, setting, onFrame }: Pick<GameScene, 'effects
   // Endless until set, which WebGPU refuses to draw, and it is drawn before the first rain to make its shaders.
   geometry.instanceCount = 2 * DROPS;
   geometry.index = square.index;
+  geometry.instanceCount = 2 * DROPS;
   geometry.setAttribute('position', square.getAttribute('position'));
   const random = seededRandom(12);
   const drops = Array.from({ length: DROPS }, () => [Math.sqrt(random()), random() * 6.28, random()]);
