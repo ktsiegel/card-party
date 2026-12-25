@@ -58,6 +58,11 @@ export interface Hands {
    * once the bomb is no longer `burning`, but not after the last strike: then they blow up with the table.
    */
   discardWrong(): void;
+  /**
+   * Holds a card of a hand somewhere else, as while you drag it. It is yours to move until it leaves the hand, and flies
+   * on from there, or is in the discards at once. Without `place`, it goes back to its place.
+   */
+  carry(order: number, place?: Matrix4): void;
   /** Puts every card in its place now. */
   skip(): void;
   /** A card that is in a hand or on its way there, by its order in the deck. */
@@ -119,6 +124,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   const leaving = new Map<number, Mesh>();
   /** Those in `leaving` that wait over a stack, or are on their way there. */
   const wrong = new Set<number>();
+  /** Held somewhere else, see `carry`. */
+  let carried: number | undefined;
   const flights = makeFlights();
   let rails: Mesh[] = [];
   /** One on each rail. */
@@ -139,6 +146,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     held.clear();
     leaving.clear();
     wrong.clear();
+    carried = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
   }
@@ -236,12 +244,15 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   /** Sends a card that has left a hand to where it goes. */
   function letGo(order: number, card: Mesh, now: Game): void {
     const discarded = now.state.discardStacks.some((stack) => stack.some((each) => each === order));
-    flights.send(card, wayOut(now, order, card), discarded ? DISCARDED : PLAYED, () => {
+    const land = () => {
       leaving.delete(order);
       const seen = seenAt(card);
       retire(card);
       landed?.(order, seen);
-    });
+    };
+    // Someone dropped it on the discards, so it is there already.
+    if (discarded && order === carried) land();
+    else flights.send(card, wayOut(now, order, card), discarded ? DISCARDED : PLAYED, land);
   }
 
   let picture = { width: 1, height: 1 };
@@ -281,6 +292,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         // Nothing may show there either that a card was wrong.
         if (state.strikes.some((strike) => strike.order === order) && !state.hole.some((each) => each === order)) wrong.add(order);
         else letGo(order, card, next);
+        if (order === carried) carried = undefined;
       }
       const drawn = new Set<number>();
       // In the order of the deck, so that the scene is the same whether you watched or came back.
@@ -312,6 +324,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     discardWrong() {
       for (const order of wrong) letGo(order, leaving.get(order)!, game!);
       wrong.clear();
+    },
+    carry(order, place) {
+      const card = held.get(order);
+      if (!card || !game) return;
+      flights.stop(card);
+      carried = place && order;
+      if (place) place.decompose(card.position, card.quaternion, card.scale);
+      else settle(game);
     },
     skip: () => move(true),
     find: (order) => held.get(order),

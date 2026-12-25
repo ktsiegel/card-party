@@ -7,7 +7,7 @@ import { TABLE_TOP } from './setting';
 import { tint, UNREFLECTED } from './shared';
 
 /** For cards of size 1. Theirs drop in at a slant, too fast to see that a corner can touch the rim. */
-const RADIUS = 0.8;
+export const RADIUS = 0.8;
 /** How far below the table a card is gone. */
 const DEEP = 1.2;
 
