@@ -78,14 +78,11 @@ export function onStack(layout: Layout, variant: Variant, suitIndex: number, num
   return lie(x, height, layout.stacks, PLAYED * size, 1, 100 + suitIndex * 10 + number);
 }
 
-/** The corners of what the stacks take up on the table, or the hole in "Throw It in a Hole". */
-export function playArea(layout: Layout, variant: Variant): Vector3[] {
-  let [across, deep] = [RADIUS * layout.card, RADIUS * layout.card];
-  if (!variant.throwItInAHole) {
-    const { x, size } = stackSpot(layout, variant, variant.suits.length - 1);
-    [across, deep] = [x + (CARD.width * PLAYED * size) / 2, (CARD.height * PLAYED * size) / 2];
-  }
-  return [-1, 1].flatMap((side) => [-1, 1].map((end) => new Vector3(side * across, TABLE_TOP, layout.stacks + end * deep)));
+/** How far the stacks reach across the table and in depth, from their middle, or the hole in "Throw It in a Hole". */
+export function stacksReach(layout: Layout, variant: Variant): { across: number; deep: number } {
+  if (variant.throwItInAHole) return { across: RADIUS * layout.card, deep: RADIUS * layout.card };
+  const { x, size } = stackSpot(layout, variant, variant.suits.length - 1);
+  return { across: x + (CARD.width * PLAYED * size) / 2, deep: (CARD.height * PLAYED * size) / 2 };
 }
 
 function setPlaces(mesh: InstancedMesh, places: Matrix4[]): void {

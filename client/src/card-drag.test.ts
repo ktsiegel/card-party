@@ -6,8 +6,10 @@ import type { CardMoves } from './card-actions.ts';
 import { showCardDrag } from './card-drag.ts';
 import { cardPlace } from './scene/hands.ts';
 import { layoutFor } from './scene/layout.ts';
-import type { Frame } from './scene/setting.ts';
-import { playArea } from './scene/table-pieces.ts';
+import { TABLE_TOP, type Frame } from './scene/setting.ts';
+import { stacksReach } from './scene/table-pieces.ts';
+import { CARD as SIZE } from './scene/cards.ts';
+import { playArea } from './scene/drop-mark.ts';
 
 vi.mock('./card-face', () => ({ WIDTH: 286, HEIGHT: 406 }));
 
@@ -118,7 +120,7 @@ const drop = (at: Place, more?: object) => {
 };
 const stacks = (): Place => {
   const corners = playArea(layoutFor(canvas.clientWidth / canvas.clientHeight, 4), variant);
-  return onPage(corners.reduce((sum, corner) => sum.add(corner), new Vector3()).divideScalar(4));
+  return onPage(corners.reduce((sum, corner) => sum.add(corner), new Vector3()).divideScalar(corners.length));
 };
 const DISCARDS = { x: 100, y: 80 };
 const TOUCH = { pointerType: 'touch' };
@@ -200,6 +202,43 @@ test('any part of the card on the stacks or the discards is enough', () => {
   }
 });
 
+test.each([[390, 844], [820, 1180]])('at %i by %i, a card dropped on the bare table behind the stacks is played', (width, height) => {
+  make(width, height);
+  const layout = layoutFor(width / height, 4);
+  const { deep } = stacksReach(layout, variant);
+  const behind = onPage(new Vector3(0, TABLE_TOP, layout.stacks - deep));
+  // Its lower edge is above the cards on the page.
+  const at = { x: behind.x, y: behind.y - (width > 600 ? 62 : 32) };
+  dragTo(at);
+  expect(onPage(mesh.localToWorld(new Vector3(0, -SIZE.height / 2, 0))).y).toBeLessThan(behind.y);
+  expect(mark!.over).toBe(true);
+  drop(at);
+  expect(sent).toEqual([['play', CARD]]);
+});
+
+test.each([[1440, 900], [844, 390], [390, 844]].flatMap(([w, h]) => [2, 3, 4, 5].map((n) => [w!, h!, n] as const)))(
+  'at %i by %i with %i players, the area ends about halfway between the stacks and the top of your cards', (width, height, players) => {
+    make(width, height, players);
+    const layout = layoutFor(width / height, players, height <= 600);
+    const stacksEnd = onPage(new Vector3(0, TABLE_TOP, layout.stacks + stacksReach(layout, variant).deep)).y;
+    const cards = onPage(mesh.localToWorld(new Vector3(0, SIZE.height / 2, 0))).y;
+    // The line is a little further out than the area.
+    const line = onPage(new Vector3(0, TABLE_TOP, Math.max(...playArea(layout, variant).map(({ z }) => z)) + 0.09 * layout.card)).y;
+    expect(Math.abs((line - stacksEnd) / (cards - stacksEnd) - 0.5) * (cards - stacksEnd)).toBeLessThan(3);
+  },
+);
+
+test('a card dropped beside the area on a phone, where a teammate’s hand stands, isn’t played', () => {
+  make(390, 844);
+  const corners = playArea(layoutFor(390 / 844, 4), variant).map(onPage);
+  // Off the slanted side, but within the area's width and height on the page.
+  const at = { x: Math.max(...corners.map(({ x }) => x)) + 8, y: Math.min(...corners.map(({ y }) => y)) - 8 };
+  dragTo(at);
+  expect(mark!.over).toBe(false);
+  drop(at);
+  expect(sent).toEqual([]);
+});
+
 test('dims the line around the discards when you can’t discard, and sends nothing then', () => {
   moves.refusal = 'Clues are full';
   dragTo(DISCARDS);
@@ -239,7 +278,7 @@ test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMa
     make(width, height, players);
     const at = onPage(mesh);
     const corners = playArea(layoutFor(width / height, players, height <= 600), variant).map(onPage);
-    const middle = { x: at.x, y: corners.reduce((sum, { y }) => sum + y, 0) / 4 };
+    const middle = { x: at.x, y: corners.reduce((sum, { y }) => sum + y, 0) / corners.length };
     const slip = { x: at.x + 40, y: at.y - 5 };
     for (const how of [TOUCH, undefined]) {
       dragTo(slip, how);
@@ -247,7 +286,7 @@ test.each([[1440, 900], [1280, 720], [844, 390], [390, 844], [820, 1180]].flatMa
       drop(slip, how);
       expect(sent).toEqual([]);
     }
-    middle.x = corners.reduce((sum, { x }) => sum + x, 0) / 4;
+    middle.x = corners.reduce((sum, { x }) => sum + x, 0) / corners.length;
     for (const how of [TOUCH, undefined]) {
       sent = [];
       moves.sending = false;

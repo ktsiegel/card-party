@@ -1,15 +1,14 @@
-// Dragging one of your cards onto the stacks to play it, or onto the discards to discard it. Both get a dotted line
-// meanwhile: the stacks from drop-mark.ts, and the discards from style.css.
+// Dragging one of your cards onto the stacks, or the bare table behind them, to play it, or onto the discards to discard
+// it. Both get a dotted line meanwhile: the stacks from drop-mark.ts, and the discards from style.css.
 
 import type { CardOrder } from '@hanabi-live/game';
 import { Matrix4, Quaternion, Vector3 } from 'three/webgpu';
 import type { CardMoves } from './card-actions.ts';
 import type { Connection } from './connection.ts';
 import { CARD } from './scene/cards.ts';
-import type { DropMark } from './scene/drop-mark.ts';
+import { type DropMark, playArea } from './scene/drop-mark.ts';
 import type { Hands } from './scene/hands.ts';
 import type { GameScene } from './scene/scene.ts';
-import { playArea } from './scene/table-pieces.ts';
 import type { Point, TableView } from './scene/table-view.ts';
 
 /** A press that moves less than this, in CSS pixels, is still a click or a tap. For fingers as in pinch-zoom.ts. */
@@ -47,9 +46,22 @@ interface Drag {
 
 const overlap = (a: Box, b: Box): boolean => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
 
+/** Whether a box and a convex shape overlap: from no side can you see a gap between them. */
+function touches({ left, top, right, bottom }: Box, shape: Point[]): boolean {
+  const box = [{ x: left, y: top }, { x: right, y: top }, { x: right, y: bottom }, { x: left, y: bottom }];
+  const sides = shape.map((corner, i) => {
+    const next = shape[(i + 1) % shape.length]!;
+    return { x: corner.y - next.y, y: next.x - corner.x };
+  });
+  return [{ x: 1, y: 0 }, { x: 0, y: 1 }, ...sides].every((side) => {
+    const [a, b] = [box, shape].map((points) => points.map(({ x, y }) => x * side.x + y * side.y)) as [number[], number[]];
+    return Math.min(...a) < Math.max(...b) && Math.min(...b) < Math.max(...a);
+  });
+}
+
 /**
  * Lets you drag your cards while `moves` lets you play or discard. Dropped where no part of it is
- * on the stacks or the discards, a card goes back to your hand,
+ * on the stacks, the bare table behind them or the discards, a card goes back to your hand,
  * as it does on Escape or when a second finger comes down. The rest of the page sees nothing of a drag, and no click after it.
  */
 export function showCardDrag(
@@ -84,19 +96,15 @@ export function showCardDrag(
     const [across, up] = [(CARD.width / 2) * scale, (CARD.height / 2) * scale];
     return { left: x - across, right: x + across, top: y - up, bottom: y + up };
   }
-  /** The stacks, or the hole. */
-  function playBox(): Box {
-    const corners = playArea(table.layout, connection.view().game!.variant).map(onPage);
-    const [xs, ys] = [corners.map(({ x }) => x), corners.map(({ y }) => y)];
-    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
-  }
+  /** The stacks, or the hole, and the bare table behind. */
+  const playShape = (): Point[] => playArea(table.layout, connection.view().game!.variant).map(onPage);
 
   /** What letting go would do. Any part of the card is enough. */
   function aim(held: Drag): Move | undefined {
     const card = boxOf(held);
     if (overlap(card, discards.getBoundingClientRect())) return 'discard';
     const least = boxOf({ ...held, to: held.from }).top - RISE;
-    return overlap(card, playBox()) && card.top < least ? 'play' : undefined;
+    return touches(card, playShape()) && card.top < least ? 'play' : undefined;
   }
 
   function showSigns(): void {
