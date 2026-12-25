@@ -267,6 +267,15 @@ impl Live {
                     });
                 }
             }
+            ClientMessage::Ding { to } => {
+                let index = self.rooms.seat(seat)?;
+                let game = self.rooms.room(seat)?.0.game();
+                let waiting = to != index && game.and_then(|(_, game)| game.current()) == Some(to);
+                // Dropped without an error, like the actions. The player may just have made their move.
+                if waiting && self.rooms.take_ding(seat, now)? {
+                    self.broadcast(code, |_, _| Some(ServerMessage::Dinged { seat: index, to }));
+                }
+            }
             _ => return Err(ErrorCode::InvalidMessage.into()),
         }
         Ok(())
@@ -478,6 +487,63 @@ mod tests {
                 assert_eq!(messages, vec![seen; passed]);
             }
         }
+    }
+
+    #[test]
+    fn a_ding_reaches_the_whole_room_if_its_their_turn_but_not_too_often() {
+        let now = Instant::now();
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let mut live = Live::restore(store, now).unwrap();
+        let mut people = ["Ana", "Ben", "Cleo", "Eve"]
+            .map(|name| (name, Player::new([192, 0, 2, 1].into(), now)));
+        let mut code = String::new();
+        for (name, (player, _)) in &mut people {
+            let enter = match *name {
+                "Ana" => r#"{"type":"createRoom","name":"Ana"}"#.to_owned(),
+                _ => format!(r#"{{"type":"joinRoom","code":"{code}","name":"{name}"}}"#),
+            };
+            if *name == "Eve" {
+                continue; // She comes late, and watches.
+            }
+            live.receive(player, &enter, now);
+            code = player.seat.as_ref().unwrap().code().as_str().to_owned();
+        }
+        let ding = |to: usize| format!(r#"{{"type":"ding","to":{to}}}"#);
+        live.receive(&mut people[1].1.0, &ding(0), now); // In the lobby.
+        live.receive(&mut people[0].1.0, r#"{"type":"startGame"}"#, now);
+        let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Eve"}}"#);
+        live.receive(&mut people[3].1.0, &join, now);
+
+        // By seat, with Eve last.
+        let mut people = people.map(|(_, person)| person);
+        people[..3].sort_by_key(|(player, _)| {
+            let seat = live.rooms.seat(player.seat.as_ref().unwrap());
+            seat.ok().unwrap().index()
+        });
+        let mut heard = |live: &mut Live, from: usize, to: usize, seconds: u64| {
+            for (_, queue) in &mut people {
+                while queue.try_recv().is_ok() {}
+            }
+            let later = now + Duration::from_secs(seconds);
+            live.receive(&mut people[from].0, &ding(to), later);
+            people.each_mut().map(|(_, queue)| {
+                let messages = std::iter::from_fn(|| queue.try_recv().ok());
+                messages.map(|text| text.to_string()).collect::<Vec<_>>()
+            })
+        };
+        let nothing: [Vec<String>; 4] = Default::default();
+        let seen = |from| {
+            let message = format!(r#"{{"type":"dinged","seat":{from},"to":0}}"#);
+            std::array::from_fn::<_, 4, _>(|_| vec![message.clone()])
+        };
+        assert_eq!(heard(&mut live, 1, 2, 0), nothing, "not their turn");
+        assert_eq!(heard(&mut live, 0, 0, 0), nothing, "themselves");
+        assert!(heard(&mut live, 3, 0, 0)[..3].iter().all(Vec::is_empty));
+        assert_eq!(heard(&mut live, 1, 0, 0), seen(1));
+        // Nor can another player at once.
+        assert_eq!(heard(&mut live, 1, 0, 9), nothing);
+        assert_eq!(heard(&mut live, 2, 0, 9), nothing);
+        assert_eq!(heard(&mut live, 2, 0, 10), seen(2));
     }
 
     #[test]
