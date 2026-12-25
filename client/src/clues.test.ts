@@ -119,7 +119,7 @@ function open(change = (view: View) => view) {
   const people = { at: vi.fn(), highlight: vi.fn() };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
-  showPanels(connection, discards as never, turns as never, new FakeElement('div') as never);
+  showPanels(connection, discards as never, turns as never, new FakeElement('div') as never, new Map());
   showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer, people, notes);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
@@ -151,6 +151,7 @@ beforeEach(() => {
   vi.stubGlobal('devicePixelRatio', 2);
   vi.stubGlobal('innerWidth', 1280);
   vi.stubGlobal('innerHeight', 800);
+  vi.stubGlobal('matchMedia', () => ({ matches: true })); // Nothing grows.
   vi.stubGlobal('ResizeObserver', class {
     observe() {}
   });

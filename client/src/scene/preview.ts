@@ -139,7 +139,7 @@ if (stage) {
   const discards = document.querySelector<HTMLElement>('#discards')!;
   function showPieces(): void {
     pieces.show(seen(game), table.layout, hands.leaving);
-    // Those in the air join once they are out of the picture.
+    // Those in the air join once they have left the table.
     const discardStacks = game.state.discardStacks.map((stack) => stack.filter((order) => !hands.leaving.has(order)));
     showDiscards(discards, { ...game, state: { ...game.state, discardStacks: discardStacks as never } });
   }
