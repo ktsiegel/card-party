@@ -1,4 +1,5 @@
 import { MathUtils, Vector3 } from 'three/webgpu';
+import { viewingAngle } from '../viewing-angle';
 import type { Viewport } from '../viewport';
 import { CARD, RAISED } from './cards';
 import { type Layout, layoutFor } from './layout';
@@ -12,6 +13,8 @@ const IN_VIEW = { across: 0.6, down: 0.4 };
 
 /** Up to this height, in CSS pixels, a wide window gets the `low` layouts. Phones held sideways are lower still. */
 const LOW = 600;
+/** Whether a wide window of this height gets them, which is also up to the player. */
+const isLow = (height: number): boolean => height <= LOW || viewingAngle() === 'low';
 
 /** A point of the page, in CSS pixels. */
 export interface Point {
@@ -39,7 +42,7 @@ export interface TableView {
 
 /** How wide your own cards are on the screen, in CSS pixels, in a window of this size with the whole table in view. */
 export function yourCardWidth(width: number, height: number, players: number): number {
-  const { camera: { y, z, aim, up, across }, card, lean, hands: [yours] } = layoutFor(width / height, players, height <= LOW);
+  const { camera: { y, z, aim, up, across }, card, lean, hands: [yours] } = layoutFor(width / height, players, isLow(height));
   const ahead = new Vector3(0, aim - y, -4 - z).normalize();
   // To their upper edges, which are the closest.
   const away = new Vector3(0, TABLE_TOP + (RAISED + CARD.height * Math.cos(lean)) * card - y, yours!.z - CARD.height * Math.sin(lean) * card - z).dot(ahead);
@@ -52,7 +55,7 @@ export function yourCardWidth(width: number, height: number, players: number): n
  */
 export function discardWidth(width: number, height: number, players: number): number {
   if (width <= 780 || height <= 500) return yourCardWidth(width, height, players);
-  const { camera: { y, z, aim, up, across }, card, lean, hands: [yours] } = layoutFor(width / height, players, height <= LOW);
+  const { camera: { y, z, aim, up, across }, card, lean, hands: [yours] } = layoutFor(width / height, players, isLow(height));
   const ahead = new Vector3(0, aim - y, -4 - z).normalize();
   const upwards = new Vector3(0, -ahead.z, ahead.y);
   const pixels = height / 2 / Math.max(up, (across * height) / width);
@@ -70,7 +73,7 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
   /** The picture's height, once there is one. */
   let pictureHeight = Infinity;
   /** The lobby keeps the lower view, for its animals in front of the water. */
-  const findLayout = (players: number, animals = floating): Layout => layoutFor(camera.aspect, players, pictureHeight <= LOW || !!animals);
+  const findLayout = (players: number, animals = floating): Layout => layoutFor(camera.aspect, players, isLow(pictureHeight) || !!animals);
   /** The height that the camera looks at. */
   let aim = layout.camera.aim;
   /** The picture that the layout is for, unless something else has changed since. */

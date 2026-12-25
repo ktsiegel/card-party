@@ -1,5 +1,6 @@
 import { Group, type Matrix4, Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
+import { setViewingAngle } from '../viewing-angle';
 import type { Viewport } from '../viewport';
 import { CARD } from './cards';
 import type { GameScene } from './scene';
@@ -186,6 +187,10 @@ test('a computer looks down on the table from higher up than a phone on its side
   expect(phone.lean).toBe(0);
   // Cards in hands lean back by as much, so they look as tall as before.
   expect(computer.down - phone.down).toBeCloseTo(computer.lean, 2);
+  setViewingAngle('low');
+  expect(steepness(1280, 800)).toEqual(phone);
+  setViewingAngle('high');
+  expect(steepness(1280, 800)).toEqual(computer);
 });
 
 test('on a narrow screen, there is room for something above the lake', () => {
