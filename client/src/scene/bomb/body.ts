@@ -33,7 +33,7 @@ const LIVES = '0123?';
 /** The pixels of each of them, across and down. */
 const CELL = 256;
 /** How large they are and how far below the middle, clear of the collar, if the ball's radius is 1. */
-const PAINTED = { size: 1.75, y: -0.22 };
+const PAINTED = { size: 1.45, y: -0.22 };
 
 /** The lives in cream paint, always upright and turned to the camera. `share` is how much of the ball's surface is paint. */
 function makeLives() {
