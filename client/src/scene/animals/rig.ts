@@ -1,11 +1,11 @@
 import { Bone, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { AvatarAction, Hat } from '../../messages';
+import type { Hat } from '../../messages';
 import { ON_TABLE, UNREFLECTED } from '../shared';
 import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
 import { type HatFit, isGlasses, makeHat } from './hats';
 import { felt } from './material';
-import type { Action, Manner } from './moves';
+import type { Act, Action, Manner } from './moves';
 
 const { smoothstep } = MathUtils;
 const UP = new Vector3(0, 1, 0);
@@ -64,7 +64,7 @@ export interface Parts {
   /** How far above the middle of its eyes it holds its paws in a sob, if not the usual. */
   cover?: number;
   /** Its own way to do some of the actions. */
-  moves?: Partial<Record<AvatarAction, Action>>;
+  moves?: Partial<Record<Act, Action>>;
 }
 
 /** The height of a foot's center, so that it stands on the ground. */

@@ -18,9 +18,11 @@ import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
+import { makeSnowballs } from './snowball';
 import { makeRain } from './rain';
 import { makeRave } from './rave/rave';
 import { makeRiver } from './river/river';
+import { makeSnow } from './snow/snow';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
 import { makeTablePieces } from './table-pieces';
@@ -101,9 +103,9 @@ const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  // ?river or ?rave shows that instead of the lake.
-  const [river, rave] = [asked.includes('river'), asked.includes('rave')];
-  const view = startScene(stage, river ? makeRiver : rave ? makeRave : makeNightWater);
+  // ?river, ?rave or ?snow shows that instead of the lake.
+  const place = (['river', 'rave', 'snow'] as const).find((each) => asked.includes(each)) ?? 'lake';
+  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, rave: makeRave, snow: makeSnow }[place]);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
@@ -121,7 +123,7 @@ if (stage) {
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
-  sounds.loop(river ? 'river' : rave ? 'rave' : 'lake', true);
+  sounds.loop(place, true);
   view.setting.listen?.(() => sounds.position('rave'));
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
@@ -130,6 +132,7 @@ if (stage) {
   bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
   const rain = makeRain(view);
+  const snowballs = makeSnowballs(view, seats, () => {});
   const pieces = makeTablePieces(variant, cards);
   view.cards.add(pieces.group);
   view.effects.add(cards.together);
@@ -185,6 +188,8 @@ if (stage) {
       for (let i = 0; i < players; i++) seats.play(i, 'sob');
       rain.pour(bomb.exploded);
     }
+    // S has each player throw a snowball at the next but one.
+    if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
     // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
     const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
     if (quiet) sounds.play(quiet);
@@ -216,5 +221,5 @@ if (stage) {
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, snowballs, next });
 }

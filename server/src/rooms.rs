@@ -249,6 +249,12 @@ impl<G> Room<G> {
         self.game.as_ref().map(|game| (self.number, &game.state))
     }
 
+    /// Whether a snowball can hit this player: there is a game in the snow, with them in it.
+    pub fn has_snow_at(&self, player: PlayerIndex) -> bool {
+        let playing = self.game.is_some() && player.index() < self.players.len();
+        playing && self.setting == Setting::Snow
+    }
+
     fn host(&self, now: Instant) -> usize {
         let holds_seat = |player: &Player| player.holds_seat(now);
         self.players.iter().position(holds_seat).unwrap_or(0)

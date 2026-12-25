@@ -8,12 +8,14 @@ import type { Avatar, AvatarAction } from './messages';
  * card, as it burns shorter. `danger-discard` is for a card that was still needed and had no copy left. A game that ends
  * without the highest score has `imperfect-end`; one with it has both `win-` sounds, which start together. `ding` is for
  * someone who may have forgotten that it's their turn. `blind` is an "ooh" for playing a card that no clue touched. The
- * rest are the animals' actions, and last as long. Each animal is angry in its own voice.
+ * four with `snowball-` are for one that an animal makes, throws and hits another with, who shakes it off. The rest are
+ * the animals' actions, and last as long. Each animal is angry in its own voice.
  */
 export const EFFECTS = [
   'deal', 'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding', 'blind',
   'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm',
+  'snowball-scoop', 'snowball-throw', 'snowball-hit', 'snowball-shake',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
@@ -30,6 +32,7 @@ export const LOOPS = {
   lake: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
   river: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
   rave: { seconds: 128 * BEAT, volume: 0.3, rate: 32_000 },
+  snow: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
 } as const;
 /** Takes the place of the rave's music for a while after a completed stack: how many beats it is meant to last, and how many more it has. */
 export const PARTY = { file: 'rave-party', beats: 32, spare: 4 } as const;

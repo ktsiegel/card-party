@@ -1,0 +1,106 @@
+import { Group, type InstancedMesh, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { GameScene } from './scene';
+import type { Frame } from './setting';
+import { makeSnowballs, type Snowballs } from './snowball';
+
+const HAND = new Vector3(0, 1, 5);
+const FACE = new Vector3(0, 1.6, -5);
+let snowballs: Snowballs;
+let effects: Group;
+let step: (frame: Frame) => boolean | void;
+/** What the thrower's hand holds. */
+let held: { size: number; at: Vector3; thrown: boolean } | undefined;
+const setting: { snowballs?: true } = {};
+const [play, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn()];
+
+/** Runs frames of 0.05 seconds, and answers whether the last one moved something. */
+function run(seconds: number, still = false): boolean {
+  let moving: boolean | void = false;
+  for (let i = 0; i < Math.round(seconds * 20); i++) moving = step({ delta: 0.05, still } as Frame);
+  return !!moving;
+}
+/** The balls and splats of the player at place 0. */
+const parts = (): [ball: Object3D, splat: Object3D, crumbs: InstancedMesh] => [effects.children[0]!, effects.children[5]!, effects.children[10] as InstancedMesh];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  effects = new Group();
+  setting.snowballs = true;
+  held = { size: 1, at: HAND, thrown: false };
+  const seats = {
+    play,
+    throwAt,
+    snowball: () => held,
+    onFace: (_: number, thing: Object3D) => {
+      thing.position.copy(FACE);
+      return true;
+    },
+  };
+  snowballs = makeSnowballs({ effects, setting, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, seats as never, heard);
+  run(2); // Its shaders are made ahead, too small to see.
+});
+
+test('it stays in the hand until it is thrown, flies in an arc, and hits the face', () => {
+  expect(run(1)).toBe(false);
+  snowballs.throwAt(0, 2);
+  expect(throwAt).toHaveBeenCalledWith(0, 2);
+  expect(run(1)).toBe(true);
+  const [ball, splat] = parts();
+  expect(ball.position.distanceTo(HAND)).toBe(0);
+  expect(heard).not.toHaveBeenCalled();
+
+  held!.thrown = true;
+  run(0.05);
+  expect(heard.mock.calls).toEqual([['throw']]);
+  held = undefined; // The hand is free, but the ball flies on.
+  run(0.4);
+  expect(ball.position.y).toBeGreaterThan(Math.max(HAND.y, FACE.y));
+  expect([ball.visible, splat.visible]).toEqual([true, false]);
+  run(0.6);
+  expect(heard.mock.calls).toEqual([['throw'], ['hit']]);
+  expect(play.mock.calls).toEqual([[2, 'hit']]);
+  expect([ball.visible, splat.visible]).toEqual([false, true]);
+  expect(splat.position.distanceTo(FACE)).toBe(0);
+  expect(run(4)).toBe(false);
+  expect(heard.mock.calls).toEqual([['throw'], ['hit'], ['shake']]);
+  expect(effects.children.some(({ visible }) => visible)).toBe(false);
+});
+
+test('an animal that does something else drops it, and a new game ends it', () => {
+  snowballs.throwAt(0, 2);
+  run(0.5);
+  held = undefined;
+  run(0.1);
+  expect(run(0.05)).toBe(false);
+  held = { size: 1, at: HAND, thrown: true };
+  snowballs.throwAt(0, 2);
+  expect(run(0.5)).toBe(true);
+  snowballs.stop();
+  expect(run(0.05)).toBe(false);
+  expect(heard.mock.calls).toEqual([['throw']]);
+});
+
+test('with reduced motion nothing flies, but it still hits', () => {
+  held!.thrown = true;
+  snowballs.throwAt(0, 2);
+  run(0.1, true);
+  const [ball, splat, crumbs] = parts();
+  expect(heard.mock.calls).toEqual([['throw'], ['hit']]);
+  expect([ball.visible, splat.visible]).toEqual([false, true]);
+  run(0.3, true);
+  expect(Math.max(...(crumbs.instanceMatrix.array as Float32Array).filter((_, i) => i % 16 === 0))).toBe(0);
+});
+
+test('its shaders wait until there is snow', () => {
+  setting.snowballs = undefined;
+  effects = new Group();
+  makeSnowballs({ effects, setting, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, {} as never, heard);
+  expect(run(3)).toBe(false);
+  expect(effects.children.every((each) => !each.visible || (each as Mesh).scale.x === 1)).toBe(true);
+  setting.snowballs = true;
+  let made = false;
+  for (let i = 0; i < 60; i++) made ||= !!step({ delta: 0.05 } as Frame);
+  expect(made).toBe(true);
+  expect(run(1)).toBe(false);
+});

@@ -32,10 +32,12 @@ import { makeNoteTags } from './scene/note-tags.ts';
 import { makePointer } from './scene/pointer.ts';
 import { TRIAL } from './scene/quality.ts';
 import { makeRain } from './scene/rain.ts';
+import { makeSnowballs } from './scene/snowball.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
+import { showSnowball } from './snowball.ts';
 import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { turnTime } from './turn-times.ts';
@@ -103,6 +105,9 @@ const lostBetween = (last: Game, { state, shown }: Game): number[] =>
     return card && !last.state.discardStacks.flat().includes(order) && last.state.cardStatus[card.suitIndex]?.[card.rank] === CardStatus.Critical;
   });
 
+/** Seconds until an animal that throws a snowball has its paws in the snow. */
+const SCOOP = 0.45;
+
 /** Shows the game whenever this browser is in one, and a table without cards otherwise. Call it once per page. */
 export function showGame(connection: Connection, scene: GameScene, canvas: HTMLCanvasElement, sounds: Sounds): void {
   const find = <E extends HTMLElement>(id: string) => document.querySelector<E>(`#${id}`)!;
@@ -128,6 +133,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
   const rain = makeRain(scene);
+  const snowballs = makeSnowballs(scene, seats, (sound) => sounds.play(`snowball-${sound}`));
   const rehearse = makeRehearsal(scene, table, seats);
 
   /** The game as it is now, at once. */
@@ -394,6 +400,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       blast = false;
       feeling = undefined;
       rain.stop();
+      snowballs.stop();
       bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
     }
     bomb.secret = !!game?.variant.throwItInAHole;
@@ -484,19 +491,24 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showTurns(now, turns);
   showPast(laid, now, find('past'), turns, lookBack);
   const cardNotes = showCardNotes(landed, scene, hands, notes, canvas, find('card-note'), find<HTMLDialogElement>('write-note'));
-  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, {
-    at(x, y, reach) {
+  const people = {
+    at(x: number, y: number, reach?: number) {
       const place = seats.at(x, y, reach);
       return game && place !== undefined ? (game.seat + place) % game.players.length : undefined;
     },
-    highlight: (who) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
-    time: (who) => (timed = who),
-  }, cardNotes);
+    highlight: (who: number | undefined) => seats.setPicked(game && who !== undefined ? seatFrom(game.seat, who, game.players.length) : undefined),
+    time: (who: number | undefined) => void (timed = who),
+  };
+  showClues(landed, clues, turns, discards, canvas, pointer, hands.empathize, people, cardNotes);
   notes.subscribe(() => noteTags.show(game));
   const clueing = showGiving(player, giving, pointer.point, queue);
   showQueue(queue, now, scene, hands, canvas, find('queued'), find('next-tag'));
   showDing({ ...now, send: connection.send }, find<HTMLButtonElement>('ding'), find('dinged'), sounds);
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
+  showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
+    snowballs.throwAt(place, to);
+    sounds.play('snowball-scoop', SCOOP);
+  });
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();

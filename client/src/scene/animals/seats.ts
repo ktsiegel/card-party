@@ -1,6 +1,6 @@
 import { Box3, type BufferAttribute, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
 import { lights } from 'three/tsl';
-import type { Avatar, AvatarAction, Hat } from '../../messages';
+import type { Avatar, Hat } from '../../messages';
 import { BODIES } from '../animal-light';
 import { CARD, RAISED } from '../cards';
 import { GOLD, makeLabel } from '../label';
@@ -14,6 +14,7 @@ import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { SPACING } from '../hands';
 import { felt } from './material';
+import type { Act } from './moves';
 import { LEGS, type Parts } from './rig';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
@@ -76,7 +77,13 @@ export interface Seats {
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
   /** Makes a player's animal act, clockwise from you. `long` makes it last twice as long. */
-  play(seat: number, action: AvatarAction, long?: boolean): void;
+  play(seat: number, action: Act, long?: boolean): void;
+  /** Makes a player's animal throw a snowball at another one, both clockwise from you. */
+  throwAt(seat: number, to: number): void;
+  /** The snowball that an animal is throwing: its size and place in the scene, and whether it has left the hand. */
+  snowball(seat: number): { size: number; at: Vector3; thrown: boolean } | undefined;
+  /** Puts something on an animal's face, as large as the animal is, looking out of it. Answers whether there is one. */
+  onFace(seat: number, thing: Object3D): boolean;
   /** Ends whatever they are all doing, for the next game. */
   rest(): void;
   /** Whether every animal is crying at this moment. */
@@ -346,6 +353,31 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
     play: (seat, action, long) => seated[seat]?.play(action, long),
+    throwAt(seat, to) {
+      const [thrower, target] = [seated[seat]?.body, seated[to]?.body];
+      if (!thrower || !target) return;
+      const way = target.position.clone().sub(thrower.position);
+      const angle = MathUtils.euclideanModulo(Math.atan2(way.x, way.z) - thrower.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+      seated[seat]!.throwAt(angle * Math.sign(thrower.scale.x));
+    },
+    snowball(seat) {
+      const ball = seated[seat]?.snowball();
+      if (!ball) return undefined;
+      const { body } = seated[seat]!;
+      body.updateMatrix();
+      return { ...ball, size: ball.size * body.scale.y, at: ball.at.applyMatrix4(body.matrix) };
+    },
+    onFace(seat, thing) {
+      const animal = seated[seat];
+      if (!animal) return false;
+      const { body } = animal;
+      animal.onFace(thing);
+      thing.scale.setScalar(1);
+      thing.updateMatrix();
+      body.updateMatrix();
+      thing.matrix.premultiply(body.matrix).decompose(thing.position, thing.quaternion, thing.scale);
+      return true;
+    },
     rest: () => seated.forEach((animal) => animal.rest()),
     allCry: () => seated.length > 0 && seated.every((animal) => animal.crying()),
     solids: () =>
