@@ -68,7 +68,7 @@ function makeSplat(): Mesh['geometry'] {
   heap.deleteAttribute('uv');
   heap.computeVertexNormals();
   const loose = Array.from({ length: 6 }, (_, i) => {
-    const [round, out, size] = [i * 1.05 + random() * 0.5, 0.43 + random() * 0.07, 0.022 + random() * 0.026];
+    const [round, out, size] = [i * 1.05 + random() * 0.9, 0.38 + random() * 0.13, 0.014 + random() ** 2 * 0.04];
     return lump(i + 1, 2).scale(size * 1.2, size, size * 0.7).translate(Math.cos(round) * out, Math.sin(round) * out * 0.82, -0.04 - out * out * 0.55);
   });
   return mergeGeometries([heap, ...loose])!;

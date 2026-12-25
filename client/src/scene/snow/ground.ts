@@ -30,7 +30,7 @@ const pressed = (at: Vec2): Float =>
 /** What stands in the snow, seen from above. */
 const FEET: readonly (readonly [number, number])[] = [
   ...POSTS.map(({ x, z }) => [x, z] as const),
-  [7, -8.7], [7.75, -8.9], [8.5, -8.8], [-7.6, -8.4], [5.35, -8.5], [6, -8.75], [-6.5, -8.7], [8.7, -1.9], [8.3, -0.2],
+  [7.25, -8.7], [8, -8.9], [8.75, -8.8], [-7.25, -8.4], [5.65, -8.5], [6.3, -8.75], [-6.1, -8.7], [8.7, -1.9], [8.3, -0.2],
 ];
 
 /** Snow all over the terrace, trodden down round the table. `shade` is how much light gets past the table. */

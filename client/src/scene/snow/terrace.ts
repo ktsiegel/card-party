@@ -31,7 +31,7 @@ export const POSTS = [new Vector3(-9.6, 0, -8.6), new Vector3(-2.9, 0, -10.4), n
 const HEAPS: readonly [number, number, number, number, number][] = [
   ...POSTS.map(({ x, z }): [number, number, number, number, number] => [x, z, 0.5, 0.45, 0.24]),
   // A little before them, so that it covers their feet.
-  [7.8, -8.6, 1.1, 0.42, 0.3], [5.7, -8.4, 0.75, 0.42, 0.3], [-7.35, -8.1, 0.65, 0.42, 0.28], [-6.5, -8.48, 0.42, 0.38, 0.28], [8.62, -1.68, 0.45, 0.4, 0.3], [8.2, 0.02, 0.45, 0.4, 0.3],
+  [8.05, -8.55, 1.1, 0.42, 0.3], [6, -8.35, 0.75, 0.42, 0.3], [-7, -8.05, 0.65, 0.42, 0.28], [-6.1, -8.43, 0.42, 0.38, 0.28], [8.62, -1.68, 0.45, 0.4, 0.3], [8.2, 0.02, 0.45, 0.4, 0.3],
 ];
 
 /** The snow's rise and fall, flat where people walk. */
