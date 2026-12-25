@@ -193,8 +193,22 @@ impl Browser {
         self.socket.send(Message::text(text)).unwrap();
     }
 
-    /// The next message, or `None` if the server has ended the connection.
+    /// The next message, or `None` if the server has ended the connection. It checks the `turnTimes` that
+    /// come after what happens in a game, and leaves them out.
     fn next(&mut self) -> Option<Value> {
+        let message = self.next_of_all()?;
+        if message["type"] == "gameStarted" || message["type"] == "gameEvents" {
+            let next = self.next_of_all().expect("the connection is open");
+            assert_eq!(next["type"], "turnTimes", "{next}");
+            let times = next["times"].as_array().unwrap();
+            if let Some(players) = message["players"].as_array() {
+                assert_eq!(times.len(), players.len());
+            }
+        }
+        Some(message)
+    }
+
+    fn next_of_all(&mut self) -> Option<Value> {
         loop {
             match self.socket.read() {
                 Ok(Message::Text(text)) => {
@@ -991,6 +1005,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
         seats: tokens.iter().enumerate().map(seat).collect(),
         deck: create_shuffled_deck(variant, &format!("{number} {seed}")),
         moves: vec![],
+        times: vec![],
     };
     let code = "H7KM2X";
     let server = Server::try_start(&format!("{recipe}-{number}-{careless}"), &[], |site| {

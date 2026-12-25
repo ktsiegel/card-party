@@ -223,8 +223,9 @@ impl Live {
                 let Some((index, game)) = self.rooms.game_to_move_in(seat, game)? else {
                     return Ok(()); // They hadn't seen the new game yet.
                 };
-                game.apply(index, action, |saved| save(&self.store, code, saved))?;
+                game.apply(index, action, now, |saved| save(&self.store, code, saved))?;
                 self.broadcast(code, |room, place| room.game()?.1.last_move(place).ok());
+                self.broadcast(code, |room, _| turn_times(room, now));
             }
             ClientMessage::Restart { game } => {
                 // The restart changes the seats.
@@ -308,6 +309,7 @@ impl Live {
             && room.game().is_some()
         {
             tell(&mut self.queues, id, place, view(room, place));
+            tell(&mut self.queues, id, place, turn_times(room, now));
         }
         self.send_room(&code, now);
         player.seat = Some(connection);
@@ -326,8 +328,12 @@ impl Live {
     }
 
     /// Tells everyone in a room what it looks like now, if it still exists. In a lobby, those who wait for
-    /// a place first get any that is open.
+    /// a place first get any that is open. In a game, this also stops the clock if nobody is left, or
+    /// starts it.
     pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
+        if let Some((game, connected)) = self.rooms.game_to_time(code) {
+            game.keep_time(connected, now);
+        }
         self.rooms.seat_watchers(code, now);
         self.broadcast(code, |room, place| Some(room.message(place, now)));
     }
@@ -335,6 +341,7 @@ impl Live {
     fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
         self.send_room(code, now);
         self.broadcast(code, view);
+        self.broadcast(code, |room, _| turn_times(room, now));
     }
 
     /// Sends everyone in a room their own message.
@@ -401,6 +408,11 @@ fn deliver(queues: &mut Queues, id: ConnectionId, to: Audience, message: &Server
 fn view(room: &Room<GameSession>, place: Place) -> Option<ServerMessage> {
     let (number, game) = room.game()?;
     game.view(place, number).ok()
+}
+
+/// `turnTimes`.
+fn turn_times(room: &Room<GameSession>, now: Instant) -> Option<ServerMessage> {
+    Some(room.game()?.1.turn_times(now))
 }
 
 /// Deals a new game, and saves it before anyone sees it.

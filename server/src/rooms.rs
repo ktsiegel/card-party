@@ -726,6 +726,13 @@ impl<G> Rooms<G> {
         Ok(room.dings.take(DINGS, now))
     }
 
+    /// The game of a room, and whether anyone is connected.
+    pub fn game_to_time(&mut self, code: &RoomCode) -> Option<(&mut G, bool)> {
+        let room = self.rooms.get_mut(code)?;
+        let connected = !room.is_empty();
+        Some((&mut room.game.as_mut()?.state, connected))
+    }
+
     /// Only to send everyone in a room a change, for example after a `disconnect`. Never answer a
     /// browser with it.
     pub fn room_by_code(&self, code: &RoomCode) -> Option<&Room<G>> {
@@ -1699,7 +1706,7 @@ mod tests {
             .unwrap()
             .unwrap();
         let play = serde_json::from_value(json!({ "type": "play", "order": 0 })).unwrap();
-        game.apply(seat, play, save).unwrap();
+        game.apply(seat, play, now, save).unwrap();
         for token in &tokens {
             see(&mut rooms, token); // Now everyone is disconnected.
         }
@@ -1767,7 +1774,7 @@ mod tests {
             let game = rooms.game_to_move_in(players[turn % 2], 1);
             let (seat, game) = game.ok().unwrap().unwrap();
             let save = |saved: &_| store.save(host.code().as_str(), saved, SystemTime::now());
-            game.apply(seat, action, save).unwrap();
+            game.apply(seat, action, now, save).unwrap();
             if game.status() == Status::Finished {
                 break;
             }
@@ -1796,6 +1803,7 @@ mod tests {
                 seats: vec![],
                 deck: vec![],
                 moves: vec![],
+                times: vec![],
             };
             store.save(code, &saved, SystemTime::now()).unwrap();
         };
@@ -1881,6 +1889,7 @@ mod tests {
             seats: vec![],
             deck: vec![],
             moves: vec![],
+            times: vec![],
         };
         let code = first[1].code().as_str();
         let time = SystemTime::now();

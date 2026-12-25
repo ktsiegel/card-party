@@ -29,8 +29,10 @@ use std::time::{Duration, SystemTime};
 /// How long an unfinished game is kept with nobody connected, and a save without a room.
 pub const EXPIRY: Duration = Duration::from_secs(24 * 60 * 60);
 /// Increase this whenever the JSON of `SavedGame` changes, or an engine update changes the rules, as
-/// old moves could then replay differently. Saves in other formats don't load.
-const FORMAT: i64 = 3;
+/// old moves could then replay differently. Saves in other formats don't load, except `UNTIMED`.
+const FORMAT: i64 = 4;
+/// The same as `FORMAT`, but without `SavedGame::times`.
+const UNTIMED: i64 = 3;
 /// 256 MB, in pages of 4 KB. If the file filled the disk, there would be no room for the journal, and
 /// even deleting expired games would fail.
 const MAX_PAGES: i64 = 65_536;
@@ -52,6 +54,10 @@ pub struct SavedGame {
     /// them all against the cards they see, and learn their own hand.
     pub deck: Vec<DeckCard>,
     pub moves: Vec<SavedMove>,
+    /// How long it was each player's turn, by seat, in milliseconds. Without the turn that was going on.
+    /// Empty in a save that is `UNTIMED`.
+    #[serde(default)]
+    pub times: Vec<u64>,
 }
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -133,7 +139,7 @@ struct Row {
 
 impl Row {
     fn parse(&self) -> Result<SavedGame> {
-        if self.format != FORMAT {
+        if ![FORMAT, UNTIMED].contains(&self.format) {
             return Err(Error::OtherFormat(self.format));
         }
         // Serde's error is dropped because it can quote the save.
@@ -309,7 +315,7 @@ fn unix_seconds(time: SystemTime) -> i64 {
 mod tests {
     use super::*;
 
-    /// A small save in format 3. If this no longer matches, increase `FORMAT`.
+    /// A small save in format 4. If this no longer matches, increase `FORMAT`.
     const JSON: &str = concat!(
         r#"{"variant":"r-y","setting":"river","time_control":{"baseSeconds":120,"perTurnSeconds":20},"#,
         r#""seats":[{"name":"Zoë \"1\"","avatar":"tRex","token":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,"#,
@@ -317,7 +323,7 @@ mod tests {
         r#""moves":[{"Action":[{"type":"play","order":3},null]},"#,
         r#"{"Terminate":[{"actorIndex":0,"condition":"terminatedByVote","votes":[1,0]},"#,
         r#"{"playerTimes":[5,6],"duration":11}]},"#,
-        r#"{"Terminate":[{"actorIndex":1,"condition":"timeout","playerIndex":1,"votes":null},null]}]}"#
+        r#"{"Terminate":[{"actorIndex":1,"condition":"timeout","playerIndex":1,"votes":null},null]}],"times":[61500]}"#
     );
 
     fn store() -> SavedGames {
@@ -354,6 +360,21 @@ mod tests {
         store.save("B", &dressed, at(0)).unwrap();
         let seat = &store.load("B").unwrap().unwrap().seats[0];
         assert_eq!((seat.hat, seat.shirt), (Some(Hat::TopHat), Some(Shirt::Aloha)));
+    }
+
+    #[test]
+    fn a_game_saved_before_turns_were_timed_still_loads() {
+        let store = store();
+        store.save("A", &game(), at(0)).unwrap();
+        let sql = r#"UPDATE games SET format = 3, game = replace(game, ',"times":[61500]', '')"#;
+        store.db.execute(sql, []).unwrap();
+        let old = store.load("A").unwrap().unwrap();
+        assert!(old.times.is_empty());
+        let timed = SavedGame {
+            times: vec![61500],
+            ..old
+        };
+        assert_eq!(json(&timed), JSON);
     }
 
     #[test]

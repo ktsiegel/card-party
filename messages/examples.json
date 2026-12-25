@@ -180,6 +180,7 @@
         {"type": "gameOver", "endCondition": "strikeout", "playerIndex": 0, "voters": []}
       ]
     },
+    {"type": "turnTimes", "times": [83250, 0]},
     {"type": "avatarAction", "seat": 2, "action": "golf"},
     {"type": "dinged", "seat": 0, "to": 1},
     {"type": "restarted", "seat": 4},
@@ -342,6 +343,8 @@
     },
     {"type": "gameEvents", "events": [{"type": "turn", "turn": 513}]},
     {"type": "gameEvents", "events": [], "deck": []},
+    {"type": "turnTimes", "times": [1000]},
+    {"type": "turnTimes", "times": [1000, -1]},
     {"type": "error", "code": "oops"},
     {"type": "error", "code": "wrongCode", "message": "No room X"},
     {"type": "error", "code": "tooManyAttempts", "retryAfterSeconds": 0},

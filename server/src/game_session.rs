@@ -4,7 +4,7 @@
 //! `apply` saves a move before the game changes, so a move that can't be saved never happened:
 //!
 //! ```ignore
-//! game.apply(seat, action, |saved| store.save(code, saved, now))?;
+//! game.apply(seat, action, now, |saved| store.save(code, saved, now))?;
 //! // Send everyone `game.last_move(place)`.
 //! ```
 //!
@@ -13,6 +13,7 @@
 //!   new game under the same lock, or the old game's save could replace the new one's.
 //! - `apply` is never cancelled halfway: it runs inside one `spawn_blocking`.
 //! - It saves what `saved` returns for a new game before showing it to anyone.
+//! - It calls `keep_time` whenever someone comes or goes.
 //! - `apply` answers a failed save with `ServerError` only, so `save` logs the reason.
 //!
 //! The room numbers its games, and ignores a move for any but the current one. Seat 0 always starts,
@@ -27,6 +28,7 @@ use hanabi_engine::{
     create_game, custom_deck_cards,
 };
 use hanabi_protocol::{MIN_PLAYERS, PlayerAction, PlayerIndex};
+use std::time::{Duration, Instant};
 
 /// A game in progress or finished. It has no `Debug`, because it holds every card, and no `Clone`,
 /// so that two moves can't start from the same state.
@@ -35,6 +37,23 @@ pub struct GameSession {
     state: EngineState,
     /// How many events came before the last move.
     events_before: usize,
+    clock: Clock,
+}
+
+/// Times the current turn. It stands still at first, and while nobody is connected. A turn starts again
+/// from 0 when the server restarts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Clock {
+    /// Until it last stood still.
+    before: Duration,
+    running_since: Option<Instant>,
+}
+
+impl Clock {
+    fn read(&self, now: Instant) -> Duration {
+        let running = self.running_since.map(|since| now.duration_since(since));
+        self.before + running.unwrap_or_default()
+    }
 }
 
 impl GameSession {
@@ -48,6 +67,7 @@ impl GameSession {
         if seats.len() < MIN_PLAYERS {
             return Err(ErrorCode::NotEnoughPlayers);
         }
+        let times = vec![0; seats.len()];
         let saved = SavedGame {
             variant: variant.engine_variant().recipe.clone(),
             setting,
@@ -55,6 +75,7 @@ impl GameSession {
             seats,
             deck: new_deck(variant).map_err(|_| ErrorCode::ServerError)?,
             moves: vec![],
+            times,
         };
         Self::rebuild(saved).map_err(|_| ErrorCode::ServerError)
     }
@@ -65,9 +86,13 @@ impl GameSession {
     }
 
     /// The engine's errors are dropped, because they can quote the save.
-    fn replay(saved: SavedGame) -> Option<Self> {
+    fn replay(mut saved: SavedGame) -> Option<Self> {
+        if saved.times.is_empty() {
+            saved.times = vec![0; saved.seats.len()];
+        }
         let variant = CuratedVariant::find(&saved.variant)?.engine_variant();
         if saved.time_control.is_some()
+            || saved.times.len() != saved.seats.len()
             || custom_deck_cards(variant, saved.deck.iter().copied()).is_some()
         {
             return None;
@@ -88,7 +113,7 @@ impl GameSession {
         let mut events_before = state.events.len();
         for saved_move in &saved.moves {
             let SavedMove::Action(action, None) = saved_move else {
-                return None; // We have no clocks, and no votes to end a game.
+                return None; // We have no limits on time, and no votes to end a game.
             };
             events_before = state.events.len();
             let player = state.active_player_index;
@@ -98,7 +123,18 @@ impl GameSession {
             saved,
             state,
             events_before,
+            clock: Clock::default(),
         })
+    }
+
+    /// Lets the clock run while someone is connected.
+    pub fn keep_time(&mut self, connected: bool, now: Instant) {
+        if connected != self.clock.running_since.is_some() {
+            self.clock = Clock {
+                before: self.clock.read(now),
+                running_since: connected.then_some(now),
+            };
+        }
     }
 
     /// Makes this player's move, once `save` has saved the game as it is after it. If the move is
@@ -107,6 +143,7 @@ impl GameSession {
         &mut self,
         seat: PlayerIndex,
         action: PlayerAction,
+        now: Instant,
         save: impl FnOnce(&SavedGame) -> Result<(), Error>,
     ) -> Result<(), ErrorCode> {
         if self.state.end.is_none() && seat.index() != self.state.active_player_index {
@@ -116,10 +153,15 @@ impl GameSession {
             saved: self.saved.clone(),
             state: self.state.clone(),
             events_before: self.state.events.len(),
+            clock: Clock {
+                before: Duration::ZERO,
+                running_since: self.clock.running_since.map(|_| now),
+            },
         };
         apply_action(&mut next.state, seat.index(), &action, None)
             .map_err(|_| ErrorCode::IllegalMove)?;
         next.saved.moves.push(SavedMove::Action(action, None));
+        next.saved.times[seat.index()] += milliseconds(self.clock.read(now));
         save(&next.saved).map_err(|_| ErrorCode::ServerError)?;
         *self = next;
         Ok(())
@@ -158,6 +200,18 @@ impl GameSession {
         Ok(ServerMessage::GameEvents { events })
     }
 
+    /// `turnTimes`: how long it has been each player's turn so far.
+    pub fn turn_times(&self, now: Instant) -> ServerMessage {
+        let mut times = self.saved.times.clone();
+        if let Some(current) = self.current() {
+            times[current.index()] += milliseconds(self.clock.read(now));
+        }
+        let times = times.into_iter().map(|time| time.try_into());
+        ServerMessage::TurnTimes {
+            times: times.map(|time| time.unwrap_or(u32::MAX)).collect(),
+        }
+    }
+
     /// What to save. It reveals every card.
     pub fn saved(&self) -> &SavedGame {
         &self.saved
@@ -175,6 +229,10 @@ impl GameSession {
             Some(_) => Status::Finished,
         }
     }
+}
+
+fn milliseconds(time: Duration) -> u64 {
+    time.as_millis().try_into().unwrap_or(u64::MAX)
 }
 
 /// The variant's cards in an order that nobody can predict: each gets a secure random number, and
@@ -248,6 +306,7 @@ mod tests {
             seats: seats(players),
             deck: create_shuffled_deck(find(variant).engine_variant(), &seed.to_string()),
             moves: vec![],
+            times: vec![0; players],
         }
     }
 
@@ -256,6 +315,7 @@ mod tests {
             saved: game.saved.clone(),
             state: game.state.clone(),
             events_before: game.events_before,
+            clock: game.clock,
         }
     }
 
@@ -266,7 +326,8 @@ mod tests {
         action: PlayerAction,
     ) -> Result<GameSession, ErrorCode> {
         let mut next = copy(game);
-        next.apply(seat, action, |_| Ok(())).map(|()| next)
+        next.apply(seat, action, Instant::now(), |_| Ok(()))
+            .map(|()| next)
     }
 
     /// The game after a random legal move. It is mostly a sensible one, unless they are careless.
@@ -410,7 +471,7 @@ mod tests {
 
     fn assert_same(a: &GameSession, b: &GameSession) {
         assert!(a.state == b.state);
-        assert_eq!(a.events_before, b.events_before);
+        assert_eq!((a.events_before, a.clock), (b.events_before, b.clock));
         assert_eq!(to_value(&a.saved).unwrap(), to_value(&b.saved).unwrap());
     }
 
@@ -490,7 +551,9 @@ mod tests {
             (0, clue(4, 1), ErrorCode::IllegalMove), // To nobody.
             (0, discard, ErrorCode::IllegalMove), // With all 8 clues left.
         ] {
-            let result = game.apply(seat(seat_index), action, |_| panic!("saved"));
+            let result = game.apply(seat(seat_index), action, Instant::now(), |_| {
+                panic!("saved")
+            });
             assert_eq!(result, Err(error));
             assert_same(&game, &before);
         }
@@ -504,7 +567,8 @@ mod tests {
             .unwrap();
         let before = copy(&game);
         let play = |order| action(json!({ "type": "play", "order": order }));
-        let failed = game.apply(seat(0), play(0), |_| Err(Error::Damaged));
+        let now = Instant::now();
+        let failed = game.apply(seat(0), play(0), now, |_| Err(Error::Damaged));
         assert_eq!(failed, Err(ErrorCode::ServerError));
         assert_same(&game, &before);
 
@@ -514,12 +578,55 @@ mod tests {
             saves.push(to_value(saved).unwrap());
             Ok(())
         };
-        assert_eq!(game.apply(seat(0), play(1), &mut save), Ok(()));
+        assert_eq!(game.apply(seat(0), play(1), now, &mut save), Ok(()));
         // The same player can't also play the first card.
-        let again = game.apply(seat(0), play(0), &mut save);
+        let again = game.apply(seat(0), play(0), now, &mut save);
         assert_eq!(again, Err(ErrorCode::NotYourTurn));
         assert_eq!(saves, [to_value(game.saved()).unwrap()]);
         assert_same(&game, &after(&before, seat(0), play(1)).ok().unwrap());
+    }
+
+    #[test]
+    fn each_turn_counts_for_its_player_while_someone_is_connected() {
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        let times =
+            |game: &GameSession, seconds| json(Ok(game.turn_times(at(seconds))))["times"].clone();
+        let play = |order| action(json!({ "type": "play", "order": order }));
+        let mut save = fixed_save("r-y-g-b-p", 2, 0);
+        save.times.clear(); // As in a save from before turns were timed.
+        let mut game = GameSession::rebuild(save).ok().unwrap();
+        assert_eq!(times(&game, 5), json!([0, 0]), "nobody has come yet");
+        game.keep_time(true, at(10));
+        game.keep_time(true, at(12)); // Another player.
+        assert_eq!(times(&game, 14), json!([4000, 0]));
+        let failed = game.apply(seat(0), play(0), at(15), |_| Err(Error::Damaged));
+        assert_eq!(failed, Err(ErrorCode::ServerError));
+        game.apply(seat(0), play(0), at(20), |_| Ok(())).unwrap();
+        assert_eq!(times(&game, 23), json!([10_000, 3000]));
+        // Everyone is away for a while.
+        game.keep_time(false, at(25));
+        assert_eq!(times(&game, 1000), json!([10_000, 5000]));
+        game.keep_time(true, at(1000));
+        assert_eq!(times(&game, 1001), json!([10_000, 6000]));
+        game.apply(seat(1), play(5), at(1002), |_| Ok(())).unwrap();
+        assert_eq!(game.saved().times, [10_000, 7000]);
+
+        // The save has all turns but the current one.
+        let mut game = GameSession::rebuild(game.saved().clone()).ok().unwrap();
+        assert_eq!(times(&game, 2000), json!([10_000, 7000]));
+        game.keep_time(true, at(2000));
+        while game.status() == Status::Playing {
+            let player = game.current().unwrap();
+            let order = game.state.players[player.index()].hand[0];
+            game.apply(player, play(order), at(2000), |_| Ok(()))
+                .unwrap();
+        }
+        assert_eq!(
+            times(&game, 3000),
+            json!([10_000, 7000]),
+            "the game is over"
+        );
     }
 
     #[test]
@@ -531,7 +638,8 @@ mod tests {
         while game.status() == Status::Playing {
             game = random_move(&game, &mut random, 60);
         }
-        let damages: [fn(&mut SavedGame); 13] = [
+        let damages: [fn(&mut SavedGame); 14] = [
+            |save| save.times.truncate(1),
             |save| save.variant = "r-y".into(), // A real variant, but not a curated one.
             |save| save.variant = "?".into(),
             |save| save.seats.truncate(1),
