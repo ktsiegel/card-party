@@ -406,10 +406,10 @@ body {
   text-align: center;
 }
 /* Each animal's picture is `--tall`, and `--shape` is its width as a share of that. */
-:is(#seats, #animals) {
+:is(#seats, #animals, #hat-preview) {
   --shape: 2 / 3;
 }
-:is(#seats, #animals) span {
+:is(#seats, #animals, #hat-preview) span {
   display: block;
   background: url(./animals.webp) calc(var(--tall) * var(--nth) * -1 * var(--shape) - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
 }
@@ -451,11 +451,12 @@ body {
   /* Dimmer, with some light round them, as if they stood among the lanterns. */
   filter: brightness(0.93) drop-shadow(0 0 0.5rem rgb(255 170 90 / 0.35));
 }
-/* While an animal acts, it is drawn live over its picture, with room round it for what it swings (ROOM in portraits.ts). */
-#seats span:has(canvas) {
+/* While an animal acts or wears a hat, it is drawn over its picture, with room round it for what it swings (ROOM in portraits.ts). */
+#seats span:has(canvas),
+#hat-preview span:has(canvas) {
   background: none;
 }
-#seats canvas {
+:is(#seats, #hat-preview) canvas {
   position: absolute;
   top: calc(var(--tall) * -0.2);
   left: calc(var(--tall) * -0.25);
@@ -627,6 +628,33 @@ body {
   grid-template-columns: repeat(9, 1fr);
   gap: 0.4rem;
 }
+#animals header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+#setup #animals h2 {
+  margin: 0;
+}
+#lobby #animals #customize {
+  /* No higher than the heading, but with more room to press. */
+  position: relative;
+  align-items: center;
+  height: 1.9rem;
+  padding: 0 0.8rem;
+  border-color: rgb(255 207 135 / 0.7);
+  border-radius: 0.6rem;
+  color: #ffcf87;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+#customize::after {
+  position: absolute;
+  inset: -0.4rem;
+  content: '';
+}
 /* Only their faces. */
 #animals span {
   --face: 4.2rem;
@@ -690,6 +718,139 @@ body {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
+}
+/* The hats, with your animal. */
+#lobby #hat-picker {
+  box-sizing: border-box;
+  width: min(47rem, 100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#hat-picker[open] {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto 1fr;
+  gap: 0.75rem 1.25rem;
+}
+#hat-picker header {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+}
+#lobby #hat-picker h2 {
+  margin: 0;
+}
+#hat-preview {
+  --tall: 19rem;
+  grid-row: 2 / 4;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem 1.5rem 0.5rem;
+  overflow: hidden;
+  border-radius: 0.8rem;
+  background: radial-gradient(circle at 50% 45%, #34456f, #131c38 75%);
+}
+#hat-preview span {
+  position: relative;
+  width: calc(var(--tall) * var(--shape));
+  height: var(--tall);
+}
+#hats {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.4rem;
+}
+/* They are all in one file, side by side. */
+#hats span {
+  --wide: 3.5rem;
+  display: block;
+  width: var(--wide);
+  height: var(--wide);
+  background: url(./hats.webp) calc(var(--wide) * var(--nth) * -1) 0 / auto 100%;
+}
+#hats .none span {
+  box-sizing: border-box;
+  width: calc(var(--wide) * 0.55);
+  height: calc(var(--wide) * 0.55);
+  margin: calc(var(--wide) * 0.225);
+  border: 2px solid rgb(244 234 216 / 0.5);
+  border-radius: 50%;
+  background: linear-gradient(135deg, transparent calc(50% - 1px), rgb(244 234 216 / 0.5) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
+}
+#lobby #hats button {
+  display: grid;
+  justify-items: center;
+  height: auto;
+  padding: 0.25rem 0.1rem 0.3rem;
+  border-color: rgb(255 255 255 / 0.12);
+  background: rgb(255 255 255 / 0.05);
+  font-size: 0.8125rem;
+  font-weight: 400;
+  line-height: 1.25;
+}
+#lobby #hats button:hover:not([aria-disabled='true']) {
+  background: rgb(255 207 135 / 0.18);
+}
+#lobby #hats [aria-pressed='true'] {
+  border-color: #ffcf87;
+  background: rgb(255 207 135 / 0.18);
+  box-shadow: inset 0 0 0 1px #ffcf87;
+  color: #ffcf87;
+  font-weight: 600;
+}
+@media (max-width: 760px) and (min-height: 481px) {
+  #lobby #hat-picker {
+    padding: 0.85rem;
+  }
+  #hat-picker[open] {
+    grid-template-columns: 100%;
+    grid-template-rows: none;
+    gap: 0.6rem;
+  }
+  #hat-preview {
+    --tall: clamp(7rem, 100vh - 29rem, 15rem);
+    grid-row: auto;
+    padding: 0.9rem 0 0.2rem;
+  }
+  #hats {
+    gap: 0.3rem;
+  }
+  #hats span {
+    --wide: min(3rem, 13vw);
+  }
+  #lobby #hats button {
+    padding: 0.1rem 0 0.2rem;
+    font-size: 0.75rem;
+    letter-spacing: -0.02em;
+  }
+}
+@media (max-height: 480px) {
+  #lobby #hat-picker {
+    padding: 0.6rem 0.75rem;
+  }
+  #hat-picker[open] {
+    gap: 0.4rem 0.9rem;
+  }
+  #hat-preview {
+    /* It stays in sight while the choices scroll. */
+    position: sticky;
+    top: 0;
+    --tall: calc(100vh - 9rem);
+    align-self: start;
+    padding: 0.9rem 0.5rem 0.2rem;
+  }
+  #hats {
+    grid-template-columns: repeat(7, 1fr);
+  }
+  #hats span {
+    --wide: 2.4rem;
+  }
+  #lobby #hats button {
+    font-size: 0.75rem;
+  }
 }
 #settings div {
   display: flex;

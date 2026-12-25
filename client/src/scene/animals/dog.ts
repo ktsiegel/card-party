@@ -26,10 +26,10 @@ export function dog(): Parts {
     clay: { body, head },
     body: [
       body.mesh(34),
-      ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.35, 0.055),
-      ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.84, 0.4], [0.075, 0.08, 0.03], [-0.15, 0, 0]),
       ...both(leg(body, fur, 0.24, 0.16)),
       ...both(ball({ color: white }, [0.26, foot(0.1), 0.1], [0.165, 0.1, 0.24], [0, 0.2, 0])),
+      ring({ color: '#19a7b4', roughness: 0.4 }, 0.95, 0.35, 0.055),
+      ball({ color: '#ffd04a', roughness: 0.25 }, [0, 0.84, 0.4], [0.075, 0.08, 0.03], [-0.15, 0, 0]),
     ],
     head: [
       head.mesh(48),

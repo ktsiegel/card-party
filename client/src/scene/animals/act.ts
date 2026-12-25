@@ -1,6 +1,7 @@
 // Brings an animal to life: it breathes, blinks and acts out the moves.
 
 import { MathUtils, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
+import type { Hat } from '../../messages';
 import type { Frame, Groove } from '../setting';
 import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
@@ -27,6 +28,8 @@ const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as 
 export interface Animal {
   /** Stands on its origin. */
   body: SkinnedMesh;
+  /** Puts this hat on it, or takes it off. Returns false if nothing changes. */
+  wear(hat?: Hat): boolean;
   /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
   play(action: Act, long?: boolean): void;
   /** Throws a snowball at whoever is this many radians to the left of where it looks. */
@@ -53,7 +56,7 @@ function pulse(seconds: number, period: number, length: number): number {
 export function makeAnimal(parts: Parts, offset: number): Animal {
   const { clay, eye, manner, itch, cover = 0.065, stretch = LONGEST } = parts;
   const moves = { ...MOVES, ...parts.moves };
-  const { body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
+  const { wear, body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
   const upper = elbow.clone().sub(shoulder);
   const lower = hand.clone().sub(elbow);
   const lowerWay = lower.clone().normalize();
@@ -413,8 +416,15 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     return point.sub(new Vector3(...HEART)).applyMatrix4(chest.matrix).applyMatrix4(root.matrix);
   };
 
+  let worn: Hat | undefined;
   return {
     body,
+    wear(hat) {
+      if (hat === worn) return false;
+      worn = hat;
+      wear(hat);
+      return true;
+    },
     play,
     throwAt(angle) {
       play('throw');

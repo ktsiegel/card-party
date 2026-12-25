@@ -36,7 +36,9 @@ const player = (avatar: string, holdsSeat = true) => ({ name: avatar, avatar, ho
 /** A lobby with a fox, a bear and an open place, seen by the fox. */
 function open(changes: object = {}) {
   const pictures = [new FakeElement(), new FakeElement(), new FakeElement()];
-  const lobby = { hidden: false, querySelectorAll: () => pictures };
+  const preview = new FakeElement();
+  const dialog = { open: false, querySelector: () => preview };
+  const lobby = { hidden: false, querySelectorAll: () => pictures, querySelector: () => dialog };
   const room = { seat: 0, setting: 'nightLake', players: [player('fox'), player('bear'), player('cow', false)] };
   let view = { status: 'connected', room, ...changes } as unknown as View;
   let listener = () => {};
@@ -46,7 +48,7 @@ function open(changes: object = {}) {
   const connection = { view: () => view, subscribe: (next: () => void) => ((listener = next), () => {}) };
   showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next) } as never, portraits, { width: 2000, height: 1000 } as never, sounds, lobby as never);
   return {
-    pictures, lobby, portraits, sounds, room,
+    pictures, preview, dialog, lobby, portraits, sounds, room,
     change(next: object) {
       view = { ...view, ...next };
       listener();
@@ -83,7 +85,7 @@ test('an animal acts over its picture, with its sound, and the picture comes bac
 test('everyone is made ready in the scenery that shows, before anyone acts', () => {
   const page = open();
   page.run(2);
-  const drawn = () => new Set(page.portraits.draw.mock.calls.map(([avatar, floating]) => `${avatar} ${floating}`));
+  const drawn = () => new Set(page.portraits.draw.mock.calls.map(([avatar, , floating]) => `${avatar} ${floating}`));
   expect(drawn()).toEqual(new Set(['fox false', 'bear false']));
   page.change({ room: { ...page.room, setting: 'river' } });
   page.run(2);
@@ -110,6 +112,47 @@ test('each animal is angry in its own voice', () => {
   page.act(1, 'angry');
   page.run(1);
   expect(page.sounds.play.mock.calls).toEqual([['angry-fox'], ['angry-bear']]);
+});
+
+test('someone with a hat is drawn once, and again when something about it changes', () => {
+  const page = open();
+  const dressed = { ...player('bear'), hat: 'crown' };
+  page.change({ room: { ...page.room, players: [player('fox'), dressed] } });
+  page.run(2);
+  const canvas = page.pictures[1]!.child!;
+  expect(page.pictures[0]!.child).toBeUndefined();
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'crown', false, 'still', 350, 372);
+  const draws = () => page.portraits.draw.mock.calls.length;
+  const before = draws();
+  page.run(1);
+  expect(draws()).toBe(before);
+  page.change({ room: { ...page.room, players: [player('fox'), { ...dressed, hat: 'duck' }] } });
+  page.run(1);
+  expect(draws()).toBe(before + 1);
+  // lobby.ts makes a new picture for each change.
+  page.pictures[1] = new FakeElement();
+  page.run(1);
+  expect(page.pictures[1].child).toBe(canvas);
+  // After an action it stands still again, in its hat.
+  page.act(1, 'yay');
+  page.run(5);
+  expect(page.pictures[1].child).toBe(canvas);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372);
+  page.change({ room: page.room });
+  page.run(0.1);
+  expect(page.pictures[1].child).toBeUndefined();
+});
+
+test('while you choose a hat, your animal is there, on its feet', () => {
+  const page = open();
+  page.change({ room: { ...page.room, setting: 'river' } });
+  page.dialog.open = true;
+  page.run(2);
+  expect(page.preview.child).toBeDefined();
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372);
+  page.dialog.open = false;
+  page.run(1);
+  expect(page.preview.child).toBeUndefined();
 });
 
 test('nothing moves for an open place, someone who left, or once there is a game', () => {

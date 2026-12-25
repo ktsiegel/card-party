@@ -41,10 +41,13 @@ export function penguin(): Parts {
       ...both(head.patch('#ffc04d', 0, 1.25, 0.14, 0.25, { turn: 2.15, spin: 0.45, fade: 0.35 })),
       beak(1.36, 1.08, 0.72, 0.22),
       ...both(mask.blush(0.28, 1.31, 0, 0.12)),
-      // A tuft of two feathers.
+    ],
+    // Two feathers.
+    tuft: [
       head.join(limb(blue, [[0, 1.88, 0], [0.01, 2.04, 0], [0.13, 2.13, 0.02]], [0.08, 0.07, 0.04])),
       head.join(limb(blue, [[0, 1.88, 0], [-0.05, 1.99, 0], [-0.15, 2.03, 0.02]], [0.08, 0.06, 0.04])),
     ],
+    hat: { glasses: 0.02 },
     eye: [0.21, 1.48, 0.108],
     face: [
       express(jaw, { wail: dropped(0.32), laugh: dropped(0.42) }),
