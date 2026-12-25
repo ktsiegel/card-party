@@ -2,7 +2,7 @@ import { Mesh, MeshStandardNodeMaterial, PlaneGeometry } from 'three/webgpu';
 import { cameraPosition, normalize, normalWorldGeometry, output, positionWorld, smoothstep, vec2, vec3, vec4 } from 'three/tsl';
 import { atFeet } from '../animal-light';
 import { type Float, noise, type Vec2 } from '../shared';
-import { DUSK, FIRE, snowAt, warmth } from './terrace';
+import { DUSK, FIRE, SNOWMAN, snowAt, warmth } from './terrace';
 
 /** A trail of footprints between two points: how deep the snow is trodden there. */
 function trail(at: Vec2, [fromX, fromZ]: readonly [number, number], [toX, toZ]: readonly [number, number]): Float {
@@ -57,8 +57,10 @@ export function makeGround(shade: Float): Mesh {
   const speck = smoothstep(0.86, 0.93, noise(at.mul(3.1)).r.add(noise(at.mul(2.3).add(toViewer.xz.mul(0.02))).a.sub(0.5).mul(0.6)));
   const soot = smoothstep(2.1, 0.9, at.sub(vec2(FIRE.x, FIRE.z)).length().add(fine.r.sub(0.5).mul(1.2)));
   const lit = sky.mul(dent.mul(0.28).oneMinus().add(lip.mul(0.5))).add(warmth(positionWorld, normal).mul(vec3(0.4, 0.4, 0.46)).mul(lip.mul(0.35).add(1))).mul(soot.mul(0.72).oneMinus());
+  // Little light gets under the snowman.
+  const under = smoothstep(0.75, 1.75, at.sub(SNOWMAN).length()).mul(0.45).add(0.55);
   const shaded = shade.mul(0.75).add(0.25);
-  material.outputNode = vec4(output.rgb.mul(shade).add(lit.mul(shaded).mul(speck.mul(1.1).add(1))).mul(atFeet(at).mul(0.7).add(0.3)), 1);
+  material.outputNode = vec4(output.rgb.mul(shade).add(lit.mul(shaded).mul(speck.mul(1.1).add(1))).mul(atFeet(at).mul(0.7).add(0.3)).mul(under), 1);
   const mesh = new Mesh(geometry, material);
   mesh.receiveShadow = true;
   mesh.frustumCulled = false;

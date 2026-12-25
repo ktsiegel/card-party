@@ -66,7 +66,7 @@ export interface Run {
   wide: number;
 }
 
-/** Follows the slope down from a point, winding from side to side. */
+/** Follows the slope down from a point, winding from side to side. It has to end before the next hill begins. */
 function runFrom(x: number, z: number, wide: number, swerve: number, turns: number, phase: number, steps: number): Run {
   const points: Vector3[] = [];
   let [way, wayZ] = [0, 1];
@@ -99,9 +99,9 @@ export const RUNS: readonly Run[] = [
   runThrough(2.6, [-46, -168], [-55, -156], [-43, -146], [-52, -133], [-41, -121], [-48, -107]),
   runThrough(2, [-40, -167], [-28, -159], [-31, -148], [-20, -140], [-26, -130]),
   runFrom(84, -168, 2.8, 0.7, 0.42, 2, 36),
-  runFrom(44, -236, 3.4, 0.6, 0.33, 0.2, 44),
-  runFrom(58, -238, 3, 0.6, 0.4, 2.6, 44),
-  runFrom(-34, -270, 3.6, 0.6, 0.3, 1.2, 46),
+  runFrom(44, -236, 3.4, 0.6, 0.33, 0.2, 18),
+  runFrom(58, -238, 3, 0.6, 0.4, 2.6, 34),
+  runFrom(-34, -270, 3.6, 0.6, 0.3, 1.2, 20),
 ];
 /** The lift goes straight up between them. */
 export const LIFT = { from: new Vector3(-15, 0, -101), to: new Vector3(17, 0, -147) };

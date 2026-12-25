@@ -1,4 +1,4 @@
-// What people have put up on the terrace: the lodge, lights on strings, skis, a snowman and the fire.
+// What people have put up on the terrace: the lodge, lights on strings, skis and the fire.
 
 import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
@@ -12,7 +12,7 @@ import { DUSK, FIRE, LODGE, snowAt, warmth } from './terrace';
 const SNOW = '#c9d0e2';
 
 /** `glow` is how brightly it shines by itself, and `boards` how much it shows planks laid along it. */
-function paint(shape: BufferGeometry, color: string, glow = 0, boards = 0): BufferGeometry {
+export function paint(shape: BufferGeometry, color: string, glow = 0, boards = 0): BufferGeometry {
   const part = shape.index ? shape.toNonIndexed() : shape;
   const { count } = part.getAttribute('position');
   const { r, g, b } = new Color(color);
@@ -21,7 +21,7 @@ function paint(shape: BufferGeometry, color: string, glow = 0, boards = 0): Buff
   return part;
 }
 
-function propMaterial(): MeshBasicNodeMaterial {
+export function propMaterial(): MeshBasicNodeMaterial {
   const material = new MeshBasicNodeMaterial({ side: DoubleSide });
   const normal = normalize(varying(normalWorldGeometry));
   const kind = attribute('aKind', 'vec2');
@@ -35,6 +35,9 @@ function propMaterial(): MeshBasicNodeMaterial {
   material.colorNode = color.mul(light).add(base.mul(kind.x));
   return material;
 }
+
+/** All parts in one, as the material needs no texture coordinates. */
+export const merged = (parts: BufferGeometry[]): BufferGeometry => mergeGeometries(parts.map((part) => (part.deleteAttribute('uv'), part)))!;
 
 /** A slab of snow lying on a slope, with a rounded, uneven lip. */
 function slab(wide: number, deep: number, thick: number, seed: number): BufferGeometry {
@@ -87,7 +90,7 @@ function makeLodge(): Mesh {
     const tall = 0.12 + random() ** 2 * 0.42;
     parts.push(paint(new ConeGeometry(0.035, tall, 5).rotateX(Math.PI).translate(side * out * Math.cos(slope), wall + rise - out * Math.sin(slope) - tall / 2, 1.24), '#8fb0e0', 0.12));
   }
-  const lodge = new Mesh(mergeGeometries(parts.map((part) => (part.deleteAttribute('uv'), part))), propMaterial());
+  const lodge = new Mesh(merged(parts), propMaterial());
   lodge.position.set(LODGE.x, -0.05, LODGE.z);
   lodge.rotation.y = LODGE.turn;
   return lodge;
@@ -114,10 +117,10 @@ function makeStrings(): Mesh {
     const bulbs = Math.round(from.distanceTo(to) / 0.72);
     for (let j = 1; j < bulbs; j++) parts.push(paint(new SphereGeometry(0.075, 8, 6).scale(1, 1.25, 1).translate(...at(j / bulbs).add(new Vector3(0, -0.11, 0)).toArray()), '#ffa14a', 1.7));
   });
-  return new Mesh(mergeGeometries(parts.map((part) => (part.deleteAttribute('uv'), part))), propMaterial());
+  return new Mesh(merged(parts), propMaterial());
 }
 
-/** Skis and poles stuck in the snow, a sled, and a snowman. */
+/** Skis, poles and snowboards stuck in the snow. */
 function makeThings(): Mesh {
   const parts: BufferGeometry[] = [];
   const ski = (color: string, x: number, z: number, lean: number, turn: number): void => {
@@ -162,21 +165,7 @@ function makeThings(): Mesh {
   snowboard(['#7a4be0', '#59e0a2', '#ffe25a'], -6.5, -8.7, -0.09, 0.25, 1.05);
   snowboard(['#f2782a', '#20284a', '#f6efe0'], 8.7, -1.9, -0.1, -0.4, 1.1);
   snowboard(['#1fae9c', '#f8d94a', '#e8487a'], 8.3, -0.2, 0.12, -0.45, 1);
-  // The snowman watches the game.
-  const [x, z] = [-9.8, -3.7];
-  const y = snowAt(x, z);
-  const put = (shape: BufferGeometry, color: string, glow = 0) => parts.push(paint(shape.rotateY(0.9).translate(x, y, z), color, glow));
-  put(new SphereGeometry(0.72, 24, 16).scale(1, 0.88, 1).translate(0, 0.5, 0), SNOW);
-  put(new SphereGeometry(0.52, 24, 16).scale(1, 0.9, 1).translate(0, 1.36, 0), SNOW);
-  put(new SphereGeometry(0.38, 24, 16).translate(0, 2.02, 0), SNOW);
-  put(new ConeGeometry(0.06, 0.42, 8).rotateX(Math.PI / 2).translate(0, 2, 0.52), '#ff7a1f');
-  for (const side of [-1, 1]) put(new SphereGeometry(0.045, 8, 6).translate(side * 0.14, 2.13, 0.33), '#0c0c10');
-  for (const up of [1.2, 1.4, 1.6]) put(new SphereGeometry(0.04, 8, 6).translate(0, up, 0.5 - Math.abs(up - 1.36) * 0.2), '#0c0c10');
-  put(new CylinderGeometry(0.36, 0.42, 0.17, 18).translate(0, 1.72, 0), '#c5352c');
-  put(new CapsuleGeometry(0.08, 0.5, 3, 8).rotateZ(0.2).translate(0.2, 1.42, 0.46), '#c5352c');
-  put(new CylinderGeometry(0.42, 0.42, 0.05, 20).translate(0, 2.3, 0), '#1a1a24');
-  put(new CylinderGeometry(0.26, 0.28, 0.42, 20).translate(0, 2.5, 0), '#1a1a24');
-  return new Mesh(mergeGeometries(parts.map((part) => (part.deleteAttribute('uv'), part))), propMaterial());
+  return new Mesh(merged(parts), propMaterial());
 }
 
 /** Snow that has settled along the rim of the table, built for the round one that is stretched to fit. */
@@ -227,7 +216,7 @@ function makeFire(): Group {
     const log = new CylinderGeometry(0.1, 0.12, 1.25, 9).translate(0, 0.42, 0).rotateZ(0.85).rotateY((i / 5) * Math.PI * 2 + 0.3);
     parts.push(paint(log.translate(0, 0.12, 0), i % 2 ? '#3a1e10' : '#4b2815', 0.12));
   }
-  const pit = new Mesh(mergeGeometries(parts.map((part) => (part.deleteAttribute('uv'), part))), propMaterial());
+  const pit = new Mesh(merged(parts), propMaterial());
 
   // Tongues of fire, each at its own pace. Not only light, as that wouldn't show before snow.
   const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false });

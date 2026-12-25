@@ -16,7 +16,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, throwAt, stopSnow, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -31,11 +31,14 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   rest: vi.fn(),
   allCry: vi.fn(() => false),
   pour: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; look: (turns?: number) => void },
+  throwAt: vi.fn(),
+  stopSnow: vi.fn(),
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; look: (turns?: number) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
 vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
+vi.mock('./scene/snowball.ts', () => ({ makeSnowballs: () => ({ throwAt, stop: stopSnow }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -51,6 +54,7 @@ vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./ding.ts', () => ({ showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
+vi.mock('./snowball.ts', () => ({ showSnowball: (_: unknown, __: unknown, ___: unknown, ____: unknown, thrown: typeof parts.thrown) => (parts.thrown = thrown) }));
 vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
@@ -721,4 +725,15 @@ test('a new game ends looking back', () => {
   parts.look(4);
   say(startAt(0));
   expect(parts.actions.view().game).toBe(connection.view().game);
+});
+
+test('a snowball is thrown and heard as its snow is scooped up, and a new game ends it', () => {
+  say(startAt(0));
+  parts.thrown(1, 2);
+  expect(throwAt.mock.calls).toEqual([[1, 2]]);
+  expect(hear).toHaveBeenCalledWith('snowball-scoop', expect.any(Number));
+  stopSnow.mockClear();
+  say({ ...startAt(0), game: 8 } as ServerMessage);
+  step(0);
+  expect(stopSnow).toHaveBeenCalled();
 });

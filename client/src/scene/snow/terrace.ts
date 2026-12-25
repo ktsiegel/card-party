@@ -1,5 +1,5 @@
-import { MathUtils, Vector3 } from 'three/webgpu';
-import { float, normalize, vec3 } from 'three/tsl';
+import { MathUtils, Vector2, Vector3 } from 'three/webgpu';
+import { float, normalize, uniform, vec3 } from 'three/tsl';
 import { LAMPS, pastBodies } from '../animal-light';
 import { flash, type Float, type Vec3 } from '../shared';
 
@@ -7,6 +7,8 @@ import { flash, type Float, type Vec3 } from '../shared';
 export const EDGE = -12.5;
 /** Where the fire burns. */
 export const FIRE = new Vector3(10.2, 0, -6.4);
+/** Where the snowman stands, seen from above. It moves with the size of the picture. */
+export const SNOWMAN = uniform(new Vector2(0, 1000));
 /** What is lit by nothing but the evening sky. */
 export const DUSK = vec3(0.07, 0.108, 0.25);
 

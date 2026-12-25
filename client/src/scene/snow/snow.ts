@@ -8,6 +8,7 @@ import { makeFlakes } from './flakes';
 import { makeGround } from './ground';
 import { makeLodgeAndAll, makeRim } from './lodge';
 import { makeMountains } from './mountains';
+import { makeSnowman } from './snowman';
 import { FIRE } from './terrace';
 
 /** A lamp over the table, just above the picture. The only light that casts real shadows. */
@@ -34,6 +35,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
   const lamp = makeLamp();
   const mountains = makeMountains();
   const flakes = makeFlakes();
+  const snowman = makeSnowman();
   const skylight = standIn(new DirectionalLight('#7f9bef', 0.5));
   skylight.position.set(-3, 8, 6);
   // From the lodge, and from the fire.
@@ -44,7 +46,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
   const fire = LAMPS[1]!.color.value.clone();
 
   const group = new Group();
-  group.add(mountains.group, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), flakes.mesh);
+  group.add(mountains.group, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), snowman.mesh, flakes.mesh);
   group.add(table.mirror, ...table.parts, rim);
   group.add(lamp, lamp.target, skylight, standIn(new HemisphereLight('#5f7cc8', '#39405e', 0.7)));
 
@@ -67,6 +69,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     arrange({ table: size }) {
       table.arrange(size);
       rim.scale.copy(tabletop.scale);
+      snowman.arrange(camera);
       // Seen from high above the table, the picture ends below the horizon, so there the mountains sink into it.
       const down = -Math.asin(camera.getWorldDirection(new Vector3()).y);
       const top = MathUtils.degToRad(camera.fov / 2) - down;
