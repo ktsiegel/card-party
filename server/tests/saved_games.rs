@@ -109,6 +109,7 @@ impl Game {
             seats: (0..2 + number % 4).map(seat).collect(),
             deck: create_shuffled_deck(variant(recipe), &number.to_string()),
             moves: vec![],
+            times: vec![],
         };
         Self {
             number,

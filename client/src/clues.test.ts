@@ -119,7 +119,7 @@ function open(change = (view: View) => view) {
   const canvas = new FakeElement('canvas');
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const notes = { show: vi.fn() };
-  const people = { at: vi.fn(), highlight: vi.fn() };
+  const people = { at: vi.fn(), highlight: vi.fn(), time: vi.fn() };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
   showPanels(connection, discards as never, new FakeElement('div') as never, new Map());
@@ -558,6 +558,23 @@ test('a click on a player filters the clues, and another one, the pill or Escape
   click(0);
   say(start(moves[0]));
   expect([clear.hidden, people.highlight.mock.lastCall]).toEqual([true, [undefined]]);
+});
+
+test('the mouse on a player shows the time of their turns, and so does a tap until the next one', () => {
+  const { mouse, canvas, people } = open();
+  say(start(moves[0]));
+  const timeAfter = (type: string, who?: number) => {
+    people.at.mockReturnValueOnce(who);
+    mouse(type, canvas, type === 'click' ? 'touch' : 'mouse');
+    return people.time.mock.lastCall![0];
+  };
+  expect([2, 0, undefined].map((who) => timeAfter('pointermove', who))).toEqual([2, 0, undefined]);
+  expect(timeAfter('click', 2)).toBe(2);
+  expect([0, undefined].map((who) => timeAfter('pointermove', who))).toEqual([0, 2]);
+  expect(timeAfter('click')).toBeUndefined();
+  timeAfter('pointermove', 1);
+  say(start(moves[0]));
+  expect(people.time).toHaveBeenLastCalledWith(undefined);
 });
 
 test('a card that was let go stays so until the mouse leaves it', () => {
