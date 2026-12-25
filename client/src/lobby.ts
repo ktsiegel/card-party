@@ -171,6 +171,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   find('#anyway').addEventListener('click', start);
   find('#wait').addEventListener('click', () => sure.close());
   find('#back button').addEventListener('click', startOver);
+  // To the start screen, which still has their name. The room stays for the others, and the code lets them back in.
+  find('#exit').addEventListener('click', () => connection.forgetSeat());
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   copy.addEventListener('click', async () => {
