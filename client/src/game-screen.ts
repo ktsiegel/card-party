@@ -307,6 +307,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         sad = blast = false;
         feeling = undefined;
         sounds.hush();
+        seats.rest();
         winShow.stop();
         bomb.show(game ? strikesOf(game) : 0); // First, as this also puts a broken table back.
         layTable();

@@ -26,6 +26,8 @@ export interface Animal {
   body: SkinnedMesh;
   /** Starts an action at the next update, blending from whatever the animal is doing. `long` makes it last twice as long. */
   play(action: AvatarAction, long?: boolean): void;
+  /** Ends what it is doing, and it goes back to rest. */
+  rest(): void;
   update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>): void;
 }
 
@@ -71,10 +73,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const onHip = clay.body.touch(0, 0.4, 1.4);
   onHip.addScaledVector(clay.body.normal(onHip), fist);
   // Flossing arms go round the body, wherever it is widest.
-  const girth = { side: clay.body.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.2, back: 0.2 - clay.body.touch(0, 0.4, Math.PI).z };
+  const girth = { side: clay.body.touch(0, 0.4, Math.PI / 2).x + 0.2, front: belly + 0.3, back: 0.35 - clay.body.touch(0, 0.4, Math.PI).z };
   /** Where the arms are in their swing from one side, -1, to the other, and which passes in front. */
   let beat = 0;
   const inFront = { 1: 1, [-1]: -1 };
+  /** From 0 to 1 as it starts to floss. */
+  let flossing = 0;
   const nearHead = (spot: Spot): Vector3 => {
     const point = spots[spot]();
     return point.addScaledVector(clay.head.normal(point), 0.1);
@@ -197,6 +201,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       } else if (still) continue;
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
+    flossing += (+(pose.hands === 'floss') - flossing) * (1 - Math.exp(-delta * 14));
     arms.forEach((arm, i) => {
       const { side } = arm;
       let place = typeof pose.hands === 'object' ? pose.hands[i]! : (pose.hands ?? 'rest');
@@ -282,9 +287,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     const akimbo = MathUtils.clamp(now('akimbo'), 0, 1);
     const wide = new Vector3(target.x * arm.side + 0.46, 0.7, -0.08).sub(from).clampLength(0, a * most).add(from);
     middle.lerp(wide, akimbo);
-    // An arm swinging past the belly bends round it.
-    const buried = 0.13 - clay.body.distance(middle);
-    if (buried > 0) middle.addScaledVector(clay.body.normal(middle), buried * smoothstep(Math.abs(now('hips')) + press, 0, 0.05));
+    // An arm swinging past the belly bends round it, and its hand stays out of it, also if the arm is too short for its target.
+    for (const [point, gap, share] of [[middle, 0.13, Math.min(1, flossing + press)], [end, 0.2, flossing]] as const) {
+      const buried = gap - clay.body.distance(point);
+      if (buried > 0) point.addScaledVector(clay.body.normal(point), buried * share);
+    }
     // An arm far too short flails beside whatever it can't get to.
     const short = Math.max(out, akimbo) * smoothstep(wanted / most, 1, 1.2);
     end.x += (0.2 + 0.15 * press) * short;
@@ -332,6 +339,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       elapsed = 0;
       rested = 0;
     },
+    rest: () => (action = undefined),
     update(frame) {
       const { seconds, delta } = frame;
       still = frame.still;

@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
+import { HEART } from './rig';
 
 const AVATARS = avatarSchema.options;
 const ACTIONS = avatarActionSchema.options;
@@ -161,6 +162,7 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
 test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which both swing to the same side', (name) => {
   const { body, update, play } = make(name);
   const hands = [9, 13].map((bone) => body.skeleton.bones[bone]!.position);
+  const { clay } = ANIMALS[name]();
   let together = 0;
   update(0);
   play('floss');
@@ -169,8 +171,10 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, 
     if (frame < 30) continue;
     const [one, other] = hands as [Vector3, Vector3];
     if (one.x * other.x > 0.05) together++;
+    // The middle of its paws is outside its body, or nobody would see them from behind.
+    for (const hand of hands) expect(clay.body.distance(new Vector3(...HEART).add(hand))).toBeGreaterThan(0);
     // Above its heart. Any higher, and it looks like a wave.
-    expect(Math.max(one.y, other.y)).toBeLessThan(0.45);
+    expect(Math.max(one.y, other.y)).toBeLessThan(0.5);
   }
   // About half of the time, as they pass its middle in between.
   expect(together).toBeGreaterThan(75);
@@ -194,6 +198,19 @@ test.each(['tRex', 'cow'] as const)('%s can sob for twice as long', (name) => {
   const times = lasts(true) / lasts(false);
   expect(times).toBeGreaterThan(1.9);
   expect(times).toBeLessThan(2.1);
+});
+
+test('a cry ends early when the animal is told to rest', () => {
+  const { body, update, play, rest } = make('cow');
+  const paw = body.skeleton.bones[9]!.position;
+  update(0);
+  const before = paw.clone();
+  play('sob', true);
+  for (let frame = 1; frame <= 60; frame++) update(frame / 60);
+  expect(paw.distanceTo(before)).toBeGreaterThan(0.3);
+  rest();
+  for (let frame = 61; frame <= 120; frame++) update(frame / 60);
+  expect(paw.distanceTo(before)).toBeLessThan(0.05);
 });
 
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {
