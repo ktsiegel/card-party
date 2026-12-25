@@ -81,6 +81,7 @@ export function makePinchZoom({ onFrame }: Pick<GameScene, 'onFrame'>, table: Ta
     }
     if (table.zoom === 1) returning = false;
     button.hidden = table.zoom === 1;
+    return returning || (moved && fingers.size > 0);
   });
 
   return {

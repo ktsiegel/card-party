@@ -12,7 +12,7 @@ function rave() {
   const setting = makeRave(new PerspectiveCamera(), {} as WebGPURenderer);
   setting.arrange({ table, viewport, panels: [] });
   const run = (seconds: number, still = false) => {
-    for (let t = 0; t < seconds; t += 0.05) setting.update({ delta: 0.05, still } as Frame);
+    for (let t = 0; t < seconds; t += 0.05) setting.update({ delta: 0.05, still } as Frame, true);
   };
   return { setting, run };
 }

@@ -207,9 +207,10 @@ if (stage) {
       } else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
     const whole = !bomb.exploded;
-    bomb.update(frame);
+    const moving = bomb.update(frame);
     if (whole && bomb.exploded) sounds.play('explosion');
     view.camera.position.add(bomb.shake);
+    return moving;
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();

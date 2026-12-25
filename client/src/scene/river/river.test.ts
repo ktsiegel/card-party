@@ -59,14 +59,14 @@ test('the river grows as wide as the animals in the lobby need, and shrinks agai
   expect(wider.value).toBe(0);
 });
 
-test("the daylight's shadow is redrawn in every frame, even at the lowest quality", () => {
+test("the daylight's shadow is redrawn when it is asked for, even at the lowest quality", () => {
   const setting = river();
   setting.setQuality(LEVELS.low);
   const daylight = setting.group.children.find((child) => child instanceof SpotLight)!;
   expect(daylight.shadow.mapSize.x).toBe(LEVELS.low.shadows);
-  for (let i = 0; i < 3; i++) {
+  for (const shadows of [true, false, true]) {
     daylight.shadow.needsUpdate = false;
-    setting.update({} as Frame);
-    expect(daylight.shadow.needsUpdate).toBe(true);
+    setting.update({} as Frame, shadows);
+    expect(daylight.shadow.needsUpdate).toBe(shadows);
   }
 });

@@ -16,6 +16,8 @@ const BURN = 1;
 const BEAT = 0.75;
 /** Seconds after which nothing moves or glows any more. */
 const LONG_AGO = 99;
+/** Seconds after a wrong card until the smoke is gone, and until the wreck of the third one lies still. */
+const CALM = { smoke: 3, wreck: 12 };
 /** Frames without a new shader before the pieces are made. More than the progress bar and the lobby's rehearsal wait for, so that both come first. */
 const IDLE = 10;
 /** The color of the blast's flash, at its brightest. */
@@ -47,8 +49,8 @@ export interface Bomb {
    * the number already, so it may be called as often as you like.
    */
   show(strikes: number): void;
-  /** Called every frame, after `place` and after the fireworks' step, which sets anew the flash that this adds to. */
-  update(frame: Frame): void;
+  /** Called every frame, after `place` and after the fireworks' step, which sets anew the flash that this adds to. Answers whether more than the fuse's flame moves. */
+  update(frame: Frame): boolean;
 }
 
 /** A dark sheet over the whole picture. */
@@ -237,6 +239,7 @@ export function makeBomb(setting: Pick<Setting, 'table' | 'landing'>, around: Ar
         light.position.copy(tip.value).y += size * 0.5;
         light.intensity = lit ? size * size * (3 + leap * 3) * flicker : 0;
       }
+      return !!warm || waiting || sinceStrike.value < (strikes === STRIKES ? CALM.wreck : CALM.smoke);
     },
   };
 }

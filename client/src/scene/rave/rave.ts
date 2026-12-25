@@ -59,7 +59,7 @@ export const makeRave: MakeSetting = () => {
     },
     celebrate: lights.celebrate,
     listen: (ask) => (position = ask),
-    update({ delta, still }) {
+    update({ delta, still }, shadows) {
       // For someone who prefers reduced motion, everyone stands still.
       const beats = keepTime(still ? 0 : delta, still ? undefined : position?.());
       lights.update(beats, delta, still);
@@ -71,8 +71,7 @@ export const makeRave: MakeSetting = () => {
         seen = places;
         crowd.arrange(arranged);
       }
-      // In every frame, or whatever moves would fall into the shadow it cast in the last one.
-      lamp.shadow.needsUpdate = true;
+      if (shadows) lamp.shadow.needsUpdate = true;
     },
   };
 };

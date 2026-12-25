@@ -66,9 +66,13 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
   }
 
   scene.onFrame((frame) => {
-    if (!stage.visible || !quiet()) return;
+    if (!stage.visible) return false;
+    if (!quiet()) return true;
     try {
-      if (!update) return setUp();
+      if (!update) {
+        setUp();
+        return true;
+      }
       update(frame);
       // One in each frame, as each takes a moment to make.
       const next = waiting.shift();
@@ -79,6 +83,7 @@ export function makeRehearsal(scene: GameScene, table: TableView, seats: Pick<Se
       broken = true;
     }
     if (broken || drawn > 3) stage.visible = false;
+    return true;
   });
 
   return (avatars) => {

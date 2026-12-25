@@ -75,8 +75,8 @@ export interface Setting {
   celebrate?(colors: readonly string[]): void;
   /** Tells it how to ask for how many seconds into its music the player is, which is undefined while there is none to hear. */
   listen?(position: () => number | undefined): void;
-  /** Called every frame, after the camera has moved. */
-  update(frame: Frame): void;
+  /** Called every frame, after the camera has moved. `shadows` says to redraw them. */
+  update(frame: Frame, shadows: boolean): void;
 }
 
 export type MakeSetting = (camera: PerspectiveCamera, renderer: WebGPURenderer) => Setting;

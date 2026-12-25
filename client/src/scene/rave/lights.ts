@@ -214,6 +214,8 @@ export function makeLights(group: Group): Lights {
 
   let party: Color[] = [];
   let age: number = PARTY.end;
+  /** The confetti's own count, as it falls to the floor whatever else is completed. */
+  let flown: number = PARTY.end;
   const wanted = new Color();
 
   return {
@@ -221,11 +223,13 @@ export function makeLights(group: Group): Lights {
       party = colors.map(lampColor);
       // One that is under way goes on, and starts its brightest part again.
       age = age < PARTY.over ? Math.min(age, PARTY.grown) : 0;
+      if (flown > PARTY.over) flown = age;
     },
     update(beats, delta, still) {
       age = Math.min(PARTY.end, age + (delta * TEMPO) / 60);
+      flown = Math.min(PARTY.end, flown + (delta * TEMPO) / 60);
       // Nothing flies about for someone who prefers reduced motion.
-      partyAge.value = still && age < PARTY.end ? Math.min(age, PARTY.grown) : age;
+      partyAge.value = still && flown < PARTY.end ? Math.min(flown, PARTY.grown) : flown;
       const { grown, over, end } = PARTY;
       const partying = age < end - 4;
       // First they sink a little, which makes more of what follows.

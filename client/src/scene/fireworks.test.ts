@@ -4,7 +4,7 @@ import { beforeEach, expect, test } from 'vitest';
 import curated from '../../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
 import '../../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
 import { suitLook } from '../suits';
-import { BRIGHTEST, type Fireworks, GAP, makeFireworks, MOST, palette, setSparkColors, SPENT } from './fireworks';
+import { BRIGHTEST, type Fireworks, GAP, LIFETIME, makeFireworks, MOST, palette, setSparkColors, SPENT } from './fireworks';
 import { LEVELS } from './quality';
 import type { GameScene } from './scene';
 import type { Frame } from './setting';
@@ -17,7 +17,7 @@ const PHONE = { width: 390, height: 844, pixelRatio: 2 };
 let fireworks: Fireworks;
 let effects: Group;
 let camera: PerspectiveCamera;
-let step: (frame: Frame) => void;
+let step: (frame: Frame) => boolean | void;
 let frame: Frame;
 
 /** Runs frames of 0.05 seconds. */
@@ -232,4 +232,14 @@ test('its light on the table follows the flash', () => {
   expect(light.color.r).toBeGreaterThan(0.5);
   flash.position.value.set(1, 2, 3); // As a later step may.
   expect(light.position.toArray()).toEqual([1, 2, 3]);
+});
+
+test('a firework asks for smooth frames until its last ember is out', () => {
+  expect(step(frame)).toBe(false);
+  fireworks.launch(PLAIN, 0);
+  expect(step(frame)).toBe(true);
+  run(LIFETIME - 0.2);
+  expect(step(frame)).toBe(true);
+  run(0.2);
+  expect(step(frame)).toBe(false);
 });

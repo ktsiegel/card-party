@@ -405,12 +405,14 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     // Whatever else flashes adds to this in a later step.
     flash.color.value.setRGB(0, 0, 0);
     let strongest = 0;
+    let burning = false;
     for (const { shot, sparks, glow } of slots) {
       shot.time += frame.delta;
       if (shot.time >= LIFETIME) {
         sparks.visible = glow.visible = !started;
         continue;
       }
+      burning = true;
       shot.age = frame.still ? STILL_AGE : shot.time;
       shot.fade = frame.still ? MathUtils.smoothstep(shot.time, 0, 2) * (1 - MathUtils.smoothstep(shot.time, 3, LIFETIME)) : 1;
       const since = shot.age - RISE;
@@ -429,6 +431,7 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     const { r, g, b } = flash.color.value;
     flash.color.value.multiplyScalar(BRIGHTEST / Math.max(BRIGHTEST, r, g, b));
     started = true;
+    return burning;
   });
 
   return {
