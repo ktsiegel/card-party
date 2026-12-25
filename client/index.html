@@ -38,6 +38,7 @@
     </dialog>
     <p id="restart-note" role="status"></p>
     <p id="trouble" role="status"></p>
+    <p id="dinged" role="status"></p>
     <div id="panels">
       <div id="discards" role="img" hidden>
         <p>Discards</p>
@@ -45,6 +46,10 @@
       </div>
       <section id="giving" aria-label="Give a clue" hidden>
         <p role="status"></p>
+        <button id="ding" type="button" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 5V3" /></svg>
+          <span></span>
+        </button>
         <details open>
           <summary>Give a clue</summary>
           <form>
