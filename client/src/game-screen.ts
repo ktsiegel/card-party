@@ -26,7 +26,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
-import type { Sounds } from './sound.ts';
+import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
@@ -375,11 +375,15 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with the sound once for all of them. `long` makes it last twice as long, and the sound comes again. */
+  /** Makes the animals in some places act, with a sound that they share only once. `long` makes it last twice as long, and the sound comes again. */
   function act(action: AvatarAction, places: number[], long = false): void {
     for (const place of places) seats.play(place, action, long);
-    sounds.play(action);
-    if (long) sounds.play(action, MOVES[action].end);
+    const animals = game ? animalsOf(game, connection.view().room) : [];
+    for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) {
+      if (!sound) continue;
+      sounds.play(sound);
+      if (long) sounds.play(sound, MOVES[action].end);
+    }
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
