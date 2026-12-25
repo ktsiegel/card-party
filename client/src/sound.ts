@@ -49,6 +49,8 @@ const FADE = 1.5;
 const TOO_SOON = 0.08;
 /** Coming back to the tab, the sound takes a moment to go on. What plays within this many milliseconds waits for it. */
 const WAKING = 500;
+/** A clock that shows the same after this many milliseconds has stopped. An iPhone's can, while it says that it runs: https://bugs.webkit.org/show_bug.cgi?id=263627 */
+const STOPPED = 250;
 const MUTED_KEY = 'hanabi-muted';
 
 const files = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
@@ -212,6 +214,14 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     for (const name of wanted) void startLoop(name, audio);
   }
 
+  /** What the context's clock last showed, and when it first did, by the page's. */
+  let clock = { shows: -1, since: 0 };
+  /** Whether the context's clock stands still, as far as can be told from when this was asked before. */
+  function stopped({ currentTime }: AudioContext): boolean {
+    if (clock.shows !== currentTime) clock = { shows: currentTime, since: performance.now() };
+    return performance.now() - clock.since > STOPPED;
+  }
+
   const audible = (): boolean => !muted && context?.state === 'running';
   function show(): void {
     button.setAttribute('aria-pressed', `${audible()}`);
@@ -230,10 +240,17 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     addEventListener(type, ({ target }) => {
       // The button's own click comes later, and would turn off what this starts.
       if (type !== 'click' && target === button) return;
+      if (context && audible() && stopped(context)) {
+        hush(); // Or all that waited would come at once.
+        return void context.suspend().catch(() => {}).then(update);
+      }
       if (muted || (context?.state === 'running' && ready.size === EFFECTS.length && [...wanted].every((name) => playing.has(name)))) return;
       if (!context && typeof AudioContext !== 'undefined') {
         context = new AudioContext();
-        context.onstatechange = show;
+        context.onstatechange = () => {
+          clock.since = performance.now(); // It stood still until now, as it should.
+          show();
+        };
       }
       update();
     });
@@ -267,7 +284,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     celebrate: () => void celebrate(),
     position(name) {
       const found = playing.get(name);
-      if (!found || !context || !audible()) return undefined;
+      if (!found || !context || !audible() || stopped(context)) return undefined;
       const heard = context.currentTime - (context.outputLatency || 0) - found.since;
       return heard < 0 ? undefined : heard % LOOPS[name].seconds;
     },

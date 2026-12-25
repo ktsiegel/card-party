@@ -14,6 +14,18 @@ const TOO_LATE = 3;
 /** Frames that an animal is drawn out of sight at first, as its shaders are only asked for by drawing it. */
 const TRIES = 4;
 
+/** What is drawn over an animal's picture. */
+interface Cover {
+  canvas: HTMLCanvasElement;
+  /** What it shows, or soon will, if that stands still. */
+  shows?: string | undefined;
+  /** The animal and the scenery that are on it by now. */
+  holds?: string;
+  /** How many times it was drawn, and which of those is on it by now. */
+  asked: number;
+  shown: number;
+}
+
 interface Act {
   /** Until it starts. */
   action: AvatarAction | undefined;
@@ -21,12 +33,10 @@ interface Act {
   elapsed: number;
 }
 
-/** `source` is the canvas that the portraits are drawn on, just before the scene is. */
-export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, { onFrame }: Pick<GameScene, 'onFrame'>, portraits: Portraits, source: HTMLCanvasElement, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement): void {
+export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, { onFrame }: Pick<GameScene, 'onFrame'>, portraits: Portraits, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement): void {
   let handled = connection.view().latest;
   const acts = new Map<Avatar, Act>();
-  /** What was drawn over the pictures, and what it shows if that stands still. */
-  const canvases = new Map<Avatar, { canvas: HTMLCanvasElement; shows?: string | undefined }>();
+  const canvases = new Map<Avatar, Cover>();
   /** How often each was drawn, in the lake's lobby and in the river's. */
   const drawn = new Map<string, number>();
   /** Those that have all their shaders. */
@@ -50,13 +60,10 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     acts.set(player.avatar, { action: view.latest.action, elapsed: 0 });
   });
 
-  /** Puts what was just drawn over the picture in a seat. */
-  function show(canvas: HTMLCanvasElement, picture: HTMLElement, width: number, height: number): void {
-    if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
-    const context = canvas.getContext('2d')!;
-    context.clearRect(0, 0, width, height);
-    context.drawImage(source, 0, 0, width, height, 0, 0, width, height);
-    if (canvas.parentElement !== picture) picture.append(canvas);
+  /** The lobby works without this, so it must not stop the picture. */
+  function giveUp(error: unknown): void {
+    console.error(error);
+    broken = true;
   }
 
   const dialog = lobby.querySelector<HTMLDialogElement>('#hat-picker')!;
@@ -86,28 +93,43 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     const measure = ({ picture: { clientWidth, clientHeight } }: Seated): [width: number, height: number] | undefined => {
       if (!clientHeight) return undefined;
       const [across, down] = [clientWidth + clientHeight * ROOM.side * 2, clientHeight * (1 + ROOM.top + ROOM.bottom)];
-      const sharp = Math.min(devicePixelRatio, 2, source.width / across, source.height / down);
+      const sharp = Math.min(devicePixelRatio, 2);
       return [Math.floor(across * sharp), Math.floor(down * sharp)];
     };
     const draw = ({ avatar, hat, floating, key }: Seated, how: typeof frame | 'still', [width, height]: [number, number]): void => {
       portraits.draw(avatar, hat, floating, how, width, height);
       drawn.set(key, (drawn.get(key) ?? 0) + 1);
     };
-    const canvasOf = (avatar: Avatar) => {
-      const kept = canvases.get(avatar) ?? { canvas: document.createElement('canvas') };
+    const coverOf = (avatar: Avatar): Cover => {
+      const kept = canvases.get(avatar) ?? { canvas: document.createElement('canvas'), asked: 0, shown: 0 };
       canvases.set(avatar, kept);
       return kept;
+    };
+    /** Puts what was just drawn over its picture, once it is here. */
+    const show = async (kept: Cover, { avatar, picture, key }: Seated): Promise<void> => {
+      const nth = ++kept.asked;
+      const image = await portraits.take();
+      // It may have gone, or been overtaken.
+      if (canvases.get(avatar) !== kept || nth < kept.shown) return;
+      const { canvas } = kept;
+      const { width, height } = image;
+      if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
+      canvas.getContext('2d')!.putImageData(image, 0, 0);
+      if (canvas.parentElement !== picture) picture.append(canvas);
+      Object.assign(kept, { shown: nth, holds: key });
     };
     /** Shows it as it moves, or as it stands until something about it changes. */
     const showNow = (each: Seated, live: boolean): void => {
       const size = measure(each);
       if (!size) return;
-      const kept = canvasOf(each.avatar);
+      const kept = coverOf(each.avatar);
+      // lobby.ts makes a new picture when something about the player changes.
+      if (kept.holds === each.key && kept.canvas.parentElement !== each.picture) each.picture.append(kept.canvas);
       const shows = live ? undefined : JSON.stringify([each.key, each.hat, size]);
-      if (shows && shows === kept.shows && kept.canvas.parentElement === each.picture) return;
+      if (shows && shows === kept.shows) return;
       draw(each, live ? frame : 'still', size);
-      show(kept.canvas, each.picture, ...size);
       kept.shows = shows;
+      show(kept, each).catch(giveUp);
     };
 
     if (ready) for (const [name, times] of drawn) if (times > TRIES) complete.add(name);
@@ -135,8 +157,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
         else clear(avatar);
       }
     } catch (error) {
-      console.error(error); // The lobby works without this, so it must not stop the picture.
-      broken = true;
+      giveUp(error);
     }
     return acts.size > 0;
   });
