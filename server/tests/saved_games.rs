@@ -93,7 +93,7 @@ fn seat(i: usize) -> SavedSeat {
     SavedSeat {
         name: Name::try_from(format!("Zoë \"{i}\"")).unwrap(),
         avatar: Avatar::Fox,
-        hat: (i == 0).then_some(Hat::TopHat),
+        hat: (i == 0).then_some(Hat::Earmuffs),
         token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
     }
 }

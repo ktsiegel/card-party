@@ -1076,9 +1076,9 @@ fn the_lobby_is_the_same_for_everyone() {
             free,
         ),
         (
-            json!({ "type": "chooseHat", "hat": "topHat" }),
+            json!({ "type": "chooseHat", "hat": "earmuffs" }),
             "/players/0/hat",
-            "topHat",
+            "earmuffs",
         ),
         (
             json!({ "type": "chooseVariant", "variant": "r-y-g-b-ra" }),
