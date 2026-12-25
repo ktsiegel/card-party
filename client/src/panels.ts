@@ -114,6 +114,8 @@ function growDiscard(panel: HTMLElement, { shown, variant }: Game, order: number
   const face = Array.from(panel.querySelectorAll('canvas')).find((each) => each.dataset.order === `${order}`);
   if (!face || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const { left, top, width } = face.getBoundingClientRect();
+  const sight = panel.getBoundingClientRect();
+  if (top < sight.top || top > sight.bottom) return; // Scrolled away.
   const copy = drawCard(variant, shown[order]!, Math.round(width * GROWN * Math.max(1, devicePixelRatio)));
   copy.className = 'landing';
   copy.ariaHidden = 'true';

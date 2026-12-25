@@ -1252,6 +1252,10 @@ body {
   border-radius: 0.2rem;
 }
 /* The white line sets it apart from cards of any color. */
+#discards .newest {
+  /* The panel scrolls to show the ring too. */
+  scroll-margin: 6px;
+}
 #discards .newest,
 .landing {
   position: relative;
@@ -1300,6 +1304,7 @@ body {
 }
 #discards.many .newest {
   margin-right: calc(var(--under) + 5px);
+  margin-left: calc(5px - var(--under));
 }
 /* At the top center, between the discards and the clue history (C46). */
 #giving {

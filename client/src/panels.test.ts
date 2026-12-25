@@ -50,8 +50,9 @@ class FakeElement {
     return this.children.flatMap((child) => (typeof child === 'string' ? [] : [...(child.tag === tag ? [child] : []), ...child.querySelectorAll(tag)]));
   }
   getBoundingClientRect() {
-    return { left: 30, top: 40, width: 60 };
+    return { left: 30, top: this.top, bottom: 100, width: 60 };
   }
+  top = 40;
   readonly animation = { onfinish() {} };
   animate() {
     return this.animation;
@@ -271,10 +272,21 @@ test('a card grows for a moment as it lands in the discards, but not those that 
   land(34, 35); // A wrong card.
   expect(onPage.size).toBe(1);
 
+  // Again with the cards that have grown.
   onPage.clear();
-  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  say(start(moves.slice(0, 35)));
+  expect(onPage.size).toBe(0);
+
+  // Scrolled above the panel.
+  discards.top = 50;
   land(35, 39);
   expect(discards.querySelectorAll('canvas')).toHaveLength(4);
+  expect(onPage.size).toBe(0);
+
+  discards.top = 40;
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  land(39, 42);
+  expect(discards.querySelectorAll('canvas')).toHaveLength(5);
   expect(onPage.size).toBe(0);
 });
 
