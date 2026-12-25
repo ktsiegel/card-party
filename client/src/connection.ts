@@ -40,6 +40,10 @@ export interface Game {
    * discard them. In Throw It in a Hole, those you played can stay missing.
    */
   readonly shown: Readonly<Partial<Record<number, KnownCardIdentity>>>;
+  /** What this browser knew before each turn, from the deal on. The first is after 0 turns. */
+  readonly earlier: readonly Pick<Game, 'state' | 'shown'>[];
+  /** Only while the player looks back, see past.ts: this is the game as it was after so many turns. */
+  readonly past?: number;
 }
 
 /** Whether a seat is the one of the player at this browser. */
@@ -337,18 +341,24 @@ function startGame(message: Received<'gameStarted'>): Game {
     metadata,
     state: getInitialGameState(metadata),
     shown: {},
+    earlier: [],
   };
   return applyEvents(start, events);
 }
 
+/** The events that begin what a player's turn does. */
+const TURNS: readonly Received<'gameEvents'>['events'][number]['type'][] = ['play', 'misplay', 'discard', 'clue'];
+
 function applyEvents(game: Game, events: Received<'gameEvents'>['events']): Game {
   let { state } = game;
   const shown = { ...game.shown };
+  const earlier = [...game.earlier];
   for (const event of events) {
+    if (TURNS.includes(event.type)) earlier.push({ state, shown: { ...shown } });
     state = gameReducer(state, toGameAction(event), 'seat', game.metadata);
     if ('identity' in event) {
       shown[event.order] = event.identity;
     }
   }
-  return { ...game, state, shown };
+  return { ...game, state, shown, earlier };
 }

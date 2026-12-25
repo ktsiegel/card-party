@@ -6,7 +6,8 @@ import recorded from './connection.game.json';
 import { connect, type Connection, type View } from './connection.ts';
 import games from './ending.games.json';
 import type { ServerMessage } from './messages.ts';
-import { showPanels } from './panels.ts';
+import { showPanels, showTurns } from './panels.ts';
+import { pastOf } from './past.ts';
 
 // Node has no canvas.
 vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas') }));
@@ -116,7 +117,8 @@ function open(change = (view: View) => view) {
   const pointer = { point: vi.fn(), look: vi.fn(), at: vi.fn(), covers: () => false };
   const store = connect('wss://hanabi.test/socket');
   const connection = { ...store, view: () => change(store.view()) } as Connection;
-  showPanels(connection, discards as never, turns as never, new FakeElement('div') as never, new Map());
+  showPanels(connection, discards as never, new FakeElement('div') as never, new Map());
+  showTurns(connection, turns as never);
   showClues(connection, panel as never, turns as never, discards as never, canvas as never, pointer);
   enter();
   const [list, choice, status] = ['ol', 'select', 'p'].map((tag) => panel.querySelector(tag)!) as [FakeElement, FakeElement, FakeElement];
@@ -426,4 +428,26 @@ test('a turn points to its cards under the mouse or the focus, and a click keeps
   mouse('click', row(22), 'touch');
   say(start(moves[0]));
   expect(pointed()).toEqual([[], 'clued']);
+});
+
+test('looking back marks the cards of that turn, and has the clues until then', () => {
+  let past: number | undefined;
+  const cache = new Map<string, ReturnType<typeof pastOf>>();
+  const { connection, turns, list, pointed } = open((view) => {
+    if (!view.game || past === undefined) return view;
+    const key = `${past}`;
+    if (!cache.has(key)) cache.set(key, pastOf(view.game, past));
+    return { ...view, game: cache.get(key) };
+  });
+  say(start(moves.flat()));
+  const { log, clues } = connection.view().game!.state;
+  const all = clues.length;
+  const first = log.findIndex(({ type }) => type === 'clue');
+  past = (log[first] as { turn: number }).turn;
+  say({ type: 'alive' }, { type: 'avatarAction', seat: 0, action: 'yay' });
+  expect(list.children).toHaveLength(1);
+  expect(all).toBeGreaterThan(1);
+  expect(pointed()).toEqual([clues[0]!.list, 'clued']);
+  const pressed = turns.querySelectorAll('button').filter(({ attributes }) => attributes.get('aria-pressed') === 'true');
+  expect(pressed.map(({ dataset }) => dataset.turn)).toEqual([`${first}`]);
 });

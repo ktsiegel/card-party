@@ -26,7 +26,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setAway, play, pa
   setTurn: vi.fn(),
   setAway: vi.fn(),
   play: vi.fn(),
-  parts: {} as Record<'actions' | 'panels' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void },
+  parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; look: (turns?: number) => void },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setAway, play, solids: () => [] }) }));
@@ -39,6 +39,7 @@ vi.mock('./scene/table-pieces.ts', async (original) => ({
 }));
 vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, showHint() {} }) }));
 vi.mock('./clues.ts', () => ({ showClues() {} }));
+vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
 vi.mock('./watching.ts', () => ({ showWatching() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
@@ -46,7 +47,7 @@ vi.mock('./rules-panel.ts', () => ({ showRules() {} }));
 vi.mock('./restart.ts', () => ({ showRestart() {} }));
 vi.mock('./card-actions.ts', () => ({ showCardActions: (player: Connection) => (parts.actions = player) }));
 vi.mock('./card-drag.ts', () => ({ showCardDrag() {} }));
-vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed) }));
+vi.mock('./panels.ts', async (original) => ({ ...(await original<object>()), showPanels: (feed: Connection) => (parts.panels = feed), showTurns: (feed: Connection) => (parts.turns = feed) }));
 vi.mock('./ending.ts', async (original) => ({
   ...(await original<object>()),
   showEnding(feed: Connection, _: unknown, __: unknown, leave: () => void) {
@@ -590,4 +591,59 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   say({ ...startAt(0), game: 8 } as ServerMessage);
   for (let i = 0; i < 5; i++) step(1);
   expect(launch).not.toHaveBeenCalled();
+});
+
+test('looking back shows the table as it was, while the turns go on', () => {
+  say(startAt(10));
+  step(0);
+  const now = connection.view().game!;
+  parts.look(4);
+  const then = parts.panels.view().game!;
+  expect(then.past).toBe(4);
+  expect(then.state).toBe(now.earlier[4]!.state);
+  expect(parts.actions.view().game).toBe(then);
+
+  say(goOn(moves[11]));
+  step(ARRIVED);
+  expect(parts.panels.view().game).toBe(then);
+  expect(parts.turns.view().game).toBe(connection.view().game);
+
+  parts.look();
+  expect(parts.panels.view().game).toBe(connection.view().game);
+  // The table is as it is now after the last turn.
+  parts.look(11);
+  expect(parts.panels.view().game!.past).toBeUndefined();
+  expect(launch).not.toHaveBeenCalled();
+});
+
+test('the last move ends looking back, so that everyone sees the bomb blow up', () => {
+  const { rules, before, last } = games.strikes;
+  say(start(rules, before, 2));
+  step(0);
+  parts.look(1);
+  expect(bomb.strikes).toBe(0);
+  say(goOn(last));
+  expect(bomb.strikes).toBe(2);
+  step(ARRIVED);
+  expect(bomb.strike).toHaveBeenCalledOnce();
+  step(10);
+  const ended = parts.ending.view();
+  expect(ended.game).toBe(connection.view().game);
+
+  // Afterwards the bomb and the table are whole again for as long as someone looks back.
+  parts.look(1);
+  step(1);
+  expect(bomb.strikes).toBe(0);
+  expect(parts.ending.view()).toBe(ended);
+  parts.look();
+  expect(bomb.strikes).toBe(3);
+  expect(bomb.strike).toHaveBeenCalledOnce();
+});
+
+test('a new game ends looking back', () => {
+  say(startAt(10));
+  step(0);
+  parts.look(4);
+  say(startAt(0));
+  expect(parts.actions.view().game).toBe(connection.view().game);
 });
