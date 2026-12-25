@@ -1860,6 +1860,10 @@ body:has(#watching.you:not([hidden])) #leave {
     /* Nothing is below the clues. */
     --heading: 0rem;
   }
+  /* With five players, a name is close to the middle of the picture. They end beside it, 9 letters away. */
+  #panels.five #history {
+    grid-template-columns: repeat(2, minmax(0, min(18.5rem, (50vw - 18.3dvh - 6.75rem) / 2)));
+  }
   #history > #clues:not([open]) {
     justify-self: end;
   }
@@ -2618,6 +2622,145 @@ body:has(#lobby:not([hidden])) #restart-note {
   #lobby:not([hidden]) ~ #feedback-start {
     inset: 3.75rem auto auto calc(0.75rem + var(--safe-left));
   }
+}
+/* Settings, for a window that they change something in: isLow in table-view.ts and layoutFor in layout.ts have these limits. */
+.open-options {
+  display: none;
+}
+@media (min-aspect-ratio: 11/10) and (min-height: 601px) {
+  .open-options:not([hidden]) {
+    display: grid;
+    place-items: center;
+  }
+  /* Between the sound and Feedback buttons. In a game it is in the corner with the others. */
+  #options-start {
+    box-sizing: border-box;
+    position: fixed;
+    right: calc(4.5rem + var(--safe-right));
+    bottom: var(--low);
+    width: 2.75rem;
+    height: 2.75rem;
+    padding: 0;
+    border: 1px solid rgb(255 255 255 / 0.12);
+    border-radius: 0.6rem;
+    background: rgb(6 11 26 / 0.6);
+    color: inherit;
+    cursor: pointer;
+  }
+  #feedback-start {
+    right: calc(7.75rem + var(--safe-right));
+  }
+}
+#corner #options-game {
+  flex: none;
+  box-sizing: border-box;
+  width: 2.75rem;
+  padding: 0;
+}
+/* Closer to each other, clear of the moves. */
+@media (min-width: 661px) and (max-width: 1100px) and (min-aspect-ratio: 11/10) and (min-height: 601px) {
+  #corner {
+    gap: 0.5rem;
+  }
+  #corner > div:last-child {
+    gap: 0.25rem;
+  }
+  #corner button {
+    padding-inline: 0.4rem;
+  }
+  #corner #how {
+    max-width: clamp(4.4rem, 4.4rem + (100vw - 945px) * 0.7, 9rem);
+  }
+  #corner :is(#feedback-game, #options-game) {
+    width: 2.1rem;
+    padding-inline: 0.3rem;
+  }
+}
+.open-options svg {
+  display: block;
+  width: 1.4rem;
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.open-options:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
+}
+#options {
+  box-sizing: border-box;
+  width: min(22rem, 100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  padding: 1.25rem;
+  overflow-y: auto;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 1rem;
+  background: #0b1226;
+  color: inherit;
+  /* In the corner of the button in a game, and hardly dimmed, so that the table shows each choice. */
+  body:has(#options-game:not([hidden])) & {
+    margin: auto auto calc(var(--low) + 3.5rem) calc(1.25rem + var(--safe-left));
+  }
+}
+#options::backdrop {
+  background: rgb(0 0 0 / 0.15);
+}
+#options h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.25rem;
+  line-height: 1.3;
+}
+#options fieldset {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+#options legend {
+  margin-bottom: 0.5rem;
+  padding: 0;
+}
+#options label {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid rgb(255 255 255 / 0.12);
+  border-radius: 0.6rem;
+  cursor: pointer;
+}
+#options label:has(:checked) {
+  border-color: #ffcf87;
+}
+#options input {
+  flex: none;
+  width: 1.1rem;
+  height: 1.1rem;
+  margin: 0;
+  accent-color: #ffcf87;
+}
+#options small {
+  display: block;
+  font-size: 0.8125rem;
+  opacity: 0.8;
+}
+#options .close {
+  width: 100%;
+  height: 2.9rem;
+  border: 1px solid rgb(255 207 135 / 0.5);
+  border-radius: 0.6rem;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+#options label:has(:focus-visible),
+#options .close:focus-visible {
+  outline: 2px solid #ffcf87;
+  outline-offset: 2px;
 }
 :is(#feedback, #write-note) {
   box-sizing: border-box;

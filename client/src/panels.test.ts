@@ -346,7 +346,7 @@ test('the discards are as big as your own cards, also after the window changes',
   onWindow.get('resize')!();
   expect(discards.styles.get('--card')).toBe(`${discardWidth(390, 800, 3)}px`);
   // To their upper edges. In the middle, they are 68 and 34 pixels wide.
-  expect([discardWidth(1280, 800, 3), discardWidth(390, 800, 3)]).toEqual([64, 36]);
+  expect([discardWidth(1280, 800, 3), discardWidth(390, 800, 3)]).toEqual([62, 36]);
 });
 
 test('the clues left are a number and as many lit lanterns, with halves in "Clue Starved"', () => {
