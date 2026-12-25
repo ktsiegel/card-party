@@ -119,14 +119,14 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   }
 
   function start(effect: Effect, buffer: AudioBuffer, audio: AudioContext, delay: number): void {
-    const now = audio.currentTime;
-    if (now - (lastPlayed.get(effect) ?? -Infinity) < TOO_SOON) return;
-    lastPlayed.set(effect, now);
+    const begin = audio.currentTime + delay;
+    if (Math.abs(begin - (lastPlayed.get(effect) ?? -Infinity)) < TOO_SOON) return;
+    lastPlayed.set(effect, begin);
     const source = audio.createBufferSource();
     source.buffer = buffer;
     source.connect(audio.destination);
     source.onended = () => sounding.delete(source);
-    source.start(now + delay);
+    source.start(begin);
     sounding.add(source);
   }
 

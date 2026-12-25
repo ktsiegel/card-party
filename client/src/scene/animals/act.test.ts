@@ -157,6 +157,45 @@ test.each(AVATARS.filter((name) => name !== 'tRex'))('%s sobs with its paws over
   }
 });
 
+// The arms of the T. rex are too short for this.
+test.each(AVATARS.filter((name) => name !== 'tRex'))('%s flosses with low arms, which both swing to the same side', (name) => {
+  const { body, update, play } = make(name);
+  const hands = [9, 13].map((bone) => body.skeleton.bones[bone]!.position);
+  let together = 0;
+  update(0);
+  play('floss');
+  for (let frame = 1; frame <= 180; frame++) {
+    update(frame / 60);
+    if (frame < 30) continue;
+    const [one, other] = hands as [Vector3, Vector3];
+    if (one.x * other.x > 0.05) together++;
+    // Above its heart. Any higher, and it looks like a wave.
+    expect(Math.max(one.y, other.y)).toBeLessThan(0.45);
+  }
+  // About half of the time, as they pass its middle in between.
+  expect(together).toBeGreaterThan(75);
+});
+
+test.each(['tRex', 'cow'] as const)('%s can sob for twice as long', (name) => {
+  /** Seconds until its paws are at rest again. */
+  const lasts = (long: boolean): number => {
+    const { body, update, play } = make(name);
+    const paw = body.skeleton.bones[9]!.position;
+    update(0);
+    const rest = paw.clone();
+    play('sob', long);
+    let last = 0;
+    for (let frame = 1; frame < 600; frame++) {
+      update(frame / 60);
+      if (paw.distanceTo(rest) > 0.1) last = frame / 60;
+    }
+    return last;
+  };
+  const times = lasts(true) / lasts(false);
+  expect(times).toBeGreaterThan(1.9);
+  expect(times).toBeLessThan(2.1);
+});
+
 test.each(AVATARS)('with reduced motion, %s is still until an action, which it eases into and holds', (name) => {
   const { update, play, points } = make(name, true);
   let seconds = 0;

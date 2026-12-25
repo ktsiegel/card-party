@@ -151,6 +151,14 @@ test('the same sound many times at once plays once', async () => {
   expect(started.map(({ at }) => at)).toEqual([10, 10.2]);
 });
 
+test('the same sound can be asked for now and again later', async () => {
+  const { sounds } = setUp();
+  await tap();
+  sounds.play('sob');
+  sounds.play('sob', 3);
+  expect(started.map(({ at }) => at)).toEqual([10, 13]);
+});
+
 test('the button turns everything off and on, and is remembered', async () => {
   const { button, sounds } = setUp();
   sounds.loop('lake', true);

@@ -52,6 +52,13 @@ export interface Action {
   end: number;
 }
 
+/** The same action, twice as long. It stays that much longer in the pose at `still`, which is what it is about. */
+export const longer = ({ poses, still, end }: Action): Action => ({
+  still,
+  end: end * 2,
+  poses: poses.map(([seconds, pose], i) => [i > still ? seconds + end : seconds, pose]),
+});
+
 /** A step back from the table, for the club to swing in between. Any further, and some would step off the dock. */
 const ADDRESS: Pose = { hands: 'grip', grip: 1, back: 0.55, lean: 0.12, nod: 0.34 };
 const FOLLOW: Pose = { hands: 'grip', grip: 1, back: 0.55, swing: 1, twist: 0.2, turn: 0.1, nod: -0.12, tilt: 0.14, squash: -0.05 };

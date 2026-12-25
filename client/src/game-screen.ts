@@ -13,6 +13,7 @@ import { makePinchZoom } from './pinch-zoom.ts';
 import { makeRehearsal, PLAYERS } from './rehearsal.ts';
 import { showRestart } from './restart.ts';
 import { showRules } from './rules-panel.ts';
+import { MOVES } from './scene/animals/moves.ts';
 import { makeSeats } from './scene/animals/seats.ts';
 import { makeBomb, STRIKES } from './scene/bomb/bomb.ts';
 import { type Cards, makeCards } from './scene/cards.ts';
@@ -32,7 +33,7 @@ import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
 const NOTE = 6000;
-/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the tears after it. */
+/** How long the end of the game waits, in seconds, so that everyone sees the last firework and the cheers first, or the bomb and the first tears after it. */
 const [FIREWORK, BLAST] = [4.5, 6.5];
 /** Seconds from the blast until everyone sobs, once the fire is out of the way. */
 const SHOCK = 1.2;
@@ -354,7 +355,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       blast = false;
       feeling = { action: 'sob', seconds: SHOCK };
     } else if (feeling && (feeling.seconds -= frame.delta) <= 0) {
-      act(feeling.action, ...game!.players.keys());
+      act(feeling.action, [...game!.players.keys()], feeling.action === 'sob');
       feeling = undefined;
     }
     scene.camera.position.add(bomb.shake);
@@ -371,10 +372,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (done) sad = false;
   });
 
-  /** Makes the animals in some places act, with the sound once for all of them. */
-  function act(action: AvatarAction, ...places: number[]): void {
-    for (const place of places) seats.play(place, action);
+  /** Makes the animals in some places act, with the sound once for all of them. `long` makes it last twice as long, and the sound comes again. */
+  function act(action: AvatarAction, places: number[], long = false): void {
+    for (const place of places) seats.play(place, action, long);
     sounds.play(action);
+    if (long) sounds.play(action, MOVES[action].end);
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
@@ -383,7 +385,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   showPanels(landed, discards, turns, find('clues-left'));
   showClues(landed, clues, discards, canvas, pointer);
   const clueing = showGiving(player, giving, pointer.point);
-  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, place));
+  showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();

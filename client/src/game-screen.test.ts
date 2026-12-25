@@ -369,9 +369,9 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   say(goOn(last));
   bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
   for (let i = 0; i < 9; i++) step(ARRIVED);
-  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob']);
+  expect(heard()).toEqual(['card-draw', 'fuse', 'explosion', 'sob', 'sob']);
   const { players } = connection.view().game!;
-  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob']));
+  expect(play.mock.calls).toEqual(players.map((_, place) => [place, 'sob', true]));
 
   play.mockClear();
   bomb.exploded = false;
@@ -438,7 +438,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(setAway).toHaveBeenLastCalledWith([1]);
   expect(seat).toHaveBeenCalledOnce();
   parts.act(1, 'wave');
-  expect(play).toHaveBeenLastCalledWith(1, 'wave');
+  expect(play).toHaveBeenLastCalledWith(1, 'wave', false);
   expect(hear).toHaveBeenLastCalledWith('wave');
   // Someone who watches also sees when the player in front of them is away.
   const { seat: _, ...watched } = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
@@ -559,7 +559,7 @@ test('a win sets off many fireworks and everyone cheers once, but not for someon
   expect(play).not.toHaveBeenCalled(); // Only once the first firework bursts.
   for (let i = 0; i < 5; i++) step(1);
   expect(launch.mock.calls.length).toBeGreaterThan(4);
-  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay']));
+  expect(play.mock.calls).toEqual([0, 1, 2].map((place) => [place, 'yay', false]));
   expect(parts.ending.view().game).toBeDefined();
   launch.mockClear();
   say({ ...startAt(0), game: 8 } as ServerMessage);

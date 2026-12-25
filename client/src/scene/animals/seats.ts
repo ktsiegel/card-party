@@ -53,8 +53,8 @@ export interface Seats {
   setTurn(seat: number | undefined): void;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
-  /** Makes a player's animal act, clockwise from you. */
-  play(seat: number, action: AvatarAction): void;
+  /** Makes a player's animal act, clockwise from you. `long` makes it last twice as long. */
+  play(seat: number, action: AvatarAction, long?: boolean): void;
   /** Where the animals stand and how big they are, for whatever must not pass through them. */
   solids(): Solid[];
 }
@@ -214,7 +214,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
-    play: (seat, action) => seated[seat]?.play(action),
+    play: (seat, action, long) => seated[seat]?.play(action, long),
     solids: () =>
       seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };
