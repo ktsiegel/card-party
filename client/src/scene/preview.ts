@@ -20,6 +20,7 @@ import { makeNightWater } from './night-water/night-water';
 import { type Level, LEVELS } from './quality';
 import { makeRain } from './rain';
 import { makeRiver } from './river/river';
+import { makeSnow } from './snow/snow';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
 import { makeTablePieces } from './table-pieces';
@@ -100,9 +101,9 @@ const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  // ?river shows the river instead of the lake.
-  const river = asked.includes('river');
-  const view = startScene(stage, river ? makeRiver : makeNightWater);
+  // ?river or ?snow shows that setting instead of the lake.
+  const place = asked.includes('river') ? 'river' : asked.includes('snow') ? 'snow' : 'lake';
+  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, snow: makeSnow }[place]);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
@@ -120,7 +121,7 @@ if (stage) {
   let game = sampleGame(variant, players, deck);
   const cards = makeCards(variant);
   const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!);
-  sounds.loop(river ? 'river' : 'lake', true);
+  if (place !== 'snow') sounds.loop(place, true);
   const fireworks = makeFireworks(view);
   const seats = makeSeats(view, table);
   seats.show(game.players.map((name, i) => ({ name, avatar: avatarSchema.options[i]! })));
