@@ -149,6 +149,10 @@ pub enum AvatarAction {
     Angry,
     Sweat,
     Facepalm,
+    Robot,
+    Spin,
+    Macarena,
+    Twerk,
 }
 
 /// A message from a browser. The variants without fields have braces because serde would otherwise
