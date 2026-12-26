@@ -2849,7 +2849,9 @@ body:has(#watching.you:not([hidden])) #leave {
   cursor: pointer;
   font: inherit;
 }
-#card-actions p + button {
+/* Play, or Discard while the mouse or the keyboard is on it. */
+#card-actions:not(:has(button:last-child:is(:hover, :focus-visible):not([aria-disabled='true']))) p + button,
+#card-actions button:last-child:is(:hover, :focus-visible):not([aria-disabled='true']) {
   background: #ffcf87;
   color: #060b1a;
   font-weight: 600;
@@ -2915,6 +2917,13 @@ body:has(#watching.you:not([hidden])) #leave {
 #queue-move {
   width: min-content;
   line-height: 1.2;
+}
+/* As wide with any of its texts, so that the buttons beside it stay in place. */
+#queue-move::after {
+  display: block;
+  height: 0;
+  overflow: hidden;
+  content: 'Cancel' / '';
 }
 #corner #queue-move:disabled {
   color: rgb(244 234 216 / 0.4);
