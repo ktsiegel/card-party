@@ -254,8 +254,7 @@ function turnRow(entry: LogEntry, index: number, game: Game): HTMLElement | unde
   const did = { play: 'played', discard: 'discarded', misplay: 'failed to play' }[action.type];
   const card = game.shown[action.order];
   // In "Throw It in a Hole", you aren't told which card you played.
-  const icons = card ? [suitIcon(card.suitIndex, game), element('b', getRankName(card.rank))] : [element('b', '?')];
-  return row([did], ...icons, ...(isBlindPlay(entry) ? [element('em', '(blind)')] : []));
+  return row(isBlindPlay(entry) ? [element('span', did), element('em', '(blind)')] : [did], card ? cardIcon(card, game) : element('b', '?'));
 }
 
 /** Their name, or `you` if it's your seat. `bdi` keeps a right-to-left name from reordering the rest of the line. */
@@ -276,16 +275,36 @@ export function clueIcon(clue: Extract<LogEntry, { type: 'clue' }>['action']['cl
 /** A suit's symbols on its color. */
 function suitIcon(suitIndex: number, { variant }: Game): Element {
   const { symbols, colors } = suitLook(variant, suitIndex);
-  const icon = document.createElementNS(SVG, 'svg');
-  icon.setAttribute('viewBox', `-75 -75 ${150 * symbols.length} 150`);
-  icon.setAttribute('role', 'img');
-  icon.setAttribute('aria-label', variant.suits[suitIndex]!.displayName);
-  icon.style.background = colors.length > 1 ? `linear-gradient(${colors.join()})` : colors[0]!;
-  symbols.forEach((symbol, i) => {
-    const path = document.createElementNS(SVG, 'path');
-    path.setAttribute('d', symbol);
-    path.setAttribute('transform', `translate(${150 * i})`);
-    icon.append(path);
-  });
-  return icon;
+  const paths = symbols.map((symbol, i) => symbolAt(symbol, 150 * i));
+  return icon(variant.suits[suitIndex]!.displayName, colors, 150 * symbols.length, ...paths);
+}
+
+/** A card's number on its suit's color. Of two suits with the same colors, it also has the sun or the moon that tells them apart. */
+function cardIcon({ suitIndex, rank }: KnownCardIdentity, { variant }: Game): Element {
+  const { symbols, colors, twin } = suitLook(variant, suitIndex);
+  const number = document.createElementNS(SVG, 'text');
+  const name = getRankName(rank);
+  const wide = name.length > 1 ? 420 : 150; // "START", in "Up or Down".
+  number.setAttribute('x', `${wide / 2 - 75}`);
+  number.setAttribute('y', '47');
+  number.append(name);
+  const marks = twin ? [symbolAt(symbols.at(-1)!, wide - 20)] : [];
+  return icon(getCardName(suitIndex, rank, variant), colors, wide + 130 * marks.length, number, ...marks);
+}
+
+function symbolAt(symbol: string, x: number): Element {
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', symbol);
+  path.setAttribute('transform', `translate(${x})`);
+  return path;
+}
+
+function icon(name: string, colors: readonly string[], width: number, ...shapes: Element[]): Element {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('viewBox', `-75 -75 ${width} 150`);
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', name);
+  svg.style.background = colors.length > 1 ? `linear-gradient(${colors.join()})` : colors[0]!;
+  svg.append(...shapes);
+  return svg;
 }
