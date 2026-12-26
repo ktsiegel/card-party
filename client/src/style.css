@@ -3046,6 +3046,10 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+/* Who flipped the table, on the empty table and not over whoever did it. */
+#restart-note.flipped {
+  bottom: 34dvh;
+}
 /* Who took everyone back to the lobby. Over the room code, which nobody needs at that moment, and not over the buttons. */
 body:has(#lobby:not([hidden])) #restart-note {
   z-index: 1;

@@ -122,3 +122,11 @@ test('dumbbells that are in the air when another move begins fall back to their 
   });
   expect(place(26).distanceTo(before)).toBeLessThan(0.001);
 });
+
+test('its dumbbells are out of sight while it walks to another place, and lie beside it again there', () => {
+  const { update, run, bones } = make('dog');
+  for (let i = 0; i < 60; i++) update({ seconds: 1 + i / 60, delta: 1 / 60, still: false }, undefined, { way: i / 20, much: 1 });
+  for (const bone of WEIGHTS) expect(bones[bone]!.scale.x).toBeLessThan(0.01);
+  run(1);
+  for (const bone of WEIGHTS) expect(bones[bone]!.scale.x).toBeGreaterThan(0.5);
+});

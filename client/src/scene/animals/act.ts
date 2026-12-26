@@ -21,9 +21,17 @@ const SUNK = 0.012;
 /** How fast it turns round, in turns a second, and spins when it goes round more than once, and how quickly it gets there. */
 const TURN = 1.4;
 const SPIN = 2.1;
+/** How far a walking animal gets with a step of each foot, in its own size. */
+const STRIDE = 1.15;
 const TURNING_UP = 12;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
+
+/** How an animal walks: how far it has come, in its own size, and how much it is on its way, from 0 to 1. */
+export interface Gait {
+  way: number;
+  much: number;
+}
 
 export interface Animal {
   /** Stands on its origin. */
@@ -48,7 +56,7 @@ export interface Animal {
   /** Whether it is acting out a sob. */
   crying(): boolean;
   /** Answers whether it does more than breathe, look around and move to the music, which it does with a `groove` while it isn't acting. */
-  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, groove?: Groove): boolean;
+  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, groove?: Groove, gait?: Gait): boolean;
 }
 
 /** 0 at rest, rising to 1 and back during the last `length` seconds of every `period`. */
@@ -84,6 +92,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
   /** Where the feet are from side to side. */
   const stance = feet.map(({ position }) => position.x);
+  const front = feet.map(({ position }) => position.z);
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(head.position).add(new Vector3(...HEART));
@@ -165,6 +174,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     snow: () => new Vector3(0.17, 0.08, belly + 0.32),
     pack: () => new Vector3(0.13, 0.72, belly + 0.24),
     cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
+    // Under the edge of the table, palms up.
+    edge: () => new Vector3(shoulder.x + 0.1, 0.5, belly + 0.45),
     thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
     iron: (side) => lifted(side).at,
   };
@@ -223,13 +234,15 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     return { side, bone: dumbbells[i]!, lies, at: lies.clone(), turn: Math.PI / 2, from: lies.clone(), fromTurn: Math.PI / 2, since: 9, held: false };
   });
   let equipped = false;
+  let walking = false;
   let ironSize = 0;
   /** Seconds since it last held them. */
   let idle = 9;
   /** Has the hands carry the dumbbells, or lets them drop back to their place. */
   function carry(delta: number, held: boolean, lifting: boolean): void {
     idle = lifting ? 0 : idle + delta;
-    const shown = equipped || idle < 0.5;
+    // They aren't dragged along the floor while it goes to another place.
+    const shown = (equipped && !walking) || idle < 0.5;
     ironSize = MathUtils.clamp(ironSize + (shown ? 8 : -5) * delta, 0, 1);
     irons.forEach((iron, i) => {
       if (iron.held !== held) Object.assign(iron, { held, since: 0, from: iron.at.clone(), fromTurn: iron.turn });
@@ -565,7 +578,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     },
     crying: () => sobbing && !!action && elapsed < action.end,
     rest: () => (action = undefined),
-    update(frame, groove) {
+    update(frame, groove, gait) {
       const { seconds, delta } = frame;
       still = frame.still;
       clock = seconds;
@@ -579,7 +592,13 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const tilt = (pulse(t, 13, 3.2) - pulse(t + 6, 17, 3.6)) * moving;
       const flick = (pulse(t, 6.1, 0.4) + pulse(t + 0.45, 6.1, 0.4)) * moving;
 
-      const busy = !!action && elapsed < action.end;
+      /** How much it walks, and where the foot on each side is in its step: lifted while the cosine is positive. */
+      const trot = gait?.much ?? 0;
+      const pace = (side: number): number => ((gait?.way ?? 0) / STRIDE) * Math.PI * 2 + (side * stance[0]! > 0 ? 0 : Math.PI);
+      walking = trot > 0;
+      if (trot) rested = 0;
+
+      const busy = trot > 0 || (!!action && elapsed < action.end);
       grooving += (+(!!groove && !busy && !still) - grooving) * (1 - Math.exp(-delta * (busy ? 9 : 3)));
       if (grooving < 0.001) grooving = 0;
       const { beats, cheer } = groove ?? { beats: 0, cheer: 0 };
@@ -593,15 +612,16 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const { height, total: pressed } = squash();
       const total = pressed + 0.1 * drop;
       const pep = now('pep');
-      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides);
-      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
+      // Over the foot that is on the ground.
+      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1));
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + 0.04 * trot * Math.abs(Math.cos(pace(1)));
       const deep = sunk();
       const stride = MathUtils.clamp(now('stride'), -1.1, 1.1);
       const far = Math.abs(stride);
       root.position.y -= deep;
       // In a lunge its weight is between its feet.
-      const walked = MathUtils.clamp(now('iron'), 0, 1);
-      root.position.z = -now('back') - 0.2 * far - walk * walked;
+      const fetched = MathUtils.clamp(now('iron'), 0, 1);
+      root.position.z = -now('back') - 0.2 * far - walk * fetched;
       // Turned round in a dance, or to the side that its target is on.
       root.rotation.set(0, turned * Math.PI * 2 + now('aim') * aim + now('aside') * (Math.sign(aim) || 1), roll);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
@@ -610,18 +630,21 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(strides) * (i ? 1 : -1));
         // To the music, the foot without the weight on it taps.
         const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
-        foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
-        foot.rotation.x = height * 0.5 + step * 3 - toes;
+        const walked = pace(stance[i]!);
+        const lift = 0.13 * trot * Math.max(0, Math.cos(walked));
+        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12;
+        foot.position.z = front[i]! + 0.17 * trot * Math.sin(walked);
+        foot.rotation.x = height * 0.5 + step * 3 + lift * 2 - toes;
         const dip = now('dip');
         const splay = now('splay');
         foot.position.x = stance[i]! * (1 + 0.4 * dip + 0.7 * splay);
         foot.rotation.y = Math.sign(stance[i]!) * (0.45 * dip + 0.6 * splay);
         // The foot that goes back is lifted on the way, and stands on its toes.
         const behind = Math.max(0, i ? stride : -stride);
-        foot.position.z = 0.34 * far - 1 * behind;
+        foot.position.z += 0.34 * far - behind;
         const raised = 0.7 * behind;
         // Three small steps to its dumbbells.
-        foot.position.y += Math.min(0.1, walk * 0.3) * Math.max(0, Math.sin(walked * Math.PI * 3) * (i ? 1 : -1)) + deep / root.scale.y + long * Math.sin(raised) + 0.35 * behind * Math.max(0, 1 - behind);
+        foot.position.y += Math.min(0.1, walk * 0.3) * Math.max(0, Math.sin(fetched * Math.PI * 3) * (i ? 1 : -1)) + deep / root.scale.y + long * Math.sin(raised) + 0.35 * behind * Math.max(0, 1 - behind);
         foot.rotation.x += raised;
       });
       chest.rotation.set(now('lean') + 0.06 * drop, now('twist') - now('turn') * 0.2 + 0.3 * twisting * roll4, 0);
@@ -669,6 +692,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
           const fists = new Vector3(each.side * (shoulder.x + 0.24), 0.84 + 0.15 * pump - 0.05 * drop, belly + 0.1 + 0.07 * pump);
           target.lerp(fists.lerp(placeHand('high', each.side).add(new Vector3(0.1 * sway, 0.14 * (1 - drop), 0)), cheer), grooving);
         }
+        // Against the foot on its side.
+        target.z -= 0.2 * trot * Math.sin(pace(each.side));
         // A hand behind the body comes round its own side, not through it: first out, then forward.
         if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
@@ -677,7 +702,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         reach(each, each.hand, delta);
       });
 
-      const lifting = busy && action!.poses.some(([, { carry }]) => carry);
+      const lifting = !!action && elapsed < action.end && action.poses.some(([, { carry }]) => carry);
       carry(delta, lifting && !!current?.carry, lifting);
 
       // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the bottom,

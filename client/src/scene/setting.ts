@@ -82,6 +82,8 @@ export interface Setting {
   darkWood: MeshStandardNodeMaterial;
   /** The table's parts, tabletop first, for the bomb to break. */
   table: Mesh[];
+  /** What lies on the table for good, and goes where it goes. */
+  attached?: Mesh[];
   /** Left out for a table of wooden boards. */
   wreck?: Wreck;
   landing: Landing;
@@ -105,6 +107,8 @@ export interface Setting {
    * animal's own size. Without it the animals stand.
    */
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
+  /** How far a point of the water is from what the table stands on, for those who float round it. */
+  room?(x: number, z: number): number;
   /** There is snow on the ground, for the animals to throw. */
   snowballs?: true;
   /** Each player has a pair of dumbbells on the floor beside them. */

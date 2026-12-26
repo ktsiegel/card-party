@@ -1,8 +1,8 @@
 import { type BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, Shape, Vector2 } from 'three/webgpu';
-import { attribute, float, luminance, mix, normalWorldGeometry, positionWorld, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, float, luminance, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Arrangement, TABLE_TOP } from '../setting';
-import { noise, seededRandom } from '../shared';
+import { noise, normalStood, positionStood, seededRandom } from '../shared';
 import { type Boards, woodMaterial } from '../wood';
 import { plate, PLATES } from './gear';
 import { lit } from './light';
@@ -56,8 +56,8 @@ export interface Table {
 /** A platform of maple with a rim of black rubber, on stacks of weight plates. */
 export function makeTable(boards: Boards): Table {
   const plank = attribute('aPlank', 'vec4');
-  const offMiddle = positionWorld.z.sub(plank.x.mul(size.y).div(RADIUS));
-  const along = vec2(positionWorld.x.mul(0.8).add(plank.z.mul(9)), plank.y.floor().mul(0.75).add(offMiddle.mul(0.8)).add(0.375));
+  const offMiddle = positionStood.z.sub(plank.x.mul(size.y).div(RADIUS));
+  const along = vec2(positionStood.x.mul(0.8).add(plank.z.mul(9)), plank.y.floor().mul(0.75).add(offMiddle.mul(0.8)).add(0.375));
   const { material, sample } = woodMaterial(boards, along, 0.42);
   const grain = luminance(sample.rgb);
   // Pale wood, oiled, each board from another tree.
@@ -65,13 +65,13 @@ export function makeTable(boards: Boards): Table {
   const toSeam = size.y.div(BOARDS).sub(offMiddle.abs());
   const seam = smoothstep(0.004, 0.018, toSeam).mul(0.55).add(0.45);
   // The distance to the edge, near enough: how far the outline is, over how quickly it falls.
-  const share = positionWorld.xz.div(size).abs();
+  const share = positionStood.xz.div(size).abs();
   const [px, pz] = [share.x.pow(2.4), share.y.pow(2.4)];
   const full = px.mul(share.x).add(pz.mul(share.y));
   const inside = full.oneMinus().div(vec2(px.div(size.x), pz.div(size.y)).mul(3.4).length().max(0.05));
-  const rim = smoothstep(RIM + 0.008, RIM - 0.008, inside).max(smoothstep(0.75, 0.5, normalWorldGeometry.y));
+  const rim = smoothstep(RIM + 0.008, RIM - 0.008, inside).max(smoothstep(0.75, 0.5, normalStood.y));
   const stripe = smoothstep(0.022, 0.012, inside.sub(RIM + 0.1).abs());
-  const flecks = noise(positionWorld.xz.mul(6.7)).r;
+  const flecks = noise(positionStood.xz.mul(6.7)).r;
   const rubber = vec3(0.03, 0.03, 0.035).add(vec3(0.1, 0.11, 0.13).mul(smoothstep(0.68, 0.74, flecks)));
   const wood = mix(maple.mul(seam), vec3(0.75, 0.16, 0.055), stripe.mul(0.9));
   const color = mix(wood, rubber, rim);
