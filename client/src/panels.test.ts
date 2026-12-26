@@ -11,7 +11,7 @@ import { discardWidth } from './scene/table-view.ts';
 import { suitLook } from './suits.ts';
 
 // Node has no canvas.
-vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas') }));
+vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas'), dim: (picture: object) => picture }));
 
 /** The little of the DOM that the panels use. It has no way to read HTML, so using one fails. */
 class FakeElement {
@@ -177,6 +177,9 @@ function expected(count: number) {
   };
 }
 
+/** Which discards are safe has its own test. */
+const withoutSafe = (text: string) => text.replaceAll(/, safe| \(safe\)/g, '');
+
 test('the panels are right after every move, and after a reconnect', () => {
   const { connection, discards, turns, clues, lines } = open();
   expect([discards.hidden, turns.hidden, clues.hidden]).toEqual([true, true, true]);
@@ -186,9 +189,9 @@ test('the panels are right after every move, and after a reconnect', () => {
     if (move > 0) {
       say({ type: 'gameEvents', events: moves[move]! });
     }
-    expect({ discards: discards.text, turns: lines().length, clues: clues.text }).toEqual(expected(move));
+    expect({ discards: withoutSafe(discards.text), turns: lines().length, clues: clues.text }).toEqual(expected(move));
   }
-  expect(discards.text).toBe('Discards: Red 1 (newest), Red 2, Green 1, Green 2, Blue 1, Rainbow 2');
+  expect(withoutSafe(discards.text)).toBe('Discards: Red 1 (newest), Red 2, Green 1, Green 2, Blue 1, Rainbow 2');
   const all = lines();
   expect(all).toMatchInlineSnapshot(`
     [
@@ -246,10 +249,10 @@ test('the panels are right after every move, and after a reconnect', () => {
   vi.advanceTimersToNextTimer();
   enter();
   say(start(moves.slice(0, 36)));
-  expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(35).discards, turns: all.slice(0, 35) });
+  expect({ discards: withoutSafe(discards.text), turns: lines() }).toEqual({ discards: expected(35).discards, turns: all.slice(0, 35) });
   expect(clues.text).toBe(expected(35).clues);
   say({ type: 'gameEvents', events: moves.slice(36).flat() });
-  expect({ discards: discards.text, turns: lines() }).toEqual({ discards: expected(45).discards, turns: all });
+  expect({ discards: withoutSafe(discards.text), turns: lines() }).toEqual({ discards: expected(45).discards, turns: all });
 
   // A restart begins with empty panels.
   say(start(moves.slice(0, 1), { game: 8 }));
@@ -304,6 +307,29 @@ test('a discard flies from the table to its place, and grows a little as it land
   land(42, 45);
   expect(discards.querySelectorAll('canvas')).toHaveLength(6);
   expect([coming(), onPage.size]).toEqual([0, 0]);
+});
+
+test('a discard is gray while losing one more like it would do no harm', () => {
+  const { discards } = open();
+  const move = (type: string, order: number, suitIndex: number, rank: number) =>
+    say({ type: 'gameEvents', events: z.array(gameEventSchema).parse([{ type, playerIndex: 0, order, identity: { suitIndex, rank } }, { type: 'turn', turn: order + 1, currentPlayerIndex: 0 }]) });
+  const bright = () => discards.querySelectorAll('canvas').filter(({ classes }) => !classes.has('safe')).map(({ dataset }) => Number(dataset.order));
+  say(start(moves.slice(0, 1)));
+  move('discard', 0, 0, 1);
+  expect([discards.text, bright()]).toEqual(['Discards: Red 1 (newest, safe)', []]); // Two are left.
+  move('discard', 1, 1, 4);
+  expect([discards.text, bright()]).toEqual(['Discards: Red 1 (safe), Yellow 4 (newest)', [1]]);
+  move('misplay', 2, 0, 1); // The other one isn't safe any more either.
+  expect(bright()).toEqual([0, 2, 1]);
+  const before = discards.querySelectorAll('canvas');
+  move('play', 3, 2, 1);
+  expect(discards.querySelectorAll('canvas')).toEqual(before); // Nothing here has changed.
+  move('play', 4, 0, 1);
+  expect([discards.text, bright()]).toEqual(['Discards: Red 1 (safe), Red 1 (newest, safe), Yellow 4', [1]]);
+  move('discard', 5, 1, 4); // The last one was needed, and both stay bright.
+  expect(bright()).toEqual([1, 5]);
+  move('discard', 6, 1, 5); // Can't be played any more.
+  expect(bright()).toEqual([1, 5]);
 });
 
 test('the discards are as big as your own cards, also after the window changes', () => {

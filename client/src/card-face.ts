@@ -323,12 +323,12 @@ export function drawCard(variant: Variant, card: KnownCardIdentity, width: numbe
   return context.canvas;
 }
 
-/** Darkens a picture and takes some of its color. It stays easy to read. */
-export function dim(picture: HTMLCanvasElement): HTMLCanvasElement {
+/** Darkens a picture and takes some of its color, or nearly all if `gray`. It stays easy to read. */
+export function dim(picture: HTMLCanvasElement, gray = false): HTMLCanvasElement {
   const context = picture.getContext('2d')!;
   context.save();
   context.resetTransform();
-  for (const [blend, color] of [['saturation', '#80808040'], ['source-over', '#0a0c1652']] as const) {
+  for (const [blend, color] of [['saturation', gray ? '#808080c4' : '#80808040'], ['source-over', gray ? '#0a0c1640' : '#0a0c1652']] as const) {
     context.globalCompositeOperation = blend;
     context.fillStyle = color;
     context.fillRect(0, 0, picture.width, picture.height);
