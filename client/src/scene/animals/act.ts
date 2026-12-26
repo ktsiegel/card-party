@@ -24,6 +24,13 @@ const SPIN = 2.1;
 /** How far a walking animal gets with a step of each foot, in its own size. */
 const STRIDE = 1.15;
 const TURNING_UP = 12;
+/**
+ * The foot that is up before each beat of a gallop: 1 for the one at +x. It steps to one side, the other, the first and hops there,
+ * then the same from the other side. While it hops, the other foot stays up.
+ */
+const STEPS = [-1, 1, -1, 1, 1, -1, 1, -1];
+/** How far ahead of the beat a gallop is, in beats, for the springs to be in time. */
+const LEAD = 0.1;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
 
@@ -152,9 +159,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
-    // Upper arms out, and the rest square to them.
-    bentUp: () => new Vector3(shoulder.x + upper.length(), shoulder.y + lower.length(), 0.2),
-    bentDown: () => new Vector3(shoulder.x + upper.length(), shoulder.y - lower.length(), 0.2),
+    // Crossed at the wrists, one above the other.
+    reins: (side) => new Vector3(-0.2, shoulder.y - 0.1 + 0.09 * side, belly + 0.5 + 0.05 * side),
+    // Round and round over the head, once in every beat, on which it is highest.
+    lasso: () => new Vector3(shoulder.x + 0.64 - 0.28 * Math.cos(ridden * Math.PI * 2), 2.08 + 0.1 * Math.cos(ridden * Math.PI * 2), 0.15 + 0.34 * Math.sin(ridden * Math.PI * 2)),
     ahead: () => new Vector3(shoulder.x + 0.05, shoulder.y + 0.1, belly + 0.4),
     // On the thighs, which stay where they are while the chest bends over them.
     knees: () => new Vector3(Math.abs(stance[0]!) * 1.5, 0.54, 0.16).sub(chest.position).applyQuaternion(chest.quaternion.clone().invert()),
@@ -340,6 +348,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   let turning = 0;
   /** How far it has got into the music, from 0 to 1. */
   let grooving = 0;
+  /** How many beats it has galloped. */
+  let ridden = 0;
   /** Everyone sways the other way from the last, and has their own idea of how much of what. */
   const side = Math.round(offset / 7.3) % 2 ? -1 : 1;
   const [swaying, twisting] = [0.75 + 0.25 * Math.sin(offset * 1.3), 0.75 + 0.25 * Math.cos(offset * 2.1)];
@@ -384,6 +394,19 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         goal[SLOTS.rump]! += reach * (smoothstep(beat, 0, 0.12) - 1.3 * smoothstep(beat, 0.4, 0.85) + 0.3 * smoothstep(beat, 0.85, 1));
         continue;
       }
+      if (channel === 'ride') {
+        ridden = (elapsed - action!.poses[1]![0]) * rate;
+        const beat = Math.floor(ridden + LEAD);
+        const into = ridden + LEAD - beat;
+        const up = Math.sin(Math.PI * into);
+        const kept = beat % 4 === (into > 0.5 ? 2 : 3) ? 0.7 : 0;
+        goal[SLOTS.ride]! += reach * STEPS[(beat + 1) % 8]! * Math.max(up, kept);
+        goal[SLOTS.bob]! += reach * up;
+        // The hands go up and down with it, and it sits down on every beat.
+        goal[SLOTS.lift]! += reach * (0.32 * up - 0.18);
+        goal[SLOTS.squash]! += reach * (0.1 - 0.15 * up);
+        continue;
+      }
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
     flossing += (+(pose.hands === 'floss' && !still) - flossing) * (1 - Math.exp(-delta * 14));
@@ -402,7 +425,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       target.toArray(goal, handSlot(i));
     });
     const pace = still ? 4.4 : (pose.speed ?? 13) * manner.pace;
-    const drag = still || pose.stiff ? 2 : damping;
+    const drag = still ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
       speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
       at[i]! += speed[i]! * delta;
@@ -517,7 +540,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       // Never far enough round to flip over.
       at.sub(rest).clampLength(0, line.length() * 0.6).add(rest);
       // A tail doesn't go down with the hips, or it would end up in the floor.
-      if (on === 'hips') at.y = Math.max(at.y, rest.y - 0.02 + 1.8 * sunk());
+      if (on === 'hips') at.y = Math.max(at.y, rest.y - 0.01 + 1.8 * sunk());
       const now = at.clone().applyMatrix4(parent.clone().invert()).sub(pivotAt);
       const swing = new Quaternion().setFromUnitVectors(line.clone().normalize(), now.normalize());
       const angle = 2 * Math.acos(Math.min(1, swing.w));
@@ -617,9 +640,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const { height, total: pressed } = squash();
       const total = pressed + 0.1 * drop;
       const pep = now('pep');
+      const ride = now('ride');
       // Over the foot that is on the ground.
-      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1));
-      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + 0.04 * trot * Math.abs(Math.cos(pace(1)));
+      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1)) + 0.13 * ride;
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + 0.04 * trot * Math.abs(Math.cos(pace(1))) + 0.09 * now('bob') + 0.02 * Math.abs(ride);
       const deep = sunk();
       const stride = MathUtils.clamp(now('stride'), -1.1, 1.1);
       const far = Math.abs(stride);
@@ -637,9 +661,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
         const walked = pace(stance[i]!);
         const lift = 0.13 * trot * Math.max(0, Math.cos(walked));
-        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12;
-        foot.position.z = front[i]! + 0.17 * trot * Math.sin(walked);
-        foot.rotation.x = height * 0.5 + step * 3 + lift * 2 - toes;
+        const knee = Math.max(0, i ? -ride : ride);
+        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12 + 0.2 * knee;
+        foot.position.z = front[i]! + 0.17 * trot * Math.sin(walked) + 0.16 * knee;
+        foot.rotation.x = height * 0.5 + step * 3 + lift * 2 - toes + 0.5 * knee;
         const dip = now('dip');
         const splay = now('splay');
         foot.position.x = stance[i]! * (1 + 0.4 * dip + 0.7 * splay);

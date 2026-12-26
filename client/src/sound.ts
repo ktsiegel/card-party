@@ -16,7 +16,7 @@ import type { Avatar, AvatarAction } from './messages';
 export const EFFECTS = [
   'deal', 'card-draw', 'card-play', 'card-discard', 'clue', 'firework', 'fuse', 'explosion', 'explosion-dry',
   'danger-discard', 'imperfect-end', 'win-fireworks', 'win-music', 'ding', 'blind', 'table-flip',
-  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm', 'robot', 'spin', 'macarena', 'twerk',
+  'nope', 'yay', 'golf', 'sob', 'wave', 'hmm', 'floss', 'sweat', 'facepalm', 'gangnam', 'spin', 'macarena', 'twerk',
   'curls', 'lunge', 'press', 'deadlift', 'squat',
   'snowball-scoop', 'snowball-throw', 'snowball-hit', 'snowball-shake',
   'angry-penguin', 'angry-bear', 'angry-bunny', 'angry-dog', 'angry-reindeer', 'angry-tRex', 'angry-hippo', 'angry-sheep', 'angry-fox', 'angry-cow',

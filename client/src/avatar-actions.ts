@@ -16,7 +16,7 @@ const LABELS: Record<AvatarAction, string> = {
   sweat: 'Sweat',
   // Where there is little room, it breaks in two at the invisible space.
   facepalm: 'Face\u200bpalm',
-  robot: 'Robot',
+  gangnam: 'Gangnam Style',
   spin: 'Spin',
   macarena: 'Macarena',
   twerk: 'Twerk',
@@ -27,7 +27,7 @@ const LABELS: Record<AvatarAction, string> = {
   squat: 'Sumo squat',
 };
 /** These are in a list of their own, behind one button. */
-export const DANCES: readonly AvatarAction[] = ['floss', 'robot', 'spin', 'macarena', 'twerk'];
+export const DANCES: readonly AvatarAction[] = ['floss', 'gangnam', 'spin', 'macarena', 'twerk'];
 /** These too. In the gym they take the place of the dances. */
 export const LIFTS: readonly AvatarAction[] = ['curls', 'lunge', 'press', 'deadlift', 'squat'];
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
