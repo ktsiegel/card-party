@@ -29,15 +29,19 @@ export interface Manner {
  * `crouch` folds the legs away under it,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
  * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
+ * `sink` bends the knees, with the feet where they are, `splay` sets them wide with the toes out, and `stride` puts one far back, that at -x or below 0 the other.
+ * At `iron` 1 the hands go exactly where the dumbbells have to be, which is at its sides, but for `pick` where they lie on the floor, `curl` up in the hand at +x
+ * or below 0 the other, `rack` beside the shoulders and with `press` up from there, `front` before the thighs, and `middle` between the knees.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
   'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'crouch', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
+  'sink', 'splay', 'stride', 'iron', 'pick', 'curl', 'rack', 'press', 'front', 'middle',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown' | 'edge';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown' | 'edge' | 'iron';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -50,6 +54,8 @@ export interface Pose extends Partial<Record<Channel, number>> {
   stiff?: boolean;
   /** How many times it has turned round since the action began. It should end on a whole number, to face the table again. */
   rounds?: number;
+  /** Has its dumbbells in its hands. */
+  carry?: boolean;
 }
 
 /**
@@ -105,7 +111,39 @@ export const FLOSS_HIPS = 0.17;
 /** Bent down to the snow, with both paws in it. */
 const STOOP: Pose = { hands: 'snow', aside: 1.5, aim: 0.2, back: 0.55, lean: 0.85, nod: -0.25, squash: 0.2 };
 /** As low as it gets, with its paws over its ears. */
-const HUDDLE: Pose = { hands: 'side', crouch: 1, squash: 0.5, lean: 0.1, nod: 0.3, shrug: 1, shut: 1, flat: 1, worry: 1 };
+const HUDDLE: Pose = { hands: 'side', crouch: 1.1, squash: 0.5, lean: 0.1, nod: 0.3, shrug: 1, shut: 1, flat: 1, worry: 1 };
+/** Bent down between its dumbbells, with its back straight. */
+const REACH: Pose = { hands: 'iron', iron: 1, pick: 1, lean: 0.78, sink: 0.2, squash: 0.1, rump: 0.25, nod: -0.3, flat: 1, speed: 13 };
+/** On its feet, with the dumbbells hanging at its sides. */
+const HANG: Pose = { hands: 'iron', iron: 1, carry: true, flat: 1, squash: -0.03, lean: -0.05, speed: 13 };
+/** When it has both dumbbells in its hands, when it stands, when it goes down to put them back, and when it lets go. */
+export const LIFT = { grab: 0.62, up: 0.74, down: 4.45, drop: 5 };
+/** Picks up its dumbbells, does something with them, and puts them back. The seconds of the `reps` are from the start too. */
+const lift = (still: number, ...reps: Action['poses']): Action => ({
+  onBeat: true,
+  still: still + 4,
+  end: 5.75,
+  poses: [
+    [0, { hands: 'low', nod: 0.3, squash: -0.03, flat: 1 }],
+    [0.14, REACH],
+    [LIFT.grab, { ...REACH, carry: true }],
+    [LIFT.up, HANG],
+    ...reps,
+    [LIFT.down, { ...REACH, carry: true, speed: 12 }],
+    [LIFT.drop, REACH],
+    // That was heavy.
+    [LIFT.drop + 0.1, { hands: 'low', joy: 1, laugh: 1, squash: -0.05, nod: -0.1, speed: 12 }],
+  ],
+});
+/** What the hardest part of a lift looks like in the face. */
+const EFFORT: Pose = { shut: 0.55, worry: 0.4, wail: 0.22, flat: 1 };
+const RACK: Pose = { ...HANG, rack: 1, lean: -0.04 };
+const LUNGE: Pose = { ...HANG, ...EFFORT, sink: 0.19, squash: 0.03, lean: 0.02, rounds: -0.17, speed: 10 };
+/** Turned a little, to show how flat its back is. */
+const HINGE: Pose = { ...HANG, front: 1, rounds: -0.17, speed: 10 };
+const HINGED: Pose = { ...HINGE, ...EFFORT, lean: 0.95, rump: 0.6, sink: 0.07, nod: -0.55 };
+const SUMO: Pose = { ...HANG, middle: 1, splay: 1, speed: 10 };
+const SUMO_LOW: Pose = { ...SUMO, ...EFFORT, sink: 0.24, squash: 0.12, lean: 0.1, nod: -0.05 };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -277,6 +315,16 @@ export const MOVES: Record<Act, Action> = {
       [3.2, { ...AKIMBO, flat: 0, rounds: 1, joy: 1, laugh: 1, tilt: 0.2 }],
     ],
   },
+  curls: lift(0, [1.3, { ...HANG, ...EFFORT, speed: 20, shake: [['curl', 1, 0.65], ['tilt', 0.05, 0.65], ['twist', 0.07, 0.65]] }], [4.36, HANG]),
+  lunge: lift(0, [1.3, { ...LUNGE, stride: 1 }], [2.05, { ...HANG, rounds: -0.17 }], [2.7, { ...LUNGE, stride: -1 }], [3.45, { ...HANG, rounds: -0.17 }]),
+  press: lift(
+    1,
+    [1.15, RACK],
+    ...[1.6, 2.6, 3.6].flatMap((at): Action['poses'] => [[at, { ...RACK, ...EFFORT, press: 1, shrug: 0.5, nod: -0.12, speed: 12 }], [at + 0.52, { ...RACK, speed: 9 }]]),
+    [4.2, HANG],
+  ),
+  deadlift: lift(1, [1.15, HINGE], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, HINGED], [at + 0.5, HINGE]]), [4.2, HANG]),
+  squat: lift(1, [1.1, SUMO], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, SUMO_LOW], [at + 0.5, SUMO]]), [4.2, HANG]),
   throw: {
     still: 3,
     end: 3.1,
