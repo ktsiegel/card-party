@@ -22,7 +22,7 @@ export interface Game {
   readonly number: number;
   /** Yours. If you are only `watching`, it is the player that you see the table from. For whether it is you, use `isYou`. */
   readonly seat: PlayerIndex;
-  /** You joined during the game. You see every hand, and can't do anything. */
+  /** You joined during the game. You see every hand, and can't do anything but move your animal. */
   readonly watching?: boolean;
   /** Names, by seat. Other people typed them: show them only with `textContent` or on a canvas. */
   readonly players: readonly string[];
@@ -68,7 +68,7 @@ export interface View {
    * compare it with the last one you handled.
    */
   readonly latest?:
-    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'snowball' | 'duck' | 'dinged' | 'restarted' | 'returnedToLobby' | 'error'>
+    | Received<'gameStarted' | 'gameEvents' | 'avatarAction' | 'watcherAction' | 'snowball' | 'duck' | 'dinged' | 'restarted' | 'returnedToLobby' | 'error'>
     | undefined;
 }
 
@@ -249,6 +249,7 @@ export function connect(
       case 'turnTimes':
         return { turnTimes: { times: message.times, at: Date.now() } };
       case 'avatarAction':
+      case 'watcherAction':
       case 'snowball':
       case 'duck':
       case 'dinged':

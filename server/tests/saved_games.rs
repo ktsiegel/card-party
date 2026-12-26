@@ -95,6 +95,7 @@ fn seat(i: usize) -> SavedSeat {
         avatar: Avatar::Fox,
         hat: (i == 0).then_some(Hat::Earmuffs),
         token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
+        chosen: false,
     }
 }
 

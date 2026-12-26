@@ -118,6 +118,13 @@
       <p role="status"></p>
       <button type="button">Exit game</button>
     </div>
+    <dialog id="choose-animal" aria-labelledby="choose-title" aria-describedby="choose-note" closedby="none">
+      <h2 id="choose-title" tabindex="-1" autofocus>Pick your animal</h2>
+      <p id="choose-note">The game has already started. You can watch from beside the table, and play in the next one.</p>
+      <div></div>
+      <p role="alert"></p>
+      <button type="button">Exit game</button>
+    </dialog>
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>

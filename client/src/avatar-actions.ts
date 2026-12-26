@@ -3,6 +3,7 @@
 import type { Connection } from './connection.ts';
 import { element } from './element.ts';
 import { type AvatarAction, avatarActionSchema } from './messages.ts';
+import { onlookersOf } from './watching.ts';
 
 const LABELS: Record<AvatarAction, string> = {
   nope: 'Nope',
@@ -92,8 +93,9 @@ export function makeMoveButtons(connection: Pick<Connection, 'view' | 'subscribe
 }
 
 /**
- * Lets the player act while there is a game. `act` runs for everyone's actions, also the player's own once the server has
- * passed it on, with their place at the table, clockwise from the player.
+ * Lets the player act while there is a game, and also someone who watches, once they have an animal. `act` runs for everyone's
+ * actions, also one's own once the server has passed it on, with their place at the table, clockwise from the player. Those who
+ * watch come after the players, as in `onlookersOf`.
  */
 export function showAvatarActions(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
@@ -104,13 +106,17 @@ export function showAvatarActions(
   panel.querySelector('div')!.append(...makeMoveButtons(connection));
 
   const update = (): void => {
-    const { game, latest } = connection.view();
-    panel.hidden = !game || !!game.watching;
+    const { game, room, latest } = connection.view();
+    panel.hidden = !game || (!!game.watching && !room?.watchers[room.watcher ?? -1]?.avatar);
     if (latest === handled) return;
     handled = latest;
     if (game && latest?.type === 'avatarAction') {
       const { length } = game.players;
       act((latest.seat - game.seat + length) % length, latest.action);
+    }
+    if (game && latest?.type === 'watcherAction') {
+      const place = onlookersOf(room).findIndex(({ name }) => name === latest.name);
+      if (place >= 0) act(game.players.length + place, latest.action);
     }
   };
   connection.subscribe(update);

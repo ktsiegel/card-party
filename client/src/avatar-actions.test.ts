@@ -84,8 +84,12 @@ test('there is a button for each action, while there is a game', () => {
   expect(panel.hidden).toBe(false);
   change({ game: undefined });
   expect(panel.hidden).toBe(true);
-  change({ game: { ...game, watching: true } });
+  // Someone who watches first needs an animal.
+  const watchers = [{ name: 'Dan', avatar: 'fox' }, { name: 'Eve' }];
+  change({ game: { ...game, watching: true }, room: { watchers, watcher: 1 } });
   expect(panel.hidden).toBe(true);
+  change({ room: { watchers, watcher: 0 } });
+  expect(panel.hidden).toBe(false);
 });
 
 test('quick taps send one action a second, and one that could not be sent does not count', () => {
@@ -109,6 +113,14 @@ test('everyone’s actions are played once, at their place clockwise from the pl
     change({ room: {} }); // Something else, with the same `latest`.
   }
   expect(act.mock.calls).toEqual([[0, 'sob'], [1, 'sob'], [2, 'sob'], [3, 'sob']]);
+});
+
+test('those who watch have their places after the players’', () => {
+  const { act, change, game } = open();
+  const watchers = [{ name: 'Dan' }, { name: 'Eve', avatar: 'dog' }, { name: 'Fay', avatar: 'cow' }];
+  change({ game, room: { watchers } });
+  for (const name of ['Fay', 'Eve', 'Dan']) change({ latest: { type: 'watcherAction', name, action: 'yay' } });
+  expect(act.mock.calls).toEqual([[5, 'yay'], [4, 'yay']]); // Dan has no animal yet.
 });
 
 test('anyone named Varun or VKG swings a golf club every 2 minutes', () => {

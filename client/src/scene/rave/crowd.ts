@@ -4,7 +4,7 @@ import {
 import { attribute, cameraPosition, float, Fn, If, luminance, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Avatar } from '../../messages';
-import { BODIES } from '../animal-light';
+import { BODIES, ONLOOKERS } from '../animal-light';
 import { ANIMALS } from '../animals/animals';
 import { coarsely, EXPRESSIONS } from '../animals/clay';
 import { LEGS, makeRig, PROPS as RIG_PROPS } from '../animals/rig';
@@ -420,9 +420,9 @@ export function makeCrowd(): Crowd {
         const beside = Math.abs(x) - table.x;
         if (beside < 2.4 + Math.max(0, z + 1.5) * 0.35 && z > -behind) continue;
         // More of it behind them than beside them, as that is where they are seen against the crowd.
-        if (BODIES.some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
+        if ([...BODIES, ...ONLOOKERS].some((body) => Math.hypot(body.x - x, (body.y - z) * (z < body.y ? 0.86 : 1)) < PERSONAL)) continue;
         // Nor does anyone look over their shoulder.
-        if (BODIES.some((body) => z < body.y && z > body.y - 4.8 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.95)) continue;
+        if ([...BODIES, ...ONLOOKERS].some((body) => z < body.y && z > body.y - 4.8 && Math.abs(seenAt(x, z) - seenAt(body.x, body.y)) < 1.95)) continue;
         // Everyone can see the DJ.
         if (z < -6 && Math.abs(x) < 1.1) continue;
         // Seen from the table, nobody hides who is just behind them.

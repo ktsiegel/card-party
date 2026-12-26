@@ -60,7 +60,7 @@ use crate::join_limiter::{Blocked, JoinLimiter};
 use crate::limits::{Allowance, Limit};
 use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, Hat, MAX_WATCHERS, Name, Place, Recipe, RoomCode, RoomPlayer,
-    SeatToken, ServerMessage, Setting,
+    SeatToken, ServerMessage, Setting, Watcher,
 };
 use crate::saved_games::{self, EXPIRY, SavedGame, SavedGames, SavedRoom, SavedSeat, TokenHash};
 use crate::variants::CuratedVariant;
@@ -163,9 +163,11 @@ pub struct NewGame {
 #[derive(Clone)]
 struct Player {
     name: Name,
-    /// No two players in a room have the same one. Those who watch get theirs with their seat, and until
-    /// then this means nothing.
+    /// No two players in a room have the same one, nor a watcher who has `chosen` theirs. For other
+    /// watchers this means nothing, and they get one with their seat.
     avatar: Avatar,
+    /// Only matters for those who watch.
+    chosen: bool,
     /// It stays on when they pick another animal.
     hat: Option<Hat>,
     token: TokenHash,
@@ -183,6 +185,7 @@ impl Player {
         Self {
             name: seat.name,
             avatar: seat.avatar,
+            chosen: seat.chosen,
             hat: seat.hat,
             token: seat.token,
             connection: None,
@@ -191,13 +194,27 @@ impl Player {
         }
     }
 
+    /// As a player.
     fn saved(&self) -> SavedSeat {
         SavedSeat {
             name: self.name.clone(),
             avatar: self.avatar,
             hat: self.hat,
             token: self.token.clone(),
+            chosen: false,
         }
+    }
+
+    fn saved_watcher(&self) -> SavedSeat {
+        SavedSeat {
+            chosen: self.chosen,
+            ..self.saved()
+        }
+    }
+
+    /// Takes the animal away from a watcher who had chosen it.
+    fn give_up(&mut self, avatar: Avatar) {
+        self.chosen &= self.avatar != avatar;
     }
 
     fn holds_seat(&self, now: Instant) -> bool {
@@ -243,14 +260,29 @@ impl<G> Room<G> {
         everyone.filter_map(|(player, place)| Some((player.connection?, place)))
     }
 
-    /// The `room` message for someone in this place.
-    pub fn message(&self, place: impl Into<Place>, now: Instant) -> ServerMessage {
+    /// The `room` message for a connection in this place.
+    pub fn message_to(&self, id: ConnectionId, place: Place, now: Instant) -> ServerMessage {
+        let mut message = self.message(place, now);
+        if let ServerMessage::Room { watcher, .. } = &mut message {
+            let mut shown = self.watchers.iter().filter(|w| w.holds_seat(now));
+            *watcher = shown.position(|watcher| watcher.connection == Some(id));
+        }
+        message
+    }
+
+    /// Like `message_to`, but it doesn't say which watcher the recipient is.
+    fn message(&self, place: impl Into<Place>, now: Instant) -> ServerMessage {
         let player = |player: &Player| RoomPlayer {
             name: player.name.clone(),
             avatar: player.avatar,
             hat: player.hat,
             connected: player.connection.is_some(),
             holds_seat: self.game.is_some() || player.holds_seat(now),
+        };
+        let watcher = |watcher: &Player| Watcher {
+            name: watcher.name.clone(),
+            avatar: watcher.chosen.then_some(watcher.avatar),
+            hat: watcher.hat,
         };
         let recipe = self.variant.engine_variant().recipe.clone();
         let watchers = self.watchers.iter().filter(|w| w.holds_seat(now));
@@ -260,7 +292,8 @@ impl<G> Room<G> {
                 Place::Watching => None,
             },
             players: self.players.iter().map(player).collect(),
-            watchers: watchers.map(|watcher| watcher.name.clone()).collect(),
+            watchers: watchers.map(watcher).collect(),
+            watcher: None,
             host: index(self.host(now)),
             variant: Recipe::try_from(recipe).expect("the tests check every recipe"),
             setting: self.setting,
@@ -296,13 +329,16 @@ impl<G> Room<G> {
         }
     }
 
-    /// Any free animal, for a new player.
-    fn free_avatar(players: &[Player]) -> Avatar {
+    /// Any animal that no player has, and no watcher has chosen, for a new player.
+    fn free_avatar(players: &[Player], watchers: &[Player]) -> Avatar {
         let mut avatars = AVATARS;
         avatars.sort_by_cached_key(|_| random_bytes::<8>());
-        let is_free = |avatar: &Avatar| players.iter().all(|p| p.avatar != *avatar);
+        let is_free = |avatar: &Avatar| {
+            let chosen = watchers.iter().filter(|watcher| watcher.chosen);
+            players.iter().chain(chosen).all(|p| p.avatar != *avatar)
+        };
         let avatar = avatars.into_iter().find(is_free);
-        avatar.expect("there are more animals than seats")
+        avatar.expect("there are as many animals as players and watchers")
     }
 
     /// The players and watchers once the connected watchers have taken the open seats.
@@ -318,13 +354,43 @@ impl<G> Room<G> {
                 }
             }
             if players.len() < MAX_PLAYERS && watcher.connection.is_some() {
-                watcher.avatar = Self::free_avatar(&players);
+                if !watcher.chosen {
+                    watcher.avatar = Self::free_avatar(&players, &self.watchers);
+                }
                 players.push(watcher);
             } else {
                 waiting.push(watcher);
             }
         }
         (players, waiting)
+    }
+
+    /// Shows someone who watches the game as this animal. A watcher who has been away for too long has to
+    /// choose again if someone takes theirs.
+    fn watch_as(&mut self, connection: &Connection, avatar: Avatar, now: Instant) -> Result<()> {
+        if self.game.is_none() {
+            return Err(ErrorCode::GameNotStarted.into());
+        }
+        let is_you = |watcher: &Player| watcher.connection == Some(connection.id);
+        let taken = |w: &Player| w.chosen && w.avatar == avatar && w.holds_seat(now) && !is_you(w);
+        if self.players.iter().any(|p| p.avatar == avatar) || self.watchers.iter().any(taken) {
+            return Err(ErrorCode::AvatarTaken.into());
+        }
+        for watcher in &mut self.watchers {
+            watcher.give_up(avatar);
+            if is_you(watcher) {
+                watcher.avatar = avatar;
+                watcher.chosen = true;
+            }
+        }
+        Ok(())
+    }
+
+    /// The name of someone who watches the game, once their animal shows, for what it does.
+    pub fn shown_watcher(&self, connection: &Connection) -> Option<&Name> {
+        let is_you = |watcher: &&Player| watcher.connection == Some(connection.id);
+        let you = self.watchers.iter().find(is_you)?;
+        (self.game.is_some() && you.chosen).then_some(&you.name)
     }
 
     fn is_empty(&self) -> bool {
@@ -500,12 +566,18 @@ impl<G> Rooms<G> {
             let replaced = list.iter().position(|p| !p.holds_seat(now));
             list.remove(replaced.ok_or(ErrorCode::RoomFull)?);
         }
+        let avatar = Room::<G>::free_avatar(&room.players, &room.watchers);
 
         let token = random_token();
         self.last_connection += 1;
+        let list = match playing {
+            true => &mut room.watchers,
+            false => &mut room.players,
+        };
         list.push(Player {
             name,
-            avatar: Room::<G>::free_avatar(if playing { &[] } else { list }),
+            avatar,
+            chosen: false,
             hat: None,
             token: TokenHash::new(&token),
             connection: Some(self.last_connection),
@@ -583,18 +655,24 @@ impl<G> Rooms<G> {
             variant: room.variant.engine_variant().recipe.clone(),
             setting: room.setting,
             players: players.into_iter().map(Player::saved).collect(),
-            watchers: room.watchers.iter().map(Player::saved).collect(),
+            watchers: room.watchers.iter().map(Player::saved_watcher).collect(),
         };
         store.save_room(code.as_str(), &saved, SystemTime::now())
     }
 
+    /// In the lobby, or for someone who watches a game.
     pub fn choose_avatar(
         &mut self,
         connection: &Connection,
         avatar: Avatar,
         now: Instant,
     ) -> Result<()> {
-        let (room, seat) = self.seat_mut(connection)?;
+        let room = self.rooms.get_mut(&connection.code);
+        let room = room.ok_or(ErrorCode::SeatNotFound)?;
+        let Place::Seat(seat) = room.place(connection)? else {
+            return room.watch_as(connection, avatar, now);
+        };
+        let seat = seat.index();
         room.check_lobby()?;
         let old = room.players[seat].avatar;
         if let Some(holder) = room.players.iter_mut().find(|p| p.avatar == avatar) {
@@ -604,6 +682,10 @@ impl<G> Rooms<G> {
             holder.avatar = old;
         }
         room.players[seat].avatar = avatar;
+        // Those who still wait for a place don't show in the lobby.
+        for watcher in &mut room.watchers {
+            watcher.give_up(avatar);
+        }
         Ok(())
     }
 
@@ -862,6 +944,9 @@ impl<G> Rooms<G> {
         if let Some(room) = self.rooms.get_mut(&code) {
             // The server may have stopped just after it dealt them in.
             watchers.retain(|watcher| room.players.iter().all(|p| p.token != watcher.token));
+            for watcher in &mut watchers {
+                room.players.iter().for_each(|p| watcher.give_up(p.avatar));
+            }
             room.watchers = watchers;
             return Ok(());
         }
@@ -1417,7 +1502,7 @@ mod tests {
         let ServerMessage::Room { watchers, .. } = message else {
             panic!("not a room message");
         };
-        let names = watchers.iter().map(|name| name.as_str().to_owned());
+        let names = watchers.iter().map(|watcher| watcher.name.as_str().to_owned());
         names.collect()
     }
 
@@ -1533,6 +1618,77 @@ mod tests {
         let expected = ["Host*", "C*", "D*", "E*", "F*"].map(str::to_owned);
         assert_eq!(lobby(&rooms, &host, later), (expected.to_vec(), 0));
         assert!(watching(&rooms, &code, later).is_empty());
+    }
+
+    #[test]
+    fn those_who_watch_choose_a_free_animal_and_keep_it_when_they_play() {
+        let (mut rooms, now) = setup();
+        let (host, _) = create(&mut rooms, now);
+        let code = host.code().clone();
+        let ana = join(&mut rooms, &code, "Ana", now).ok().unwrap();
+        rooms.choose_avatar(&host, Avatar::Cow, now).unwrap();
+        rooms.choose_avatar(&ana, Avatar::Fox, now).unwrap();
+        rooms.start(&host, now, deal).unwrap();
+        let [dan, eve] = ["Dan", "Eve"].map(|name| join(&mut rooms, &code, name, now).ok().unwrap());
+        let shown = |rooms: &Test, now| {
+            let message = rooms.rooms[&code].message(Place::Watching, now);
+            let ServerMessage::Room { watchers, .. } = message else {
+                panic!()
+            };
+            let avatars = watchers.iter().map(|watcher| watcher.avatar);
+            avatars.collect::<Vec<_>>()
+        };
+        assert_eq!(shown(&rooms, now), [None, None]);
+        let acts = |rooms: &Test, who| rooms.room(who).ok().unwrap().0.shown_watcher(who).is_some();
+        assert!(!acts(&rooms, &dan));
+
+        let taken = Err(AvatarTaken.into());
+        assert_eq!(rooms.choose_avatar(&dan, Avatar::Cow, now), taken);
+        rooms.choose_avatar(&dan, Avatar::Bear, now).unwrap();
+        rooms.choose_avatar(&dan, Avatar::Bear, now).unwrap();
+        assert_eq!(rooms.choose_avatar(&eve, Avatar::Bear, now), taken);
+        assert_eq!(shown(&rooms, now), [Some(Avatar::Bear), None]);
+        assert!(acts(&rooms, &dan) && !acts(&rooms, &eve) && !acts(&rooms, &ana));
+
+        // Once Dan has been away for a minute, Eve can have his.
+        rooms.disconnect(&dan, now);
+        assert_eq!(rooms.choose_avatar(&eve, Avatar::Bear, now), taken);
+        let now = now + HOLD;
+        rooms.choose_avatar(&eve, Avatar::Bear, now).unwrap();
+        assert_eq!(shown(&rooms, now), [Some(Avatar::Bear)]);
+        assert!(!rooms.rooms[&code].watchers[0].chosen);
+
+        // In the next game, she plays as the same.
+        assert_eq!(rooms.restart(&host, 1, now, deal), Ok(true));
+        let seat = seat(&rooms, &eve).unwrap();
+        assert!(avatars(&rooms, &host)[seat.index()] == Avatar::Bear);
+    }
+
+    #[test]
+    fn everyone_has_another_animal_in_a_full_room() {
+        let (mut rooms, now) = setup();
+        let store = store();
+        let (host, _) = create(&mut rooms, now);
+        let code = host.code().clone();
+        for player in ["A", "B", "C", "D"] {
+            join(&mut rooms, &code, player, now).ok().unwrap();
+        }
+        rooms.start(&host, now, deal).unwrap();
+        for watcher in ["E", "F", "G", "H", "I"] {
+            let watcher = join(&mut rooms, &code, watcher, now).ok().unwrap();
+            let free = AVATARS.into_iter().find(|&avatar| rooms.choose_avatar(&watcher, avatar, now).is_ok());
+            assert!(free.is_some());
+        }
+        let room = &rooms.rooms[&code];
+        let everyone = room.players.iter().chain(&room.watchers);
+        assert_eq!(everyone.map(|p| p.avatar).collect::<HashSet<_>>().len(), 10);
+
+        // Back in the lobby, the players can have any that no player has.
+        assert_eq!(rooms.return_to_lobby(&host, 1, &store), Ok(true));
+        let watched = rooms.rooms[&code].watchers[2].avatar;
+        rooms.choose_avatar(&host, watched, now).unwrap();
+        assert!(!rooms.rooms[&code].watchers[2].chosen);
+        assert!(rooms.rooms[&code].watchers[3].chosen);
     }
 
     #[test]

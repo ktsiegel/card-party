@@ -41,6 +41,19 @@ test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].map((count) => [aspect, c
   }
 });
 
+test.each([1.6, 0.46].flatMap((aspect) => [2, 3, 4, 5].flatMap((count) => [false, true].map((watching) => [aspect, count, watching] as const))))(
+  'the tubes of those who watch are clear of the raft and the banks too (window shape %s, %s players, watching: %s)',
+  (aspect, count, watching) => {
+    const { table, watchers } = layoutFor(aspect, count, false, watching);
+    setEdges(table);
+    // As wide as the largest tube, for the smallest animal.
+    for (const { x, z, size } of watchers) {
+      expect(roomAt(x, z)).toBeGreaterThan(0.75 * size);
+      expect(Math.abs(x - curveAt(z)) + 0.75 * size).toBeLessThan(CLEAR);
+    }
+  },
+);
+
 test('each animal has just the tube of its place, and an empty place leaves no ripples', () => {
   const tubes = makeTubes(3);
   const all = new Group();

@@ -58,7 +58,7 @@ const ana = { name: 'Ana', avatar: 'fox', connected: true, holdsSeat: true } as 
 const ben = { name: '<b>Ben</b>', avatar: 'bear', connected: true, holdsSeat: true } as const;
 const cleo = { name: 'Cleo', avatar: 'dog', connected: false, holdsSeat: true };
 const room = (seat: number | undefined, players: object[], host = 0, watchers: string[] = []) =>
-  ({ type: 'room', seat, players, watchers, host, variant: 'r-y-g-b-p', setting: 'nightLake' }) as Room;
+  ({ type: 'room', seat, players, watchers: watchers.map((name) => ({ name })), host, variant: 'r-y-g-b-p', setting: 'nightLake' }) as Room;
 
 let parts: Map<string, FakeElement>;
 let lobby: FakeElement;

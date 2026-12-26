@@ -19,6 +19,8 @@ export function standIn<L extends Light>(light: L): L {
  * Real shadows from two point lights would draw the scene twelve more times.
  */
 export const BODIES = Array.from({ length: 5 }, () => new Vector4(0, 99, 0.1, 0));
+/** The same for those who only watch. They cast no shade in the lanterns' light, as that would cost as much again. */
+export const ONLOOKERS = Array.from({ length: 5 }, () => new Vector4(0, 99, 0.1, 0));
 const bodies = uniformArray(BODIES, 'vec4');
 
 /** How much light gets past the animals from a lamp to a point: 1 in the open, 0 in full shadow. */

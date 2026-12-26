@@ -161,9 +161,9 @@ test('someone who joins during a game watches it, until they are dealt a hand', 
   const { seat: _, ...watched } = gameAfter(3) as Extract<ServerMessage, { type: 'gameStarted' }>;
   const { seat: __, ...around } = room as Extract<ServerMessage, { type: 'room' }>;
   const connection = join();
-  FakeSocket.last.say(watched, { ...around, watchers: ['Dan'] });
+  FakeSocket.last.say(watched, { ...around, watchers: [{ name: 'Dan', avatar: 'fox' }] });
   const you = () => [0, 1, 2].filter((seat) => isYou(connection.view().game!, seat));
-  expect(connection.view()).toMatchObject({ game: { watching: true, seat: 0 }, room: { watchers: ['Dan'] } });
+  expect(connection.view()).toMatchObject({ game: { watching: true, seat: 0 }, room: { watchers: [{ name: 'Dan', avatar: 'fox' }] } });
   for (let move = 4; move < moves.length; move++) FakeSocket.last.say(eventsOf(move));
   expect(connection.view().game!.state).toMatchObject({ score: 25, strikes: { length: 1 } });
   expect(you()).toEqual([]);

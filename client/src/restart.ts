@@ -53,7 +53,7 @@ export function showRestart(
     }
     if (waiting && status !== 'connected') say(PROBLEMS[waiting].dropped);
     // What the others did, on its way before the answer, doesn't count as one.
-    const answered = news && !['gameEvents', 'avatarAction', 'snowball', 'duck', 'dinged'].includes(news.type);
+    const answered = news && !['gameEvents', 'avatarAction', 'watcherAction', 'snowball', 'duck', 'dinged'].includes(news.type);
     if (answered || status !== 'connected') waiting = undefined;
     // Someone else restarted, or may do so while this player is away. A Yes would end a game they haven't seen.
     if (now?.number !== game?.number || status !== 'connected') dialog.close();

@@ -1,10 +1,10 @@
-import { Box3, type BufferAttribute, Light, MathUtils, Mesh, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
-import { lights } from 'three/tsl';
+import { Box3, type BufferAttribute, CircleGeometry, InstancedMesh, Light, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, type Object3D, Raycaster, Sprite, SpriteNodeMaterial, Vector2, Vector3, Vector4 } from 'three/webgpu';
+import { lights, smoothstep, uv } from 'three/tsl';
 import type { Avatar, Hat } from '../../messages';
-import { BODIES } from '../animal-light';
+import { BODIES, ONLOOKERS } from '../animal-light';
 import { CARD, RAISED } from '../cards';
 import { GOLD, makeLabel } from '../label';
-import type { Layout } from '../layout';
+import type { Layout, Stand } from '../layout';
 import { drawPointer } from '../pointer';
 import type { GameScene } from '../scene';
 import { type Frame, TABLE_TOP } from '../setting';
@@ -41,8 +41,22 @@ const cornersEnd = (height: number): number => 16 + Math.max(160, 0.28 * height,
 /** On an upright phone, the panel that says whose turn it is ends right above the names, this far from the middle in CSS pixels. */
 const NOTE = 100;
 
+/** The height of the names of those who watch, as a share of the others'. */
+const SMALLER = 0.8;
+
 /** How far behind the others their dumbbells lie, in an animal's own size. */
 const WEIGHTS_BEHIND = 1.3;
+
+/** A soft round shadow for each of so many animals, 1 in size, on the ground. */
+function makeShadows(count: number): InstancedMesh {
+  const material = new MeshBasicNodeMaterial({ color: '#000000', transparent: true, depthWrite: false });
+  material.opacityNode = smoothstep(0.5, 0.12, uv().sub(0.5).length()).mul(0.6);
+  const shadows = new InstancedMesh(new CircleGeometry(0.95, 24).rotateX(-Math.PI / 2), material, count);
+  shadows.layers.set(UNREFLECTED);
+  // Its bounds would have to follow the matrices.
+  shadows.frustumCulled = false;
+  return shadows;
+}
 
 interface Kept extends Animal {
   parts: Parts;
@@ -76,6 +90,11 @@ export interface Seats {
    * which takes as many seconds as this answers.
    */
   show(players: readonly Player[], walk?: boolean): number;
+  /**
+   * Shows the animals of those who only watch, also when nobody new does. They stay where they are, and have the places after the
+   * players' for `play`. Call it after `show`.
+   */
+  watch(watchers: readonly Player[]): void;
   /** Makes an animal with its hat before it is seated, and draws it in `stage` until then. */
   prepare(player: Omit<Player, 'name'>, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, with an arrow that points down at them, clockwise from you. It is you at first. */
@@ -96,7 +115,7 @@ export interface Seats {
   beside(seat: number, size: number): { x: number; y: number } | undefined;
   /** Dims the names of the players who have no connection now, clockwise from you. */
   setAway(seats: readonly number[]): void;
-  /** Makes a player's animal act, clockwise from you. `long` makes it last twice as long. */
+  /** Makes a player's animal act, clockwise from you, or a watcher's. `long` makes it last twice as long. */
   play(seat: number, action: Act, long?: boolean): void;
   /** Makes a player's animal throw a snowball at another one, both clockwise from you. */
   throwAt(seat: number, to: number): void;
@@ -114,7 +133,7 @@ export interface Seats {
   rest(): void;
   /** Whether every animal is crying at this moment. */
   allCry(): boolean;
-  /** Where the animals stand and how big they are, for whatever must not pass through them. */
+  /** Where the animals stand and how big they are, players first, for whatever must not pass through them. */
   solids(): Solid[];
 }
 
@@ -143,12 +162,16 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   };
 
   let seated: Kept[] = [];
+  let watching: Kept[] = [];
   let players: readonly Player[] = [];
   let current: number | undefined;
   let picked: number | undefined;
   /** One for each place, above whoever stands there. Any wider, and on a phone they would run off the screen. */
   const labels = BODIES.map(() => makeLabel(9, true));
   group.add(...labels.map(({ sprite }) => sprite));
+  const watcherLabels = ONLOOKERS.map(() => makeLabel(9, true));
+  const shadows = makeShadows(ONLOOKERS.length);
+  group.add(...watcherLabels.map(({ sprite }) => sprite), shadows);
   let timed: { seat: number; time: string } | undefined;
   const timeLabel = makeLabel(7, true);
   timeLabel.sprite.visible = false;
@@ -168,6 +191,38 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   let low = false;
   /** How much of the way to the edge a name can go in a low picture, from 0 to 1. */
   let room = 1;
+  /** Puts an animal in its place, and answers its size there. `beside` is how far behind it its dumbbells lie. */
+  function put(animal: Kept, { x, z, turn, size, below = Infinity, mirrored }: Stand, beside: number): number {
+    // Raised arms and jumps reach a little above the ears, and can pass behind the name for a moment.
+    const scale = Math.min(size, below / (animal.top * 1.09));
+    animal.body.position.set(x, 0, z);
+    animal.body.rotation.set(0, turn, 0);
+    animal.body.scale.set(mirrored ? -scale : scale, scale, scale);
+    // It may still have a tube on from a game at the river.
+    const root = animal.body.skeleton.bones[0]!;
+    if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
+    animal.equip(!!setting.weights, setting.weights ? beside : 0);
+    animal.room = setting.sit?.(animal.tube, animal.body, animal.parts) ?? 0;
+    return scale;
+  }
+
+  function arrangeWatchers(): void {
+    ONLOOKERS.forEach((shade, i) => {
+      const animal = group.visible ? watching[i] : undefined;
+      const { sprite } = watcherLabels[i]!;
+      sprite.visible = !!animal;
+      shadows.setMatrixAt(i, new Matrix4().makeScale(0, 0, 0));
+      if (!animal) return void shade.copy(NOBODY);
+      const stand = layout!.watchers[i]!;
+      // Those on your side are seen from behind, as you are.
+      const scale = put(animal, stand, stand.z > 0 ? -0.6 : WEIGHTS_BEHIND);
+      shade.set(stand.x, stand.z, scale * 0.56, scale * 2.1);
+      sprite.position.set(stand.x, 0, stand.z);
+      if (!setting.sit) shadows.setMatrixAt(i, new Matrix4().makeScale(scale, 1, scale).setPosition(stand.x, 0.014, stand.z));
+    });
+    shadows.instanceMatrix.needsUpdate = true;
+  }
+
   function arrange(): void {
     walk = undefined;
     layout = table.layout;
@@ -178,18 +233,10 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       const { sprite } = labels[i]!;
       sprite.visible = !!animal;
       if (!animal) return void shade.copy(NOBODY);
-      const { x, z, turn, size, below = Infinity, mirrored, name = { x: 0 } } = layout!.players[i]!;
-      // Raised arms and jumps reach a little above the ears, and can pass behind the name for a moment.
-      const scale = Math.min(size, below / (animal.top * 1.09));
-      animal.body.position.set(x, 0, z);
-      animal.body.rotation.set(0, turn, 0);
-      animal.body.scale.set(mirrored ? -scale : scale, scale, scale);
-      // It may still have a tube on from a game at the river.
-      const root = animal.body.skeleton.bones[0]!;
-      if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
+      const stand = layout!.players[i]!;
+      const { x, z, name = { x: 0 } } = stand;
       // The others' cards hide what is beside their feet, and the edge of the picture what is behind yours.
-      animal.equip(!!setting.weights, setting.weights ? (i ? WEIGHTS_BEHIND : -0.6) : 0);
-      animal.room = setting.sit?.(animal.tube, animal.body, animal.parts) ?? 0;
+      const scale = put(animal, stand, i ? WEIGHTS_BEHIND : -0.6);
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
       sprite.position.set(x + at.x * room, 0, z);
@@ -197,6 +244,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       highest[i] = (low ? name.low : name)?.y ?? Infinity;
     });
     group.visible = laid;
+    arrangeWatchers();
   }
 
   /** Everyone's way to their places, since when by the clock, how far to the side their names are, and whether they are mirrored. */
@@ -289,6 +337,11 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       position.y = Math.min(highest[i]!, position.y + letters * depth * (i > 0 && (low || camera.aspect < 1.1) ? ABOVE_ON_PHONE : ABOVE));
       if (low && i > 0) position.y = Math.min(position.y, belowPanels(position, depth, labels[i]!.wide));
       if (i === 0 && !walk) fitYours(depth, letters, ahead);
+    });
+    watching.forEach(({ body, top }, i) => {
+      const { position } = watcherLabels[i]!.sprite;
+      position.y = top * body.scale.y;
+      position.y += letters * SMALLER * ABOVE * position.clone().sub(camera.position).dot(ahead);
     });
   }
 
@@ -411,6 +464,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     // And in a low picture, where the panels are close above them.
     const letters = Math.max(Math.min(table.layout.letters, low ? 12.5 : Infinity) * Math.min(1, width / 375), 10.1) * pixel;
     for (const { resize } of labels) resize(letters);
+    for (const { resize } of watcherLabels) resize(letters * SMALLER);
     if (group.visible) {
       placeNames(letters, width, height);
       placeArrow(letters, frame);
@@ -419,6 +473,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     let acting = gaits.length > 0;
     const groove = setting.groove?.();
     seated.forEach(({ update }, i) => (acting = update(frame, groove, gaits[i]) || acting));
+    for (const { update } of watching) acting = update(frame, groove) || acting;
     // Their shade goes along to their dumbbells.
     if (setting.weights && group.visible) {
       seated.forEach(({ body }, i) => {
@@ -450,9 +505,21 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       layout = undefined; // The next frame puts them in their places.
       return 0;
     },
+    watch(next) {
+      for (const { body } of watching) if (!seated.some((animal) => animal.body === body)) group.remove(body);
+      // For a moment, someone can be in both.
+      const shown = next.filter(({ avatar }) => !players.some((player) => player.avatar === avatar)).slice(0, ONLOOKERS.length);
+      watching = shown.map(keep);
+      watching.forEach((animal, i) => {
+        group.add(animal.body);
+        animal.tube = labels.length + i;
+      });
+      shown.forEach(({ name }, i) => watcherLabels[i]!.write(name));
+      if (layout) arrangeWatchers();
+    },
     prepare(player, stage) {
       const { body } = keep(player);
-      if (seated.some((animal) => animal.body === body)) return;
+      if ([...seated, ...watching].some((animal) => animal.body === body)) return;
       // Some seats mirror their animal, which needs its own shaders.
       if (!stage.children.some(({ scale }) => scale.x < 0)) body.scale.x = -1;
       stage.add(body);
@@ -483,7 +550,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     setAway(seats) {
       labels.forEach(({ sprite }, i) => (sprite.material.opacity = seats.includes(i) ? 0.45 : 1));
     },
-    play: (seat, action, long) => seated[seat]?.play(action, long),
+    play: (seat, action, long) => [...seated, ...watching][seat]?.play(action, long),
     throwAt(seat, to) {
       const [thrower, target] = [seated[seat]?.body, seated[to]?.body];
       if (!thrower || !target) return;
@@ -510,9 +577,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       thing.matrix.premultiply(body.matrix).decompose(thing.position, thing.quaternion, thing.scale);
       return true;
     },
-    rest: () => seated.forEach((animal) => animal.rest()),
+    rest: () => [...seated, ...watching].forEach((animal) => animal.rest()),
     allCry: () => seated.length > 0 && seated.every((animal) => animal.crying()),
     solids: () =>
-      seated.map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
+      [...seated, ...watching].map(({ body: { position, scale }, top, radius, room }) => ({ x: position.x, z: position.z, radius: Math.max(radius, room) * scale.y, bottom: 0, top: top * scale.y })),
   };
 }

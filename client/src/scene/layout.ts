@@ -44,6 +44,11 @@ export interface Layout {
   bomb: { x: number; z: number; size: number };
   /** Clockwise from you. The others stand right behind their hands. */
   players: Stand[];
+  /**
+   * Where those who watch stand, in the order in which they fill up: across the table for a player, in the gaps between the
+   * others. For someone who watches it is on your side, with you first.
+   */
+  watchers: Stand[];
   /** The height of the letters of their names, in CSS pixels. */
   letters: number;
   /**
@@ -63,7 +68,7 @@ interface Usual {
 }
 
 /** A layout, with what follows from the places of the hands left out. */
-interface Plan extends Omit<Layout, 'hands' | 'players'> {
+interface Plan extends Omit<Layout, 'hands' | 'players' | 'watchers'> {
   yours: { x: number; z: number };
   you: Omit<Stand, 'turn'>;
   /** The hands on the left, nearest first. The right mirrors them. */
@@ -73,6 +78,8 @@ interface Plan extends Omit<Layout, 'hands' | 'players'> {
   /** How far teammates stand behind their hands, and how big they are. */
   atSide: Usual;
   opposite: Usual & { below?: number };
+  /** For the players: how far across and back those who watch stand, and how big they are. */
+  behind: { across: number[]; z: number; size: number };
   /** Moves the names of players at the sides inwards, to stay on screen: the more a player is turned, the further. */
   inwards: number;
 }
@@ -93,6 +100,7 @@ const FOUR_WIDE: Plan = {
   you: { x: -1.95, z: 4.15, size: 1.1, below: 3 },
   atSide: { back: 2.84, size: 1.41 },
   opposite: { back: 2.93, size: 1.64, below: 4.8 },
+  behind: { across: [2.2, -2.2, 3.7, -3.7, 5.2], z: -5.55, size: 1.05 },
   inwards: 0,
   letters: 16,
   camera: { y: 6.6, z: 10.46, aim: 2.05, up: 0.46, across: 0.735 },
@@ -111,6 +119,7 @@ const WIDE: Record<number, Plan> = {
   3: {
     ...FOUR_WIDE,
     far: undefined,
+    behind: { ...FOUR_WIDE.behind, across: [0, 1.75, -1.75, 3.5, -3.5] },
     table: { x: 6.71, z: 2.59 },
     card: 0.948,
     sides: [{ x: -4.65, z: -0.77, turn: 0.693 }],
@@ -124,6 +133,7 @@ const WIDE: Record<number, Plan> = {
   5: {
     ...FOUR_WIDE,
     far: undefined,
+    behind: { ...FOUR_WIDE.behind, across: [0, 4.4, -4.4, 5.75, -5.75] },
     table: { x: 7.29, z: 2.77 },
     sides: [
       { x: -5.4, z: -0.8, turn: 0.808, player: { below: 3.5, low: { out: 2.3, y: 2.75 } } },
@@ -167,6 +177,7 @@ const FOUR_NARROW: Plan = {
   you: { x: -2.22, z: 3.65, size: 1.02, below: 2.85 },
   atSide: { back: 2.4, size: 1.2 },
   opposite: { back: 2.69, size: 1.5 },
+  behind: { across: [1.75, -1.75, 3, -3, 4.2], z: -5.6, size: 0.85 },
   inwards: 1,
   letters: 11.5,
   camera: { y: 8.52, z: 8.8, aim: 3.1, up: 0.72, across: 0.5 },
@@ -188,6 +199,7 @@ const NARROW: Record<number, Plan> = {
     ...FOUR_NARROW,
     far: undefined,
     letters: 12,
+    behind: { ...FOUR_NARROW.behind, across: [0, 1.3, -1.3, 2.6, -2.6] },
     table: { x: 5.8, z: 2.83 },
     sides: [{ x: -2.7, z: -1.3, turn: 0.535 }],
     yours: { x: 0.68, z: 2.23 },
@@ -202,6 +214,7 @@ const NARROW: Record<number, Plan> = {
   5: {
     ...FOUR_NARROW,
     far: undefined,
+    behind: { ...FOUR_NARROW.behind, across: [0, 4.6, -4.6, 5.9, -5.9] },
     table: { x: 5.85, z: 2.97 },
     card: 0.886,
     sides: [
@@ -218,7 +231,7 @@ const NARROW: Record<number, Plan> = {
   },
 };
 
-function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: Plan): Layout {
+function layout({ yours, you, sides, far, atSide, opposite, behind, inwards, ...rest }: Plan): Layout {
   const left = sides.map((side) => ({ usual: atSide, ...side }));
   const right = left.map((side) => ({ ...side, x: -side.x, turn: -side.turn })).reverse();
   const middle = far === undefined ? [] : [{ x: 0, z: far, turn: 0, usual: opposite, player: undefined }];
@@ -239,6 +252,20 @@ function layout({ yours, you, sides, far, atSide, opposite, inwards, ...rest }: 
     ...rest,
     hands: [{ ...yours, turn: 0 }, ...teammates.map(({ x, z, turn }) => ({ x, z, turn }))],
     players: [{ ...you, turn: Math.PI }, ...stands],
+    // They look at the middle of the table.
+    watchers: behind.across.map((x) => ({ x, z: behind.z, turn: -Math.atan2(x, -behind.z) * 0.8, size: behind.size, mirrored: x < 0 })),
+  };
+}
+
+/**
+ * How someone who watches sees a table: from further back, over their own shoulder and that of the player whose place they see
+ * it from.
+ */
+function fromBehind({ camera, ...rest }: Layout, { back, up, aim, near }: { back: number; up: number; aim: number; near: Omit<Stand, 'turn'>[] }): Layout {
+  return {
+    ...rest,
+    camera: { ...camera, y: camera.y + up, z: camera.z + back, aim: camera.aim + aim },
+    watchers: near.map((stand) => ({ ...stand, turn: Math.PI + Math.atan2(stand.x, stand.z) * 0.6 })),
   };
 }
 
@@ -247,12 +274,37 @@ const NARROW_LAYOUTS = makeLayouts((players) => NARROW[players]!);
 const WIDE_LAYOUTS = makeLayouts((players) => fromAbove(WIDE[players]!, players));
 const LOW_LAYOUTS = makeLayouts((players) => WIDE[players]!);
 
+/** Where those who watch stand on their side of the table, you first. */
+const NEAR: Omit<Stand, 'turn'>[] = [
+  { x: -3.4, z: 4.6, size: 1.15 },
+  { x: 5.2, z: 3.4, size: 1 },
+  { x: -4.95, z: 3.6, size: 1 },
+  { x: 6.9, z: 1.6, size: 1 },
+  { x: -6.9, z: 1.6, size: 1 },
+];
+/** At a large table there is no room beside it, least of all for tubes. */
+const NEAR_LARGE = NEAR.map((stand) => (Math.abs(stand.x) > 6 ? { ...stand, z: 3.4 } : stand));
+const NEAR_NARROW: Omit<Stand, 'turn'>[] = [
+  { x: 0.3, z: 4.5, size: 1 },
+  { x: 2.4, z: 4.3, size: 0.9 },
+  { x: -3.7, z: 3.6, size: 0.9 },
+  { x: 3.9, z: 3.5, size: 0.9 },
+  { x: -4.9, z: 3.4, size: 0.9 },
+];
+/** For each of the above, how those who watch see it. */
+const WATCHED = new Map<Layout, Layout>([
+  ...[...NARROW_LAYOUTS.values()].map((from) => [from, fromBehind(from, { back: 1.7, up: 1, aim: -0.3, near: NEAR_NARROW })] as const),
+  ...[...WIDE_LAYOUTS.values()].map((from) => [from, fromBehind(from, { back: 1.5, up: 1, aim: -0.5, near: from.table.x > 6.5 ? NEAR_LARGE : NEAR })] as const),
+  ...[...LOW_LAYOUTS.values()].map((from) => [from, fromBehind(from, { back: 1.7, up: 0.8, aim: -0.5, near: from.table.x > 6.5 ? NEAR_LARGE : NEAR })] as const),
+]);
+
 /**
  * `aspect` is the picture's width divided by its height. A wide table is seen from less high up if `low`, as on a phone
- * held sideways, or the moves would cover your cards. The same layout is always the same object.
+ * held sideways, or the moves would cover your cards. With `watching`, it is for someone who doesn't play. The same layout is
+ * always the same object.
  */
-export function layoutFor(aspect: number, players: number, low = false): Layout {
+export function layoutFor(aspect: number, players: number, low = false, watching = false): Layout {
   const found = (aspect < 1.1 ? NARROW_LAYOUTS : low ? LOW_LAYOUTS : WIDE_LAYOUTS).get(players);
   if (!found) throw new RangeError(`No table for ${players} players`);
-  return found;
+  return watching ? WATCHED.get(found)! : found;
 }

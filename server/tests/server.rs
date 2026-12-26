@@ -420,14 +420,18 @@ impl Table {
         let player = |(seat, here): (&SavedSeat, _)| json!({ "name": seat.name, "avatar": seat.avatar, "connected": here, "holdsSeat": true });
         let players: Vec<_> = self.save.seats.iter().zip(&self.here).map(player).collect();
         let watchers = if self.watcher.is_some() {
-            vec!["Eve"]
+            vec![json!({ "name": "Eve" })]
         } else {
             vec![]
         };
-        without_seat(
+        let mut room = without_seat(
             seat,
             json!({ "type": "room", "seat": seat, "players": players, "watchers": watchers, "host": 0, "variant": self.save.variant, "setting": self.save.setting }),
-        )
+        );
+        if seat == WATCHER {
+            room["watcher"] = json!(0);
+        }
+        room
     }
 
     /// `gameStarted`, as this player must get it now.
@@ -995,6 +999,7 @@ fn play_variant(number: usize, recipe: &str, careless: u64, seed: u64) -> Table 
         avatar: Avatar::Fox,
         hat: None,
         token: TokenHash::new(&SeatToken::try_from(token.clone()).unwrap()),
+        chosen: false,
     };
     let variant = CuratedVariant::find(recipe).unwrap().engine_variant();
     let save = SavedGame {
@@ -1202,6 +1207,20 @@ fn a_restart_of_the_server_sends_nobody_out_of_their_room() {
     eve.send(join(&code, "Eve"));
     let token = eve.expect("joined")["token"].as_str().unwrap().to_owned();
     let game = eve.expect("gameStarted");
+    let taken = |room: &Value, avatar: &str| {
+        let players = room["players"].as_array().unwrap();
+        players.iter().any(|player| player["avatar"] == avatar)
+    };
+    let room = eve.expect("room");
+    // The animals of the players are random.
+    let animals = ["fox", "cow", "bear"];
+    let free = animals.into_iter().find(|avatar| !taken(&room, avatar)).unwrap();
+    eve.send(json!({ "type": "chooseAvatar", "avatar": free }));
+    let chosen = json!([{ "name": "Eve", "avatar": free }]);
+    assert_eq!(eve.expect("room")["watchers"], chosen);
+    eve.send(json!({ "type": "avatarAction", "action": "wave" }));
+    let waved = json!({ "type": "watcherAction", "name": "Eve", "action": "wave" });
+    assert_eq!(eve.expect("watcherAction"), waved);
     server.kill_and_restart();
     let mut eve = server.browser();
     eve.send(reconnect(&token));
@@ -1209,8 +1228,8 @@ fn a_restart_of_the_server_sends_nobody_out_of_their_room() {
     assert_eq!(eve.expect("gameStarted"), game);
     let room = eve.expect("room");
     assert_eq!(
-        (room.get("seat"), &room["watchers"]),
-        (None, &json!(["Eve"]))
+        (room.get("seat"), &room["watchers"], &room["watcher"]),
+        (None, &chosen, &json!(0))
     );
     for token in [ana_token, ben_token] {
         let mut player = server.browser();
@@ -1237,7 +1256,7 @@ fn those_who_come_late_watch_and_play_in_the_next_game() {
     assert_eq!(eve.expect("gameStarted").get("seat"), None);
     for browser in [&mut ana, &mut ben, &mut eve] {
         let room = browser.expect("room");
-        assert_eq!(room["watchers"], json!(["Eve"]));
+        assert_eq!(room["watchers"], json!([{ "name": "Eve" }]));
         assert_eq!(room["players"].as_array().unwrap().len(), 2);
     }
     // Their phone reconnects.
@@ -1248,7 +1267,7 @@ fn those_who_come_late_watch_and_play_in_the_next_game() {
     assert_eq!(eve.expect("room").get("seat"), None);
     for browser in [&mut ana, &mut ben] {
         // The old connection ended before or after that.
-        while browser.next().unwrap()["watchers"] != json!(["Eve"]) {}
+        while browser.next().unwrap()["watchers"] != json!([{ "name": "Eve" }]) {}
     }
 
     std::thread::sleep(RESTART_COOLDOWN);

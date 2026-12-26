@@ -44,7 +44,7 @@ import { soundOf, type Sounds } from './sound.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { turnTime } from './turn-times.ts';
 import { onViewingAngle } from './viewing-angle.ts';
-import { showWatching } from './watching.ts';
+import { onlookersOf, showChooser, showWatching } from './watching.ts';
 import { LAST, makeWinShow } from './win-show.ts';
 
 /** How long the note about a refused move stays, in milliseconds. */
@@ -170,6 +170,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let past: Game | undefined;
   /** What the seats show, as text to compare. */
   let seated = '[]';
+  /** The same of those who watch. */
+  let onlooking = '[]';
   /** The same for the lobby. */
   let rehearsed = '[]';
   /** Kept for the next game of the same variant. */
@@ -358,7 +360,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       { left: Math.min(...shown.map((list) => list.left)), top, right: Math.max(...shown.map((list) => list.right)), bottom: top + height },
     ];
     find('panels').classList.toggle('five', game.players.length === 5);
-    table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
+    table.show(game.players.length, { panels: asked ? [...sides, asked] : sides, watching: !!game.watching });
   }
 
   /**
@@ -383,7 +385,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     seats.setTurn(by);
     seats.play(by, 'flip');
     note.classList.add('flipped');
-    startled = game.players.map((_, place) => place).filter((place) => place !== by);
+    startled = everyone().filter((place) => place !== by);
     sounds.play('table-flip');
   }
 
@@ -445,6 +447,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
     const animals = seatAll();
+    const others = game ? onlookersOf(view.room) : [];
+    if (JSON.stringify(others) !== onlooking) seats.watch(others);
+    onlooking = JSON.stringify(others);
     seats.setAway(animals.flatMap(({ name }, i) => ((i > 0 || game!.watching) && isAway(name, view.room) ? i : [])));
     const coming = game ? [] : (view.room?.players.map(({ avatar, hat }) => ({ avatar, hat })) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
@@ -457,6 +462,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     laid.show({ ...view, game });
     if (restarted) flipTable(restarted.seat);
   }
+
+  /** The places of all animals in the picture: the players, and then those who watch. */
+  const everyone = (): number[] => [...(game?.players ?? []), ...onlookersOf(connection.view().room)].map((_, place) => place);
 
   /** Seats everyone who plays. With `walk`, whoever has another place now goes there first, which takes `walking` seconds. */
   function seatAll(walk = false): ReturnType<typeof animalsOf> {
@@ -540,7 +548,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       feelings = [{ action: 'sob', seconds: SHOCK }];
     } else if (feelings[0] && (feelings[0].seconds -= frame.delta) <= 0) {
       const { action } = feelings.shift()!;
-      act(action, [...game!.players.keys()], action === 'sob');
+      act(action, everyone(), action === 'sob');
     }
     scene.camera.position.add(bomb.shake).add(flip.shake);
 
@@ -576,7 +584,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   function act(action: AvatarAction, places: number[], long = false): void {
     for (const place of places) seats.play(place, action, long);
     if (action === 'sob' && seats.allCry()) rain.pour(bomb.exploded, long);
-    const animals = game ? animalsOf(game, connection.view().room) : [];
+    const { room } = connection.view();
+    const animals = game ? [...animalsOf(game, room), ...onlookersOf(room)] : [];
     for (const sound of new Set(places.map((place) => soundOf(action, animals[place]?.avatar)))) {
       if (!sound) continue;
       sounds.play(sound);
@@ -622,6 +631,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (game && connection.view().status === 'connected') connection.forgetSeat();
   };
   showWatching(now, find('watching'), leave);
+  showChooser({ ...now, send: connection.send }, find<HTMLDialogElement>('choose-animal'), leave);
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
   showRestart({ ...now, send: connection.send }, find('restart'), find('play-again'), find<HTMLDialogElement>('confirm-restart'), note);
   showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), leave);

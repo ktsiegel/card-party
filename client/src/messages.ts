@@ -14,7 +14,7 @@ import {
 import * as z from 'zod';
 
 const VERSION = 1;
-const MAX_WATCHERS = 5;
+export const MAX_WATCHERS = 5;
 export const MAX_CLIENT_BYTES = 1024;
 /** The longest of 2,240 random games had 17 KB of events. */
 export const MAX_SERVER_BYTES = 64 * 1024;
@@ -109,6 +109,12 @@ export const errorCodeSchema = z.enum([
 ]);
 export type ErrorCode = z.infer<typeof errorCodeSchema>;
 
+const watcherSchema = z.strictObject({
+  name: receivedNameSchema,
+  avatar: avatarSchema.optional(),
+  hat: hatSchema.optional(),
+});
+
 /** Exported for the tests. */
 export const roomPlayerSchema = z.strictObject({
   name: receivedNameSchema,
@@ -130,7 +136,8 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     type: z.literal('room'),
     seat: playerIndexSchema.optional(),
     players: z.array(roomPlayerSchema).min(1).max(MAX_PLAYERS),
-    watchers: z.array(receivedNameSchema).max(MAX_WATCHERS),
+    watchers: z.array(watcherSchema).max(MAX_WATCHERS),
+    watcher: z.int().min(0).max(MAX_WATCHERS - 1).optional(),
     host: playerIndexSchema,
     variant: recipeSchema,
     setting: settingSchema,
@@ -150,6 +157,7 @@ export const serverMessageSchema = z.discriminatedUnion('type', [
     seat: playerIndexSchema,
     action: avatarActionSchema,
   }),
+  z.strictObject({ type: z.literal('watcherAction'), name: receivedNameSchema, action: avatarActionSchema }),
   z.strictObject({ type: z.literal('snowball'), seat: playerIndexSchema, to: playerIndexSchema }),
   z.strictObject({ type: z.literal('duck'), seat: playerIndexSchema }),
   z.strictObject({ type: z.literal('dinged'), seat: playerIndexSchema, to: playerIndexSchema }),
