@@ -126,7 +126,7 @@ const isPlayed = ({ state, shown }: Game, { suitIndex, rank }: KnownCardIdentity
   !!state.playStacks[suitIndex]?.some((order) => shown[order]?.rank === rank);
 
 /** How much of its light on the table a dimmed card keeps. */
-const DIMMED = 0.3;
+const DIMMED = 0.5;
 
 /** The middle of a suit's colors. */
 function lightOf(variant: Variant, suitIndex: number): Color {
