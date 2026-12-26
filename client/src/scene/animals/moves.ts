@@ -30,7 +30,7 @@ export interface Manner {
  * `ride` lifts the foot at +x and leans to the other, or below 0 the other way round, `bob` lifts the whole animal a little,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
  * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
- * `sink` bends the knees, with the feet where they are, `splay` sets them wide with the toes out, and `stride` puts one far back, that at -x or below 0 the other.
+ * `sink` bends the knees, with the feet where they are, `splay` steps them wide with the toes out, one up to 0.5 and then the other, and `stride` puts one far back, that at -x or below 0 the other.
  * At `iron` 1 the hands go exactly where the dumbbells have to be, which is at its sides, but for `pick` where they lie on the floor, `curl` up in the hand at +x
  * or below 0 the other, `rack` beside the shoulders and with `press` up from there, `front` before the thighs, and `middle` between the knees.
  * `flex` holds the upper arms out with the fists up, only that at +x with `lone` at 1, or the other below 0, and `muscle` is how far their muscles pop out.
@@ -324,7 +324,7 @@ export const MOVES: Record<Act, Action> = {
     [4.2, HANG],
   ),
   deadlift: lift(1, [1.15, HINGE], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, HINGED], [at + 0.5, HINGE]]), [4.2, HANG]),
-  squat: lift(1, [1.1, SUMO], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, SUMO_LOW], [at + 0.5, SUMO]]), [4.2, HANG]),
+  squat: lift(1, [0.8, { ...HANG, splay: 0.5, speed: 10 }], [1.1, SUMO], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, SUMO_LOW], [at + 0.5, SUMO]]), [4, { ...HANG, splay: 0.5, speed: 10 }], [4.26, { ...HANG, speed: 10 }]),
   flex: {
     onBeat: true,
     still: 2,

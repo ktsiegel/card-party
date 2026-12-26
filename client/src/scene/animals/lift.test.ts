@@ -88,6 +88,9 @@ test('the lifts look like the real ones', () => {
   }
   // Both overhead at once.
   expect(range(during('press', () => Math.min(...heights())))[1]).toBeGreaterThan(1.4);
+  // The palms face forward, so the handles go straight across, as far as the hands are up.
+  const handles = during('press', () => WEIGHTS.map((bone) => ({ high: place(bone).y, across: Math.abs(new Vector3(1, 0, 0).transformDirection(bones[bone]!.matrixWorld).x) }))).flat();
+  for (const { across } of handles.filter(({ high }) => high > 1.35)) expect(across).toBeGreaterThan(0.95);
   // Each foot goes far behind the other once, with the dumbbells low at its sides.
   const lunge = during('lunge', () => ({ turn: bones[0]!.rotation.y, front: Math.max(place(4).z, place(5).z), apart: bones[4]!.position.z - bones[5]!.position.z, high: Math.max(...heights()) }));
   expect(range(lunge.map(({ apart }) => apart))[0]).toBeLessThan(-0.7);
@@ -102,6 +105,12 @@ test('the lifts look like the real ones', () => {
   expect(range(deadlift.map(({ lean }) => lean))[1]).toBeGreaterThan(0.8);
   expect(range(deadlift.map(({ high }) => high))[0]).toBeLessThan(0.45);
   // Down in the knees with the feet wide, and the chest up.
+  const steps: number[][] = [];
+  play('squat');
+  run(7, (since) => since > 0.75 && since < 1.45 && steps.push([4, 5].map((foot) => place(foot).y)));
+  // One foot after the other is lifted and set down, and never both at once.
+  for (const i of [0, 1]) expect(Math.max(...steps.map((feet) => feet[i]!))).toBeGreaterThan(steps.at(-1)![i]! + 0.08);
+  expect(Math.max(...steps.map((feet) => Math.min(...feet)))).toBeLessThan(steps.at(-1)![0]! + 0.05);
   const squat = during('squat', () => ({ wide: bones[4]!.position.x - bones[5]!.position.x, down: bones[0]!.position.y, lean: bones[2]!.rotation.x }));
   expect(range(squat.map(({ wide }) => wide))[1]).toBeGreaterThan(0.75);
   expect(range(squat.map(({ down }) => down))[0]).toBeLessThan(-0.1);

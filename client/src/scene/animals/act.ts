@@ -99,8 +99,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   const deepest = Math.min(1, (lowest - 0.05) / 0.24);
   /** How far the feet can step, from 0 to 1. Those of a body right over the floor would drag it along. */
   const strided = MathUtils.lerp(0.65, 1, MathUtils.clamp(deepest * 1.6, 0, 1));
-  /** How wide the head is where dumbbells go past it. */
-  const cheeks = Math.max(...[1.3, 1.45, 1.6].map((y) => clay.head.hit(new Vector3(3, y, 0.05), new Vector3(-1, 0, 0)).x || 0));
+  /** How wide the head is where dumbbells go past it, at its foot and in the middle. */
+  const widest = (heights: number[]): number => Math.max(...heights.map((y) => clay.head.hit(new Vector3(3, y, 0.05), new Vector3(-1, 0, 0)).x || 0));
+  const [jaw, cheeks] = [widest([1, 1.1]), widest([1.3, 1.45, 1.6])];
   /** Where the dumbbells lie, for the one at +x, and how big they are. */
   const beside = clay.body.touch(0, 0.3, Math.PI / 2).x;
   const heavy = short ? 0.62 : 1;
@@ -234,11 +235,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         turn = MathUtils.lerp(turn, Math.PI, smoothstep(curl, 0.05, 0.6));
       }
     }
-    // Beside the shoulders on upright forearms, with the elbows out, and from there straight up past the head.
-    const rack = short ? new Vector3(shoulder.x + 0.24, 0.92, 0.42) : new Vector3(shoulder.x + upper.length() + 0.06, shoulder.y - 0.12 + lower.length() * 1.05, 0.14);
+    // Beside the shoulders on upright forearms, with the elbows out, and from there straight up past the head. The palms
+    // face forward all the way, so the handles are across, but for the little that the inner ends are in front.
+    const rack = short ? new Vector3(shoulder.x + 0.24, 0.92, 0.42) : new Vector3(Math.max(shoulder.x + upper.length() + 0.06, jaw + 0.36), shoulder.y - 0.12 + lower.length() * 1.05, 0.16);
     const top = short ? new Vector3(shoulder.x + 0.42, 1.2, 0.4) : new Vector3(Math.max(shoulder.x + 0.58, cheeks + 0.4), shoulder.y + 0.85, 0.02);
-    go(amount('rack'), rack, short ? 0 : 0.95);
-    go(amount('press') * amount('rack'), top, short ? 0 : 0.8);
+    go(amount('rack'), rack, short ? 0 : 0.15);
+    go(amount('press') * amount('rack'), top, short ? 0 : 0.15);
     // In a press the elbows are under the dumbbells, and never above the hands.
     const pole = new Vector3(0.9, -1, 0.15).normalize().multiplyScalar(amount('rack'));
     if (short) return { at, turn, raised, hinged, pole };
@@ -693,8 +695,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const total = pressed + 0.1 * drop;
       const pep = now('pep');
       const ride = now('ride');
+      /** How far each foot has stepped out. */
+      const wide = [smoothstep(now('splay'), 0.04, 0.46), smoothstep(now('splay'), 0.54, 0.96)];
+      /** How high each foot is on its step to the side, from 0 to 1. */
+      const lifts = wide.map((share) => Math.sin(Math.PI * share));
       // Over the foot that is on the ground.
-      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1)) + 0.13 * ride;
+      const roll = 0.07 * (lifts[0]! - lifts[1]!) + (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1)) + 0.13 * ride;
       root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + 0.04 * trot * Math.abs(Math.cos(pace(1))) + 0.09 * now('bob') + 0.02 * Math.abs(ride);
       const deep = sunk();
       const stride = MathUtils.clamp(now('stride'), -1.1, 1.1) * strided;
@@ -714,11 +720,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         const walked = pace(stance[i]!);
         const lift = 0.13 * trot * Math.max(0, Math.cos(walked));
         const knee = Math.max(0, i ? -ride : ride);
-        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12 + 0.2 * knee;
+        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12 + 0.2 * knee + 0.13 * lifts[i]!;
         foot.position.z = front[i]! + 0.17 * trot * Math.sin(walked) + 0.16 * knee;
         foot.rotation.x = height * 0.5 + step * 3 + lift * 2 - toes + 0.5 * knee;
         const dip = now('dip');
-        const splay = now('splay') * strided;
+        const splay = wide[i]! * strided;
         foot.position.x = stance[i]! * (1 + 0.4 * dip + 0.7 * splay);
         foot.rotation.y = Math.sign(stance[i]!) * (0.45 * dip + 0.6 * splay);
         // The foot that goes back is lifted on the way, and stands on its toes.
