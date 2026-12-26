@@ -72,6 +72,44 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
   }
 });
 
+test('with a new game, everyone walks from their old place to their new one with their name, and then stands still', () => {
+  const now = vi.spyOn(performance, 'now').mockReturnValue(0);
+  const { bodies, seats, animals, frame, table, setting } = start();
+  Object.assign(setting, { landing: { water: -1, posts: [] } });
+  const [you, a, b, c] = ALL as [typeof ALL[0], typeof ALL[0], typeof ALL[0], typeof ALL[0]];
+  expect(seats.show([you, a, b, c], true)).toBe(0); // There is no old place yet.
+  frame();
+  const stood = bodies().map(({ position }) => position.clone());
+  const names = (): number[] => animals.children.filter((child) => child instanceof Sprite && child.visible).slice(0, 4).map(({ position }) => position.x);
+  const named = names();
+  const seconds = seats.show([you, c, a, b], true);
+  expect(seconds).toBeGreaterThan(1);
+  frame();
+  // In the order that they sit in now.
+  expect(bodies().map(({ position: { x, z } }) => [x, z])).toEqual([0, 3, 1, 2].map((i) => [stood[i]!.x, stood[i]!.z]));
+  expect(names()[2]).toBeCloseTo(named[1]!);
+  now.mockReturnValue(seconds * 500);
+  frame();
+  expect(bodies()[1]!.position.distanceTo(stood[3]!)).toBeGreaterThan(1);
+  expect(bodies()[1]!.position.distanceTo(stood[1]!)).toBeGreaterThan(1);
+  expect(BODIES[1]).toMatchObject({ x: bodies()[1]!.position.x, y: bodies()[1]!.position.z });
+  now.mockReturnValue(seconds * 1000 + 1);
+  frame();
+  table.layout.players.forEach(({ x, z, turn, mirrored = false }, i) => {
+    const body = bodies()[i]!;
+    expect(body.position.toArray()).toEqual([x, 0, z]);
+    expect(body.rotation.y).toBeCloseTo(turn);
+    expect(body.scale.x < 0).toBe(mirrored);
+  });
+  expect(names()).toEqual(named);
+  expect(seats.show([you, c, a, b], true)).toBe(0);
+  // Without a walk they are there at once.
+  expect(seats.show([you, a, b, c])).toBe(0);
+  frame();
+  expect(bodies().map(({ position }) => position.x)).toEqual(stood.map(({ x }) => x));
+  now.mockRestore();
+});
+
 test('animals leave their tubes behind, and stand upright, in a setting without water to sit in', () => {
   const { bodies, seats, setting, frame } = start();
   const tubes = makeTubes(5);

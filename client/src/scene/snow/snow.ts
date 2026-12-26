@@ -55,6 +55,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     group,
     darkWood: timber(boards, 0.5),
     table: table.parts,
+    attached: [rim.mesh],
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
     bursts: [0.5, 0.56, 0.47, 0.59],
     farthest: 60,

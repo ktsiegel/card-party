@@ -18,7 +18,7 @@ function open() {
     close: () => (dialog.open = false),
     querySelector: (id: string) => ({ '#restart-no': no, '#restart-yes': yes, '#restart-lobby': lobby, '#restart-watchers': watchers })[id],
   };
-  const game = (number: number, seat = 1) => ({ number, seat, players: ['<b>Ana</b>', 'Ben'] }) as unknown as NonNullable<View['game']>;
+  const game = (number: number, seat = 1) => ({ number, seat, players: ['<b>Ana</b>', 'Ben'], state: { log: [{ type: 'gameOver' }] } }) as unknown as NonNullable<View['game']>;
   let view: View = { status: 'connected' };
   let listener = () => {};
   const send = vi.fn(() => view.status === 'connected');
@@ -68,6 +68,15 @@ test('says who restarted, by their seat in the old game, and for a few seconds',
   expect(note.textContent).not.toBe('');
   vi.advanceTimersByTime(1000);
   expect(note.textContent).toBe('');
+});
+
+test('says who flipped the table, if the game wasn’t over', () => {
+  const { note, game, change, latest } = open();
+  change({ game: { ...game(7), state: { log: [{ type: 'play' }] } } as never });
+  latest({ type: 'restarted', seat: 0 });
+  expect(note.textContent).toBe('<b>Ana</b> flipped the table and restarted the game');
+  latest({ type: 'restarted', seat: 1 });
+  expect(note.textContent).toBe('You flipped the table and restarted the game');
 });
 
 test('says that whoever watches can then play, and gives them no button', () => {
