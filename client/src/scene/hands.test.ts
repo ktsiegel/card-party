@@ -307,6 +307,35 @@ test('warns of teammates’ last 1s to 4s that are still needed, and never of yo
   expect(warned(gone('discard', 2, 13, 0, 2))).toEqual([1, 3]);
 });
 
+test('dims teammates’ cards that are on their stacks already, and never yours', () => {
+  const game = store();
+  const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
+  const warn = vi.spyOn(set, 'warn');
+  const deal = (player: number, from: number, faces: string[]) =>
+    faces.map((face, i) => ({ type: 'draw', playerIndex: player, order: from + i, ...(face && { identity: { suitIndex: +face[0]!, rank: +face[1]! } }) }));
+  const events: object[] = [...deal(0, 0, ['01', '11', '02', '01', '03']), ...deal(YOU, 5, ['', '', '', '', '']), ...deal(2, 10, ['01', '02', '04', '12', '05'])];
+  const dimmed = (hide: object, ...more: object[]) => {
+    events.push(...more);
+    say({ ...started(0), events });
+    const { state, shown } = game();
+    warn.mockClear();
+    // Not even if something says that yours are red 1s.
+    const told = Object.fromEntries(state.hands[YOU]!.map((order) => [order, { suitIndex: 0, rank: 1 }]));
+    hands.show({ game: { ...game(), state: { ...state, ...hide }, shown: { ...shown, ...told } as Game['shown'] }, cards: set });
+    return warn.mock.calls.filter(([, , , played]) => played).map(([card]) => state.hands.flat().find((order) => hands.find(order) === card)).sort((a, b) => a! - b!);
+  };
+  const gone = (type: 'play' | 'discard', playerIndex: number, order: number, suitIndex: number, rank: number) =>
+    ({ type, playerIndex, order, identity: { suitIndex, rank } });
+
+  expect(dimmed({})).toEqual([]);
+  expect(dimmed({}, gone('play', 0, 0, 0, 1))).toEqual([3, 10]);
+  expect(dimmed({}, gone('play', YOU, 5, 0, 2))).toEqual([2, 3, 10, 11]);
+  // Without yellow 1s, the yellow 2 can't be played any more, but it hasn't been.
+  expect(dimmed({}, gone('discard', 0, 1, 1, 1), gone('discard', YOU, 6, 1, 1), gone('discard', YOU, 7, 1, 1))).toEqual([2, 3, 10, 11]);
+  // As in "Throw It in a Hole", where the stacks are secret.
+  expect(dimmed({ playStacks: [[], [], [], [], []] })).toEqual([]);
+});
+
 test('a card that stays in a hand is the same object, and one that leaves is gone', () => {
   const game = store();
   say(started(0));
@@ -535,7 +564,7 @@ test('a new game is dealt from the pile round the table, also while the layout c
     const { x, z } = table.layout.pile;
     return state.hands.map((hand) => hand.filter((order) => Math.hypot(hands.find(order)!.position.x - x, hands.find(order)!.position.z - z) < 0.05).length);
   };
-  hands.show({ game: game(), cards }, true);
+  hands.show({ game: game(), cards }, 0);
   frame(1280, 800);
   expect(onPile()).toEqual([5, 5, 5]);
   expect(hands.moving).toBe(true);
@@ -554,12 +583,30 @@ test('a new game is dealt from the pile round the table, also while the layout c
   expectAllInPlace(game(), scene);
 });
 
+test('a new game stays on the pile until it is time to deal', () => {
+  const game = store();
+  say(started(0));
+  const scene = makeScene();
+  scene.hands.show({ game: game(), cards: makeCards(game().variant) }, 2);
+  const waiting = () => {
+    const { x, z } = scene.table.layout.pile;
+    return game().state.hands.flat().filter((order) => Math.hypot(scene.hands.find(order)!.position.x - x, scene.hands.find(order)!.position.z - z) < 0.05).length;
+  };
+  vi.advanceTimersByTime(2000);
+  scene.frame(1280, 800);
+  expect(waiting()).toBe(15);
+  vi.advanceTimersByTime(DEAL[1] + FLIGHT + 100);
+  scene.frame(1280, 800);
+  expect(waiting()).toBe(0);
+  expectAllInPlace(game(), scene);
+});
+
 test('nothing goes back to the pile if a deal is cut short', () => {
   const game = store();
   say(started(0));
   const scene = makeScene();
   const cards = makeCards(game().variant);
-  scene.hands.show({ game: game(), cards }, true);
+  scene.hands.show({ game: game(), cards }, 0);
   scene.frame(1280, 800, true); // Reduced motion.
   expect(scene.hands.moving).toBe(false);
   scene.hands.show({ game: { ...game() }, cards });
@@ -713,7 +760,8 @@ test('in "Throw It in a Hole", every play goes to the same place, and yours keep
   const game = store();
   say(started(1));
   const hidden = getVariantByRecipe('r-y-g-b-p-t_hole');
-  const before = { ...game(), variant: hidden };
+  const open = game();
+  const before = { ...open, variant: hidden, state: { ...open.state, playStacks: open.state.playStacks.map(() => []) } } as unknown as Game; // Secret there.
   const places = before.state.hands.flat().map((order) => {
     const scene = makeScene();
     scene.show(before);

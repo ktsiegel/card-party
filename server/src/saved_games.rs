@@ -20,7 +20,7 @@ use crate::feedback::{Entry, Feedback};
 use crate::messages::{Avatar, Hat, Name, SeatToken, Setting};
 use hanabi_engine::{CompletionTiming, DeckCard, PlayerAction, Termination, TimeControl};
 use rusqlite::{Connection, OptionalExtension, Params, params};
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 use sha2::{Digest, Sha256};
 use std::fmt;
 use std::path::Path;
@@ -66,9 +66,19 @@ pub struct SavedSeat {
     pub name: Name,
     pub avatar: Avatar,
     /// Left out if there is none, as in games saved before there were hats.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        deserialize_with = "known_hat",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub hat: Option<Hat>,
     pub token: TokenHash,
+}
+
+/// None for a hat that the game no longer has, so that a game saved with one still loads.
+fn known_hat<'de, D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Option<Hat>, D::Error> {
+    let name = Option::<String>::deserialize(deserializer)?;
+    Ok(name.and_then(|name| serde_json::from_value(name.into()).ok()))
 }
 
 /// What the server keeps of a seat token, which can't be turned back into the token. It has no
@@ -357,6 +367,17 @@ mod tests {
         store.save("B", &with_hat, at(0)).unwrap();
         let seat = &store.load("B").unwrap().unwrap().seats[0];
         assert_eq!(seat.hat, Some(Hat::Earmuffs));
+    }
+
+    #[test]
+    fn a_game_saved_with_a_hat_that_is_gone_still_loads() {
+        let store = store();
+        let mut with_hat = game();
+        with_hat.seats[0].hat = Some(Hat::Earmuffs);
+        store.save("A", &with_hat, at(0)).unwrap();
+        let sql = r#"UPDATE games SET game = replace(game, '"earmuffs"', '"santa"')"#;
+        assert_eq!(store.db.execute(sql, []).unwrap(), 1);
+        assert_eq!(json(&store.load("A").unwrap().unwrap()), JSON);
     }
 
     #[test]

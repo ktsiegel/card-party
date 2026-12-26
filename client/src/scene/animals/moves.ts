@@ -2,8 +2,8 @@
 
 import type { AvatarAction } from '../../messages';
 
-/** All that an animal can act out: also throwing a snowball, and being hit by one. */
-export type Act = AvatarAction | 'throw' | 'hit';
+/** All that an animal can act out: also throwing a snowball, being hit by one, flipping the table, and seeing someone do that. */
+export type Act = AvatarAction | 'throw' | 'hit' | 'flip' | 'startle';
 
 /** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 unless given. */
 export interface Manner {
@@ -36,7 +36,7 @@ export const CHANNELS = [
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown' | 'edge';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -300,7 +300,48 @@ export const MOVES: Record<Act, Action> = {
       [1.5, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
     ],
   },
+  // Its heave is timed to `FLIP` in table-flip.ts.
+  flip: {
+    onBeat: true,
+    still: 2,
+    end: 3,
+    poses: [
+      // Up to the table, and both paws under its edge.
+      [0, { hands: 'edge', back: -0.42, lean: 0.36, nod: -0.1, squash: 0.18, cross: 1, flat: 1, speed: 15 }],
+      [0.49, { hands: 'high', back: -0.2, lean: -0.24, nod: -0.24, squash: -0.14, jump: 0.5, cross: 1, curse: 1, wail: 1, speed: 24 }],
+      [1.1, { ...RANT, hands: 'high', lean: -0.05, wail: 1, shake: [['lift', 0.2, 4.2], ['tilt', 0.12, 2.1]] }],
+      // There.
+      [2, { ...AKIMBO, cross: 1, nod: -0.2, tilt: 0.14, shut: 0.5 }],
+    ],
+  },
+  startle: {
+    onBeat: true,
+    still: 1,
+    end: 2.8,
+    poses: [
+      [0, { hands: 'out', squash: 0.06, nod: 0.05, worry: 1, flat: 1, speed: 18 }],
+      [0.12, { hands: 'high', back: 0.4, lean: -0.2, nod: -0.3, squash: -0.1, jump: 0.8, worry: 1, wail: 1, speed: 24 }],
+      // Watches it all come down.
+      [0.75, { ...FRET, back: 0.4, nod: -0.16, wail: 0.5 }],
+      [1.5, { ...FRET, back: 0.25, nod: 0.12, shake: [['turn', 0.4, 0.95], ['tilt', 0.05, 8]] }],
+    ],
+  },
 };
+
+/** A hit from this many radians to the left of where it looks. The head is knocked the other way, and with none of it on the face, the eyes stay open. */
+export function struck(turn: number): Action {
+  const [front, side] = [Math.cos(turn), Math.sin(turn)];
+  const [shut, worry] = front > 0.3 ? [1, 0] : [0, 0.8];
+  const [[start, knocked], [stands, dazed], ...rest] = MOVES.hit.poses as [Action['poses'][number], Action['poses'][number], ...Action['poses']];
+  return {
+    ...MOVES.hit,
+    poses: [
+      [start, { ...knocked, nod: -0.4 * front, lean: -0.2 * front, back: 0.15 * Math.max(0, front), tilt: 0.4 * side, shut, worry }],
+      [stands, { ...dazed, tilt: 0.12 * side, shut, worry }],
+      ...rest,
+    ],
+  };
+}
 
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
 const NEARLY: Action = {

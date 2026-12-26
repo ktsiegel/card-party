@@ -1,8 +1,8 @@
 import { type BufferGeometry, ExtrudeGeometry, Float32BufferAttribute, Mesh, MeshStandardNodeMaterial, BoxGeometry, Shape, Vector2 } from 'three/webgpu';
-import { attribute, float, mix, normalWorldGeometry, positionWorld, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
+import { attribute, float, mix, smoothstep, uniform, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Arrangement, TABLE_TOP, type Wreck } from '../setting';
-import { noise } from '../shared';
+import { noise, normalStood, positionStood } from '../shared';
 import { beat, kick } from './beat';
 import { ink } from './lights';
 import { makeWreck } from './wreck';
@@ -49,7 +49,7 @@ export interface Table {
 /** A bar of brushed metal on flight cases, with a strip of light round it. */
 export function makeTable(): Table {
   const plank = attribute('aPlank', 'vec4');
-  const at = positionWorld.xz;
+  const at = positionStood.xz;
   // Matte metal, brushed from side to side. Each sheet was brushed on its own.
   const sheet = at.x.div(SHEET).add(0.5);
   const lot = sheet.floor().mul(0.381).add(plank.w).fract();
@@ -61,7 +61,7 @@ export function makeTable(): Table {
   const depth = at.y.div(size.y);
   const wide = depth.add(0.05).mul(0.5).add(1).min(1).min(depth.sub(0.55).max(0).mul(0.6).oneMinus()).mul(size.x);
   const inside = wide.sub(at.x.abs()).mul(0.94).min(size.y.sub(at.y.abs()));
-  const metal = smoothstep(0.075, 0.065, inside).max(smoothstep(0.9, 0.6, normalWorldGeometry.y));
+  const metal = smoothstep(0.075, 0.065, inside).max(smoothstep(0.9, 0.6, normalStood.y));
   const shadowed = smoothstep(0.065, 0.16, inside).mul(0.35).add(0.65);
   // Where one panel or sheet meets the next is a thin dark gap.
   const fromMiddle = at.y.sub(plank.x.mul(size.y).div(RADIUS)).abs();
@@ -82,13 +82,13 @@ export function makeTable(): Table {
   const mouth = smoothstep(0.075, 0.045, turned.length().sub(0.62).abs()).mul(smoothstep(0.02, 0.1, turned.y));
   const sticker = mix(vec3(0.95, 0.68, 0.02), vec3(0.02), eyes.max(mouth).max(smoothstep(0.88, 0.92, turned.length())));
   const plain = mix(steel.mul(held), sticker, on).mul(shadowed);
-  const color = mix(plain, mix(vec3(0.03, 0.028, 0.036), vec3(0.4, 0.4, 0.44).mul(cloudy.mul(0.4).add(0.7)), smoothstep(0.6, 0.9, normalWorldGeometry.y)), metal).mul(seam);
+  const color = mix(plain, mix(vec3(0.03, 0.028, 0.036), vec3(0.4, 0.4, 0.44).mul(cloudy.mul(0.4).add(0.7)), smoothstep(0.6, 0.9, normalStood.y)), metal).mul(seam);
   const material = new MeshStandardNodeMaterial();
   material.colorNode = color;
   material.roughnessNode = mix(mix(vec3(0.5), vec3(0.62), brushed), vec3(0.36), metal).x;
   // A thin strip of light runs round its side.
-  const up = positionWorld.y.sub(TABLE_TOP - THICKNESS * 0.55).abs();
-  const strip = smoothstep(0.028, 0.02, up).mul(1.25).add(up.mul(-13).exp().mul(0.24)).mul(kick.mul(0.35).add(0.75)).mul(smoothstep(0.5, 0.2, normalWorldGeometry.y.abs()));
+  const up = positionStood.y.sub(TABLE_TOP - THICKNESS * 0.55).abs();
+  const strip = smoothstep(0.028, 0.02, up).mul(1.25).add(up.mul(-13).exp().mul(0.24)).mul(kick.mul(0.35).add(0.75)).mul(smoothstep(0.5, 0.2, normalStood.y.abs()));
   // The lights of the stage lie on the metal as a dull sheen, drawn out towards us by the brushing.
   const lamps = noise(vec2(at.x.mul(0.035).add(beat.div(128)), 0.3)).r;
   const sheen = mix(ink(1), ink(0), smoothstep(0.35, 0.65, lamps)).mul(smoothstep(size.y.mul(0.7), size.y.negate(), at.y).pow(1.6)).mul(brushed.mul(0.5).add(0.6)).mul(kick.mul(0.25).add(0.8)).mul(on.oneMinus()).mul(held).mul(0.34);

@@ -192,27 +192,27 @@ test('the panels are right after every move, and after a reconnect', () => {
   const all = lines();
   expect(all).toMatchInlineSnapshot(`
     [
-      "1 Ana played Red 1 (blind)",
-      "2 You played Blue 1 (blind)",
-      "3 <b>Cleo</b> played Rainbow 1 (blind)",
-      "4 Ana played Blue 2 (blind)",
+      "1 Ana played (blind) Red 1",
+      "2 You played (blind) Blue 1",
+      "3 <b>Cleo</b> played (blind) Rainbow 1",
+      "4 Ana played (blind) Blue 2",
       "5 You told Ana 4 ×1",
-      "6 <b>Cleo</b> played Red 2 (blind)",
-      "7 Ana played Rainbow 2 (blind)",
-      "8 You played Red 3 (blind)",
+      "6 <b>Cleo</b> played (blind) Red 2",
+      "7 Ana played (blind) Rainbow 2",
+      "8 You played (blind) Red 3",
       "9 <b>Cleo</b> told Ana Blue ×1",
-      "10 Ana played Yellow 1 (blind)",
-      "11 You played Rainbow 3 (blind)",
-      "12 <b>Cleo</b> played Yellow 2 (blind)",
+      "10 Ana played (blind) Yellow 1",
+      "11 You played (blind) Rainbow 3",
+      "12 <b>Cleo</b> played (blind) Yellow 2",
       "13 Ana played Rainbow 4",
-      "14 You played Rainbow 5 (blind)",
-      "15 <b>Cleo</b> played Yellow 3 (blind)",
+      "14 You played (blind) Rainbow 5",
+      "15 <b>Cleo</b> played (blind) Yellow 3",
       "16 Ana told you Green ×1",
-      "17 You played Yellow 4 (blind)",
-      "18 <b>Cleo</b> played Green 1 (blind)",
-      "19 Ana played Green 2 (blind)",
+      "17 You played (blind) Yellow 4",
+      "18 <b>Cleo</b> played (blind) Green 1",
+      "19 Ana played (blind) Green 2",
       "20 You told Ana Yellow ×1",
-      "21 <b>Cleo</b> played Green 3 (blind)",
+      "21 <b>Cleo</b> played (blind) Green 3",
       "22 Ana played Yellow 5",
       "23 You told Ana Green ×3",
       "24 <b>Cleo</b> discarded Rainbow 2",
@@ -222,8 +222,8 @@ test('the panels are right after every move, and after a reconnect', () => {
       "28 Ana played Green 5",
       "29 You discarded Green 2",
       "30 <b>Cleo</b> told Ana Green ×2",
-      "31 Ana played Blue 3 (blind)",
-      "32 You played Blue 4 (blind)",
+      "31 Ana played (blind) Blue 3",
+      "32 You played (blind) Blue 4",
       "33 <b>Cleo</b> told you 2 ×1",
       "34 Ana failed to play Green 1",
       "35 You told Ana 3 ×2",
@@ -231,12 +231,12 @@ test('the panels are right after every move, and after a reconnect', () => {
       "37 Ana told you Blue ×3",
       "38 You discarded Red 2",
       "39 <b>Cleo</b> told you Red ×3",
-      "40 Ana played Blue 5 (blind)",
+      "40 Ana played (blind) Blue 5",
       "41 You discarded Blue 1",
       "42 <b>Cleo</b> told you 1 ×3",
-      "43 Ana played Red 4 (blind)",
+      "43 Ana played (blind) Red 4",
       "44 You discarded Red 1",
-      "45 <b>Cleo</b> played Red 5 (blind)",
+      "45 <b>Cleo</b> played (blind) Red 5",
     ]
   `);
 
@@ -422,6 +422,19 @@ test('a color clue shows a symbol only if one suit has just that color', () => {
   expect(told).toEqual(['Red', 'Yellow', 'Green', 'Blue']);
 });
 
+test('a card is one number on its color, with a sun or a moon only where two suits share their colors', () => {
+  const { list } = open();
+  const card = (names: string[], suitIndex: number) => {
+    const suits = [...rules.suits, ...[['Tangerine', 'Yellow'], ['Peach', 'Yellow']].map(([name, other]) => ({ id: name!.toLowerCase(), name, pip: 'auto', clueColors: ['Red', other] }))];
+    say(start(moves.slice(0, 1), { variant: { ...rules, suits, variant: { ...rules.variant, suits: names } } }));
+    say({ type: 'gameEvents', events: z.array(gameEventSchema).parse([{ type: 'play', playerIndex: 0, order: 0, identity: { suitIndex, rank: 1 } }]) });
+    return list.querySelectorAll('svg').map(({ text, children }) => [text, children.map((child) => (child as FakeElement).tag).join()]);
+  };
+  expect(card(['Red', 'Yellow', 'Green', 'Blue', 'Tangerine'], 0)).toEqual([['Red 1', 'text']]);
+  expect(card(['Red', 'Yellow', 'Green', 'Blue', 'Tangerine'], 4)).toEqual([['Tangerine 1', 'text']]);
+  expect(card(['Red', 'Yellow', 'Green', 'Tangerine', 'Peach'], 4)).toEqual([['Peach 1', 'text,path']]);
+});
+
 test('says only what the server said', () => {
   const { lines } = open();
   const variant = (more: object) => ({ ...rules, variant: { ...rules.variant, ...more } });
@@ -429,7 +442,7 @@ test('says only what the server said', () => {
   const orders = [order(5), order(6)];
   say(start(moves.slice(0, 1), { variant: variant({ throwItInAHole: true }) }));
   say({ type: 'gameEvents', events: [{ type: 'play', playerIndex: 1, order: order(5) }] });
-  expect(lines()).toEqual(['1 You played ? (blind)']); // Everyone sees that no clue touched it.
+  expect(lines()).toEqual(['1 You played (blind) ?']); // Everyone sees that no clue touched it.
 
   say(start(moves.slice(0, 1), { variant: variant({ duck: true }) }));
   say({ type: 'gameEvents', events: [{ type: 'clue', playerIndex: 0, receiverIndex: 1, orders }] });

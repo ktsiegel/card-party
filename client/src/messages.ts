@@ -51,7 +51,7 @@ export const avatarSchema = z.enum([
   'fox',
   'cow',
 ]);
-export const hatSchema = z.enum(['party', 'earmuffs', 'crown', 'cowboy', 'santa', 'cap', 'beanie', 'wizard', 'flowers', 'newYear', 'bow', 'tiara', 'fireworks', 'skiGoggles', 'sunglasses', 'heartGlasses', 'visor', 'propeller', 'duck']);
+export const hatSchema = z.enum(['party', 'earmuffs', 'crown', 'cowboy', 'cap', 'beanie', 'wizard', 'flowers', 'newYear', 'bow', 'tiara', 'fireworks', 'skiGoggles', 'sunglasses', 'heartGlasses', 'visor', 'propeller', 'snowman', 'duck']);
 export type Hat = z.infer<typeof hatSchema>;
 export const settingSchema = z.enum(['nightLake', 'river', 'rave', 'snow']);
 export type Avatar = z.infer<typeof avatarSchema>;

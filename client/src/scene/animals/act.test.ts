@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Triangle, Vector3 } from 'three/webgpu';
+import { Mesh, Object3D, Raycaster, Triangle, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
@@ -352,7 +352,7 @@ test('an animal says while it acts, and breathing alone is calm', () => {
 });
 
 test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a longer arm or a jump', (name) => {
-  const { body, update, play, throwAt, snowball, points } = make(name);
+  const { body, update, hit, onHead, throwAt, snowball, points } = make(name);
   const { bones } = body.skeleton;
   let clock = 0;
   update(0);
@@ -377,9 +377,25 @@ test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a 
     expect(thrown).toBeGreaterThan(1.7);
     expect(thrown).toBeLessThan(2.4);
   }
-  play('hit');
-  for (let i = 0; i < 300; i++) update((clock += 1 / 60));
-  expect(change(rest, points())).toBeLessThan(0.3);
+  // Snow sticks to the side that it comes from, on the outside, and knocks the head the other way.
+  const spot = new Object3D();
+  const out = (): Vector3 => new Vector3(0, 0, 1).applyQuaternion(spot.quaternion);
+  for (const turn of [0, 1.5, -1.5, Math.PI]) {
+    const way = new Vector3(Math.sin(turn), 0, Math.cos(turn));
+    onHead(spot, turn);
+    const before = spot.position.clone();
+    expect(out().dot(way)).toBeGreaterThan(0.4);
+    expect(before.dot(way)).toBeGreaterThan(0.3);
+    hit(turn);
+    for (let i = 0; i < 12; i++) update((clock += 1 / 60));
+    onHead(spot, turn);
+    expect(spot.position.clone().sub(before).dot(way)).toBeLessThan(-0.05);
+    for (let i = 0; i < 300; i++) {
+      update((clock += 1 / 60));
+      if (i % 10 === 0) expect(Math.min(...points().map(({ y }) => y))).toBeGreaterThan(-0.13);
+    }
+    expect(change(rest, points())).toBeLessThan(0.3);
+  }
 });
 
 test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not while it acts or with reduced motion', (name) => {
@@ -427,4 +443,24 @@ test('after a move, the groove goes on', () => {
     run(8);
     expect(run(1)).toBeGreaterThan(0.15);
   }
+});
+
+test.each(AVATARS)('%s lifts its feet in turn as it walks, and stands as before afterwards', (name) => {
+  const { body, update } = makeAnimal(ANIMALS[name](), 0);
+  let seconds = 0;
+  const run = (gait?: { way: number; much: number }) => update({ seconds: (seconds += 1 / 60), delta: 1 / 60, still: false }, undefined, gait);
+  const feet = body.skeleton.bones.filter(({ position: { x, y } }) => Math.abs(x) > 0.05 && Math.abs(y - 0.1) < 0.001).slice(0, 2);
+  expect(feet).toHaveLength(2);
+  const stood = feet.map(({ position }) => position.toArray());
+  const lifted = [0, 0];
+  for (let i = 0; i < 90; i++) {
+    expect(run({ way: i * 0.03, much: 1 })).toBe(true);
+    const up = feet.map(({ position }) => position.y - 0.1);
+    expect(Math.min(...up)).toBeLessThan(0.03); // One is always on the ground.
+    up.forEach((each, foot) => (lifted[foot] = Math.max(lifted[foot]!, each)));
+  }
+  expect(Math.min(...lifted)).toBeGreaterThan(0.1);
+  for (let i = 0; i < 90; i++) run();
+  expect(feet.map(({ position }) => position.toArray())).toEqual(stood);
+  expect(run()).toBe(false);
 });
