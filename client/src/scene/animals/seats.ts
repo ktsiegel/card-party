@@ -10,12 +10,13 @@ import type { GameScene } from '../scene';
 import { type Frame, TABLE_TOP } from '../setting';
 import { type Solid, UNREFLECTED } from '../shared';
 import type { TableView } from '../table-view';
-import { type Animal, makeAnimal } from './act';
+import { type Animal, type Gait, makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { SPACING } from '../hands';
 import { felt } from './material';
 import type { Act } from './moves';
 import { LEGS, type Parts } from './rig';
+import { makeWalk, type Place, type Walk } from './walk';
 
 /** In `BODIES`, for a place where nobody stands: far off, and flat. */
 const NOBODY = new Vector4(0, 99, 0.1, 0);
@@ -47,6 +48,16 @@ interface Kept extends Animal {
   radius: number;
   /** How far what it sits in reaches. */
   room: number;
+  /** Which of those it has. */
+  tube: number;
+  /** How far it has walked, in its own size. */
+  way: number;
+}
+
+/** At the start and at the end of a walk. */
+interface Ends {
+  from: number;
+  to: number;
 }
 
 interface Player {
@@ -58,9 +69,10 @@ interface Player {
 export interface Seats {
   /**
    * Seats an animal for each player, clockwise from you, or none. No two may be the same. They get their places
-   * once the table is laid for as many players.
+   * once the table is laid for as many players. With `walk`, those who were seated already go there from their old ones,
+   * which takes as many seconds as this answers.
    */
-  show(players: readonly Player[]): void;
+  show(players: readonly Player[], walk?: boolean): number;
   /** Makes an animal with its hat before it is seated, and draws it in `stage` until then. */
   prepare(player: Omit<Player, 'name'>, stage: Object3D): void;
   /** Lights the name of the player whose turn it is, with an arrow that points down at them, clockwise from you. It is you at first. */
@@ -112,7 +124,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     let animal = kept.get(avatar);
     if (!animal) {
       const parts = ANIMALS[avatar]();
-      animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0 };
+      animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts, top: 0, radius: 0, room: 0, tube: 0, way: 0 };
       kept.set(avatar, animal);
     }
     if (animal.wear(hat) || !animal.top) {
@@ -152,6 +164,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   /** How much of the way to the edge a name can go in a low picture, from 0 to 1. */
   let room = 1;
   function arrange(): void {
+    walk = undefined;
     layout = table.layout;
     const laid = layout.players.length === seated.length;
     hand = layout.players.length > 3 ? 4 : 5;
@@ -169,7 +182,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       // It may still have a tube on from a game at the river.
       const root = animal.body.skeleton.bones[0]!;
       if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
-      animal.room = setting.sit?.(i, animal.body, animal.parts) ?? 0;
+      animal.room = setting.sit?.(animal.tube, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
       sprite.position.set(x + at.x * room, 0, z);
@@ -177,6 +190,58 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       highest[i] = (low ? name.low : name)?.y ?? Infinity;
     });
     group.visible = laid;
+  }
+
+  /** Everyone's way to their places, since when by the clock, how far to the side their names are, and whether they are mirrored. */
+  let walk: (Walk & { since: number; names: Ends[]; sides: Ends[] }) | undefined;
+
+  /** Where someone stands now, or is on their way. */
+  const placeOf = ({ body }: Kept): Place => ({ x: body.position.x, z: body.position.z, turn: body.rotation.y, size: body.scale.y });
+
+  /** Puts everybody in their places, and then back to where they were, to set off from there. Answers how many seconds they walk. */
+  function setOff(before: ReadonlyMap<Kept, { place: Place; side: number; name: number }>): number {
+    arrange();
+    if (!group.visible) return 0;
+    const ends = seated.map((animal) => {
+      const to = placeOf(animal);
+      return { from: before.get(animal)?.place ?? to, to, radius: Math.max(0.56, animal.room) * to.size };
+    });
+    const names = seated.map((animal, i) => {
+      const to = labels[i]!.sprite.position.x - animal.body.position.x;
+      return { from: before.get(animal)?.name ?? to, to };
+    });
+    const sides = seated.map((animal) => ({ from: before.get(animal)?.side ?? animal.body.scale.x, to: animal.body.scale.x }));
+    const made = makeWalk(ends, { table: layout!.table, back: setting.landing.deck?.back, room: setting.room });
+    if (!made.seconds) return 0;
+    walk = { ...made, since: performance.now(), names, sides };
+    goOn(0);
+    return made.seconds;
+  }
+
+  /** Moves everyone on, and answers how each of them walks. */
+  function goOn(delta: number): Gait[] {
+    if (!walk) return [];
+    const { at, since, seconds, names } = walk;
+    const time = (performance.now() - since) / 1000;
+    const places = at(time);
+    const gaits = seated.map((animal, i) => {
+      const { body } = animal;
+      const { x, z, turn, size } = places[i]!;
+      const far = Math.hypot(x - body.position.x, z - body.position.z) / size;
+      if (delta) animal.way += far;
+      body.position.x = x;
+      body.position.z = z;
+      body.rotation.y = turn;
+      const share = MathUtils.clamp(time / seconds, 0, 1);
+      // Whoever is seen from behind is the other way round at some places. That changes on the way.
+      const side = Math.sign(share < 0.5 ? walk!.sides[i]!.from : walk!.sides[i]!.to);
+      body.scale.set(side * size, size, size);
+      BODIES[i]!.set(x, z, size * 0.56, size * 2.1);
+      labels[i]!.sprite.position.set(x + MathUtils.lerp(names[i]!.from, names[i]!.to, MathUtils.smoothstep(share, 0, 1)), 0, z);
+      return { way: animal.way, much: setting.sit || !delta ? 0 : MathUtils.clamp(far / delta / 1.5, 0, 1) };
+    });
+    if (time >= seconds) walk = undefined;
+    return gaits;
   }
 
   /** Yours has your cards on its right, and in a wide picture the draw pile's number on its left. It moves over or shrinks for them. */
@@ -216,7 +281,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       const depth = position.clone().sub(camera.position).dot(ahead);
       position.y = Math.min(highest[i]!, position.y + letters * depth * (i > 0 && (low || camera.aspect < 1.1) ? ABOVE_ON_PHONE : ABOVE));
       if (low && i > 0) position.y = Math.min(position.y, belowPanels(position, depth, labels[i]!.wide));
-      if (i === 0) fitYours(depth, letters, ahead);
+      if (i === 0 && !walk) fitYours(depth, letters, ahead);
     });
   }
 
@@ -304,7 +369,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     let [across, above] = [0, 0.5 + ARROW.gap + size / 2];
     if (!clear) {
       // On the side where its animal is. If that is right below, towards the middle, but on an upright phone away from the name next to it.
-      const toAnimal = layout!.players[current!]!.x - position.x;
+      const toAnimal = seated[current!]!.body.position.x - position.x;
       const side = Math.abs(toAnimal) > 0.1 ? Math.sign(toAnimal) : Math.sign(x) * (upright ? 1 : -1) || 1;
       const out = wide / 2 + ARROW.gap + size / 2;
       across = side * out;
@@ -332,6 +397,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       [low, room] = [nowLow, nowRoom];
       arrange();
     }
+    const gaits = goOn(frame.delta);
     /** A CSS pixel, as a share of the distance. */
     const pixel = (2 * Math.tan((camera.fov * Math.PI) / 360)) / height;
     // Smaller on the narrowest phones, where there is less room between them.
@@ -343,9 +409,9 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       placeArrow(letters, frame);
       placeTime(letters);
     }
-    let acting = false;
+    let acting = gaits.length > 0;
     const groove = setting.groove?.();
-    for (const { update } of seated) acting = update(frame, groove) || acting;
+    seated.forEach(({ update }, i) => (acting = update(frame, groove, gaits[i]) || acting));
     return acting;
   });
 
@@ -356,13 +422,19 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
   }
 
   return {
-    show(next) {
+    show(next, walks) {
+      const before = new Map(seated.map((animal, i) => [animal, { place: placeOf(animal), side: animal.body.scale.x, name: labels[i]!.sprite.position.x - animal.body.position.x }]));
+      const ready = walks && group.visible && !!layout && next.length === table.layout.players.length;
       players = next;
       write();
       for (const { body } of seated) group.remove(body);
       seated = players.map(keep);
       for (const { body } of seated) group.add(body);
+      // In a walk everyone keeps their tube.
+      if (!ready || seated.some((animal) => !before.has(animal))) seated.forEach((animal, i) => (animal.tube = i));
+      if (ready) return setOff(before);
       layout = undefined; // The next frame puts them in their places.
+      return 0;
     },
     prepare(player, stage) {
       const { body } = keep(player);

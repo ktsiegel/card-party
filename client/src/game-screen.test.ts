@@ -13,6 +13,7 @@ import { PAUSE, type Queue } from './queue.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
+import { FLIP } from './scene/table-flip.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
@@ -24,7 +25,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   bomb: { strikes: 0, secret: false, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
-  seat: vi.fn(),
+  seat: vi.fn((_players: unknown, _walk?: boolean) => 0),
   setTurn: vi.fn(),
   setTime: vi.fn(),
   setAway: vi.fn(),
@@ -148,12 +149,12 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   const button = { addEventListener() {}, setAttribute() {} };
-  const element = { hidden: true, dataset: {}, querySelectorAll: () => [button, button, button], classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => at(700, 40) };
+  const element = { hidden: true, dataset: {}, querySelectorAll: () => [button, button, button], classList: { toggle: low, add() {}, remove() {} }, querySelector: () => element, getBoundingClientRect: () => at(700, 40) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
   const steps: ((frame: Frame) => void)[] = [];
-  const place = { darkWood: new MeshStandardNodeMaterial(), arrange: settle };
+  const place = { darkWood: new MeshStandardNodeMaterial(), arrange: settle, table: [], landing: { water: 0 } };
   setting = place;
   const [camera, cards, effects] = [new PerspectiveCamera(), new Group(), new Group()];
   const scene = { camera, cards, effects, setting: place, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
@@ -336,6 +337,94 @@ test('the deal is heard when a game starts or restarts, but not on coming back t
   expect(heard()).toEqual(['deal']);
   game(9, 5);
   expect(heard()).toEqual([]);
+});
+
+/** Someone restarts, and the server deals game 8. */
+const restart = (seat: 0 | 2) => say({ type: 'restarted', seat }, { ...startAt(0), game: 8 } as ServerMessage);
+/** Seconds, in frames as long as the longest. */
+const wait = (seconds: number) => {
+  for (let i = 0; i < seconds * 10; i++) step(0.1);
+};
+
+test('a restart flips the table first, and then deals the new game', () => {
+  say(startAt(3));
+  step(0);
+  hear.mockClear();
+  restart(2); // Cleo, who is next to Ben.
+  expect(heard()).toEqual(['table-flip']);
+  expect(play.mock.calls).toEqual([[1, 'flip']]);
+  expect(setTurn).toHaveBeenLastCalledWith(1);
+  wait(FLIP.heave + 0.1);
+  expect(play.mock.calls.slice(1)).toEqual([[0, 'startle'], [2, 'startle']]);
+  // Nobody can move in the old game any more.
+  expect(parts.actions.view().game!.number).toBe(7);
+  expect(parts.actions.send({ type: 'move', game: 7, action: { type: 'discard', order: 0 } } as never)).toBe(false);
+  expect(sent).toEqual([]);
+  wait(FLIP.end - FLIP.heave - 0.3);
+  expect(parts.panels.view().game!.number).toBe(7);
+  expect(heard()).toEqual([]);
+  wait(0.3);
+  expect(parts.panels.view().game!.number).toBe(8);
+  expect(parts.actions.view().game).toBe(connection.view().game);
+  expect(heard()).toEqual(['deal']);
+  expect(rest).toHaveBeenCalled();
+});
+
+test('the new game is dealt after a flip, also when someone has moved in it already', () => {
+  say(startAt(3));
+  step(0);
+  restart(2);
+  heard();
+  say({ ...startAt(2), game: 8 } as ServerMessage);
+  wait(FLIP.end + 0.1);
+  expect(parts.actions.view().game!.number).toBe(8);
+  expect(heard()).toEqual(['deal']);
+});
+
+test('the new game is dealt once everyone has walked to their new places', () => {
+  const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
+  const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
+  const room = (seat: number): ServerMessage => ({ type: 'room', seat, players, watchers: [], host: 1, variant: 'r', setting: 'river' }) as ServerMessage;
+  say(room(2), startAt(3));
+  step(0);
+  hear.mockClear();
+  seat.mockReturnValue(2);
+  // Others sit on both sides of you now.
+  const game = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
+  say({ type: 'restarted', seat: 0 }, { ...game, game: 8, players: [game.players[1]!, game.players[0]!, game.players[2]!] } as ServerMessage);
+  wait(FLIP.end + 0.1);
+  seat.mockReturnValue(0);
+  expect(seat.mock.lastCall![1]).toBe(true);
+  expect(hear.mock.calls.filter(([sound]) => sound === 'deal')).toEqual([['deal', 2]]);
+});
+
+test('a restart after the end of a game flips nothing', () => {
+  const { rules, players, before, last } = games.deck;
+  say(start(rules, before, players));
+  say(goOn(last));
+  step(0);
+  hear.mockClear();
+  play.mockClear();
+  restart(0);
+  expect(parts.actions.view().game!.number).toBe(8);
+  expect(heard()).toEqual(['deal']);
+  expect(play).not.toHaveBeenCalled();
+});
+
+test('losing the connection or going back to the lobby ends the flip at once', () => {
+  say(startAt(3));
+  step(0);
+  restart(0);
+  step(0.1);
+  say({ type: 'returnedToLobby', seat: 0 });
+  expect(parts.actions.view().game).toBe(undefined);
+  say(startAt(3));
+  step(0);
+  restart(0);
+  step(0.1);
+  expect(parts.actions.view().game!.number).toBe(7);
+  socket.onclose();
+  expect(parts.actions.view().game!.number).toBe(8);
 });
 
 test('a game that ends without a blast or the highest score has a nope and then sad music', () => {
@@ -545,7 +634,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
   say({ type: 'room', seat: 2, players, watchers: [], host: 1, variant: 'r', setting: 'river' }, startAt(0));
-  expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
+  expect(seat.mock.lastCall![0]).toEqual([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
   expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));
   expect(setTurn).toHaveBeenLastCalledWith(0);

@@ -8,7 +8,7 @@ import { showCardNotes } from './card-notes.ts';
 import { showClues } from './clues.ts';
 import type { Connection, Game, View } from './connection.ts';
 import { followName, showDing } from './ding.ts';
-import { isWon, showEnding, strikesOf } from './ending.ts';
+import { isOver, isWon, showEnding, strikesOf } from './ending.ts';
 import { showGiving } from './giving.ts';
 import { makeHistoryTabs } from './history-tabs.ts';
 import type { Avatar, AvatarAction, Hat } from './messages.ts';
@@ -36,6 +36,7 @@ import { makeRain } from './scene/rain.ts';
 import { makeSnowballs } from './scene/snowball.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Panel } from './scene/setting.ts';
+import { makeTableFlip } from './scene/table-flip.ts';
 import { makeTablePieces, type TablePieces } from './scene/table-pieces.ts';
 import { makeTableView } from './scene/table-view.ts';
 import { showSnowball } from './snowball.ts';
@@ -99,8 +100,6 @@ function animalsOf({ players, seat }: Game, room: View['room']): { avatar: Avata
 const suitCompletedBy = ({ state, variant }: Game, order: number): number =>
   state.playStacks.findIndex((stack) => stack.length === variant.stackSize && stack.at(-1) === order);
 
-const isOver = (game: Game | undefined): boolean => !!game?.state.log.some(({ type }) => type === 'gameOver');
-
 /**
  * The cards of the latest moves that lowered the best score that was still possible: the last of their kind, and still
  * needed. Only those that everyone saw, so none that went into the hole.
@@ -128,6 +127,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const history = find('history');
   const panels = [discards, clues, turns, giving];
   const lobby = find('lobby');
+  const note = find('restart-note');
   /** Where the panel for giving a clue was on your last turn. */
   let asked: { left: number; top: number; right: number; bottom: number } | undefined;
 
@@ -145,6 +145,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   scene.cards.add(dropMark.group);
   const bomb = makeBomb(scene.setting, { loose: [scene.cards], animals: seats.solids });
   scene.effects.add(bomb.group);
+  const flip = makeTableFlip(scene, bomb.group, seats.solids);
   const rain = makeRain(scene);
   const snowballs = makeSnowballs(scene, seats, (sound) => sounds.play(`snowball-${sound}`));
   const rehearse = makeRehearsal(scene, table, seats);
@@ -201,9 +202,16 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let moving = false;
   let refused = false;
   let forgetting: ReturnType<typeof setTimeout> | undefined;
+  /** Where those are who are about to jump, as someone else flips the table. */
+  let startled: number[] = [];
+  /** Someone prefers reduced motion. */
+  let still = false;
+  /** How many seconds everyone walked to their places for, when they were last seated. */
+  let walking = 0;
 
   /** Like the connection's own, for moves. */
   function sendMove(message: Parameters<Connection['send']>[0]): boolean {
+    if (flip.running) return false; // That game is over.
     moving = connection.send(message);
     refuse(false);
     return moving;
@@ -352,10 +360,50 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     table.show(game.players.length, { panels: asked ? [...sides, asked] : sides });
   }
 
-  function update(): void {
+  /**
+   * Whoever restarts a game that isn't over flips the table. Until all has come down, the old game stays on the page, and
+   * then the new one is dealt. Nobody sees it in a hidden tab, or with reduced motion.
+   */
+  function flipTable(player: number): void {
+    note.classList.remove('flipped');
+    if (!game || isOver(live) || bomb.strikes === STRIKES || still || document.hidden) return;
+    const by = seatFrom(game.seat, player, game.players.length);
+    const stand = table.layout.players[by];
+    if (!stand || table.layout.players.length !== game.players.length) return;
+    // Whatever was still moving is in its place first.
+    hands.skip();
+    showLanded();
+    pinch.showWhole();
+    flip.start(stand, table.layout);
+    layout = table.layout;
+    clueArrows.show(undefined);
+    noteTags.show(undefined);
+    // The arrow points at whoever did it.
+    seats.setTurn(by);
+    seats.play(by, 'flip');
+    note.classList.add('flipped');
+    startled = game.players.map((_, place) => place).filter((place) => place !== by);
+    sounds.play('table-flip');
+  }
+
+  /** The table is whole again, and shows what has happened since. */
+  function endFlip(): void {
+    if (!flip.running) return;
+    flip.stop();
+    startled = [];
+    update(true);
+  }
+
+  /** After a flip, the new game is dealt even if someone who didn't see the flip has moved in it already. */
+  function update(flipped = false): void {
     const view = connection.view();
     // The start screen is there instead.
     const next = isStopped(view) || linkedRoom(view) ? undefined : view.game;
+    if (flip.running) {
+      if (next && view.status === 'connected') return;
+      return endFlip();
+    }
+    const restarted = view.latest !== handled && view.latest?.type === 'restarted' ? view.latest : undefined;
     if (moving && view.latest !== handled && view.latest?.type === 'error') {
       moving = false;
       refuse(true);
@@ -374,7 +422,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lay(live);
       }
       if (!another && live && next) hear(live, next);
-      const dealt = !!next && next.number !== live?.number && next.state.turn.turnNum === 0;
+      const dealt = !!next && next.number !== live?.number && (flipped || next.state.turn.turnNum === 0);
       live = next;
       lay(past ?? live, dealt);
       if (another) {
@@ -383,7 +431,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         sad = sulking = false;
         sounds.hush();
         // Tells everyone that a new game has started, also after a restart, which looks much the same.
-        if (dealt) sounds.play('deal');
+        if (dealt) sounds.play('deal', walking);
         seats.rest();
         winShow.stop();
         layTable();
@@ -395,9 +443,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       }
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
-    const animals = game ? animalsOf(game, view.room) : [];
-    if (JSON.stringify(animals) !== seated) seats.show(animals);
-    seated = JSON.stringify(animals);
+    const animals = seatAll();
     seats.setAway(animals.flatMap(({ name }, i) => ((i > 0 || game!.watching) && isAway(name, view.room) ? i : [])));
     const coming = game ? [] : (view.room?.players.map(({ avatar, hat }) => ({ avatar, hat })) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
@@ -408,6 +454,15 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     makeWay();
     now.show({ ...view, game: live });
     laid.show({ ...view, game });
+    if (restarted) flipTable(restarted.seat);
+  }
+
+  /** Seats everyone who plays. With `walk`, whoever has another place now goes there first, which takes `walking` seconds. */
+  function seatAll(walk = false): ReturnType<typeof animalsOf> {
+    const animals = game ? animalsOf(game, connection.view().room) : [];
+    if (JSON.stringify(animals) !== seated) walking = seats.show(animals, walk);
+    seated = JSON.stringify(animals);
+    return animals;
   }
 
   /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once, unless it is `dealt` now. */
@@ -427,7 +482,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     bomb.secret = !!game?.variant.throwItInAHole;
     // The blast shakes the camera more from close by.
     if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
-    hands.show(game && { game, cards: cardsFor(game) }, dealt);
+    walking = 0;
+    if (dealt) seatAll(!still && !document.hidden);
+    hands.show(game && { game, cards: cardsFor(game) }, dealt ? walking : undefined);
     clueArrows.show(game);
     noteTags.show(game);
     showPieces();
@@ -445,6 +502,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const isCalm = (): boolean => !bomb.burning && !hands.moving && (!game || bomb.strikes >= strikesOf(game));
 
   scene.onFrame((frame) => {
+    still = frame.still;
+    if (flip.over || (flip.running && (still || table.layout !== layout))) endFlip();
     if (table.layout !== layout) {
       layout = table.layout;
       bomb.place(layout.bomb);
@@ -467,7 +526,12 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         scolded = undefined;
       }
     }
-    const moving = bomb.update(frame);
+    const moving = bomb.update(frame) || flip.running;
+    flip.update(frame);
+    if (startled.length && flip.heaved) {
+      for (const place of startled) seats.play(place, 'startle');
+      startled = [];
+    }
     if (blast && bomb.exploded) {
       sounds.play('explosion');
       blast = false;
@@ -476,7 +540,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       const { action } = feelings.shift()!;
       act(action, [...game!.players.keys()], action === 'sob');
     }
-    scene.camera.position.add(bomb.shake);
+    scene.camera.position.add(bomb.shake).add(flip.shake);
 
     showLanded();
     const time = game && timed !== undefined ? turnTime(now.view(), timed) : undefined;
@@ -519,7 +583,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   }
 
   const pinch = makePinchZoom(scene, table, canvas, find('whole-table'), find('pinch-hint'));
-  const queue = makeQueue(now, sendMove, () => !!past || !isCalm() || hands.leaving.size > 0 || wait > 0);
+  const queue = makeQueue(now, sendMove, () => flip.running || !!past || !isCalm() || hands.leaving.size > 0 || wait > 0);
   const player = { ...laid, send: sendMove };
   const cardMoves = showCardActions(player, scene, hands, canvas, find('hand'), find('card-actions'), queue);
   showCardDrag(laid, scene, hands, table, canvas, cardMoves, discards, dropMark);
@@ -557,18 +621,19 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   };
   showWatching(now, find('watching'), leave);
   showRules(now, find('how'), find<HTMLDialogElement>('how-panel'));
-  showRestart({ ...now, send: connection.send }, find('restart'), find('play-again'), find<HTMLDialogElement>('confirm-restart'), find('restart-note'));
+  showRestart({ ...now, send: connection.send }, find('restart'), find('play-again'), find<HTMLDialogElement>('confirm-restart'), note);
   showEnding(ended, find<HTMLDialogElement>('ending'), find('leave'), leave);
 
   const sizes = new ResizeObserver(layTable);
   for (const panel of panels) sizes.observe(panel);
-  window.addEventListener('hashchange', update);
+  document.addEventListener('visibilitychange', () => document.hidden && endFlip());
+  window.addEventListener('hashchange', () => update());
   window.addEventListener('resize', () => {
     asked = undefined;
     layTable();
   });
   onViewingAngle(layTable);
-  connection.subscribe(update);
+  connection.subscribe(() => update());
   layTable();
   update();
 }

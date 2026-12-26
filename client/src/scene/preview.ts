@@ -25,6 +25,7 @@ import { makeRiver } from './river/river';
 import { makeSnow } from './snow/snow';
 import { startScene } from './scene';
 import { seededRandom } from './shared';
+import { makeTableFlip } from './table-flip';
 import { makeTablePieces } from './table-pieces';
 import { makeTableView } from './table-view';
 
@@ -131,6 +132,7 @@ if (stage) {
   const bomb = makeBomb(view.setting, { loose: [view.cards], animals: seats.solids });
   bomb.secret = !!variant.throwItInAHole;
   view.effects.add(bomb.group);
+  const flip = makeTableFlip(view, bomb.group, seats.solids);
   const rain = makeRain(view);
   const snowballs = makeSnowballs(view, seats, () => {});
   const pieces = makeTablePieces(variant, cards);
@@ -193,6 +195,12 @@ if (stage) {
     if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
     // K has the snowman throw one at each in turn.
     if (key === 'k') snowballs.throwFromAside(kicked++ % players);
+    // F has the next player flip the table.
+    if (key === 'f') {
+      hands.skip();
+      flip.start(table.layout.players[turn % players]!, table.layout);
+      for (let i = 0; i < players; i++) seats.play(i, i === turn % players ? 'flip' : 'startle');
+    }
     // 1 to 8 are the sounds that nothing here makes yet: the clue's and the animals'.
     const quiet = (['clue', ...EFFECTS.slice(-7)] as Effect[])[Number(key) - 1];
     if (quiet) sounds.play(quiet);
@@ -216,13 +224,18 @@ if (stage) {
       } else if (bomb.strikes < STRIKES) hands.discardWrong();
     }
     const whole = !bomb.exploded;
-    const moving = bomb.update(frame);
+    const moving = bomb.update(frame) || flip.running;
+    if (flip.over) {
+      flip.stop();
+      restart();
+    }
+    flip.update(frame);
     if (whole && bomb.exploded) sounds.play('explosion');
-    view.camera.position.add(bomb.shake);
+    view.camera.position.add(bomb.shake).add(flip.shake);
     return moving;
   });
   const find = (id: string) => document.querySelector<HTMLElement>(id)!;
   makePinchZoom(view, table, canvas, find('#whole-table'), find('#pinch-hint')).showHint();
   // For counting draw calls and trying the bomb's other states from the browser's console.
-  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, snowballs, next });
+  Object.assign(window, { stage, view, table, hands, seats, bomb, fireworks, sounds, variant, rain, snowballs, flip, next });
 }
