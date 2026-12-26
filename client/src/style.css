@@ -873,6 +873,9 @@ body {
 #lobby #settings .snow {
   background-image: url(./settings/snow.webp);
 }
+#lobby #settings .gym {
+  background-image: url(./settings/gym.webp);
+}
 #lobby #settings .rave {
   background-image: url(./settings/rave.webp);
 }
@@ -1402,15 +1405,18 @@ body {
   gap: 0.27rem;
   padding: 0 0.4rem 0.4rem;
 }
-/* The dances are in a list above their button. */
-:is(#moves, #lobby-moves) .dances {
+/* The dances and the lifts are each in a list above their button. */
+:is(#moves, #lobby-moves) .more-moves {
   position: relative;
   display: grid;
 }
-:is(#moves, #lobby-moves) .dances [aria-expanded='true'] {
+:is(#moves, #lobby-moves) .more-moves[hidden] {
+  display: none;
+}
+:is(#moves, #lobby-moves) .more-moves [aria-expanded='true'] {
   background: rgb(255 207 135 / 0.35);
 }
-:is(#moves, #lobby-moves) .dances div {
+:is(#moves, #lobby-moves) .more-moves div {
   position: absolute;
   z-index: 3;
   right: 0;
@@ -1427,10 +1433,10 @@ body {
   font-size: 0.9375rem;
   pointer-events: auto;
 }
-:is(#moves, #lobby-moves) .dances div[hidden] {
+:is(#moves, #lobby-moves) .more-moves div[hidden] {
   display: none;
 }
-:is(#moves, #lobby-moves) .dances div button {
+:is(#moves, #lobby-moves) .more-moves div button {
   padding: 0 0.7rem;
   text-align: left;
 }
@@ -1483,11 +1489,11 @@ body {
   grid-auto-flow: column;
   place-content: center;
   align-items: center;
-  gap: 0.35rem;
+  min-width: 2.4rem;
   background: rgb(170 200 255 / 0.28);
 }
 #moves .snowball::before {
-  width: 1.05rem;
+  width: 1.15rem;
   aspect-ratio: 1;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 30%, #fff 25%, #b9c9f2 90%);
@@ -1524,16 +1530,8 @@ body {
 }
 /* Only the ball, where there is no room for its name. */
 @media (max-width: 1100px), (max-height: 500px) {
-  #moves .snowball span {
-    position: absolute;
-    overflow: hidden;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-  }
   #moves .snowball:not([hidden]) {
     min-width: 1.5rem;
-    gap: 0;
   }
 }
 /* The lobby has the same panel, beside the Feedback button. */

@@ -1,6 +1,7 @@
-import { Bone, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { Bone, type BufferAttribute, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Hat } from '../../messages';
+import { dumbbell, FLAT, type Stuff } from '../dumbbell';
 import { ON_TABLE, UNREFLECTED } from '../shared';
 import { ball, type Clay, limb, mirror, type Paint, paint, type Point, repaint } from './clay';
 import { type HatFit, makeHat, showsHair } from './hats';
@@ -63,6 +64,8 @@ export interface Parts {
   itch?: number;
   /** How far above the middle of its eyes it holds its paws in a sob, if not the usual. */
   cover?: number;
+  /** The color of its dumbbells. */
+  weights?: string;
   /** Its own way to do some of the actions. */
   moves?: Partial<Record<Act, Action>>;
 }
@@ -107,7 +110,9 @@ const TEARS = 6;
 /** Each loose part has one more. There are as many for every animal, because each number of bones takes a shader of its own. */
 const CURSE = TEAR + TEARS;
 const CURSES = 5;
-const LOOSE = CURSE + CURSES;
+const WEIGHT = CURSE + CURSES;
+const WEIGHTS = 2;
+const LOOSE = WEIGHT + WEIGHTS;
 const MOST_LOOSE = 3;
 
 /** The shortest turn from one direction to another, or a `share` of it. */
@@ -174,8 +179,17 @@ function makeCurses(): BufferGeometry[][] {
   ];
 }
 
-/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears and the curses are out of sight. */
-export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose }: Parts) {
+/** The dumbbells: the radius of their heads, half the length of the handle, how high it is when they lie on the floor, and half their whole length. */
+export const WEIGHTS_SIZE = { size: 0.175, grip: 0.16, high: 0.175 * FLAT, half: 0.16 + 0.175 * 1.15 };
+
+/** One of a pair, held at the origin with its handle along x. */
+function makeWeight(color: string): BufferGeometry[] {
+  const looks: Record<Stuff, Paint> = { rubber: { color, roughness: 0.55, glow: 0.1 }, color: { color: '#25262c', roughness: 0.5 }, steel: { color: '#c9ced8', roughness: 0.25, glow: 0.1 } };
+  return dumbbell(WEIGHTS_SIZE.size, WEIGHTS_SIZE.grip).map(({ part, stuff }) => mergeVertices(paint(part, looks[stuff])));
+}
+
+/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears, the curses and the dumbbells are out of sight. */
+export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose, weights = '#e8503f' }: Parts) {
   const shoulder = new Vector3(...arm.shoulder);
   const hand = new Vector3(...arm.hand);
   const elbow = new Vector3(...arm.elbow);
@@ -221,6 +235,7 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
     ...makeClub().map((part) => tie(part, () => [[CLUB, 1]])),
     ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
     ...makeCurses().flatMap((sign, i) => sign.map((part) => tie(part, () => [[CURSE + i, 1]]))),
+    ...Array.from({ length: WEIGHTS }, (_, i) => makeWeight(weights).map((part) => tie(part, () => [[WEIGHT + i, 1]]))).flat(),
   ];
   const hair = tuft.map(tieHead);
   /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
@@ -279,7 +294,9 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   const club = bone(HEART, chest, HEART, [0, 0, 0]);
   const tears = Array.from({ length: TEARS }, () => bone(NECK, head, NECK, [0, 0, 0]));
   const curses = Array.from({ length: CURSES }, () => bone(NECK, head, NECK, [0, 0, 0]));
-  for (const prop of [club, ...tears, ...curses]) prop.scale.setScalar(0);
+  // On their own, as they stay on the floor while the animal moves.
+  const dumbbells = Array.from({ length: WEIGHTS }, () => bone([0, 0, 0]));
+  for (const prop of [club, ...tears, ...curses, ...dumbbells]) prop.scale.setScalar(0);
   const ends = Array.from({ length: MOST_LOOSE }, (_, i) => {
     const { on = 'head', pivot = NECK, tip = [0, 2, 0], twitch = 0, wag = 0 }: Partial<Loose> = loose[i] ?? {};
     const [parent, from] = on === 'head' ? [head, NECK] : [hips, WAIST];
@@ -289,7 +306,7 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   });
 
   const body = new SkinnedMesh(sew(), felt);
-  body.add(root);
+  body.add(root, ...dumbbells);
   body.bind(new Skeleton(bones, inverses), new Matrix4());
   root.position.y = 0; // Stands on the origin from the start.
   body.frustumCulled = false; // Raised arms go beyond the sphere that is checked.
@@ -308,5 +325,8 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
     body.geometry = sew(hat);
     Object.assign(body, { boundingBox: null, boundingSphere: null }); // Three.js only works them out once.
   }
-  return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, ends, shoulder, elbow, hand };
+  /** How far a foot reaches in front of the point that it turns round. */
+  const [places, on, held] = ['position', 'skinIndex', 'skinWeight'].map((name) => body.geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute];
+  const long = Math.max(...Array.from({ length: places.count }, (_, i) => (on.getX(i) === FOOT && held.getX(i) > 0.9 ? places.getZ(i) : 0)));
+  return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, dumbbells, long, ends, shoulder, elbow, hand };
 }

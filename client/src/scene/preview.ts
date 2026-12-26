@@ -14,6 +14,7 @@ import { makeSeats } from './animals/seats';
 import { makeBomb, STRIKES } from './bomb/bomb';
 import { makeCards } from './cards';
 import { makeFireworks } from './fireworks';
+import { makeGym } from './gym/gym';
 import { makeHands, WAIT } from './hands';
 import type { Layout } from './layout';
 import { makeNightWater } from './night-water/night-water';
@@ -104,9 +105,9 @@ const asked = location.search + location.hash;
 // ?webgl checks the fallback renderer.
 const stage = await startStage(canvas, document.querySelector<HTMLElement>('#message')!, { forceWebGL: asked.includes('webgl') });
 if (stage) {
-  // ?river, ?rave or ?snow shows that instead of the lake.
-  const place = (['river', 'rave', 'snow'] as const).find((each) => asked.includes(each)) ?? 'lake';
-  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, rave: makeRave, snow: makeSnow }[place]);
+  // ?river, ?rave, ?snow or ?gym shows that instead of the lake.
+  const place = (['river', 'rave', 'snow', 'gym'] as const).find((each) => asked.includes(each)) ?? 'lake';
+  const view = startScene(stage, { lake: makeNightWater, river: makeRiver, rave: makeRave, snow: makeSnow, gym: makeGym }[place]);
   // ?high, ?medium or ?low fixes the quality.
   const level = /high|medium|low/.exec(asked)?.[0] as Level | undefined;
   if (level) view.setQuality(LEVELS[level]);
@@ -180,6 +181,7 @@ if (stage) {
     restart();
   }
   restart();
+  let kicked = 0;
   // A click plays the next card that fits, or discards one if none does. D discards, and B plays a wrong card, or
   // starts again after the third. C has everyone cry, which brings the rain. R comes back to the game, as after a lost connection.
   canvas.addEventListener('click', () => next('play'));
@@ -192,6 +194,8 @@ if (stage) {
     }
     // S has each player throw a snowball at the next but one.
     if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
+    // K has the snowman throw one at each in turn.
+    if (key === 'k') snowballs.throwFromAside(kicked++ % players);
     // F has the next player flip the table.
     if (key === 'f') {
       hands.skip();

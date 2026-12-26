@@ -41,6 +41,9 @@ const cornersEnd = (height: number): number => 16 + Math.max(160, 0.28 * height,
 /** On an upright phone, the panel that says whose turn it is ends right above the names, this far from the middle in CSS pixels. */
 const NOTE = 100;
 
+/** How far behind the others their dumbbells lie, in an animal's own size. */
+const WEIGHTS_BEHIND = 1.3;
+
 interface Kept extends Animal {
   parts: Parts;
   /** How far it reaches at its own size, ears included: up, and out from its middle. */
@@ -99,8 +102,12 @@ export interface Seats {
   throwAt(seat: number, to: number): void;
   /** The snowball that an animal is throwing: its size and place in the scene, and whether it has left the hand. */
   snowball(seat: number): { size: number; at: Vector3; thrown: boolean } | undefined;
-  /** Puts something on an animal's face, as large as the animal is, looking out of it. Answers whether there is one. */
-  onFace(seat: number, thing: Object3D): boolean;
+  /** How many radians to the left of where an animal looks a place is, from -π to π. */
+  bearing(seat: number, from: Vector3): number;
+  /** An animal is hit by a snowball, from this many radians to its left. */
+  hit(seat: number, turn: number): void;
+  /** Puts something on an animal's head, as large as the animal is, looking out of it: on its face, or `turn` radians to the left of that. Answers whether there is one. */
+  onHead(seat: number, thing: Object3D, turn?: number): boolean;
   /** Ends whatever they are all doing, for the next game. */
   rest(): void;
   /** Whether every animal is crying at this moment. */
@@ -178,6 +185,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       // It may still have a tube on from a game at the river.
       const root = animal.body.skeleton.bones[0]!;
       if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
+      // The others' cards hide what is beside their feet, and the edge of the picture what is behind yours.
+      animal.equip(!!setting.weights, setting.weights ? (i ? WEIGHTS_BEHIND : -0.6) : 0);
       animal.room = setting.sit?.(animal.tube, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
@@ -408,8 +417,21 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     let acting = gaits.length > 0;
     const groove = setting.groove?.();
     seated.forEach(({ update }, i) => (acting = update(frame, groove, gaits[i]) || acting));
+    // Their shade goes along to their dumbbells.
+    if (setting.weights && group.visible) {
+      seated.forEach(({ body }, i) => {
+        const { x, z } = body.skeleton.bones[0]!.position.clone().multiply(body.scale).applyEuler(body.rotation).add(body.position);
+        Object.assign(BODIES[i]!, { x, y: z });
+      });
+    }
     return acting;
   });
+
+  function bearing(seat: number, from: Vector3): number {
+    const { position, rotation, scale } = seated[seat]!.body;
+    const angle = MathUtils.euclideanModulo(Math.atan2(from.x - position.x, from.z - position.z) - rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+    return angle * Math.sign(scale.x);
+  }
 
   return {
     show(next, walks) {
@@ -463,9 +485,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     throwAt(seat, to) {
       const [thrower, target] = [seated[seat]?.body, seated[to]?.body];
       if (!thrower || !target) return;
-      const way = target.position.clone().sub(thrower.position);
-      const angle = MathUtils.euclideanModulo(Math.atan2(way.x, way.z) - thrower.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
-      seated[seat]!.throwAt(angle * Math.sign(thrower.scale.x));
+      seated[seat]!.throwAt(bearing(seat, target.position));
     },
     snowball(seat) {
       const ball = seated[seat]?.snowball();
@@ -474,11 +494,13 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       body.updateMatrix();
       return { ...ball, size: ball.size * body.scale.y, at: ball.at.applyMatrix4(body.matrix) };
     },
-    onFace(seat, thing) {
+    bearing,
+    hit: (seat, turn) => seated[seat]?.hit(turn),
+    onHead(seat, thing, turn = 0) {
       const animal = seated[seat];
       if (!animal) return false;
       const { body } = animal;
-      animal.onFace(thing);
+      animal.onHead(thing, turn);
       thing.scale.setScalar(1);
       thing.updateMatrix();
       body.updateMatrix();

@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Triangle, Vector3 } from 'three/webgpu';
+import { Mesh, Object3D, Raycaster, Triangle, Vector3 } from 'three/webgpu';
 import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
@@ -21,8 +21,8 @@ function make(name: Avatar, still = false) {
     return acting;
   };
   const joints = body.geometry.getAttribute('skinIndex');
-  // Every seventh point, without the club, tears and curses, which come and go.
-  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 25);
+  // Every seventh point, without the club, tears, curses and dumbbells, which come and go.
+  const chosen = Array.from({ length: Math.floor(joints.count / 7) }, (_, i) => i * 7).filter((i) => joints.getX(i) < 14 || joints.getX(i) > 27);
   /** Where those points are now. */
   const points = (): Vector3[] => {
     body.updateMatrixWorld(true);
@@ -74,7 +74,7 @@ test.each(AVATARS)('%s stands on the ground, and is light enough for five on a p
     triangles += part.geometry.index!.count / 3;
   });
   expect(draws).toBe(2);
-  expect(triangles).toBeLessThan(18_000);
+  expect(triangles).toBeLessThan(18_200);
 });
 
 test.each(AVATARS)('%s blends from one action into the next, stays above the ground, and comes to rest', (name) => {
@@ -90,12 +90,12 @@ test.each(AVATARS)('%s blends from one action into the next, stays above the gro
       update(++frame / 60);
       const after = points();
       expect(change(before, after)).toBeLessThan(0.45);
-      // The T. rex's lowest point gets to -0.0325, whether or not it is one of those chosen.
-      expect(Math.min(...after.map(({ y }) => y))).toBeGreaterThan(-0.035);
+      // The tip of the T. rex's tail gets to -0.046 in the Floss, whether or not it is one of those chosen.
+      expect(Math.min(...after.map(({ y }) => y))).toBeGreaterThan(-0.05);
       before = after;
     }
   }
-  for (let i = 0; i < 300; i++) update(++frame / 60);
+  for (let i = 0; i < 480; i++) update(++frame / 60);
   expect(change(rest, points())).toBeLessThan(0.3);
 }, PAIRS_TIMEOUT);
 
@@ -312,6 +312,8 @@ test.each(AVATARS)('with reduced motion, %s is still until an action, which it e
       before = after;
     }
   }
+  // The last one can be a lift, which takes longer.
+  for (let i = 0; i < 240; i++) update((seconds += 1 / 60));
   expect(change(rest, points())).toBeLessThan(0.05);
 });
 
@@ -352,7 +354,7 @@ test('an animal says while it acts, and breathing alone is calm', () => {
 });
 
 test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a longer arm or a jump', (name) => {
-  const { body, update, play, throwAt, snowball, points } = make(name);
+  const { body, update, hit, onHead, throwAt, snowball, points } = make(name);
   const { bones } = body.skeleton;
   let clock = 0;
   update(0);
@@ -377,9 +379,25 @@ test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a 
     expect(thrown).toBeGreaterThan(1.7);
     expect(thrown).toBeLessThan(2.4);
   }
-  play('hit');
-  for (let i = 0; i < 300; i++) update((clock += 1 / 60));
-  expect(change(rest, points())).toBeLessThan(0.3);
+  // Snow sticks to the side that it comes from, on the outside, and knocks the head the other way.
+  const spot = new Object3D();
+  const out = (): Vector3 => new Vector3(0, 0, 1).applyQuaternion(spot.quaternion);
+  for (const turn of [0, 1.5, -1.5, Math.PI]) {
+    const way = new Vector3(Math.sin(turn), 0, Math.cos(turn));
+    onHead(spot, turn);
+    const before = spot.position.clone();
+    expect(out().dot(way)).toBeGreaterThan(0.4);
+    expect(before.dot(way)).toBeGreaterThan(0.3);
+    hit(turn);
+    for (let i = 0; i < 12; i++) update((clock += 1 / 60));
+    onHead(spot, turn);
+    expect(spot.position.clone().sub(before).dot(way)).toBeLessThan(-0.05);
+    for (let i = 0; i < 300; i++) {
+      update((clock += 1 / 60));
+      if (i % 10 === 0) expect(Math.min(...points().map(({ y }) => y))).toBeGreaterThan(-0.13);
+    }
+    expect(change(rest, points())).toBeLessThan(0.3);
+  }
 });
 
 test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not while it acts or with reduced motion', (name) => {

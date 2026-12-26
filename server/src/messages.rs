@@ -157,6 +157,7 @@ pub enum Setting {
     River,
     Rave,
     Snow,
+    Gym,
 }
 
 /// Something that an avatar acts out for everyone. It never changes the game and is never saved.
@@ -177,6 +178,11 @@ pub enum AvatarAction {
     Spin,
     Macarena,
     Twerk,
+    Curls,
+    Lunge,
+    Press,
+    Deadlift,
+    Squat,
 }
 
 /// A message from a browser. The variants without fields have braces because serde would otherwise
