@@ -327,6 +327,34 @@ test('a new game ends the effects of the last one, but not the ambience', async 
   expect(started.map(({ stopped }) => stopped)).toEqual([undefined, 0, 0]);
 });
 
+test('the background can be turned off without the other sounds, and this is remembered', async () => {
+  const { sounds } = setUp();
+  sounds.loop('rave', true);
+  await tap();
+  sounds.setBackground(false);
+  expect(started).toEqual([{ file: 'rave', at: 0, loop: true, stopped: 11.5 }]);
+  expect(sounds.position('rave')).toBeUndefined();
+  // Another scenery doesn't bring it back, nor does a completed stack.
+  sounds.loop('rave', false);
+  sounds.loop('lake', true);
+  sounds.celebrate();
+  await tap();
+  sounds.play('clue');
+  expect(started.slice(1).map(({ file }) => file)).toEqual(['clue']);
+  sounds.setBackground(true);
+  await settle();
+  expect(started.slice(2)).toEqual([{ file: 'lake', at: 0, loop: true }]);
+  expect(stored.size).toBe(0);
+
+  sounds.setBackground(false);
+  const asked = vi.spyOn(globalThis, 'fetch');
+  const again = setUp();
+  again.sounds.loop('river', true);
+  await tap();
+  expect(again.sounds.background()).toBe(false);
+  expect(asked).toHaveBeenCalledTimes(EFFECTS.length);
+});
+
 test('a sound that fails to load is only missing', async () => {
   missing.add('clue').add('lake');
   const { sounds } = setUp();
