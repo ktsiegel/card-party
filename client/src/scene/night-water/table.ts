@@ -34,7 +34,7 @@ import { type Float, noise, ON_TABLE, seededRandom, UNREFLECTED } from '../share
 import { type Boards, hewnBeam, sideLight, timber, woodMaterial } from '../wood';
 
 /** The table is built round, at this radius, then stretched into an oval. */
-const RADIUS = 3;
+export const RADIUS = 3;
 const THICKNESS = 0.26;
 /** One stout leg, leaning out a little towards +z, with the pegs that hold the beam running through it. */
 function legShape(): BufferGeometry {

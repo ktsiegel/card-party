@@ -19,9 +19,9 @@ const startOver = showStartScreen(connection, document.querySelector<HTMLElement
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
 const find = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
 showFeedback(connection, { start: find('feedback-start'), game: find('feedback-game') }, document.querySelector<HTMLDialogElement>('#feedback')!);
-showOptions(connection, { start: find('options-start'), game: find('options-game') }, document.querySelector<HTMLDialogElement>('#options')!);
 // The sounds would slow down the table, which everyone waits for.
 const sounds = makeSounds(document.querySelector<HTMLButtonElement>('#sound')!, table);
+showOptions(connection, sounds, { start: find('options-start'), game: find('options-game') }, document.querySelector<HTMLDialogElement>('#options')!);
 
 const message = document.querySelector<HTMLElement>('#message')!;
 try {
