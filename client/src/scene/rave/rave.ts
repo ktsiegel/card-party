@@ -37,7 +37,7 @@ export const makeRave: MakeSetting = () => {
 
   let position: (() => number | undefined) | undefined;
   let arranged: Arrangement['table'] | undefined;
-  /** Where the players were when the crowd last made room for them. */
+  /** Where the table and the players were when the crowd last made room for them. */
   let seen = '';
   return {
     description: 'A table in the middle of a warehouse rave, with animals dancing all around it and a DJ on the stage.',
@@ -56,7 +56,6 @@ export const makeRave: MakeSetting = () => {
     arrange(arrangement) {
       arranged = arrangement.table;
       table.arrange(arranged);
-      seen = '';
     },
     groove: () => ({ beats: beat.value, cheer: cheer.value }),
     celebrate: lights.celebrate,
@@ -68,7 +67,7 @@ export const makeRave: MakeSetting = () => {
       const inks = palette.array as Color[];
       const pulse = (0.8 + 0.5 * Math.exp(-(beats % 1) * 2.6)) * (0.4 + 0.6 * power.value);
       LAMPS.forEach(({ color }, i) => color.value.copy(inks[i]!).multiplyScalar(2.4 * pulse));
-      const places = BODIES.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).join();
+      const places = [arranged?.x ?? 0, arranged?.z ?? 0, ...BODIES.flatMap(({ x, y }) => [x, y])].map((at) => at.toFixed(2)).join();
       if (arranged && places !== seen) {
         seen = places;
         crowd.arrange(arranged);
