@@ -23,8 +23,25 @@ function preloadTable(): Plugin {
   };
 }
 
+/** Gives the page a name that changes with anything in it, as all its files have a hash in theirs. update-banner.ts compares it. */
+function nameBuild(): Plugin {
+  return {
+    name: 'name-build',
+    apply: 'build',
+    transformIndexHtml: {
+      order: 'post',
+      async handler(html, { path }) {
+        if (path !== '/index.html') return;
+        const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(html));
+        const content = Array.from(new Uint8Array(hash, 0, 8), (byte) => byte.toString(16).padStart(2, '0')).join('');
+        return [{ tag: 'meta', attrs: { name: 'build', content }, injectTo: 'head' }];
+      },
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [preloadTable()],
+  plugins: [preloadTable(), nameBuild()],
   // Also applies to the rules, whose own tsconfig.json extends an npm package we don't install.
   tsconfig: 'tsconfig.json',
   resolve: {

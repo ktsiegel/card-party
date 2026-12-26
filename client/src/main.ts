@@ -7,6 +7,7 @@ import { showOptions } from './options';
 import { stopPullToRefresh } from './pull-to-refresh';
 import { makeSounds } from './sound';
 import { showStartScreen } from './start-screen';
+import { showUpdateBanner } from './update-banner';
 
 // Three.js and the scene are most of the page. They come by themselves, so that the screens before the game can be used at once.
 const table = import('./table');
@@ -15,6 +16,7 @@ new Image().src = animals;
 
 stopPullToRefresh();
 const connection = connect();
+showUpdateBanner(connection, document.querySelector<HTMLElement>('#update')!, document.querySelector<HTMLMetaElement>('meta[name=build]')?.content);
 const startOver = showStartScreen(connection, document.querySelector<HTMLElement>('#start')!);
 showLobby(connection, document.querySelector<HTMLElement>('#lobby')!, startOver);
 const find = (id: string) => document.querySelector<HTMLElement>(`#${id}`)!;
