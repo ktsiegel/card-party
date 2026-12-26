@@ -5,6 +5,21 @@
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   /* How far up the lowest buttons in a corner are. */
   --low: max(1.25rem, var(--safe-bottom));
+  /* How far down the panels of a game move for the banner about an update. */
+  --update: 0rem;
+}
+:root:has(#update:not([hidden])) {
+  --update: 3.75rem;
+}
+@media (max-width: 780px), (max-height: 500px) {
+  :root:has(#update:not([hidden])) {
+    --update: 3.5rem;
+  }
+}
+@media (max-height: 500px) {
+  :root:has(#update:not([hidden])) {
+    --update: 2.8rem;
+  }
 }
 /* Pulling the page down doesn't load it again. */
 html {
@@ -1300,6 +1315,7 @@ body {
 #panels {
   position: fixed;
   top: 1rem;
+  margin-top: var(--update);
   left: calc(1.25rem + var(--safe-left));
   right: calc(1.25rem + var(--safe-right));
   /* The side panels end above the names of the teammates at the sides, and the arrow at one, which count on this (seats.ts). */
@@ -1701,7 +1717,7 @@ body {
   /* Leaves room for the fireworks on both sides of the middle (`bursts` in setting.ts). */
   max-width: min(100%, 30vw);
   /* On upright phones, whose turn it is may be below it. */
-  max-height: calc(var(--side) - var(--note, 0rem));
+  max-height: calc(var(--side) - var(--update) - var(--note, 0rem));
   overflow-y: auto;
   pointer-events: auto;
   scrollbar-width: thin;
@@ -1739,9 +1755,9 @@ body {
   position: relative;
   box-shadow:
     0 0 0 2px #fff,
-    0 0 0 5px #ff8800,
-    0 0 0.6rem 0.4rem rgb(255 106 0 / 0.85),
-    0 0 1.4rem 0.6rem rgb(255 77 0 / 0.6);
+    0 0 0 5px #ffb038,
+    0 0 0.6rem 0.4rem rgb(255 172 52 / 0.95),
+    0 0 1.4rem 0.6rem rgb(255 154 36 / 0.8);
 }
 /* A card on its way there, over the panels (panels.ts). */
 .landing {
@@ -1775,10 +1791,6 @@ body {
 }
 #discards.many canvas {
   margin: calc(var(--above) * -1) 0 0 calc(var(--under) * -1);
-}
-/* The next card doesn't cover the exclamation point in its upper right corner. */
-#discards.many .danger {
-  margin-right: var(--under);
 }
 /* All of the newest one's upper part shows, with its ring. It doesn't cover the numbers in the row below. */
 #discards.many .newest:not(.picked, .clued) {
@@ -2103,7 +2115,7 @@ body:has(#past:not([hidden])) #ending {
 #clues,
 #turns {
   width: min(18.5rem, 100%);
-  max-height: var(--side);
+  max-height: calc(var(--side) - var(--update));
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #0b1226;
@@ -2113,7 +2125,7 @@ body:has(#past:not([hidden])) #ending {
 }
 #history {
   grid-area: 1 / 3;
-  max-height: var(--side);
+  max-height: calc(var(--side) - var(--update));
 }
 #clues > div {
   display: grid;
@@ -2388,7 +2400,7 @@ body:has(#watching.you:not([hidden])) #leave {
     box-sizing: border-box;
     width: min(18.5rem, 100%);
     /* The clues of one card or player leave it as high as it was, so that nothing below it moves. */
-    min-height: min(var(--kept, 0px), var(--side));
+    min-height: min(var(--kept, 0px), var(--side) - var(--update));
     overflow: hidden;
     border: 1px solid rgb(255 255 255 / 0.12);
     border-radius: 0.6rem;
@@ -3068,7 +3080,8 @@ body:has(#lobby:not([hidden])) #restart-note {
   margin: 0;
 }
 /* On the message's top left corner. */
-#dinged button {
+#dinged button,
+#update .dismiss {
   position: absolute;
   top: -0.75rem;
   left: -0.75rem;
@@ -3088,7 +3101,8 @@ body:has(#lobby:not([hidden])) #restart-note {
   pointer-events: auto;
 }
 /* Larger than it looks, for fingers. */
-#dinged button::before {
+#dinged button::before,
+#update .dismiss::before {
   content: '';
   position: absolute;
   inset: -0.5rem;
@@ -3096,9 +3110,70 @@ body:has(#lobby:not([hidden])) #restart-note {
 #dinged button[hidden] {
   display: none;
 }
-#dinged button:focus-visible {
+#dinged button:focus-visible,
+#update button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 2px;
+}
+/* The game has an update. Along the top, over every screen. */
+#update {
+  position: fixed;
+  z-index: 4;
+  top: 0.85rem;
+  left: 50%;
+  translate: -50%;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  width: max-content;
+  max-width: calc(100vw - 2.5rem - var(--safe-left) - var(--safe-right));
+  padding: 0.45rem 0.5rem 0.45rem 1.1rem;
+  border: 1px solid #ffcf87;
+  border-radius: 0.8rem;
+  background: #0b1226;
+  box-shadow: 0 0.25rem 1.25rem rgb(0 0 0 / 0.5);
+  line-height: 1.25;
+}
+#update[hidden] {
+  display: none;
+}
+#update p {
+  margin: 0;
+}
+#update .refresh {
+  flex: none;
+  height: 2.25rem;
+  padding: 0 1rem;
+  border: 0;
+  border-radius: 0.5rem;
+  background: #ffcf87;
+  color: #060b1a;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  touch-action: manipulation;
+}
+@media (max-width: 780px), (max-height: 500px) {
+  #update {
+    padding: 0.3rem 0.35rem 0.3rem 1.1rem;
+    font-size: 0.9375rem;
+  }
+  #update .refresh {
+    height: 2rem;
+  }
+}
+@media (max-height: 500px) {
+  #update {
+    top: 0.4rem;
+  }
+  #update .dismiss {
+    top: -0.3rem;
+  }
+}
+/* It must not cover the title or the room code. */
+body:has(#update:not([hidden])) :is(#start, #lobby) {
+  padding-top: 5.25rem;
 }
 /* It's your turn, and someone is waiting. */
 #dinged.you {
@@ -3113,7 +3188,7 @@ body:has(#lobby:not([hidden])) #restart-note {
 @media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
   #dinged {
     z-index: 1;
-    top: calc(max(6.5rem, 43dvh - 13rem) + 12.9rem);
+    top: calc(max(6.5rem, 43dvh - 13rem) + 12.9rem + var(--update));
     bottom: auto;
   }
 }
