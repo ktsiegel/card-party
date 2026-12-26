@@ -78,7 +78,7 @@ test('there is a button for each action, while there is a game', () => {
   // One label has an invisible space to break at.
   const labels = buttons.map(({ text }) => text.replace('\u200b', '').toLowerCase());
   const plain = avatarActionSchema.options.filter((action) => !DANCES.includes(action) && !LIFTS.includes(action));
-  expect(labels).toEqual([...plain, ...DANCES.map((dance) => (dance === 'gangnam' ? 'gangnam style' : dance)), 'alternating curls', 'backward lunge', 'shoulder press', 'deadlift', 'sumo squat']);
+  expect(labels).toEqual([...plain, ...DANCES.map((dance) => (dance === 'gangnam' ? 'gangnam style' : dance)), 'alternating curls', 'backward lunge', 'shoulder press', 'deadlift', 'sumo squat', 'flex']);
   expect(panel.hidden).toBe(true);
   change({ game });
   expect(panel.hidden).toBe(false);

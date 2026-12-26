@@ -54,7 +54,7 @@ function sampleGame(variant: Variant, players: number, deck: KnownCardIdentity[]
   const shown = Object.fromEntries(hands.slice(1).flat().map((order) => [order, deck[order]]));
   const metadata = getDefaultMetadata(players as NumPlayers, variant.recipe);
   const state = { ...getInitialGameState(metadata), hands, cardsRemainingInTheDeck: deck.length - players * size };
-  return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown } as unknown as Game;
+  return { number: 1, seat: 0, players: ['You', 'Ana', 'Ben', 'Cleo', 'Dan'].slice(0, players), variant, metadata, state, shown, earlier: [] } as unknown as Game;
 }
 
 /** What you may see of a game. "Throw It in a Hole" hides what became of the cards that were played, until the third wrong one. */

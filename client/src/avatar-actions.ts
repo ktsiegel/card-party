@@ -26,11 +26,12 @@ const LABELS: Record<AvatarAction, string> = {
   press: 'Shoulder press',
   deadlift: 'Deadlift',
   squat: 'Sumo squat',
+  flex: 'Flex',
 };
 /** These are in a list of their own, behind one button. */
 export const DANCES: readonly AvatarAction[] = ['floss', 'gangnam', 'spin', 'macarena', 'twerk'];
 /** These too. In the gym they take the place of the dances. */
-export const LIFTS: readonly AvatarAction[] = ['curls', 'lunge', 'press', 'deadlift', 'squat'];
+export const LIFTS: readonly AvatarAction[] = ['curls', 'lunge', 'press', 'deadlift', 'squat', 'flex'];
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
 /** Players with these names swing a golf club now and then, whether they want to or not. */

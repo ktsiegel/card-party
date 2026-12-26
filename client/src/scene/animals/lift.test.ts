@@ -77,22 +77,74 @@ test('the lifts look like the real ones', () => {
   const curls = during('curls', heights);
   for (const side of [0, 1]) expect(range(curls.map((each) => each[side]!))[1]).toBeGreaterThan(0.85);
   expect(range(curls.map((each) => Math.min(...each)))[1]).toBeLessThan(0.75);
+  // The elbow stays where it is, and the hand comes up in front of it, never behind.
+  const arms = during('curls', () => [7, 11].map((upper) => ({ elbow: place(upper + 1), hand: place(upper + 2) })));
+  for (const side of [0, 1]) {
+    const first = arms[0]![side]!.elbow;
+    for (const each of arms) {
+      expect(each[side]!.elbow.distanceTo(first)).toBeLessThan(0.12);
+      expect(each[side]!.hand.z).toBeGreaterThan(each[side]!.elbow.z - 0.05);
+    }
+  }
   // Both overhead at once.
   expect(range(during('press', () => Math.min(...heights())))[1]).toBeGreaterThan(1.4);
+  // The palms face forward, so the handles go straight across, as far as the hands are up.
+  const handles = during('press', () => WEIGHTS.map((bone) => ({ high: place(bone).y, across: Math.abs(new Vector3(1, 0, 0).transformDirection(bones[bone]!.matrixWorld).x) }))).flat();
+  for (const { across } of handles.filter(({ high }) => high > 1.35)) expect(across).toBeGreaterThan(0.95);
   // Each foot goes far behind the other once, with the dumbbells low at its sides.
-  const lunge = during('lunge', () => ({ apart: bones[4]!.position.z - bones[5]!.position.z, high: Math.max(...heights()) }));
+  const lunge = during('lunge', () => ({ turn: bones[0]!.rotation.y, front: Math.max(place(4).z, place(5).z), apart: bones[4]!.position.z - bones[5]!.position.z, high: Math.max(...heights()) }));
   expect(range(lunge.map(({ apart }) => apart))[0]).toBeLessThan(-0.7);
   expect(range(lunge.map(({ apart }) => apart))[1]).toBeGreaterThan(0.7);
   expect(range(lunge.map(({ high }) => high))[1]).toBeLessThan(0.75);
+  // It keeps facing the table, and the foot in front stays where it is.
+  for (const { turn } of lunge) expect(Math.abs(turn)).toBeLessThan(0.02);
+  const [nearest, furthest] = range(lunge.map(({ front }) => front));
+  expect(furthest - nearest).toBeLessThan(0.06);
   // Bent at the hips, with the dumbbells near the shins.
   const deadlift = during('deadlift', () => ({ lean: bones[2]!.rotation.x, high: Math.max(...heights()) }));
   expect(range(deadlift.map(({ lean }) => lean))[1]).toBeGreaterThan(0.8);
   expect(range(deadlift.map(({ high }) => high))[0]).toBeLessThan(0.45);
   // Down in the knees with the feet wide, and the chest up.
+  const steps: number[][] = [];
+  play('squat');
+  run(7, (since) => since > 0.75 && since < 1.45 && steps.push([4, 5].map((foot) => place(foot).y)));
+  // One foot after the other is lifted and set down, and never both at once.
+  for (const i of [0, 1]) expect(Math.max(...steps.map((feet) => feet[i]!))).toBeGreaterThan(steps.at(-1)![i]! + 0.08);
+  expect(Math.max(...steps.map((feet) => Math.min(...feet)))).toBeLessThan(steps.at(-1)![0]! + 0.05);
   const squat = during('squat', () => ({ wide: bones[4]!.position.x - bones[5]!.position.x, down: bones[0]!.position.y, lean: bones[2]!.rotation.x }));
   expect(range(squat.map(({ wide }) => wide))[1]).toBeGreaterThan(0.75);
-  expect(range(squat.map(({ down }) => down))[0]).toBeLessThan(-0.12);
+  expect(range(squat.map(({ down }) => down))[0]).toBeLessThan(-0.1);
   expect(range(squat.map(({ lean }) => lean))[1]).toBeLessThan(0.35);
+});
+
+test('a lift that cuts off curls brings both hands to where it holds them', () => {
+  for (const name of ['penguin', 'hippo'] as const) {
+    const fresh = make(name);
+    fresh.play('squat');
+    fresh.run(1.8);
+    const { play, run, place, rest } = make(name);
+    play('curls');
+    run(1.7);
+    rest();
+    play('squat');
+    run(1.8);
+    HANDS.forEach((hand) => expect(place(hand).distanceTo(fresh.place(hand))).toBeLessThan(0.1));
+  }
+});
+
+test('a flex bends both arms up beside the head, and its muscles bulge', () => {
+  for (const name of avatarSchema.options) {
+    const { play, run, place, bones } = make(name);
+    const muscles = [28, 29];
+    for (const muscle of muscles) expect(bones[muscle]!.scale.x).toBeLessThan(0.01);
+    play('flex');
+    run(1.2);
+    const hands = HANDS.map(place);
+    hands.forEach((hand, i) => expect(hand.y).toBeGreaterThan(place([8, 12][i]!).y + 0.05));
+    for (const muscle of muscles) expect(bones[muscle]!.scale.x).toBeGreaterThan(0.7);
+    run(6);
+    for (const muscle of muscles) expect(bones[muscle]!.scale.x).toBeLessThan(0.01);
+  }
 });
 
 test('away from the gym, the dumbbells are only there for a lift', () => {

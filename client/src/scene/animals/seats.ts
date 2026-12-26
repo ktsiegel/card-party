@@ -45,7 +45,7 @@ const NOTE = 100;
 const SMALLER = 0.8;
 
 /** How far behind the others their dumbbells lie, in an animal's own size. */
-const WEIGHTS_BEHIND = 1.3;
+const WEIGHTS_BEHIND = 0.45;
 
 /** A soft round shadow for each of so many animals, 1 in size, on the ground. */
 function makeShadows(count: number): InstancedMesh {
@@ -215,7 +215,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       if (!animal) return void shade.copy(NOBODY);
       const stand = layout!.watchers[i]!;
       // Those on your side are seen from behind, as you are.
-      const scale = put(animal, stand, stand.z > 0 ? -0.6 : WEIGHTS_BEHIND);
+      const scale = put(animal, stand, stand.z > 0 ? 0 : WEIGHTS_BEHIND);
       shade.set(stand.x, stand.z, scale * 0.56, scale * 2.1);
       sprite.position.set(stand.x, 0, stand.z);
       if (!setting.sit) shadows.setMatrixAt(i, new Matrix4().makeScale(scale, 1, scale).setPosition(stand.x, 0.014, stand.z));
@@ -235,8 +235,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       if (!animal) return void shade.copy(NOBODY);
       const stand = layout!.players[i]!;
       const { x, z, name = { x: 0 } } = stand;
-      // The others' cards hide what is beside their feet, and the edge of the picture what is behind yours.
-      const scale = put(animal, stand, i ? WEIGHTS_BEHIND : -0.6);
+      // The others' cards hide what is right beside their feet.
+      const scale = put(animal, stand, i ? WEIGHTS_BEHIND : 0);
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;
       sprite.position.set(x + at.x * room, 0, z);
