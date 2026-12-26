@@ -118,6 +118,16 @@ export function cardPlace(layout: Layout, seat: number, index: number, count: nu
 const isDangerous = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean =>
   rank <= 4 && state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
 
+/**
+ * Whether a card like this is on its stack already, so that nobody needs another. In "Throw It in a Hole" the stacks
+ * are secret and stay empty, so it is never true there.
+ */
+const isPlayed = ({ state, shown }: Game, { suitIndex, rank }: KnownCardIdentity): boolean =>
+  !!state.playStacks[suitIndex]?.some((order) => shown[order]?.rank === rank);
+
+/** How much of its light on the table a dimmed card keeps. */
+const DIMMED = 0.5;
+
 /** The middle of a suit's colors. */
 function lightOf(variant: Variant, suitIndex: number): Color {
   const { colors } = suitLook(variant, suitIndex);
@@ -264,7 +274,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         // A card's own light spills onto the table, once it is close to its rail.
         const { x, y, z } = held.get(order)!.position.clone().applyMatrix4(inwards);
         const near = Math.max(0, 1 - Math.hypot(y - RAISED - CARD.height / 2, z));
-        lights.setColorAt(lights.count, lightOf(variant, face.suitIndex).multiplyScalar(near));
+        lights.setColorAt(lights.count, lightOf(variant, face.suitIndex).multiplyScalar(isPlayed(game!, face) ? near * DIMMED : near));
         lights.setMatrixAt(lights.count++, space.clone().multiply(new Matrix4().makeScale(CARD.width * 1.9, 1, 1.5).setPosition(x, 0.003, 0.5)));
       }
     });
@@ -327,7 +337,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
         // What their holder can tell, as far as you know: they also see your cards, which can rule out more.
         const known = about && (yours ? knownOf(about) : asHolder ? knownOf({ ...about, possibleCards: about.possibleCardsForEmpathy }) : undefined);
         if (known) cards!.mark(card, known);
-        else if (face) cards!.warn(card, face, isDangerous(game!, face));
+        else if (face) cards!.warn(card, face, isDangerous(game!, face), isPlayed(game!, face));
       }
     });
   }
