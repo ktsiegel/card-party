@@ -11,7 +11,7 @@ export function dumbbell(size: number, grip: number): { part: BufferGeometry; st
     ...[-1, 1].flatMap((side) => {
       const hex = new LatheGeometry(outline, 6).toNonIndexed();
       hex.computeVertexNormals();
-      const disc = new CircleGeometry(size * 0.55, 14).rotateX((-side * Math.PI) / 2).translate(0, side * (long / 2 + 0.006), 0).toNonIndexed();
+      const disc = new CircleGeometry(size * 0.55, 22).rotateX((-side * Math.PI) / 2).translate(0, side * (long / 2 + 0.006), 0).toNonIndexed();
       const place = (part: BufferGeometry): BufferGeometry => part.rotateZ(-Math.PI / 2).translate(side * (grip + long / 2), 0, 0);
       return [{ part: place(hex), stuff: 'rubber' as const }, { part: place(disc), stuff: 'color' as const }];
     }),
