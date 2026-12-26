@@ -131,7 +131,6 @@ pub enum Hat {
     Earmuffs,
     Crown,
     Cowboy,
-    Santa,
     Cap,
     Beanie,
     Wizard,
@@ -145,6 +144,7 @@ pub enum Hat {
     HeartGlasses,
     Visor,
     Propeller,
+    Snowman,
     Duck,
 }
 
