@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { BODIES } from '../animal-light';
 import { type Arrangement, type Frame, TABLE_TOP } from '../setting';
 import { beat, cheer, PARTY, partyAge, power } from './beat';
+import { mixing, SET } from './dances';
 import { makeRave } from './rave';
 import { makeTable } from './table';
 
@@ -120,5 +121,26 @@ test.each([[6.2, 2.6], [3.1, 2.5]])('a table of %f by %f breaks into sheets that
   expect(sheets!.reduce((sum, piece) => sum + piece.getAttribute('position').count, 0)).toBeLessThan(20000);
   for (const piece of [...sheets!, ...bars!, ...cases!]) {
     for (const { array } of Object.values(piece.attributes)) expect(array.every(Number.isFinite)).toBe(true);
+  }
+});
+
+test('the DJ seldom raises an arm, does something else in every few bars, and never jerks from one move to the next', () => {
+  const EACH = 1 / 16;
+  const beats = Array.from({ length: SET / EACH }, (_, i) => i * EACH);
+  const raised = beats.filter((t) => mixing(t).hands.some(({ y }) => y > 0.6));
+  expect(raised.length * EACH).toBeGreaterThan(1);
+  expect(raised.length * EACH).toBeLessThan(6);
+  for (const t of beats) {
+    const [now, next] = [mixing(t), mixing(t + EACH)];
+    // The last leads back to the first.
+    for (const i of [0, 1] as const) expect(now.hands[i].distanceTo(next.hands[i])).toBeLessThan(0.2);
+    for (const name of ['dip', 'hop', 'hips', 'lean', 'twist', 'roll', 'nod', 'turn', 'tilt'] as const) {
+      expect(Math.abs((now[name] ?? 0) - (next[name] ?? 0))).toBeLessThan(0.35);
+    }
+  }
+  // No bar looks like the one two bars later.
+  for (let bar = 0; bar < SET / 4; bar++) {
+    const far = beats.slice(0, 4 / EACH).map((t) => Math.max(...[0, 1].map((i) => mixing(bar * 4 + t).hands[i]!.distanceTo(mixing(bar * 4 + 8 + t).hands[i]!))));
+    expect(Math.max(...far)).toBeGreaterThan(0.2);
   }
 });
