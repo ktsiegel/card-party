@@ -74,7 +74,7 @@ test.each(AVATARS)('%s stands on the ground, and is light enough for five on a p
     triangles += part.geometry.index!.count / 3;
   });
   expect(draws).toBe(2);
-  expect(triangles).toBeLessThan(18_200);
+  expect(triangles).toBeLessThan(18_500);
 });
 
 test.each(AVATARS)('%s blends from one action into the next, stays above the ground, and comes to rest', (name) => {

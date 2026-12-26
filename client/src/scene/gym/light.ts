@@ -55,7 +55,8 @@ export function lit(color: Vec3, rough: Float, metal: Float, normal: Vec3 = norm
   const mirrored = around(positionWorld, reflect(toUs.negate(), normal), rough);
   const grazing = normal.dot(toUs).clamp(0, 1).oneMinus().pow(5);
   const shine = mix(vec3(0.04), color, metal).add(grazing.mul(rough.oneMinus().mul(0.45)));
-  return color.mul(bathed(positionWorld, normal)).mul(metal.mul(0.85).oneMinus()).add(mirrored.mul(shine));
+  // No single pixel at an edge may glare.
+  return color.mul(bathed(positionWorld, normal)).mul(metal.mul(0.85).oneMinus()).add(mirrored.mul(shine)).clamp(0, 2.5);
 }
 
 export interface Finish {

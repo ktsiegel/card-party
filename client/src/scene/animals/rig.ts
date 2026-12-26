@@ -1,4 +1,4 @@
-import { Bone, type BufferAttribute, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
+import { Bone, type BufferAttribute, type BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, Float32BufferAttribute, MathUtils, Matrix4, Mesh, Quaternion, Skeleton, SkinnedMesh, SphereGeometry, TubeGeometry, Uint16BufferAttribute, Vector3 } from 'three/webgpu';
 import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Hat } from '../../messages';
 import { dumbbell, FLAT, type Stuff } from '../dumbbell';
@@ -112,7 +112,10 @@ const CURSE = TEAR + TEARS;
 const CURSES = 5;
 const WEIGHT = CURSE + CURSES;
 const WEIGHTS = 2;
-const LOOSE = WEIGHT + WEIGHTS;
+/** One on each upper arm, for a flex. */
+const MUSCLE = WEIGHT + WEIGHTS;
+const MUSCLES = 2;
+const LOOSE = MUSCLE + MUSCLES;
 const MOST_LOOSE = 3;
 /** Everything that an animal only has during some actions: the first bone and how many there are, before those of the loose parts. */
 export const PROPS = { first: CLUB, count: LOOSE - CLUB, loose: MOST_LOOSE };
@@ -190,7 +193,18 @@ function makeWeight(color: string): BufferGeometry[] {
   return dumbbell(WEIGHTS_SIZE.size, WEIGHTS_SIZE.grip).map(({ part, stuff }) => mergeVertices(paint(part, looks[stuff])));
 }
 
-/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears, the curses and the dumbbells are out of sight. */
+/** An upper arm's muscle around the origin, with the arm along y, as thick as the arm and in the color of its middle. */
+function makeMuscle({ parts: [part], shoulder, elbow }: Arm): BufferGeometry {
+  const middle = new Vector3(...shoulder).add(new Vector3(...elbow)).divideScalar(2);
+  const [position, colors] = [part!.getAttribute('position'), part!.getAttribute('color')];
+  let nearest = 0;
+  const far = (i: number): number => new Vector3().fromBufferAttribute(position, i).distanceTo(middle);
+  for (let i = 1; i < position.count; i++) if (far(i) < far(nearest)) nearest = i;
+  const color = `#${new Color().fromBufferAttribute(colors as BufferAttribute, nearest).getHexString()}`;
+  return paint(new SphereGeometry(far(nearest) * 1.12, 12, 8).scale(0.95, 1.5, 0.95), { color });
+}
+
+/** Puts an animal together in two meshes, its face and the rest, with the bones that move it. The club, the tears, the curses, the dumbbells and the muscles are out of sight. */
 export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, eye, face: features, arm, loose, weights = '#e8503f' }: Parts) {
   const shoulder = new Vector3(...arm.shoulder);
   const hand = new Vector3(...arm.hand);
@@ -219,10 +233,16 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
       const top = smoothstep(y, 0.2, 0.7);
       return [[isTrunk ? ROOT : x > 0 ? FOOT : OTHER_FOOT, legs], [HIPS, 1 - legs - top], [CHEST, top]];
     });
+  /** Whether something is a patch across the belly, which no foot may drag along, also where it goes down to them. */
+  const onBelly = (part: BufferGeometry): boolean => {
+    part.computeBoundingBox();
+    const { min, max } = part.boundingBox!;
+    return min.x < -0.1 && max.x > 0.1 && max.y > 0.4;
+  };
   const tieHead = (part: BufferGeometry) => tie(part, () => [[HEAD, 1]]);
 
   const bare = [
-    ...trunk.map((part, i) => tieBody(part, i === 0)),
+    ...trunk.map((part, i) => tieBody(part, i === 0 || onBelly(part))),
     ...arm.parts.flatMap(tieArms),
     ...skull.map(tieHead),
     ...loose.map(({ part, on, pivot, tip }, i) => {
@@ -238,6 +258,7 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
     ...Array.from({ length: TEARS }, (_, i) => tie(makeTear(), () => [[TEAR + i, 1]])),
     ...makeCurses().flatMap((sign, i) => sign.map((part) => tie(part, () => [[CURSE + i, 1]]))),
     ...Array.from({ length: WEIGHTS }, (_, i) => makeWeight(weights).map((part) => tie(part, () => [[WEIGHT + i, 1]]))).flat(),
+    ...Array.from({ length: MUSCLES }, (_, i) => tie(makeMuscle(arm), () => [[MUSCLE + i, 1]])),
   ];
   const hair = tuft.map(tieHead);
   /** One mesh and one skeleton for everything but the face, a hat included, so that it costs no drawing step of its own. */
@@ -298,7 +319,8 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   const curses = Array.from({ length: CURSES }, () => bone(NECK, head, NECK, [0, 0, 0]));
   // On their own, as they stay on the floor while the animal moves.
   const dumbbells = Array.from({ length: WEIGHTS }, () => bone([0, 0, 0]));
-  for (const prop of [club, ...tears, ...curses, ...dumbbells]) prop.scale.setScalar(0);
+  const muscles = Array.from({ length: MUSCLES }, () => bone(HEART, chest, HEART, [0, 0, 0]));
+  for (const prop of [club, ...tears, ...curses, ...dumbbells, ...muscles]) prop.scale.setScalar(0);
   const ends = Array.from({ length: MOST_LOOSE }, (_, i) => {
     const { on = 'head', pivot = NECK, tip = [0, 2, 0], twitch = 0, wag = 0 }: Partial<Loose> = loose[i] ?? {};
     const [parent, from] = on === 'head' ? [head, NECK] : [hips, WAIST];
@@ -330,5 +352,5 @@ export function makeRig({ body: trunk, head: skull, tuft = [], hat: fit, clay, e
   /** How far a foot reaches in front of the point that it turns round. */
   const [places, on, held] = ['position', 'skinIndex', 'skinWeight'].map((name) => body.geometry.getAttribute(name)) as [BufferAttribute, BufferAttribute, BufferAttribute];
   const long = Math.max(...Array.from({ length: places.count }, (_, i) => (on.getX(i) === FOOT && held.getX(i) > 0.9 ? places.getZ(i) : 0)));
-  return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, dumbbells, long, ends, shoulder, elbow, hand };
+  return { wear, body, face, root, hips, chest, head, feet, arms, club, tears, curses, dumbbells, muscles, long, ends, shoulder, elbow, hand };
 }

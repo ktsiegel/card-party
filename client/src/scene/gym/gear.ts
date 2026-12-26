@@ -7,7 +7,6 @@ import { finish, type Finish, makeGearMaterial, ROOM } from './light';
 
 export const STEEL: Finish = { color: '#15161a', rough: 0.38 };
 export const CHROME: Finish = { color: '#d5d8de', rough: 0.16, metal: 1 };
-const RUBBER: Finish = { color: '#17171a', rough: 0.55 };
 const PAD: Finish = { color: '#26262b', rough: 0.42 };
 /** The gym's own color. */
 const CORAL: Finish = { color: '#f0532d', rough: 0.4 };
@@ -15,7 +14,7 @@ const CORAL: Finish = { color: '#f0532d', rough: 0.4 };
 export const PLATES = ['#c9252b', '#1f56b8', '#eeb31c', '#23914a'] as const;
 
 /** The dumbbells on the rack, from left to right. */
-const SHADES = ['#b8322f', '#c95a26', '#d09a22', '#3f8f45', '#1f8a86', '#2a62b4', '#6a48ad'] as const;
+const SHADES = ['#e04440', '#ec7034', '#f0b52e', '#52b45a', '#2cb0aa', '#3f80dc', '#8a62d6'] as const;
 
 const UP = new Vector3(0, 1, 0);
 
@@ -65,7 +64,7 @@ function rack(): BufferGeometry[] {
     for (let i = 0; i < count; i++) {
       const x = ((i + 0.5) / count - 0.5) * (half * 2 - 0.2);
       if (Math.abs(x) < 0.16) continue;
-      const looks: Record<Stuff, Finish> = { rubber: { color: SHADES[Math.floor((i / count) * SHADES.length)]!, rough: 0.5 }, steel: CHROME, color: RUBBER };
+      const looks: Record<Stuff, Finish> = { rubber: { color: '#41434b', rough: 0.36 }, steel: CHROME, color: { color: SHADES[Math.floor((i / count) * SHADES.length)]!, rough: 0.5 } };
       for (const { part, stuff } of dumbbell(size!, 0.12)) parts.push(at(finish(part, looks[stuff]).rotateY(Math.PI / 2).rotateX(0.35), x, y! + size! + 0.04, z!));
     }
   });
@@ -141,10 +140,14 @@ function tree(): BufferGeometry[] {
 
 /** Wooden boxes for jumping on, with a big ball on the floor beside them. */
 function boxes(): BufferGeometry[] {
-  const wood: Finish = { color: '#b98350', rough: 0.65 };
+  const wood: Finish = { color: '#a8794c', rough: 0.65 };
+  // The pale edges of the plywood, with the joints between.
+  const ply: Finish = { color: '#e2bd8a', rough: 0.7 };
+  const edges = (w: number, y: number, d: number, h: number, x = 0, z = 0) => [-1, 1].flatMap((side) => [at(block(ply, [0.05, h, 0.05], 0.01), x + (side * w) / 2, y, z + d / 2), at(block(ply, [w, 0.05, 0.05], 0.01), x, y + (side * h) / 2, z + d / 2)]);
   const slot = (x: number, y: number, z: number, turn = 0) => at(finish(new CapsuleGeometry(0.06, 0.24, 4, 10).rotateZ(Math.PI / 2).scale(1, 1, 0.1), { color: '#1c1009', rough: 1 }), x, y, z, turn);
   return [
     at(block(wood, [1.6, 0.95, 1.3], 0.03), 0, 0.475, 0), at(block(wood, [1.25, 0.7, 1], 0.03), 0.05, 1.3, -0.05),
+    ...edges(1.56, 0.475, 1.28, 0.91), ...edges(1.21, 1.3, 0.98, 0.66, 0.05, -0.05),
     slot(0, 0.62, 0.652), slot(0.05, 1.42, 0.452), slot(-0.802, 0.62, 0, Math.PI / 2), slot(-0.576, 1.42, -0.05, Math.PI / 2),
   ];
 }
@@ -153,6 +156,15 @@ function ball(color: string, size: number): BufferGeometry[] {
   return [
     finish(new SphereGeometry(size, 36, 26).translate(0, size, 0), { color, rough: 0.35 }),
     ...[-0.5, -0.25, 0, 0.25, 0.5].map((y) => finish(new TorusGeometry(Math.sqrt(1 - y * y) * size, size * 0.012, 4, 36).rotateX(Math.PI / 2).translate(0, size * (1 + y), 0), { color: '#ffffff', rough: 0.5 })),
+  ];
+}
+
+/** Bars to climb and stretch on, flat against a wall, with its middle at the origin. */
+function wallBars(): BufferGeometry[] {
+  const wood: Finish = { color: '#7d5535', rough: 0.6 };
+  return [
+    ...[-1.7, 0, 1.7].map((x) => at(block(wood, [0.12, 5.2, 0.34], 0.03), x, 2.9, 0)),
+    ...Array.from({ length: 13 }, (_, i) => rod(wood, v(-1.7, 0.75 + i * 0.36, 0.08), v(1.7, 0.75 + i * 0.36, 0.08), 0.05, 8)),
   ];
 }
 
@@ -166,6 +178,8 @@ export function makeGear(): Mesh {
     ...put(bells(), -12.6, -4.6, Math.PI / 2 - 0.12),
     ...put(tree(), 12.2, -5.4, 0.9),
     ...put(boxes(), 13.4, -0.8, -0.35),
+    ...put(wallBars(), 0.2 - ROOM.side, -9, Math.PI / 2),
+    ...put(wallBars(), ROOM.side - 0.2, -9, -Math.PI / 2),
     ...put(ball('#2f9fb5', 0.95), -13.2, 0.8),
   ];
   const mesh = new Mesh(mergeGeometries(parts), makeGearMaterial());

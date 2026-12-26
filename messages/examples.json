@@ -73,6 +73,7 @@
     {"type": "avatarAction", "action": "press"},
     {"type": "avatarAction", "action": "deadlift"},
     {"type": "avatarAction", "action": "squat"},
+    {"type": "avatarAction", "action": "flex"},
     {"type": "snowball", "to": 3},
     {"type": "duck"},
     {"type": "ding", "to": 1},
