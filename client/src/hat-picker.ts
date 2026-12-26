@@ -12,7 +12,6 @@ export const HATS: Record<Hat, string> = {
   earmuffs: 'Earmuffs',
   crown: 'Crown',
   cowboy: 'Cowboy',
-  santa: 'Santa hat',
   cap: 'Cap',
   beanie: 'Beanie',
   wizard: 'Wizard hat',
@@ -26,6 +25,7 @@ export const HATS: Record<Hat, string> = {
   heartGlasses: 'Hearts',
   visor: 'Visor',
   propeller: 'Propeller',
+  snowman: 'Snowman',
   duck: 'Duck',
 };
 
