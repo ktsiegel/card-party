@@ -1540,16 +1540,19 @@ body {
   position: absolute;
   z-index: 1;
   padding: 0;
-  background: #ffcf87;
   color: #060b1a;
   font-size: 1.125rem;
   font-weight: 800;
   animation: duck 0.35s ease-in-out infinite alternate;
 }
+/* Also under the mouse, where the other moves are see-through: these would show through it. */
+#moves .duck:is(*, :hover, :active) {
+  background: #ffcf87;
+}
 #moves .duck[hidden] {
   display: none;
 }
-#moves .duck:disabled {
+#moves .duck:is(:disabled, :disabled:hover) {
   background: #a98f6a;
   animation: none;
   cursor: default;
