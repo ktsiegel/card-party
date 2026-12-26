@@ -83,7 +83,7 @@ test('an animal acts over its picture, with its sound, and the picture comes bac
   expect([canvas.width, canvas.height]).toEqual([350, 372]);
   expect(canvas.putImageData).toHaveBeenLastCalledWith({ avatar: 'bear', width: 350, height: 372 }, 0, 0);
   expect(page.pictures[0]!.child).toBeUndefined();
-  await page.run(4);
+  await page.run(6);
   expect(page.pictures[1]!.child).toBeUndefined();
   const { length } = page.portraits.draw.mock.calls;
   await page.run(1);
@@ -143,7 +143,7 @@ test('someone with a hat is drawn once, and again when something about it change
   expect(page.pictures[1].child).toBe(canvas);
   // After an action it stands still again, in its hat.
   page.act(1, 'yay');
-  await page.run(5);
+  await page.run(7);
   expect(page.pictures[1].child).toBe(canvas);
   expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372);
   page.change({ room: page.room });
