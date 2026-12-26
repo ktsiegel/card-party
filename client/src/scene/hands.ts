@@ -50,9 +50,9 @@ export interface Hands {
    *
    * What has changed since the last time in the same game moves there. Everything is in place at once after coming back
    * to a game, when the layout changes, and with reduced motion. With `deal`, a new game's cards come from the pile one
-   * by one, round the table, also while its layout is still changing.
+   * by one after so many seconds, round the table, also while its layout is still changing.
    */
-  show(now?: { game: Game; cards: Cards }, deal?: boolean): void;
+  show(now?: { game: Game; cards: Cards }, deal?: number): void;
   /** The cards that have left a hand and are still in the air, for `show` of the table's pieces. */
   readonly leaving: ReadonlyMap<number, Mesh>;
   /**
@@ -180,6 +180,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     carried = empathized = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
+    glow.show([]);
   }
 
   /** Rails are as long as the hands that were dealt, also when hands get shorter at the end. */
@@ -205,11 +206,11 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   }
 
   /** One card for everyone, then the next. */
-  function deal({ state, variant }: Game): void {
+  function deal({ state, variant }: Game, after: number): void {
     const orders = state.hands.flatMap((hand, player) => hand.map((order, index) => ({ order, at: index * state.hands.length + player })));
     const [now, total] = [performance.now(), getTotalCardsInDeck(variant)];
     orders.sort((a, b) => a.at - b.at).forEach(({ order }, i) => {
-      dealt.set(order, { start: now + DEAL[0] + ((DEAL[1] - DEAL[0]) * i) / (orders.length - 1), number: total - i });
+      dealt.set(order, { start: now + after * 1000 + DEAL[0] + ((DEAL[1] - DEAL[0]) * i) / (orders.length - 1), number: total - i });
     });
   }
 
@@ -356,7 +357,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
   for (const layer of [UNREFLECTED, ON_SHEET]) raycaster.layers.enable(layer);
 
   return {
-    show(now, fresh) {
+    show(now, after) {
       const next = now?.game;
       // Each start of a game has its own, also after coming back to one. Numbers repeat in other rooms.
       const another = next?.metadata !== game?.metadata;
@@ -397,7 +398,8 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       }
       cards = now.cards;
       showFaces();
-      if (another && fresh) deal(next);
+      const fresh = after !== undefined;
+      if (another && fresh) deal(next, after);
       settle(next, drawn);
       if (another && !fresh) move(true);
     },

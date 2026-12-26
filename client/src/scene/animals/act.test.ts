@@ -428,3 +428,23 @@ test('after a move, the groove goes on', () => {
     expect(run(1)).toBeGreaterThan(0.15);
   }
 });
+
+test.each(AVATARS)('%s lifts its feet in turn as it walks, and stands as before afterwards', (name) => {
+  const { body, update } = makeAnimal(ANIMALS[name](), 0);
+  let seconds = 0;
+  const run = (gait?: { way: number; much: number }) => update({ seconds: (seconds += 1 / 60), delta: 1 / 60, still: false }, undefined, gait);
+  const feet = body.skeleton.bones.filter(({ position: { x, y } }) => Math.abs(x) > 0.05 && Math.abs(y - 0.1) < 0.001).slice(0, 2);
+  expect(feet).toHaveLength(2);
+  const stood = feet.map(({ position }) => position.toArray());
+  const lifted = [0, 0];
+  for (let i = 0; i < 90; i++) {
+    expect(run({ way: i * 0.03, much: 1 })).toBe(true);
+    const up = feet.map(({ position }) => position.y - 0.1);
+    expect(Math.min(...up)).toBeLessThan(0.03); // One is always on the ground.
+    up.forEach((each, foot) => (lifted[foot] = Math.max(lifted[foot]!, each)));
+  }
+  expect(Math.min(...lifted)).toBeGreaterThan(0.1);
+  for (let i = 0; i < 90; i++) run();
+  expect(feet.map(({ position }) => position.toArray())).toEqual(stood);
+  expect(run()).toBe(false);
+});
