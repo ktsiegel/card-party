@@ -17,7 +17,7 @@ const ARC = 0.11;
 /** How fast it falls more and more, for each second. The animals are some 2.3 units tall. How long it flies follows from these two. */
 const GRAVITY = 12;
 /** Seconds until whoever is between a target and someone who isn't a player gets out of the way, which is just before the throw. */
-const MAKES_WAY = 1.75;
+const MAKES_WAY = 2.43;
 /** How wide and high an animal is without its ears, as shares of its height with them. */
 const [WIDE, TALL] = [0.28, 0.88];
 /** Seconds before it gets there that it is still aimed at a face that moves out of its way, but not far enough. */

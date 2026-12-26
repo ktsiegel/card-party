@@ -8,7 +8,7 @@ import { LIFT, landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
 import { makeRim } from './lodge';
 import { makeSnow } from './snow';
 import { makeSnowman } from './snowman';
-import { LODGE } from './terrace';
+import { LODGE, snowAt } from './terrace';
 
 test('every ski run goes down into the valley, along the ground', () => {
   for (const { points } of RUNS) {
@@ -80,27 +80,41 @@ test('the snowman is wholly in the picture, or not at all', () => {
 
 test('the snowman scoops up snow, throws it at its target, and is back as it was', () => {
   const { mesh, throwAt, held, update } = makeSnowman();
-  const hand = mesh.children[0]!;
-  const rest = [...mesh.rotation.toArray(), ...hand.rotation.toArray()];
+  const figure = mesh.children[0]!;
+  const places = (): Vector3[] => {
+    const all: Vector3[] = [];
+    mesh.updateMatrixWorld(true);
+    figure.traverse((part) => void (part instanceof Mesh && all.push(new Vector3(0.4, 0.4, 0.4).applyMatrix4(part.matrixWorld))));
+    return all;
+  };
+  const change = (before: Vector3[], after: Vector3[]) => Math.max(...after.map((each, i) => each.distanceTo(before[i]!)));
+  const rest = places();
   expect(held()).toBeUndefined();
   for (const target of [new Vector3(-2, 1.6, 3.5), new Vector3(2.4, 1.6, -5)]) {
     throwAt(target);
-    let [low, thrown] = [Infinity, 0];
+    let [low, high, thrown, before] = [Infinity, 0, 0, places()];
     const way = target.clone().sub(mesh.position).setY(0).normalize();
-    for (let i = 1; i <= 240; i++) {
+    for (let i = 1; i <= 280; i++) {
       update(1 / 60, false);
+      const now = places();
+      // Quick only in the throw itself, and nowhere does an arm jump.
+      expect(change(before, now)).toBeLessThan(0.25);
+      before = now;
       const ball = held();
-      if (ball && ball.size < 0.5) low = Math.min(low, ball.at.y - mesh.position.y);
+      const above = ball && ball.at.y - snowAt(ball.at.x, ball.at.z);
+      // It gathers while the hand is in the snow, and nowhere else.
+      if (ball && ball.size > 0.05 && ball.size < 1) low = Math.min(low, above!), high = Math.max(high, above!);
       if (!ball?.thrown || thrown) continue;
       thrown = i / 60;
-      expect(new Vector3(0, 0, 1).applyQuaternion(mesh.quaternion).setY(0).normalize().dot(way)).toBeGreaterThan(0.98);
+      expect(new Vector3(0, 0, 1).applyQuaternion(figure.quaternion).setY(0).normalize().dot(way)).toBeGreaterThan(0.98);
       expect(ball.size).toBeGreaterThan(1);
       expect(ball.at.y).toBeGreaterThan(1.35);
     }
-    expect(low).toBeLessThan(0.3);
-    expect(thrown).toBeCloseTo(2.03, 1);
+    expect(low).toBeGreaterThan(-0.1);
+    expect(high).toBeLessThan(0.25);
+    expect(thrown).toBeCloseTo(2.7, 1);
     expect(held()).toBeUndefined();
-    expect([...mesh.rotation.toArray(), ...hand.rotation.toArray()]).toEqual(rest);
+    expect(change(rest, places())).toBeLessThan(1e-6);
   }
 });
 

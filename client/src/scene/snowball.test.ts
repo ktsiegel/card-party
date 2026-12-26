@@ -185,7 +185,7 @@ test('one from someone who isn’t a player makes those in between duck, but not
   snowballs.throwFromAside(2);
   expect(aside.mock.calls[0]![0].distanceTo(FACE)).toBe(0);
   expect(snowballs.comesAt(2)).toBe(true);
-  run(1.7);
+  run(2.4);
   expect(play).not.toHaveBeenCalled();
   run(0.3);
   expect(play.mock.calls).toEqual([[0, 'duck']]);
