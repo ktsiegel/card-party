@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat,
+  BufferGeometry, Color, DataTexture, DataUtils, Float32BufferAttribute, HalfFloatType, InstancedBufferGeometry, InstancedInterleavedBuffer, InstancedMesh, InterleavedBuffer, InterleavedBufferAttribute, LinearFilter, MathUtils, Matrix4, Mesh, MeshBasicNodeMaterial, PlaneGeometry, RGBAFormat, Vector3,
 } from 'three/webgpu';
 import { attribute, cameraPosition, float, Fn, If, luminance, mix, normalGeometry, positionGeometry, positionWorld, smoothstep, texture, uv, varying, vec2, vec3, vec4 } from 'three/tsl';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -12,9 +12,10 @@ import type { Arrangement } from '../setting';
 import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
 import { beat, cheer } from './beat';
 import { type Dance, DANCES, mixing, SET, type Step, strike } from './dances';
-import { type Gear, GEAR, type On } from './gear';
+import { type Gear, GEAR, type On, STICK, stickOf } from './gear';
 import { fromStage, ink, inSmoke, onScreen, washOn } from './lights';
 import { BOOTH, STAGE } from './stage';
+import { type Dancing, layersOf, type Look as Shape, makeSticks } from './sticks';
 
 /** Moments kept of each beat. In between, the graphics card blends two of them. */
 const MOMENTS = 8;
@@ -135,7 +136,7 @@ function tieAlong(part: BufferGeometry, legs: boolean): BufferGeometry {
 }
 
 /** One dancer's shape, with its face fixed in an expression. Its `dances` are written to the record from `start` on. */
-function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRecord>, dances: Kept[], start: number, detail: number): BufferGeometry {
+function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRecord>, dances: Kept[], start: number, detail: number): { shape: BufferGeometry; look: Shape } {
   return coarsely(detail, () => {
     const parts = ANIMALS[avatar]();
     const rig = makeRig(parts);
@@ -171,12 +172,18 @@ function makeLook({ avatar, gear, joy }: Look, record: ReturnType<typeof makeRec
       }
     }
     features.morphAttributes = {};
-    const worn = gear.flatMap((each) => GEAR[each](parts)).map(({ part, on }) => {
+    const wear = (each: Gear): BufferGeometry[] => GEAR[each](parts).map(({ part, on }) => {
       part.deleteAttribute('uv');
       return on === 'trunk' || on === 'legs' ? tieAlong(part, on === 'legs') : tieTo(part, ON[on]);
     });
     const skin = withoutProps(body.geometry);
-    return mergeGeometries([skin, tieTo(features, ON.head), ...worn])!;
+    const clothed = mergeGeometries([skin, tieTo(features, ON.head), ...gear.filter((each) => each !== 'sticks').flatMap(wear)])!;
+    const look: Shape = { parts: layersOf(clothed), sticks: [] };
+    if (!gear.includes('sticks')) return { shape: clothed, look };
+    const { middle, way } = stickOf(parts);
+    const points = [-0.5, -0.17, 0.17, 0.5].map((share) => middle.clone().addScaledVector(way, share * (STICK + 0.07)));
+    look.sticks = [{ bone: ON.hand, points }, { bone: ON.otherHand, points: points.map(({ x, y, z }) => new Vector3(-x, y, z)) }];
+    return { shape: mergeGeometries([clothed, ...wear('sticks')])!, look };
   });
 }
 
@@ -265,6 +272,16 @@ function makeShade(most: number): InstancedMesh {
   return shade;
 }
 
+/** Someone on the dance floor. */
+interface Guest extends Dancing {
+  /** Their place in `LOOKS`. */
+  which: number;
+  step: Dance;
+  facing: number;
+  liking: number;
+  colors: [Color, Color];
+}
+
 export interface Crowd {
   meshes: Mesh[];
   /** Fills the floor round the table. Whoever plays must have a place already. */
@@ -283,6 +300,8 @@ function share(geometry: BufferGeometry, sizes: Record<string, number>, make: (s
 
 /** How far the crowd keeps from a player, middle to middle. It leaves clear floor behind each, even where a tail or an arm swings. */
 const PERSONAL = 3.6;
+/** How many ways to face someone tries, to keep their sticks of light out of the others. */
+const OTHERWISE = 6;
 /** How far the crowd's middle is from the viewer. */
 const VIEW = 17;
 
@@ -293,9 +312,9 @@ export function makeCrowd(): Crowd {
   const startOf = (i: number): number => (i ? DECKS.rows + (i - 1) * FLOOR.rows : 0);
   const record = makeRecord(startOf(looks.length));
   const fur = makeFur(record);
-  const MOST = 9;
+  const MOST = 11;
   const dancers = looks.map((look, i) => {
-    const shape = makeLook(look, record, Object.values(knows(i).kept), startOf(i), !i ? 0.8 : look.avatar === 'penguin' ? 0.9 : 0.55);
+    const { shape, look: body } = makeLook(look, record, Object.values(knows(i).kept), startOf(i), !i ? 0.8 : look.avatar === 'penguin' ? 0.9 : 0.55);
     const geometry = new InstancedBufferGeometry();
     geometry.index = shape.index;
     const color = shape.getAttribute('color');
@@ -312,9 +331,10 @@ export function makeCrowd(): Crowd {
     const mesh = new Mesh(geometry, fur);
     mesh.frustumCulled = false;
     mesh.layers.set(UNREFLECTED);
-    return { mesh, geometry, row: startOf(i), kept: knows(i).kept };
+    return { mesh, geometry, row: startOf(i), kept: knows(i).kept, body };
   });
   record.map.needsUpdate = true;
+  const meet = makeSticks(record, 4 * MOMENTS);
   const shade = makeShade(MOST * LOOKS.length);
 
   const add = (which: number, x: number, z: number, turn: number, size: number, dance: Dance | 'set', late: number, height: number, colors: [Color, Color]): void => {
@@ -334,6 +354,42 @@ export function makeCrowd(): Crowd {
     set('aSecond', colors[1].toArray());
   };
 
+  /** Who dances at a place, and how: `facing` and `liking`, from 0 to 1, choose the way they look and one of their dances. */
+  function plan(at: Pick<Guest, 'x' | 'z' | 'size' | 'late' | 'colors'>, which: number, facing: number, liking: number): Guest {
+    const { avatar, gear } = LOOKS[which]!;
+    const { row, kept, body } = dancers[1 + which]!;
+    const dances = avatar === 'penguin' ? PLANTED : gear.includes('bucket') ? LOW : ANY;
+    const step = dances[Math.floor(liking * dances.length)]!;
+    // Some of them face the DJ, and the others each other, or us. Nearby, nobody turns their back.
+    const turn = at.z > -7 ? -Math.sign(at.x) * (0.2 + facing) : facing < 0.26 ? Math.PI + (facing - 0.13) * 5 : (facing - 0.63) * 3.6;
+    return { ...at, which, facing, liking, step, turn, look: body, dance: row + kept[step]!.row, jump: row + kept.jump!.row };
+  }
+
+  /** Whoever would put a stick of light through someone dances or turns another way. If nothing helps, someone without sticks takes the place. */
+  function partSticks(guests: Guest[]): Guest[] {
+    const holds = ({ which }: Guest): boolean => LOOKS[which]!.gear.includes('sticks');
+    // Until it is settled who holds sticks, others are in those places. So everyone keeps clear of them too, and they can always stay.
+    const settled = [...guests];
+    const asked = guests.flatMap((guest, i) => (holds(guest) ? [i] : []));
+    for (const i of asked) {
+      const { x, z, which } = guests[i]!;
+      const beside = (look: number): number => settled.filter((other, j) => j !== i && LOOKS[other.which]!.avatar === LOOKS[look]!.avatar && Math.hypot(other.x - x, other.z - z) < 4.4).length;
+      const others = LOOKS.map((_, j) => (which + j) % LOOKS.length).filter((j) => !LOOKS[j]!.gear.includes('sticks') && settled.filter((other) => other.which === j).length < MOST);
+      settled[i] = plan(guests[i]!, others.reduce((best, j) => (beside(j) < beside(best) ? j : best)), guests[i]!.facing, guests[i]!.liking);
+    }
+    for (const i of asked) {
+      const guest = guests[i]!;
+      const near = settled.filter((other, j) => j !== i && Math.hypot(other.x - guest.x, other.z - guest.z) < 5);
+      for (let j = 0; j < OTHERWISE * ANY.length; j++) {
+        const other = plan(guest, guest.which, (guest.facing + Math.floor(j / ANY.length) / OTHERWISE) % 1, (guest.liking + j / ANY.length) % 1);
+        if (near.some((each) => meet(other, each))) continue;
+        settled[i] = other;
+        break;
+      }
+    }
+    return settled;
+  }
+
   return {
     meshes: [shade, ...dancers.map(({ mesh }) => mesh)],
     arrange(table) {
@@ -343,21 +399,15 @@ export function makeCrowd(): Crowd {
       // In the lobby the players stand further back, as pictures over the scene.
       const behind = table.z + (BODIES.some(({ y }) => y < 50) ? 3.7 : 6);
       let which = 0;
-      const others: { avatar: Avatar; x: number; z: number }[] = [];
-      shade.count = 0;
-      const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length)]!;
+      const guests: Guest[] = [];
       const join = (x: number, z: number, size: number): void => {
         // Nobody dances beside someone of their own kind.
         let look = which++ % LOOKS.length;
-        for (let j = 0; j < LOOKS.length && others.some((other) => other.avatar === LOOKS[look]!.avatar && Math.hypot(other.x - x, other.z - z) < 4.4); j++) look = which++ % LOOKS.length;
-        others.push({ avatar: LOOKS[look]!.avatar, x, z });
-        const [turning, late] = [random(), (random() - 0.5) * 0.14];
+        for (let j = 0; j < LOOKS.length && guests.some((other) => LOOKS[other.which]!.avatar === LOOKS[look]!.avatar && Math.hypot(other.x - x, other.z - z) < 4.4); j++) look = which++ % LOOKS.length;
+        const [facing, late] = [random(), Math.floor(random() * 3) - 1];
         const first = Math.floor(random() * NEONS.length);
         const second = (first + 1 + Math.floor(random() * (NEONS.length - 1))) % NEONS.length;
-        // Some of them face the DJ, and the others each other, or us. Nearby, nobody turns their back.
-        const turn = z > -7 ? -Math.sign(x) * (0.2 + turning) : turning < 0.26 ? Math.PI + (turning - 0.13) * 5 : (turning - 0.63) * 3.6;
-        shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
-        add(1 + look, x, z, turn, size, pick(LOOKS[look]!.avatar === 'penguin' ? PLANTED : LOOKS[look]!.gear.includes('bucket') ? LOW : ANY), late, 0, [NEONS[first]!, NEONS[second]!]);
+        guests.push(plan({ x, z, size, late, colors: [NEONS[first]!, NEONS[second]!] }, look, facing, random()));
       };
       const seenAt = (x: number, z: number): number => (x * VIEW) / (10 - z);
       // The first row stands along the whole stage, but lower where the DJ is.
@@ -376,9 +426,14 @@ export function makeCrowd(): Crowd {
         // Everyone can see the DJ.
         if (z < -6 && Math.abs(x) < 1.1) continue;
         // Seen from the table, nobody hides who is just behind them.
-        const crowded = others.some((other) => Math.hypot(other.x - x, other.z - z) < 1.5 || (Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 0.5 && Math.abs(other.z - z) < 2));
+        const crowded = guests.some((other) => Math.hypot(other.x - x, other.z - z) < 1.5 || (Math.abs(seenAt(other.x, other.z) - seenAt(x, z)) < 0.5 && Math.abs(other.z - z) < 2));
         if (crowded) continue;
         join(x, z, 1.2 + random() * 0.22);
+      }
+      shade.count = 0;
+      for (const { which, x, z, turn, size, step, late, colors } of partSticks(guests)) {
+        shade.setMatrixAt(shade.count++, new Matrix4().makeScale(size * 0.72, 1, size * 0.72).setPosition(x, 0.012, z));
+        add(1 + which, x, z, turn, size, step, late / MOMENTS, 0, colors);
       }
       shade.instanceMatrix.needsUpdate = true;
     },
