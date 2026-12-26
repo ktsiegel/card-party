@@ -43,6 +43,23 @@ test('there is a crowd, but with open floor round every player and the table', (
   }
 });
 
+test('the crowd stays where it is while players walk to other places', () => {
+  const { setting, run } = rave();
+  const players = [[-5.4, -1.6], [0, -3.7], [5.4, -1.6]] as const;
+  const put = (shift: number) => players.forEach(([x, z], i) => BODIES[(i + shift) % 3]!.set(x, z, 0.7, 2));
+  put(0);
+  run(0.1);
+  const crowd = dancers(setting);
+  for (let x = -5; x < 5; x++) {
+    BODIES[0]!.set(x, -4.5, 0.7, 2);
+    run(0.05);
+    expect(dancers(setting)).toEqual(crowd);
+  }
+  put(1);
+  run(0.2);
+  expect(dancers(setting)).toEqual(crowd);
+});
+
 test('the lights for a completed stack grow, and are back to normal afterwards', () => {
   const { setting, run } = rave();
   const beats = (count: number) => (count * 60) / 124;

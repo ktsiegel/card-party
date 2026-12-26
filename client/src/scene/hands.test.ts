@@ -564,7 +564,7 @@ test('a new game is dealt from the pile round the table, also while the layout c
     const { x, z } = table.layout.pile;
     return state.hands.map((hand) => hand.filter((order) => Math.hypot(hands.find(order)!.position.x - x, hands.find(order)!.position.z - z) < 0.05).length);
   };
-  hands.show({ game: game(), cards }, true);
+  hands.show({ game: game(), cards }, 0);
   frame(1280, 800);
   expect(onPile()).toEqual([5, 5, 5]);
   expect(hands.moving).toBe(true);
@@ -583,12 +583,30 @@ test('a new game is dealt from the pile round the table, also while the layout c
   expectAllInPlace(game(), scene);
 });
 
+test('a new game stays on the pile until it is time to deal', () => {
+  const game = store();
+  say(started(0));
+  const scene = makeScene();
+  scene.hands.show({ game: game(), cards: makeCards(game().variant) }, 2);
+  const waiting = () => {
+    const { x, z } = scene.table.layout.pile;
+    return game().state.hands.flat().filter((order) => Math.hypot(scene.hands.find(order)!.position.x - x, scene.hands.find(order)!.position.z - z) < 0.05).length;
+  };
+  vi.advanceTimersByTime(2000);
+  scene.frame(1280, 800);
+  expect(waiting()).toBe(15);
+  vi.advanceTimersByTime(DEAL[1] + FLIGHT + 100);
+  scene.frame(1280, 800);
+  expect(waiting()).toBe(0);
+  expectAllInPlace(game(), scene);
+});
+
 test('nothing goes back to the pile if a deal is cut short', () => {
   const game = store();
   say(started(0));
   const scene = makeScene();
   const cards = makeCards(game().variant);
-  scene.hands.show({ game: game(), cards }, true);
+  scene.hands.show({ game: game(), cards }, 0);
   scene.frame(1280, 800, true); // Reduced motion.
   expect(scene.hands.moving).toBe(false);
   scene.hands.show({ game: { ...game() }, cards });

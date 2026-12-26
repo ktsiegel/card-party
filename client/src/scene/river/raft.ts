@@ -14,10 +14,10 @@ import {
   Vector3,
   type WebGPURenderer,
 } from 'three/webgpu';
-import { attribute, float, luminance, mix, normalGeometry, normalWorldGeometry, positionWorld, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
+import { attribute, float, luminance, mix, normalGeometry, smoothstep, uniform, uv, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { type Arrangement, TABLE_TOP } from '../setting';
-import { type Float, noise, seededRandom, type Vec2, type Vec3 } from '../shared';
+import { type Float, noise, normalStood, positionStood, seededRandom, type Vec2, type Vec3 } from '../shared';
 import { bakeWood, timber, woodMaterial } from '../wood';
 import { RIVER } from './course';
 
@@ -88,7 +88,7 @@ function deckShape(): BufferGeometry {
 
 /** Darker and greener towards the water, which soaks into the wood. */
 const soaked = (color: Vec3): Vec3 => {
-  const rise = positionWorld.y.sub(RIVER).add(noise(positionWorld.xz.mul(0.4)).r.sub(0.5).mul(0.12));
+  const rise = positionStood.y.sub(RIVER).add(noise(positionStood.xz.mul(0.4)).r.sub(0.5).mul(0.12));
   const wet = smoothstep(0.26, 0.08, rise);
   const moss = smoothstep(0.16, 0.02, rise).mul(0.6);
   return mix(color.mul(wet.mul(0.66).oneMinus()), vec3(0.03, 0.045, 0.012), moss);
@@ -105,20 +105,20 @@ export interface Raft {
 export function makeRaft(renderer: WebGPURenderer): Raft {
   const boards = bakeWood(renderer, new Vector2(14, 6), 0.75);
   const plank = attribute('aPlank', 'vec4');
-  const offMiddle = positionWorld.z.sub(plank.x.mul(size.y).div(RADIUS));
-  const across = offMiddle.add(TABLE_TOP - 0.05).sub(positionWorld.y.min(TABLE_TOP - 0.05)).clamp(-0.36, 0.36);
-  const { material, sample } = woodMaterial(boards, vec2(positionWorld.x.add(plank.z), plank.y.floor().add(0.5).mul(0.75).sub(3).add(across)), 0.95);
+  const offMiddle = positionStood.z.sub(plank.x.mul(size.y).div(RADIUS));
+  const across = offMiddle.add(TABLE_TOP - 0.05).sub(positionStood.y.min(TABLE_TOP - 0.05)).clamp(-0.36, 0.36);
+  const { material, sample } = woodMaterial(boards, vec2(positionStood.x.add(plank.z), plank.y.floor().add(0.5).mul(0.75).sub(3).add(across)), 0.95);
 
   // Bleached by sun and river, each plank differently, and darker in the gaps.
   const bleached = vec3(1.12, 0.9, 0.66).mul(luminance(sample.rgb).mul(1.25).add(0.03));
-  const faded = noise(positionWorld.xz.mul(vec2(0.04, 0.13)).add(plank.w)).r;
+  const faded = noise(positionStood.xz.mul(vec2(0.04, 0.13)).add(plank.w)).r;
   const planed = mix(sample.rgb.mul(1.15), bleached, faded.mul(0.5).add(0.35)).mul(plank.w.mul(0.5).add(0.78));
   const toSeam = plank.y.fract().mul(size.y).div(RADIUS).sub(offMiddle.abs());
   const seam = smoothstep(0.015, 0.08, toSeam).mul(0.7).add(0.3);
-  const pegged = smoothstep(0.045, 0.034, LOGS.reduce<Float>((nearest, log) => nearest.min(vec2(positionWorld.x.sub(size.x.mul(log)), offMiddle.abs().sub(0.13)).length()), float(9)));
-  const sawn = smoothstep(0.55, 0.85, normalWorldGeometry.x.abs());
+  const pegged = smoothstep(0.045, 0.034, LOGS.reduce<Float>((nearest, log) => nearest.min(vec2(positionStood.x.sub(size.x.mul(log)), offMiddle.abs().sub(0.13)).length()), float(9)));
+  const sawn = smoothstep(0.55, 0.85, normalStood.x.abs());
   // Splashed along its edges.
-  const splashed = smoothstep(-0.5, 0.02, fromRaft(positionWorld.xz).add(faded.sub(0.5).mul(0.9))).mul(0.42);
+  const splashed = smoothstep(-0.5, 0.02, fromRaft(positionStood.xz).add(faded.sub(0.5).mul(0.9))).mul(0.42);
   const wooden = mix(mix(planed, vec3(0.05, 0.026, 0.012), pegged.mul(0.85)), vec3(0.26, 0.16, 0.085).mul(sample.r.add(0.75)), sawn).mul(seam).mul(splashed.oneMinus());
   material.colorNode = wooden;
   material.emissiveNode = wooden.mul(0.12);
@@ -130,7 +130,7 @@ export function makeRaft(renderer: WebGPURenderer): Raft {
   // Both from the shape itself, as the logs keep their look when they are blown about.
   const end = smoothstep(0.7, 0.9, normalGeometry.z.abs());
   const fromMiddle = uv().sub(0.5).length().mul(2);
-  const furrows = noise(vec2(uv().x.mul(1.1), positionWorld.z.mul(0.12))).r;
+  const furrows = noise(vec2(uv().x.mul(1.1), positionStood.z.mul(0.12))).r;
   const rings = fromMiddle.add(furrows.mul(0.05)).mul(34).sin().mul(0.14).add(0.86);
   const barked = mix(vec3(0.07, 0.04, 0.022), vec3(0.26, 0.15, 0.08), smoothstep(0.32, 0.68, furrows));
   const cut = vec3(0.5, 0.31, 0.16).mul(rings).mul(smoothstep(1.02, 0.86, fromMiddle).mul(0.6).add(0.4));

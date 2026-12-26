@@ -1,6 +1,7 @@
 // The Restart button, "Play again" at the end of a game, Restart's "Are you sure?" with the way back to the lobby, and who chose which. index.html has the elements, and style.css their style.
 
 import { type Connection, type Game, isYou, type View } from './connection.ts';
+import { isOver } from './ending.ts';
 
 /** How long the note stays, in milliseconds. */
 const NOTE = 6000;
@@ -41,7 +42,7 @@ export function showRestart(
     handled = latest;
     if (news?.type === 'restarted' && now) {
       // The seat is from before the restart, and so is the game until `gameStarted` comes.
-      say(isYou(now, news.seat) ? 'You restarted the game' : `${now.players[news.seat]} restarted the game`);
+      say(`${isYou(now, news.seat) ? 'You' : now.players[news.seat]} ${isOver(now) ? '' : 'flipped the table and '}restarted the game`);
     }
     if (news?.type === 'returnedToLobby' && game) {
       say(`${isYou(game, news.seat) ? 'You' : game.players[news.seat]} took everyone back to the lobby`);
