@@ -1,4 +1,7 @@
-//! Saves games in SQLite, one row each, so that they survive a restart of the server.
+//! Saves games and rooms in SQLite, one row each, so that they survive a restart of the server.
+//!
+//! A room has a row in `rooms`, with its lobby and those who watch, and one in `games` while it has a
+//! game. If the two differ, the game is right about who plays.
 //!
 //! When a `save` returns `Ok`, the game is on disk. A save replaces the room's row in one
 //! statement, so a kill or a power cut leaves either the old save or the new one. The journal mode
@@ -10,7 +13,7 @@
 //!
 //! The same file has the players' feedback, in a table of its own that nothing here ever deletes from.
 //!
-//! The rows reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake, and
+//! The games reveal every card. `SavedGame` has no `Debug`, so that it can't be logged by mistake, and
 //! the errors here never quote a row.
 //!
 //! A damaged page can make saves fail, even of other games. If the log says that the file is corrupt,
@@ -33,6 +36,8 @@ pub const EXPIRY: Duration = Duration::from_secs(24 * 60 * 60);
 const FORMAT: i64 = 4;
 /// The same as `FORMAT`, but without `SavedGame::times`.
 const UNTIMED: i64 = 3;
+/// Increase this whenever the JSON of `SavedRoom` changes. Rooms in other formats don't load.
+const ROOM_FORMAT: i64 = 1;
 /// 256 MB, in pages of 4 KB. If the file filled the disk, there would be no room for the journal, and
 /// even deleting expired games would fail.
 const MAX_PAGES: i64 = 65_536;
@@ -73,6 +78,19 @@ pub struct SavedSeat {
     )]
     pub hat: Option<Hat>,
     pub token: TokenHash,
+}
+
+/// A room without its game: what the lobby shows, and who watches.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SavedRoom {
+    /// A recipe, as in `SavedGame`.
+    pub variant: String,
+    pub setting: Setting,
+    /// In the order of joining, also during a game.
+    pub players: Vec<SavedSeat>,
+    /// In the order of joining.
+    pub watchers: Vec<SavedSeat>,
 }
 
 /// None for a hat that the game no longer has, so that a game saved with one still loads.
@@ -121,9 +139,9 @@ pub enum Error {
 impl fmt::Display for Error {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Damaged => write!(f, "the saved game is damaged"),
+            Self::Damaged => write!(f, "the save is damaged"),
             Self::OtherFormat(format) => {
-                write!(f, "the saved game has format {format}, not {FORMAT}")
+                write!(f, "the save has the format {format} of another version")
             }
             Self::Database(error) => write!(f, "saved games database: {error}"),
         }
@@ -177,6 +195,12 @@ impl SavedGames {
                 format INTEGER NOT NULL,
                 game TEXT NOT NULL -- JSON
             ) STRICT;
+            CREATE TABLE IF NOT EXISTS rooms (
+                code TEXT PRIMARY KEY NOT NULL,
+                changed_at INTEGER NOT NULL, -- Unix time in seconds
+                format INTEGER NOT NULL,
+                room TEXT NOT NULL -- JSON
+            ) STRICT;
             CREATE TABLE IF NOT EXISTS feedback (
                 id INTEGER PRIMARY KEY NOT NULL,
                 sent_at INTEGER NOT NULL, -- Unix time in seconds
@@ -212,7 +236,8 @@ impl SavedGames {
         let mut games = vec![];
         // SQLite reads the codes from the primary key's index, not from the rows, so a damaged row
         // can't end the list early.
-        for (_, code) in self.codes("SELECT rowid, code FROM games ORDER BY code", [])? {
+        let sql = "SELECT rowid, code FROM games ORDER BY code";
+        for (_, code) in self.codes(sql, [])? {
             let game = match self.read(&code) {
                 Ok(Some(row)) => row.parse(),
                 Ok(None) => Err(Error::Damaged), // The code itself is damaged.
@@ -223,32 +248,78 @@ impl SavedGames {
         Ok(games)
     }
 
-    /// Deletes a room's game, if it has one.
-    pub fn delete(&self, code: &str) -> Result<()> {
+    /// Saves a room without its game. Writes nothing if it is saved like this already.
+    pub fn save_room(&self, code: &str, room: &SavedRoom, now: SystemTime) -> Result<()> {
+        let room = serde_json::to_string(room).expect("a saved room is always valid JSON");
+        self.db.execute(
+            "INSERT INTO rooms (code, changed_at, format, room) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (code) DO UPDATE
+             SET changed_at = excluded.changed_at, format = excluded.format, room = excluded.room
+             WHERE format != excluded.format OR room != excluded.room",
+            params![code, unix_seconds(now), ROOM_FORMAT, room],
+        )?;
+        Ok(())
+    }
+
+    /// Like `all`, but the rooms.
+    pub fn all_rooms(&self) -> Result<Vec<(String, Result<SavedRoom>)>> {
+        let mut rooms = vec![];
+        let sql = "SELECT rowid, code FROM rooms ORDER BY code";
+        for (row, code) in self.codes(sql, [])? {
+            let sql = "SELECT format, room FROM rooms WHERE rowid = ?1";
+            let room = self.db.query_row(sql, [row], |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            });
+            let room = room.map_err(Error::from).and_then(|(format, room)| {
+                if format != ROOM_FORMAT {
+                    return Err(Error::OtherFormat(format));
+                }
+                serde_json::from_str(&room).map_err(|_| Error::Damaged)
+            });
+            rooms.push((code, room));
+        }
+        Ok(rooms)
+    }
+
+    /// Deletes a room's game, if it has one. The room stays.
+    pub fn delete_game(&self, code: &str) -> Result<()> {
         self.db
             .execute("DELETE FROM games WHERE code = ?1", [code])?;
         Ok(())
     }
 
-    /// Deletes the games without a room that were last saved `EXPIRY` ago or earlier, damaged ones
-    /// too, and returns their room codes.
+    /// Deletes a room and its game.
+    pub fn delete(&self, code: &str) -> Result<()> {
+        self.delete_game(code)?;
+        self.db
+            .execute("DELETE FROM rooms WHERE code = ?1", [code])?;
+        Ok(())
+    }
+
+    /// Deletes the saves without a room that were last saved `EXPIRY` ago or earlier, damaged ones
+    /// too, and returns the room codes of the games.
     pub fn delete_expired(
         &self,
         now: SystemTime,
         has_room: impl Fn(&str) -> bool,
     ) -> Result<Vec<String>> {
         let cutoff = unix_seconds(now) - EXPIRY.as_secs().cast_signed();
-        let sql = "SELECT rowid, code FROM games WHERE changed_at <= ?1";
-        let mut deleted = vec![];
-        for (row, code) in self.codes(sql, [cutoff])? {
-            if !has_room(&code) {
-                // Not by its code, which can be damaged.
-                let sql = "DELETE FROM games WHERE rowid = ?1";
-                self.db.execute(sql, [row])?;
-                deleted.push(code);
+        let delete = |table: &str| {
+            let sql = format!("SELECT rowid, code FROM {table} WHERE changed_at <= ?1");
+            let mut deleted = vec![];
+            for (row, code) in self.codes(&sql, [cutoff])? {
+                if !has_room(&code) {
+                    // Not by its code, which can be damaged.
+                    let sql = format!("DELETE FROM {table} WHERE rowid = ?1");
+                    self.db.execute(&sql, [row])?;
+                    deleted.push(code);
+                }
             }
-        }
-        Ok(deleted)
+            Ok(deleted)
+        };
+        let games = delete("games");
+        delete("rooms")?;
+        games
     }
 
     /// Returns false if there is no room for more.
@@ -407,6 +478,56 @@ mod tests {
         let games = store.all().unwrap();
         assert_eq!(games.len(), 1);
         assert_eq!(json(games[0].1.as_ref().ok().unwrap()), json(&new));
+    }
+
+    #[test]
+    fn a_room_reads_back_and_is_only_written_when_it_changes() {
+        let store = store();
+        let SavedGame { seats, .. } = game();
+        let mut room = SavedRoom {
+            variant: "r-y".to_owned(),
+            setting: Setting::River,
+            players: seats.clone(),
+            watchers: seats,
+        };
+        let saved = || -> (i64, String) {
+            let sql = "SELECT changed_at, room FROM rooms";
+            let row = |row: &rusqlite::Row| Ok((row.get(0)?, row.get(1)?));
+            store.db.query_row(sql, [], row).unwrap()
+        };
+        store.save_room("A", &room, at(1)).unwrap();
+        store.save_room("A", &room, at(2)).unwrap();
+        let first = saved();
+        assert_eq!(first.0, 1);
+        // If this no longer matches, increase `ROOM_FORMAT`.
+        let seat = &JSON[JSON.find("[{").unwrap()..=JSON.find("}],").unwrap() + 1];
+        assert_eq!(
+            first.1,
+            format!(r#"{{"variant":"r-y","setting":"river","players":{seat},"watchers":{seat}}}"#)
+        );
+        room.watchers.clear();
+        store.save_room("A", &room, at(3)).unwrap();
+        assert_eq!(saved().0, 3);
+        let mut rooms = store.all_rooms().unwrap();
+        let (code, loaded) = rooms.pop().unwrap();
+        assert_eq!((code.as_str(), rooms.len()), ("A", 0));
+        let loaded = serde_json::to_string(&loaded.unwrap()).unwrap();
+        assert_eq!(loaded, serde_json::to_string(&room).unwrap());
+
+        // Only a room that isn't in use expires, and a damaged one is reported.
+        store.save_room("B", &room, at(3)).unwrap();
+        let day = EXPIRY.as_secs();
+        store
+            .delete_expired(at(day + 3), |code| code == "B")
+            .unwrap();
+        let sql = "UPDATE rooms SET room = '{}'";
+        assert_eq!(store.db.execute(sql, []).unwrap(), 1);
+        let rooms = store.all_rooms().unwrap();
+        assert!(matches!(rooms[..], [(_, Err(Error::Damaged))]));
+        let sql = "UPDATE rooms SET format = 0";
+        store.db.execute(sql, []).unwrap();
+        let rooms = store.all_rooms().unwrap();
+        assert!(matches!(rooms[..], [(_, Err(Error::OtherFormat(0)))]));
     }
 
     #[test]

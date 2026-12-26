@@ -72,7 +72,7 @@ commit online, without changes that aren't committed:
 It needs `flyctl`, and an app made once with `flyctl apps create <app name>`. The
 name must be new to all of Fly.io, and everyone can see it. The build stops if
 [Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in the files. A
-deploy takes the site away for some seconds. Games go on afterwards.
+deploy takes the site away for some seconds. Everyone is back in their room afterwards.
 
 The server only takes players from the addresses in `HANABI_ORIGIN`, in `deploy.sh`.
 To add your own, put it there and deploy, run `flyctl certs add <address> --app
