@@ -323,6 +323,20 @@ export function drawCard(variant: Variant, card: KnownCardIdentity, width: numbe
   return context.canvas;
 }
 
+/** Darkens a picture and takes most of its color, but its number and symbol stay readable. */
+export function dim(picture: HTMLCanvasElement): HTMLCanvasElement {
+  const context = picture.getContext('2d')!;
+  context.save();
+  context.resetTransform();
+  for (const [blend, color] of [['saturation', '#80808073'], ['source-over', '#0a0c1680']] as const) {
+    context.globalCompositeOperation = blend;
+    context.fillStyle = color;
+    context.fillRect(0, 0, picture.width, picture.height);
+  }
+  context.restore();
+  return picture;
+}
+
 /** The same for every card: silver fireworks behind a plum branch. */
 export function drawBack(width: number): HTMLCanvasElement {
   const random = seededRandom(5);
