@@ -25,7 +25,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   bomb: { strikes: 0, secret: false, burning: false, exploded: false, group: undefined as unknown, shake: undefined as unknown, place() {}, update() {}, strike: vi.fn(), show: vi.fn() },
   launch: vi.fn(),
   arrange: vi.fn(),
-  seat: vi.fn(),
+  seat: vi.fn((_players: unknown, _walk?: boolean) => 0),
   setTurn: vi.fn(),
   setTime: vi.fn(),
   setAway: vi.fn(),
@@ -377,6 +377,23 @@ test('the new game is dealt after a flip, also when someone has moved in it alre
   expect(heard()).toEqual(['deal']);
 });
 
+test('the new game is dealt once everyone has walked to their new places', () => {
+  const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
+  const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
+  const room = (seat: number): ServerMessage => ({ type: 'room', seat, players, watchers: [], host: 1, variant: 'r', setting: 'river' }) as ServerMessage;
+  say(room(2), startAt(3));
+  step(0);
+  hear.mockClear();
+  seat.mockReturnValue(2);
+  // Others sit on both sides of you now.
+  const game = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
+  say({ type: 'restarted', seat: 0 }, { ...game, game: 8, players: [game.players[1]!, game.players[0]!, game.players[2]!] } as ServerMessage);
+  wait(FLIP.end + 0.1);
+  seat.mockReturnValue(0);
+  expect(seat.mock.lastCall![1]).toBe(true);
+  expect(hear.mock.calls.filter(([sound]) => sound === 'deal')).toEqual([['deal', 2]]);
+});
+
 test('a restart after the end of a game flips nothing', () => {
   const { rules, players, before, last } = games.deck;
   say(start(rules, before, players));
@@ -613,7 +630,7 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   const player = (name: string, avatar: 'fox' | 'bear' | 'dog') => ({ name, avatar, connected: true, holdsSeat: true });
   const players = [player('Cleo', 'dog'), player('Ana', 'fox'), player('Ben', 'bear')];
   say({ type: 'room', seat: 2, players, watchers: [], host: 1, variant: 'r', setting: 'river' }, startAt(0));
-  expect(seat).toHaveBeenLastCalledWith([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
+  expect(seat.mock.lastCall![0]).toEqual([{ avatar: 'bear', name: 'Ben' }, { avatar: 'dog', name: 'Cleo' }, { avatar: 'fox', name: 'Ana' }]);
   expect(setTurn).toHaveBeenLastCalledWith(2); // Ana starts.
   say(goOn(moves[1]));
   expect(setTurn).toHaveBeenLastCalledWith(0);

@@ -9,7 +9,7 @@ import { seededRandom, type Solid, unflip } from './shared';
 import { onPile } from './table-pieces';
 
 /** Seconds from the start until the table leaves the floor, until it is back on its feet, until the cards start to gather, and until all are on the pile. */
-export const FLIP = { heave: 0.5, land: 1.8, gather: 2.2, end: 2.85 } as const;
+export const FLIP = { heave: 0.5, land: 1.8, gather: 2.6, end: 3.25 } as const;
 const AIR = FLIP.land - FLIP.heave;
 /** How high the middle of the table rises, and the bomb, which is lighter. */
 const [RISE, TOSS] = [2.8, 5];

@@ -197,6 +197,8 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   let startled: number[] = [];
   /** Someone prefers reduced motion. */
   let still = false;
+  /** How many seconds everyone walked to their places for, when they were last seated. */
+  let walking = 0;
 
   /** Like the connection's own, for moves. */
   function sendMove(message: Parameters<Connection['send']>[0]): boolean {
@@ -420,7 +422,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         sad = sulking = false;
         sounds.hush();
         // Tells everyone that a new game has started, also after a restart, which looks much the same.
-        if (dealt) sounds.play('deal');
+        if (dealt) sounds.play('deal', walking);
         seats.rest();
         winShow.stop();
         layTable();
@@ -432,9 +434,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       }
     }
     if (!game && JSON.stringify(findFloating()) !== floating) layTable();
-    const animals = game ? animalsOf(game, view.room) : [];
-    if (JSON.stringify(animals) !== seated) seats.show(animals);
-    seated = JSON.stringify(animals);
+    const animals = seatAll();
     seats.setAway(animals.flatMap(({ name }, i) => ((i > 0 || game!.watching) && isAway(name, view.room) ? i : [])));
     const coming = game ? [] : (view.room?.players.map(({ avatar, hat }) => ({ avatar, hat })) ?? []);
     if (JSON.stringify(coming) !== rehearsed) rehearse(coming);
@@ -446,6 +446,14 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     now.show({ ...view, game: live });
     laid.show({ ...view, game });
     if (restarted) flipTable(restarted.seat);
+  }
+
+  /** Seats everyone who plays. With `walk`, whoever has another place now goes there first, which takes `walking` seconds. */
+  function seatAll(walk = false): ReturnType<typeof animalsOf> {
+    const animals = game ? animalsOf(game, connection.view().room) : [];
+    if (JSON.stringify(animals) !== seated) walking = seats.show(animals, walk);
+    seated = JSON.stringify(animals);
+    return animals;
   }
 
   /** Puts a game on the table. What is new in the same one moves there, and another one is in place at once, unless it is `dealt` now. */
@@ -464,7 +472,9 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     bomb.secret = !!game?.variant.throwItInAHole;
     // The blast shakes the camera more from close by.
     if (game && bomb.strikes < STRIKES && strikesOf(game) === STRIKES) pinch.showWhole();
-    hands.show(game && { game, cards: cardsFor(game) }, dealt);
+    walking = 0;
+    if (dealt) seatAll(!still && !document.hidden);
+    hands.show(game && { game, cards: cardsFor(game) }, dealt ? walking : undefined);
     clueArrows.show(game);
     noteTags.show(game);
     showPieces();
