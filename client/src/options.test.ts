@@ -26,17 +26,19 @@ async function open() {
   const angle = await import('./viewing-angle.ts');
   const [high, low] = ['high', 'low'].map((value) => Object.assign(part(), { value, checked: false })) as [any, any];
   const close = part();
-  const dialog = part({ '.close': close }, [high, low]);
+  const background = Object.assign(part(), { checked: false });
+  const dialog = part({ '.close': close, 'input[name="background"]': background }, [high, low]);
+  const sounds = { background: () => true, setBackground: vi.fn() };
   const buttons = { start: part(), game: part() };
   let view: object = {};
   let update = () => {};
   const connection = { view: () => view, subscribe: (listener: () => void) => (update = listener) } as unknown as Connection;
-  showOptions(connection, buttons as unknown as Parameters<typeof showOptions>[1], dialog as unknown as HTMLDialogElement);
+  showOptions(connection, sounds, buttons as unknown as Parameters<typeof showOptions>[2], dialog as unknown as HTMLDialogElement);
   const play = () => {
     view = { game: {} };
     update();
   };
-  return { ...angle, high, low, close, dialog, buttons, play };
+  return { ...angle, high, low, background, sounds, close, dialog, buttons, play };
 }
 
 test('the viewing angle changes at once, and is remembered', async () => {
@@ -59,6 +61,17 @@ test('the viewing angle changes at once, and is remembered', async () => {
   const after = await open();
   after.buttons.start.fire('click');
   expect([after.high.checked, after.low.checked]).toEqual([false, true]);
+});
+
+test('the background sound can be turned off and on', async () => {
+  const { background, sounds, buttons } = await open();
+  buttons.start.fire('click');
+  expect(background.checked).toBe(true);
+  for (const on of [false, true]) {
+    background.checked = on;
+    background.fire('change');
+    expect(sounds.setBackground).toHaveBeenLastCalledWith(on);
+  }
 });
 
 test('works for this visit where storage is blocked', async () => {
