@@ -1,7 +1,7 @@
 // The discards, the list of turns and the clues left, over the picture. index.html has their elements, and style.css their style.
 
 import { CardStatus, getCardName, getClueName, getRankName, getUnadjustedClueTokens, type KnownCardIdentity, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
-import { drawCard } from './card-face.ts';
+import { dim, drawCard } from './card-face.ts';
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
 import type { Seen } from './scene/hands.ts';
@@ -18,14 +18,22 @@ const [GROWN, GROWING] = [1.2, 450];
 const SVG = 'http://www.w3.org/2000/svg';
 
 /**
- * Whether one more discard like this one would lower the best score that is still possible: a single copy is left, and
- * still needed. Teammates' cards have the same mark in the picture, but not 5s, as those are always the last. Here only
- * a suit with more 5s can have it on one.
+ * The discards that are gray, by their order: losing one more like it would do no harm. The others are bright, as a
+ * single copy is left and still needed, or the last one was lost while it was.
  */
-const isLastLeft = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean => state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
-
-/** The discards with an exclamation point, by their order. A play can take it off, and a discard can add it to others. */
-const markedDiscards = (game: Game): number[] => game.state.discardStacks.flat().filter((order) => isLastLeft(game, game.shown[order]!));
+export function safeDiscards({ state, shown, earlier }: Game): number[] {
+  const discards = state.discardStacks.flat();
+  const isLast = (status: Game['state']['cardStatus'], { suitIndex, rank }: KnownCardIdentity) => status[suitIndex]?.[rank] === CardStatus.Critical;
+  const states = [...earlier.map((then) => then.state), state];
+  const lost = discards.map((order) => shown[order]!).filter((card, i) => {
+    const after = states.findIndex(({ discardStacks }) => discardStacks.some((stack) => stack.includes(discards[i]!)));
+    return after > 0 && isLast(states[after - 1]!.cardStatus, card);
+  });
+  return discards.filter((order) => {
+    const card = shown[order]!;
+    return !isLast(state.cardStatus, card) && !lost.some(({ suitIndex, rank }) => suitIndex === card.suitIndex && rank === card.rank);
+  });
+}
 
 /** Keeps the discards and the clues left showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
 export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
@@ -42,7 +50,8 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
       coming.clear();
     }
     const moved = game?.state.discardStacks !== shown?.state.discardStacks;
-    if (game && (moved || markedDiscards(game).join() !== (shown && markedDiscards(shown).join()))) {
+    // A play can make a discard safe too.
+    if (game && (moved || safeDiscards(game).join() !== safeDiscards(shown!).join())) {
       showDiscards(discards, game, coming);
       // Not those that were there before this browser came to the game.
       if (moved && game.metadata === shown?.metadata) {
@@ -123,8 +132,8 @@ export function sortedDiscards({ state, shown }: Game): number[][] {
 }
 
 /**
- * All that were discarded, and the wrong cards that were played, with the newest highlighted. The rules keep failed plays
- * in "Throw It in a Hole" apart. Those that are still `coming` have an empty place.
+ * All that were discarded, and the wrong cards that were played, with the newest highlighted and the safe ones gray. The
+ * rules keep failed plays in "Throw It in a Hole" apart. Those that are still `coming` have an empty place.
  */
 export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap<number, unknown> = new Map()): void {
   const { shown, state, variant } = game;
@@ -135,18 +144,19 @@ export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap
   const newest = state.log
     .flatMap((entry) => ((entry.type === 'play' || entry.type === 'discard') && all.includes(entry.action.order) ? entry.action.order : []))
     .at(-1);
+  const safe = safeDiscards(game);
   const groups = sorted.flatMap((orders) => {
     if (orders.length === 0) {
       return [];
     }
     const faces = orders.map((order) => {
       const card = shown[order]!;
-      const danger = isLastLeft(game, card);
-      const notes = [...(order === newest ? ['newest'] : []), ...(danger ? ['only one left'] : [])].join(', ');
+      const notes = [...(order === newest ? ['newest'] : []), ...(safe.includes(order) ? ['safe'] : [])].join(', ');
       names.push(`${getCardName(card.suitIndex, card.rank, variant)}${notes && ` (${notes})`}`);
-      const face = drawCard(variant, card, pixels, danger);
+      const picture = drawCard(variant, card, pixels);
+      const face = safe.includes(order) ? dim(picture, true) : picture;
       face.dataset.order = `${order}`; // For the clue history.
-      face.classList.toggle('danger', danger);
+      face.classList.toggle('safe', safe.includes(order));
       face.classList.toggle('newest', order === newest);
       face.classList.toggle('coming', coming.has(order));
       return face;
@@ -177,7 +187,7 @@ function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | 
   };
   if (!inSight(top)) return; // Scrolled away.
   const card = game.shown[order]!;
-  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card));
+  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)));
   copy.className = 'landing';
   copy.ariaHidden = 'true';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
@@ -195,7 +205,8 @@ function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | 
     Object.assign(copy.style, { left: `${now.left}px`, top: `${now.top}px`, width: `${now.width}px` });
     copy.classList.toggle('landed', place!.classList.contains('newest'));
     const small = { transform: 'none', easing: 'ease-in-out' };
-    copy.animate([small, { ...small, transform: `scale(${GROWN})` }, small], GROWING).onfinish = () => copy.remove();
+    // It fades, as the one below it can be gray.
+    copy.animate([{ ...small, opacity: 1 }, { ...small, opacity: 1, transform: `scale(${GROWN})` }, { ...small, opacity: 0 }], GROWING).onfinish = () => copy.remove();
   };
 }
 
