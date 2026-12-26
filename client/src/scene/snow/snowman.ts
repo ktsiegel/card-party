@@ -166,8 +166,15 @@ function makeArm({ shoulder, elbow, palm }: Limb, upper: BufferGeometry[], lower
   const make = (parts: BufferGeometry[], from: Vector3): Mesh => new Mesh(merged(parts).translate(-from.x, -from.y, -from.z), propMaterial());
   const parts: Arm['parts'] = [make(upper, shoulder), make(lower, elbow)];
   const [a, b] = [shoulder.distanceTo(elbow), elbow.distanceTo(palm)];
-  const [upperWay, lowerWay] = [elbow.clone().sub(shoulder).normalize(), palm.clone().sub(elbow).normalize()];
   const bent = elbow.clone().sub(shoulder);
+  /** Turned so that something along x points one way, and z out of the plane that the arm bends in. */
+  const turnedTo = (along: Vector3, z: Vector3): Quaternion => {
+    const x = along.clone().normalize();
+    return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(x, z.clone().cross(x), z));
+  };
+  /** The same at rest, undone. */
+  const across = palm.clone().sub(shoulder).cross(bent).normalize();
+  const unturned = [bent, palm.clone().sub(elbow)].map((way) => turnedTo(way, across).invert()) as [Quaternion, Quaternion];
   const hand = new Vector3();
   return {
     parts,
@@ -176,15 +183,15 @@ function makeArm({ shoulder, elbow, palm }: Limb, upper: BufferGeometry[], lower
       const longer = MathUtils.clamp(line.length() / (a + b) / 0.985, 1, STRETCH);
       const length = MathUtils.clamp(line.length() / longer, Math.abs(a - b) + 0.02, (a + b) * 0.985);
       line.normalize();
-      // The elbow goes out, and up while the hand is down in the snow.
+      // The elbow goes out. That of the right arm hangs, but goes up while the hand is down in the snow, and the other's always does.
       const low = 1 - MathUtils.smoothstep(to.y, 0.2, 0.9);
-      const way = new Vector3(side * 0.9, -0.4 + 0.8 * low, -0.4).multiplyScalar(a).lerp(bent, 1 - work);
+      const way = (side > 0 ? new Vector3(0.9, -0.4 + 0.8 * low, -0.4) : new Vector3(-0.5, 0.9, -0.4)).multiplyScalar(a).lerp(bent, 1 - work);
       way.addScaledVector(line, -way.dot(line)).normalize();
       const along = (a * a - b * b + length * length) / (2 * length);
       const middle = line.clone().multiplyScalar(along).addScaledVector(way, Math.sqrt(Math.max(0, a * a - along * along)));
+      const out = line.clone().cross(way);
       const end = line.multiplyScalar(length);
-      parts[0].quaternion.setFromUnitVectors(upperWay, middle.clone().normalize());
-      parts[1].quaternion.setFromUnitVectors(lowerWay, end.clone().sub(middle).normalize());
+      [middle, end.clone().sub(middle)].forEach((each, i) => parts[i]!.quaternion.copy(turnedTo(each, out)).multiply(unturned[i]!));
       for (const part of parts) part.scale.setScalar(longer);
       parts[0].position.copy(shoulder);
       parts[1].position.copy(middle).multiplyScalar(longer).add(shoulder);
