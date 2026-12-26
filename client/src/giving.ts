@@ -34,7 +34,8 @@ export interface Giving {
 
 /**
  * Opens the panel at the start of each of your turns. On the others it says whose turn it is, and the button `ahead` opens it to
- * choose a clue for `queue`. While a move is queued, the panel leaves its room to that. `point`
+ * choose a clue for `queue`, and closes it again. While a move is queued, the panel leaves its room to that, and `ahead` takes
+ * the move back. `point`
  * receives the cards that the picked clue touches, or none, after every change.
  */
 export function showGiving(
@@ -42,7 +43,7 @@ export function showGiving(
   panel: HTMLElement,
   ahead: HTMLButtonElement,
   point: (orders: readonly CardOrder[]) => void,
-  queue: Pick<Queue, 'view' | 'subscribe' | 'add'>,
+  queue: Pick<Queue, 'view' | 'subscribe' | 'add' | 'cancel'>,
 ): Giving {
   const find = <Found extends HTMLElement>(selector: string) => panel.querySelector<Found>(selector)!;
   const [note, details, form] = [find('p'), find<HTMLDetailsElement>('details'), find('form')];
@@ -106,7 +107,8 @@ export function showGiving(
     details.hidden = queued || (yourTurn ? held : !early);
     // It stays in its place among the others at the bottom while it can't be used.
     ahead.hidden = !game || !!game.watching || game.state.turn.currentPlayerIndex === null;
-    ahead.disabled = current === undefined || yourTurn || early || queued;
+    ahead.disabled = current === undefined || yourTurn;
+    ahead.textContent = ahead.disabled || !(early || queued) ? 'Queue move' : queued ? 'Cancel move' : 'Cancel';
     const choices = game && !details.hidden && receiver !== undefined ? cluesFor(game, receiver) : [];
     radios.forEach((input, i) => input.classList.toggle('blocked', choices[i]?.allowed === false));
     const choice = picked === undefined ? undefined : choices[picked];
@@ -125,6 +127,7 @@ export function showGiving(
     if (details.hidden && !yourTurn) say(name(current), away ? '’s turn (away)' : '’s turn');
     else if (details.hidden) say('Your turn');
     else if (!affordable) say('Not enough clues left. Discard to get more.');
+    else if (early && !choice) say('Nothing queued yet. Pick a clue or a card.');
     else if (receiver === undefined) say(); // The open panel says enough.
     else if (!choice) say('Pick a color or number');
     else if (!choice.allowed) say('None of ', name(receiver), '’s cards match');
@@ -149,9 +152,11 @@ export function showGiving(
   });
   ahead.addEventListener('click', (event) => {
     event.stopPropagation(); // Or the table under it would take the click.
-    early = details.open = true;
+    if (queue.view()) return queue.cancel();
+    early = !early;
+    if (early) details.open = true;
     refresh();
-    find('summary').focus();
+    if (early) find('summary').focus();
   });
   details.addEventListener('toggle', () => {
     // Folding it up between your turns brings the button back.
