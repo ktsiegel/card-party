@@ -34,7 +34,10 @@ export interface Cards {
   make(face?: KnownCardIdentity): Mesh;
   /** Changes what is on a card's front, such as when your own card is played. It has no marks after this. */
   show(card: Mesh, face?: KnownCardIdentity): void;
-  /** Shows on both sides of a card what its holder knows about it: yours show you their backs. `show` and `warn` take it off. */
+  /**
+   * Shows on both sides of a card what its holder knows about it: yours show you their backs. `show` and `warn` take it off.
+   * A card that shows its front keeps it until this is drawn, and all such cards change at once.
+   */
   mark(card: Mesh, known: Known): void;
   /**
    * Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. With `played`, the
@@ -109,6 +112,8 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
     sheet?: Sheet | undefined;
     layer?: number | undefined;
     paint: () => void;
+    /** Whether its picture is there, or never will be as drawing it failed. */
+    readonly ready: boolean;
     material: MeshStandardNodeMaterial;
     map: Texture<HTMLCanvasElement>;
     color: Vec3;
@@ -133,7 +138,9 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
       map.image = until.map.image;
       map.needsUpdate = true;
     }
+    let ready = false;
     const paint = () => {
+      ready = true;
       if (layer !== undefined) return sheet!.paint(layer, draw());
       map.image = draw();
       map.needsUpdate = true;
@@ -145,11 +152,11 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
       if (waiting.length && ++unsent < 4) return;
       unsent = 0;
       for (const each of sheets) each.send();
-    });
+    }).then(turnOver);
     const { material, color, light } = look(texture(map), glow, shade, behind);
     // Three.js doesn't free a material's textures with it.
     material.addEventListener('dispose', () => map.dispose());
-    const made = { sheet, layer, paint, material, map, color, light };
+    const made: Print = { sheet, layer, paint, get ready() { return ready; }, material, map, color, light };
     prints.set(material, made);
     return made;
   }
@@ -223,6 +230,14 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
   const backs = new Map<string, { print: Print; cards: Set<Mesh> }>();
   const [KNOWN_GLOW, KNOWN_SHADE] = [0.8, 0.2];
   const backSheet = sheet(BACK, room.backs, KNOWN_GLOW, KNOWN_SHADE);
+  /** Cards that still show their front, and what they will show. */
+  const turning = new Map<Mesh, Print>();
+  /** Together, or a hand would change card by card. */
+  function turnOver(): void {
+    if (disposed || ![...turning.values()].every(({ ready }) => ready)) return;
+    for (const each of turning.size ? sheets : []) each.send();
+    for (const [card, print] of [...turning]) put(card, print);
+  }
   function leaveBack(card: Mesh): void {
     for (const [key, { print, cards }] of backs) {
       if (!cards.delete(card) || cards.size) continue;
@@ -242,6 +257,7 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
   };
   /** Changes what a card shows, and who draws it. */
   function put(card: Mesh, { material, layer }: Print): void {
+    turning.delete(card);
     card.material = material;
     card.layers.set(layer === undefined ? UNREFLECTED : ON_SHEET);
     if (layer === undefined) card.layers.enable(ON_TABLE);
@@ -254,6 +270,7 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
     card.addEventListener('dispose' as never, () => {
       all.delete(card);
       gone.delete(card);
+      turning.delete(card);
       leaveBack(card);
     });
     card.clone = (() => {
@@ -270,11 +287,16 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
       const key = JSON.stringify(known);
       const now = backs.get(key);
       if (now?.cards.has(card)) return;
+      // A plain back in between would flash.
+      const fromFront = turning.has(card) || [...fronts.values()].some(({ material }) => material === card.material);
       const old = [...backs.values()].find(({ cards }) => cards.has(card))?.print ?? back;
       if (!now && backSheet?.full) gone.forEach(leaveBack);
       const next = now ?? { print: print(() => drawKnown(variant, known, BACK), KNOWN_GLOW, KNOWN_SHADE, undefined, old, backSheet), cards: new Set() };
       backs.set(key, next);
-      put(card, next.print);
+      if (fromFront) {
+        turning.set(card, next.print);
+        queueMicrotask(turnOver); // Once the whole hand is here, if all of it is drawn already.
+      } else put(card, next.print);
       leaveBack(card);
       next.cards.add(card);
     },

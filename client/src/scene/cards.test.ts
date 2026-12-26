@@ -163,7 +163,7 @@ test('a teammate’s card can show what they know, and then its front again', as
   await nextFrame();
   const known = { suits: { left: [0, 1], gone: [] }, ranks: { left: [1], gone: [] } };
   cards.mark(card, known);
-  expect(pictures()).toEqual([{ picture: 'back' }]); // Until its own is drawn. Cards share it, so no front may show on it.
+  expect(card.material).toBe(front); // Until the other is drawn. A back in between would flash.
   await nextFrame();
   expect(pictures()).toEqual([{ picture: known }]);
   const freed = vi.fn();
@@ -174,6 +174,40 @@ test('a teammate’s card can show what they know, and then its front again', as
   vi.useRealTimers();
   expect(card.material).toBe(front);
   expect(freed).toHaveBeenCalledOnce();
+});
+
+test('a teammate’s whole hand turns over at once, and not at all if it is let go before', async () => {
+  const cards = makeCards(variant, ALONE);
+  const hand = [red1, rainbow1, rainbow5].map((face) => cards.make(face));
+  for (let i = 0; i < 4; i++) await nextFrame();
+  const fronts = hand.map(({ material }) => material);
+  const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1], gone: [] } });
+  const hold = () => hand.forEach((card, i) => cards.mark(card, known(i && 1))); // The last two look the same.
+  const turned = () => hand.map(({ material }, i) => material !== fronts[i]);
+  hold();
+  await nextFrame();
+  expect(turned()).toEqual([false, false, false]);
+  await nextFrame();
+  expect(turned()).toEqual([true, true, true]);
+  expect(hand[2]!.material).toBe(hand[1]!.material);
+
+  const letGo = () => hand.forEach((card, i) => cards.warn(card, [red1, rainbow1, rainbow5][i]!, false));
+  letGo();
+  hold();
+  await nextFrame();
+  letGo();
+  await nextFrame();
+  await nextFrame();
+  expect(turned()).toEqual([false, false, false]);
+
+  // Pictures that are there already, as on your own cards, need no wait.
+  const yours = [0, 1].map((suit) => [cards.make(), known(suit)] as const);
+  for (const [card, about] of yours) cards.mark(card, about);
+  await nextFrame();
+  await nextFrame();
+  hold();
+  await new Promise((done) => setTimeout(done));
+  expect(turned()).toEqual([true, true, true]);
 });
 
 test('a warning goes on and off one card, and off once the card is played', async () => {
