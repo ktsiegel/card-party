@@ -241,7 +241,7 @@ test('shows a teammate’s whole hand as they know it, for as long as it has the
   expect(Math.min(stayed, left)).toBeGreaterThan(0);
 });
 
-test.each([false, true])('the cards that a clue has touched glow in every hand but yours, until they leave it, watching: %s', (watching) => {
+test.each([false, true])('the cards that a clue has touched glow until they leave their hand, from behind as you see them, watching: %s', (watching) => {
   const game = store();
   const glow = cards.children[2] as InstancedMesh;
   let [clued, yours] = [0, 0];
@@ -249,21 +249,21 @@ test.each([false, true])('the cards that a clue has touched glow in every hand b
     if (move) say({ type: 'gameEvents', events: recorded.moves[move]!.events });
     else say(started(0));
     show({ ...game(), watching });
+    vi.advanceTimersByTime(WAIT + FLIGHT);
     frame(1280, 800);
     const { hands: all, clues } = game().state;
-    const touched = all.flatMap((hand, player) => {
-      const some = hand.filter((order) => clues.some(({ list }) => list.some((each) => each === order)));
-      if (player === YOU) yours += some.length;
-      return player === YOU && !watching ? [] : some;
-    });
+    const touched = all.flat().filter((order) => clues.some(({ list }) => list.some((each) => each === order)));
     clued += touched.length;
+    yours += touched.filter((order) => all[YOU]!.some((each) => each === order)).length;
     const places = Array.from({ length: glow.count }, (_, i) => {
       const place = new Matrix4();
       glow.getMatrixAt(i, place);
-      return new Vector3().setFromMatrixPosition(place);
+      return { at: new Vector3().setFromMatrixPosition(place), front: new Vector3().setFromMatrixColumn(place, 2) };
     });
     expect(places).toHaveLength(touched.length);
-    touched.forEach((order, i) => expect(places[i]!.distanceTo(hands.find(order)!.position)).toBeLessThan(1e-4));
+    for (const order of touched) expect(places.some(({ at }) => at.distanceTo(hands.find(order)!.position) < 1e-4)).toBe(true);
+    // It is drawn only from its front, and stands behind that.
+    expect(places.every(({ front }) => front.z > 0)).toBe(true);
   }
   expect(Math.min(clued, yours)).toBeGreaterThan(0);
 

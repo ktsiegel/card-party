@@ -280,12 +280,14 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     lights.instanceMatrix.needsUpdate = lights.instanceColor!.needsUpdate = true;
   }
 
-  /** The cards that a clue has touched, in every hand but yours. It stays with them until they leave the hand. */
+  /** The cards that a clue has touched glow until they leave their hand. */
   function showClued(): void {
     if (!game) return glow.show([]);
     const { state, seat: you, watching } = game;
+    const clued = (hand: readonly number[]) =>
+      hand.filter((order) => (state.deck[order]?.numPositiveClues ?? 0) > 0).map((order) => held.get(order)!);
     const theirs = state.hands.filter((_, player) => player !== you || watching).flat();
-    glow.show(theirs.filter((order) => (state.deck[order]?.numPositiveClues ?? 0) > 0).map((order) => held.get(order)!));
+    glow.show(clued(theirs), watching ? [] : clued(state.hands[you]!));
   }
 
   /** Where a card goes that was played or discarded. */
