@@ -3045,6 +3045,7 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
   margin-bottom: 0;
 }
 #choose-animal div button {
+  font-family: inherit;
   overflow: hidden;
   color: inherit;
 }
