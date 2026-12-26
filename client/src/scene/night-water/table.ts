@@ -30,7 +30,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeom
 import { makeMirror } from '../mirror';
 import type { Quality } from '../quality';
 import { type Arrangement, TABLE_TOP } from '../setting';
-import { type Float, noise, ON_TABLE, seededRandom, UNREFLECTED } from '../shared';
+import { type Float, noise, normalStood, ON_TABLE, positionStood, seededRandom, UNREFLECTED } from '../shared';
 import { type Boards, hewnBeam, sideLight, timber, woodMaterial } from '../wood';
 
 /** The table is built round, at this radius, then stretched into an oval. */
@@ -129,14 +129,14 @@ export function makeTable(boards: Boards, camera: PerspectiveCamera): Table {
 
   // Each plank is cut from its own board. The grain carries on down the edge.
   const plank = attribute('aPlank', 'vec4');
-  const offMiddle = positionWorld.z.sub(plank.x.mul(size.y).div(RADIUS));
-  const across = offMiddle.add(TABLE_TOP - 0.05).sub(positionWorld.y.min(TABLE_TOP - 0.05)).clamp(-0.36, 0.36);
-  const alongTop = vec2(positionWorld.x.add(plank.z), plank.y.floor().add(0.5).mul(0.75).sub(3).add(across));
+  const offMiddle = positionStood.z.sub(plank.x.mul(size.y).div(RADIUS));
+  const across = offMiddle.add(TABLE_TOP - 0.05).sub(positionStood.y.min(TABLE_TOP - 0.05)).clamp(-0.36, 0.36);
+  const alongTop = vec2(positionStood.x.add(plank.z), plank.y.floor().add(0.5).mul(0.75).sub(3).add(across));
   // Rough, dry wood: the lanterns light it without shining in it.
   const { material: tableMaterial, sample: grain } = woodMaterial(boards, alongTop, 0.92);
 
   // Faded by sun and rain in patches, darker where it has been handled least.
-  const faded = smoothstep(0.35, 0.68, noise(positionWorld.xz.mul(vec2(0.035, 0.11)).add(plank.w)).r);
+  const faded = smoothstep(0.35, 0.68, noise(positionStood.xz.mul(vec2(0.035, 0.11)).add(plank.w)).r);
   const silver = vec3(1, 0.84, 0.66).mul(luminance(grain.rgb).mul(0.95).add(0.02));
   const planed = mix(grain.rgb.mul(vec3(0.92, 0.95, 1)), silver, faded.mul(0.5).add(0.3)).mul(plank.w.mul(0.62).add(0.7));
   // Edges worn down, with years of dirt in the gaps.
@@ -144,21 +144,21 @@ export function makeTable(boards: Boards, camera: PerspectiveCamera): Table {
   const seam = smoothstep(0.012, 0.075, toSeam).mul(0.62).add(0.38);
   // Splits run in from the ends, where the wood dries first.
   const reach = size.x.mul(plank.x.div(RADIUS).pow(2).oneMinus().max(0).sqrt());
-  const fromEnd = reach.sub(positionWorld.x.abs());
-  const leftOrRight = positionWorld.x.sign().mul(1.7).add(plank.w.mul(9));
-  const wander = noise(vec2(positionWorld.x.mul(0.21), plank.w)).r.sub(0.5).mul(0.12);
+  const fromEnd = reach.sub(positionStood.x.abs());
+  const leftOrRight = positionStood.x.sign().mul(1.7).add(plank.w.mul(9));
+  const wander = noise(vec2(positionStood.x.mul(0.21), plank.w)).r.sub(0.5).mul(0.12);
   const checkAt = (offset: number): Float => offMiddle.add(wander).sub(leftOrRight.add(offset).sin().mul(0.2)).abs();
   const opening = (length: number): Float => fromEnd.div(length).oneMinus().clamp(0, 1).mul(0.013);
   const check = smoothstep(0.006, -0.002, checkAt(0).sub(opening(0.9)).min(checkAt(2.4).sub(opening(0.55)))).mul(smoothstep(0.95, 0.8, fromEnd));
   // Iron nails, two to a plank, hold the top to the beams below. Rust has run into the grain round them.
-  const nail = vec2(positionWorld.x.abs().sub(size.x.mul(STANCE.x)), offMiddle.abs().sub(0.16));
+  const nail = vec2(positionStood.x.abs().sub(size.x.mul(STANCE.x)), offMiddle.abs().sub(0.16));
   const nailHead = smoothstep(0.036, 0.028, nail.length());
   const rust = exp(nail.mul(vec2(5, 22)).length().negate()).mul(0.6);
   const ironed = mix(planed.mul(rust.oneMinus()), vec3(0.022, 0.018, 0.017).add(smoothstep(0.03, 0, nail.add(0.01).length()).mul(0.03)), nailHead);
   // Sawn ends show the tree's rings, and the rubbed corner between is paler.
-  const sawn = smoothstep(0.55, 0.85, normalWorldGeometry.x.abs());
-  const rings = vec2(offMiddle.add(plank.w.sub(0.5).mul(0.3)), positionWorld.y.sub(TABLE_TOP + 0.25)).length().add(grain.r.mul(0.03)).mul(95).sin().mul(0.24).add(0.8);
-  const corner = smoothstep(0.98, 0.8, normalWorldGeometry.y).mul(smoothstep(0.2, 0.6, normalWorldGeometry.y));
+  const sawn = smoothstep(0.55, 0.85, normalStood.x.abs());
+  const rings = vec2(offMiddle.add(plank.w.sub(0.5).mul(0.3)), positionStood.y.sub(TABLE_TOP + 0.25)).length().add(grain.r.mul(0.03)).mul(95).sin().mul(0.24).add(0.8);
+  const corner = smoothstep(0.98, 0.8, normalStood.y).mul(smoothstep(0.2, 0.6, normalStood.y));
   const wooden = mix(ironed, vec3(0.2, 0.128, 0.078).mul(rings), sawn).mul(corner.mul(0.4).add(1)).mul(seam).mul(check.mul(0.85).oneMinus());
   tableMaterial.colorNode = wooden;
 

@@ -13,6 +13,7 @@ import { PAUSE, type Queue } from './queue.ts';
 import { LIFETIME, RISE } from './scene/fireworks.ts';
 import { FLIGHT } from './scene/flights.ts';
 import { WAIT } from './scene/hands.ts';
+import { FLIP } from './scene/table-flip.ts';
 import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
@@ -145,12 +146,12 @@ beforeEach(() => {
   vi.stubGlobal('requestAnimationFrame', () => 0);
   vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {} }));
   const button = { addEventListener() {}, setAttribute() {} };
-  const element = { hidden: true, dataset: {}, querySelectorAll: () => [button, button, button], classList: { toggle: low }, querySelector: () => element, getBoundingClientRect: () => at(700, 40) };
+  const element = { hidden: true, dataset: {}, querySelectorAll: () => [button, button, button], classList: { toggle: low, add() {}, remove() {} }, querySelector: () => element, getBoundingClientRect: () => at(700, 40) };
   vi.stubGlobal('getComputedStyle', () => ({ maxHeight: '240px' }));
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
   const steps: ((frame: Frame) => void)[] = [];
-  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange: settle };
+  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange: settle, table: [], landing: { water: 0 } };
   const [camera, cards, effects] = [new PerspectiveCamera(), new Group(), new Group()];
   const scene = { camera, cards, effects, setting, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
   step = (seconds) => {
@@ -332,6 +333,66 @@ test('the deal is heard when a game starts or restarts, but not on coming back t
   expect(heard()).toEqual(['deal']);
   game(9, 5);
   expect(heard()).toEqual([]);
+});
+
+/** Someone restarts, and the server deals game 8. */
+const restart = (seat: 0 | 2) => say({ type: 'restarted', seat }, { ...startAt(0), game: 8 } as ServerMessage);
+/** Seconds, in frames as long as the longest. */
+const wait = (seconds: number) => {
+  for (let i = 0; i < seconds * 10; i++) step(0.1);
+};
+
+test('a restart flips the table first, and then deals the new game', () => {
+  say(startAt(3));
+  step(0);
+  hear.mockClear();
+  restart(2); // Cleo, who is next to Ben.
+  expect(heard()).toEqual(['table-flip']);
+  expect(play.mock.calls).toEqual([[1, 'flip']]);
+  expect(setTurn).toHaveBeenLastCalledWith(1);
+  wait(FLIP.heave + 0.1);
+  expect(play.mock.calls.slice(1)).toEqual([[0, 'startle'], [2, 'startle']]);
+  // Nobody can move in the old game any more.
+  expect(parts.actions.view().game!.number).toBe(7);
+  expect(parts.actions.send({ type: 'move', game: 7, action: { type: 'discard', order: 0 } } as never)).toBe(false);
+  expect(sent).toEqual([]);
+  wait(FLIP.end - FLIP.heave - 0.3);
+  expect(parts.panels.view().game!.number).toBe(7);
+  expect(heard()).toEqual([]);
+  wait(0.3);
+  expect(parts.panels.view().game!.number).toBe(8);
+  expect(parts.actions.view().game).toBe(connection.view().game);
+  expect(heard()).toEqual(['deal']);
+  expect(rest).toHaveBeenCalled();
+});
+
+test('a restart after the end of a game flips nothing', () => {
+  const { rules, players, before, last } = games.deck;
+  say(start(rules, before, players));
+  say(goOn(last));
+  step(0);
+  hear.mockClear();
+  play.mockClear();
+  restart(0);
+  expect(parts.actions.view().game!.number).toBe(8);
+  expect(heard()).toEqual(['deal']);
+  expect(play).not.toHaveBeenCalled();
+});
+
+test('losing the connection or going back to the lobby ends the flip at once', () => {
+  say(startAt(3));
+  step(0);
+  restart(0);
+  step(0.1);
+  say({ type: 'returnedToLobby', seat: 0 });
+  expect(parts.actions.view().game).toBe(undefined);
+  say(startAt(3));
+  step(0);
+  restart(0);
+  step(0.1);
+  expect(parts.actions.view().game!.number).toBe(7);
+  socket.onclose();
+  expect(parts.actions.view().game!.number).toBe(8);
 });
 
 test('a game that ends without a blast or the highest score has a nope and then sad music', () => {

@@ -146,6 +146,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     snow: () => new Vector3(0.17, 0.08, belly + 0.32),
     pack: () => new Vector3(0.13, 0.72, belly + 0.24),
     cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
+    // Under the edge of the table, palms up.
+    edge: () => new Vector3(shoulder.x + 0.1, 0.5, belly + 0.45),
     thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
   };
   const placeHand = (place: Place, side: number): Vector3 => {

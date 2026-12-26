@@ -82,6 +82,8 @@ export interface Setting {
   darkWood: MeshStandardNodeMaterial;
   /** The table's parts, tabletop first, for the bomb to break. */
   table: Mesh[];
+  /** What lies on the table for good, and goes where it goes. */
+  attached?: Mesh[];
   /** Left out for a table of wooden boards. */
   wreck?: Wreck;
   landing: Landing;

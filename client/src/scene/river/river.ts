@@ -2,6 +2,7 @@ import { DirectionalLight, Group, HemisphereLight, MathUtils, type PerspectiveCa
 import { LAMPS, standIn } from '../animal-light';
 import type { Viewport } from '../../viewport';
 import type { MakeSetting, Panel } from '../setting';
+import { unflip } from '../shared';
 import { makeBanks, makeHills } from './banks';
 import { CLEAR, curveAt, RIVER, wider } from './course';
 import { makeLeaves, makeReeds, makeRocks } from './plants';
@@ -90,7 +91,7 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
     sit: tubes.sit,
     update({ seconds }, shadows) {
       tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius));
-      whole.value = raft.parts[0]!.visible ? 1 : 0;
+      whole.value = raft.parts[0]!.visible && !unflip.value.elements[13] ? 1 : 0;
       water.follow(camera);
       // Three.js sets it back once they are drawn.
       if (shadows) daylight.shadow.needsUpdate = true;
