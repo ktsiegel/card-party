@@ -18,7 +18,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, throwAt, stopSnow, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, throwAt, throwFromAside, stopSnow, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -34,13 +34,14 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   allCry: vi.fn(() => false),
   pour: vi.fn(),
   throwAt: vi.fn(),
+  throwFromAside: vi.fn(),
   stopSnow: vi.fn(),
   parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; look: (turns?: number) => void; queue: Queue },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
 vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
 vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
-vi.mock('./scene/snowball.ts', () => ({ makeSnowballs: () => ({ throwAt, stop: stopSnow }) }));
+vi.mock('./scene/snowball.ts', () => ({ makeSnowballs: () => ({ throwAt, throwFromAside, stop: stopSnow }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
 vi.mock('./scene/pointer.ts', () => ({ makePointer: () => ({ point() {} }) }));
 vi.mock('./scene/clue-arrows.ts', () => ({ makeClueArrows: () => ({ show() {} }) }));
@@ -111,6 +112,8 @@ const settle = vi.fn();
 /** Says that a panel has another size. */
 let resize: () => void;
 let step: (seconds: number) => void;
+/** Of the scene. It only has snow where a test says so. */
+let setting: object;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -151,9 +154,10 @@ beforeEach(() => {
   vi.stubGlobal('document', { hidden: false, addEventListener() {}, removeEventListener() {}, querySelector: (id: string) => (id === '#trouble' ? trouble : (panels[id] ?? element)) });
 
   const steps: ((frame: Frame) => void)[] = [];
-  const setting = { darkWood: new MeshStandardNodeMaterial(), arrange: settle, table: [], landing: { water: 0 } };
+  const place = { darkWood: new MeshStandardNodeMaterial(), arrange: settle, table: [], landing: { water: 0 } };
+  setting = place;
   const [camera, cards, effects] = [new PerspectiveCamera(), new Group(), new Group()];
-  const scene = { camera, cards, effects, setting, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
+  const scene = { camera, cards, effects, setting: place, onFrame: (each: (frame: Frame) => void) => steps.push(each) } as unknown as GameScene;
   step = (seconds) => {
     vi.advanceTimersByTime(seconds * 1000);
     const viewport = { width: 1280, height: 800, pixelRatio: 1 };
@@ -911,4 +915,34 @@ test('a snowball is thrown and heard as its snow is scooped up, and a new game e
   say({ ...startAt(0), game: 8 } as ServerMessage);
   step(0);
   expect(stopSnow).toHaveBeenCalled();
+});
+
+test('in the snow, whoever plays a wrong card gets a snowball from the snowman once the bomb is quiet', () => {
+  const wrong = moves[34]!.find(({ type }) => type === 'misplay') as { playerIndex: number };
+  for (const snowballs of [undefined, {}]) {
+    Object.assign(setting, { snowballs });
+    say(startAt(33));
+    step(0);
+    say(goOn(moves[34]));
+    step(ARRIVED);
+    bomb.burning = true;
+    step(1);
+    expect(throwFromAside).not.toHaveBeenCalled();
+    bomb.burning = false;
+    step(0);
+    step(ARRIVED);
+  }
+  expect(throwFromAside.mock.calls).toEqual([[(wrong.playerIndex - 1 + 3) % 3]]);
+});
+
+test('nobody throws anything for the last life, or on coming back to a game', () => {
+  Object.assign(setting, { snowballs: {} });
+  const { rules, before, last } = games.strikes;
+  say(start(rules, before, 2));
+  step(0);
+  step(ARRIVED);
+  say(goOn(last));
+  for (let i = 0; i < 4; i++) step(ARRIVED);
+  expect(bomb.strikes).toBe(3);
+  expect(throwFromAside).not.toHaveBeenCalled();
 });
