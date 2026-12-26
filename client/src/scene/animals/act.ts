@@ -3,8 +3,8 @@
 import { MathUtils, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { Hat } from '../../messages';
 import type { Frame, Groove } from '../setting';
-import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
-import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
+import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, struck, type Place, type Pose } from './moves';
+import { CLUB_LENGTH, GROUND, HEART, LEGS, makeRig, NECK, type Parts, WAIST, WEIGHTS_SIZE } from './rig';
 
 const { smoothstep } = MathUtils;
 const FRONT = new Vector3(0, 0, 1);
@@ -21,9 +21,24 @@ const SUNK = 0.012;
 /** How fast it turns round, in turns a second, and spins when it goes round more than once, and how quickly it gets there. */
 const TURN = 1.4;
 const SPIN = 2.1;
+/** How far a walking animal gets with a step of each foot, in its own size. */
+const STRIDE = 1.15;
 const TURNING_UP = 12;
+/**
+ * The foot that is up before each beat of a gallop: 1 for the one at +x. It steps to one side, the other, the first and hops there,
+ * then the same from the other side. While it hops, the other foot stays up.
+ */
+const STEPS = [-1, 1, -1, 1, 1, -1, 1, -1];
+/** How far ahead of the beat a gallop is, in beats, for the springs to be in time. */
+const LEAD = 0.1;
 /** Where each channel is among the springs. */
 const SLOTS = Object.fromEntries(CHANNELS.map((channel, i) => [channel, i])) as Record<Channel, number>;
+
+/** How an animal walks: how far it has come, in its own size, and how much it is on its way, from 0 to 1. */
+export interface Gait {
+  way: number;
+  much: number;
+}
 
 export interface Animal {
   /** Stands on its origin. */
@@ -36,14 +51,21 @@ export interface Animal {
   throwAt(angle: number): void;
   /** While it throws one: the snowball's size, where it is in the body's own space, and whether it has left the hand. */
   snowball(): { size: number; at: Vector3; thrown: boolean } | undefined;
-  /** Sets `onto` where snow that hit its face sticks, in the body's own space, looking out of it. */
-  onFace(onto: Object3D): void;
+  /** Is hit by a snowball, from this many radians to the left of where it looks. */
+  hit(turn: number): void;
+  /** Sets `onto` where snow that hit its head sticks, in the body's own space, looking out of it. That is on its face at 0, and else as many radians to its left. */
+  onHead(onto: Object3D, turn: number): void;
+  /**
+   * Whether its dumbbells lie on the floor beside it all the time, or only while it lifts them. They lie this far behind it,
+   * or in front below 0, and it walks back to them.
+   */
+  equip(always: boolean, behind?: number): void;
   /** Ends what it is doing, and it goes back to rest. */
   rest(): void;
   /** Whether it is acting out a sob. */
   crying(): boolean;
   /** Answers whether it does more than breathe, look around and move to the music, which it does with a `groove` while it isn't acting. */
-  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, groove?: Groove): boolean;
+  update(frame: Pick<Frame, 'seconds' | 'delta' | 'still'>, groove?: Groove, gait?: Gait): boolean;
 }
 
 /** 0 at rest, rising to 1 and back during the last `length` seconds of every `period`. */
@@ -56,15 +78,30 @@ function pulse(seconds: number, period: number, length: number): number {
 export function makeAnimal(parts: Parts, offset: number): Animal {
   const { clay, eye, manner, itch, cover = 0.065, stretch = LONGEST } = parts;
   const moves = { ...MOVES, ...parts.moves };
-  const { wear, body, face, root, hips, chest, head, feet, club, tears, curses, shoulder, elbow, hand, ...rig } = makeRig(parts);
+  const { wear, body, face, root, hips, chest, head, feet, club, tears, curses, dumbbells, long, shoulder, elbow, hand, ...rig } = makeRig(parts);
   const upper = elbow.clone().sub(shoulder);
   const lower = hand.clone().sub(elbow);
   const lowerWay = lower.clone().normalize();
   const arms = rig.arms.map((arm) => ({ ...arm, spot: 'chin' as Spot, press: 0, spread: 0, bend: elbow.clone(), end: new Vector3(), hand: hand.clone().setX(hand.x * arm.side) }));
   const loose = rig.ends.map((end) => ({ ...end, aim: new Vector3(), at: new Vector3(NaN), speed: new Vector3() }));
 
+  /** Arms that get nowhere near the floor, or past the belly. */
+  const short = stretch < LONGEST;
+  /** How far the middle of the body is off the floor, and so how deep it can go into its knees. */
+  const lowest = clay.body.hit(new Vector3(0, -2, 0), new Vector3(0, 1, 0)).y + LEGS;
+  const deepest = Math.min(1, (lowest - 0.05) / 0.24);
+  /** Where the dumbbells lie, for the one at +x, and how big they are. */
+  const beside = clay.body.touch(0, 0.3, Math.PI / 2).x;
+  const heavy = short ? 0.62 : 1;
+  const home = short ? new Vector3(0.34, 0, clay.body.touch(0, 0.3).z + 0.34) : new Vector3(Math.max(beside, 0.45) + 0.42, 0, 0.12);
+  home.y = WEIGHTS_SIZE.high * heavy;
+  /** The same if they lie right beside it, and how far it walks to them. */
+  const near = home.z;
+  let walk = 0;
+
   /** Where the feet are from side to side. */
   const stance = feet.map(({ position }) => position.x);
+  const front = feet.map(({ position }) => position.z);
   const neck = new Vector3(...NECK);
   /** Carries a point on the resting head to where the head is now. */
   const onHead = (point: Vector3): Vector3 => point.clone().sub(neck).applyQuaternion(head.quaternion).add(head.position).add(new Vector3(...HEART));
@@ -122,9 +159,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const swing = now('swing');
       return new Vector3((0.62 - 0.2 * Math.max(0, swing)) * Math.sin(swing * 1.5) * side + 0.03, 0.6 + 0.5 * swing ** 2 + 0.05 * side, belly + 0.15 - 0.12 * swing ** 2 - 0.25 * Math.max(0, swing));
     },
-    // Upper arms out, and the rest square to them.
-    bentUp: () => new Vector3(shoulder.x + upper.length(), shoulder.y + lower.length(), 0.2),
-    bentDown: () => new Vector3(shoulder.x + upper.length(), shoulder.y - lower.length(), 0.2),
+    // Crossed at the wrists, one above the other.
+    reins: (side) => new Vector3(-0.2, shoulder.y - 0.1 + 0.09 * side, belly + 0.5 + 0.05 * side),
+    // Round and round over the head, once in every beat, on which it is highest.
+    lasso: () => new Vector3(shoulder.x + 0.64 - 0.28 * Math.cos(ridden * Math.PI * 2), 2.08 + 0.1 * Math.cos(ridden * Math.PI * 2), 0.15 + 0.34 * Math.sin(ridden * Math.PI * 2)),
     ahead: () => new Vector3(shoulder.x + 0.05, shoulder.y + 0.1, belly + 0.4),
     // On the thighs, which stay where they are while the chest bends over them.
     knees: () => new Vector3(Math.abs(stance[0]!) * 1.5, 0.54, 0.16).sub(chest.position).applyQuaternion(chest.quaternion.clone().invert()),
@@ -146,8 +184,98 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     snow: () => new Vector3(0.17, 0.08, belly + 0.32),
     pack: () => new Vector3(0.13, 0.72, belly + 0.24),
     cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
+    // Under the edge of the table, palms up.
+    edge: () => new Vector3(shoulder.x + 0.1, 0.5, belly + 0.45),
     thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
+    iron: (side) => lifted(side).at,
   };
+  /** Where the hand at a side, 1 or -1, holds its dumbbell in a lift, as if it were the one at +x, and which way round: 0 is across, and a quarter turn from front to back. */
+  function lifted(side: number): { at: Vector3; turn: number } {
+    const amount = (channel: Channel): number => MathUtils.clamp(now(channel), 0, 1);
+    const at = short ? new Vector3(shoulder.x + 0.13, 0.6, belly + 0.1) : new Vector3(beside + 0.2, shoulder.y - (upper.length() + lower.length()) * 0.9, 0.06);
+    let turn = short ? 0 : Math.PI / 2;
+    const go = (share: number, to: Vector3, turned: number): void => {
+      at.lerp(to, share);
+      turn = MathUtils.lerp(turn, turned, share);
+    };
+    // Up in an arc round an elbow that stays where it is.
+    const curl = MathUtils.clamp(now('curl') * side, 0, 1.05);
+    if (curl > 0) {
+      if (short) go(curl, new Vector3(at.x, 0.92, belly + 0.1), 0);
+      else {
+        const round = MathUtils.lerp(-Math.PI / 2, 1.05, curl);
+        const long = lower.length() * 1.12;
+        at.y += (Math.sin(round) + 1) * long;
+        at.z += Math.cos(round) * long;
+        at.x += 0.1 * curl;
+        // The palm turns up on the way.
+        turn = MathUtils.lerp(turn, 0.35, smoothstep(curl, 0.1, 0.6));
+      }
+    }
+    const rack = short ? new Vector3(shoulder.x + 0.24, 0.92, 0.42) : new Vector3(shoulder.x + 0.6, 0.98, 0.12);
+    go(amount('rack'), rack, short ? 0 : 0.15);
+    go(amount('press') * amount('rack'), short ? new Vector3(shoulder.x + 0.42, 1.2, 0.4) : new Vector3(shoulder.x + 0.58, 1.72, 0), 0);
+    if (short) return { at, turn };
+    // The arms hang straight down, however far the chest leans.
+    const hanging = (x: number, y: number, out: number): Vector3 => {
+      const low = clay.body.touch(0, 0.3, x).clone();
+      low.addScaledVector(clay.body.normal(low).setY(0).normalize(), out);
+      return offChest(low.setY(y));
+    };
+    const bent = MathUtils.clamp(now('lean') / 0.95, 0, 1);
+    go(amount('front'), hanging(0.78, MathUtils.lerp(0.62, 0.3, bent), 0.2 - 0.05 * bent), 0.75);
+    go(amount('middle'), hanging(0.46, MathUtils.lerp(0.62, 0.44, amount('sink') / 0.24), 0.24), 1.35);
+    const picked = home.clone().setX(home.x * side).applyMatrix4(root.matrix.clone().invert()).setY(0).setComponent(1, (home.y + 0.02 + sunk()) / root.scale.y);
+    picked.x *= side;
+    go(amount('pick'), offChest(picked), Math.PI / 2);
+    return { at, turn };
+  }
+  /** Carries a point from the body's own space, but for its turns and steps, to the resting chest. */
+  function offChest(point: Vector3): Vector3 {
+    chest.updateMatrix();
+    // As for the arm at +x, so without the turns that differ from side to side.
+    return point.applyMatrix4(chest.matrix.clone().invert()).add(new Vector3(...HEART));
+  }
+  /** How far it is down in its knees. */
+  const sunk = (): number => Math.max(0, now('sink')) * deepest;
+  /** Each dumbbell: where it is now and how it is turned, where it was let go or picked up, and for how long it has been held or not. */
+  const irons = arms.map(({ side }, i) => {
+    const lies = home.clone().setX(home.x * side);
+    return { side, bone: dumbbells[i]!, lies, at: lies.clone(), turn: Math.PI / 2, from: lies.clone(), fromTurn: Math.PI / 2, since: 9, held: false };
+  });
+  let equipped = false;
+  let walking = false;
+  let ironSize = 0;
+  /** Seconds since it last held them. */
+  let idle = 9;
+  /** Has the hands carry the dumbbells, or lets them drop back to their place. */
+  function carry(delta: number, held: boolean, lifting: boolean): void {
+    idle = lifting ? 0 : idle + delta;
+    // They aren't dragged along the floor while it goes to another place.
+    const shown = (equipped && !walking) || idle < 0.5;
+    ironSize = MathUtils.clamp(ironSize + (shown ? 8 : -5) * delta, 0, 1);
+    irons.forEach((iron, i) => {
+      if (iron.held !== held) Object.assign(iron, { held, since: 0, from: iron.at.clone(), fromTurn: iron.turn });
+      iron.since += delta;
+      if (held) {
+        const { turn } = lifted(iron.side);
+        const taken = smoothstep(iron.since, 0, still ? 1.2 : 0.1);
+        const arm = arms[i]!;
+        const palm = middleOfPaw.clone().setX(middleOfPaw.x * arm.side).applyQuaternion(arm.lying()).add(arm.end);
+        iron.at.lerpVectors(iron.from, onChest(palm), taken);
+        iron.turn = MathUtils.lerp(iron.fromTurn, turn, taken);
+      } else if (iron.since < 1) {
+        // Falls as anything does, to where it belongs.
+        const high = Math.max(0, iron.from.y - iron.lies.y);
+        const share = Math.min(1, iron.since / Math.max(0.1, Math.sqrt(high / 4)));
+        iron.at.lerpVectors(iron.from, iron.lies, smoothstep(share, 0, 1)).setY(iron.lies.y + high * (1 - share ** 2));
+        iron.turn = MathUtils.lerp(iron.fromTurn, Math.PI / 2, share);
+      }
+      iron.bone.position.copy(iron.at);
+      iron.bone.rotation.set(0, iron.turn * iron.side + (held ? root.rotation.y * smoothstep(iron.since, 0, 0.1) : 0), 0);
+      iron.bone.scale.setScalar(ironSize * heavy);
+    });
+  }
   const placeHand = (place: Place, side: number): Vector3 => {
     const point = places[place](side);
     point.x *= side;
@@ -200,12 +328,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   /** For someone who prefers reduced motion. Then the scene's clock stands still, but not the springs. */
   let still = false;
   let action: Action | undefined;
+  /** What it is trying to look like now. */
+  let current: Pose | undefined;
   let sobbing = false;
   let elapsed = 0;
   /** Where its snowball goes, in radians from straight ahead. */
   let aim = 0;
   let hops = 0;
-  let stride = 0;
+  let strides = 0;
   let wagged = 0;
   /** The belly's wobble, which lags behind the squash, and its speed. */
   let wobbled = 0;
@@ -218,6 +348,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   let turning = 0;
   /** How far it has got into the music, from 0 to 1. */
   let grooving = 0;
+  /** How many beats it has galloped. */
+  let ridden = 0;
   /** Everyone sways the other way from the last, and has their own idea of how much of what. */
   const side = Math.round(offset / 7.3) % 2 ? -1 : 1;
   const [swaying, twisting] = [0.75 + 0.25 * Math.sin(offset * 1.3), 0.75 + 0.25 * Math.cos(offset * 2.1)];
@@ -232,6 +364,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       since = elapsed - entry[0];
       pose = entry[1];
     }
+    current = pose;
     const gentle = still ? 0.5 : 1;
     const wave = (rate: number): number => Math.sin(since * rate * Math.PI * 2 * (still ? 0.25 : 1));
     CHANNELS.forEach((channel, i) => (goal[i] = pose[channel] ?? 0));
@@ -261,6 +394,19 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         goal[SLOTS.rump]! += reach * (smoothstep(beat, 0, 0.12) - 1.3 * smoothstep(beat, 0.4, 0.85) + 0.3 * smoothstep(beat, 0.85, 1));
         continue;
       }
+      if (channel === 'ride') {
+        ridden = (elapsed - action!.poses[1]![0]) * rate;
+        const beat = Math.floor(ridden + LEAD);
+        const into = ridden + LEAD - beat;
+        const up = Math.sin(Math.PI * into);
+        const kept = beat % 4 === (into > 0.5 ? 2 : 3) ? 0.7 : 0;
+        goal[SLOTS.ride]! += reach * STEPS[(beat + 1) % 8]! * Math.max(up, kept);
+        goal[SLOTS.bob]! += reach * up;
+        // The hands go up and down with it, and it sits down on every beat.
+        goal[SLOTS.lift]! += reach * (0.32 * up - 0.18);
+        goal[SLOTS.squash]! += reach * (0.1 - 0.15 * up);
+        continue;
+      }
       goal[SLOTS[channel]]! += reach * wave(rate) * gentle;
     }
     flossing += (+(pose.hands === 'floss' && !still) - flossing) * (1 - Math.exp(-delta * 14));
@@ -275,11 +421,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const closer = 1 - Math.exp(-delta * (still ? 4 : 14));
       arm.press += (+pressed - arm.press) * closer;
       arm.spread += (+(place === 'palm') - arm.spread) * closer;
-      if (!pressed && place !== 'rest') target.add(new Vector3(now('sway'), now('lift'), 0));
+      if (!pressed && place !== 'rest' && place !== 'iron') target.add(new Vector3(now('sway'), now('lift'), 0));
       target.toArray(goal, handSlot(i));
     });
     const pace = still ? 4.4 : (pose.speed ?? 13) * manner.pace;
-    const drag = still || pose.stiff ? 2 : damping;
+    const drag = still ? 2 : damping;
     for (let i = 0; i < at.length; i++) {
       speed[i]! += ((goal[i]! - at[i]!) * pace - speed[i]! * drag) * pace * delta;
       at[i]! += speed[i]! * delta;
@@ -293,7 +439,7 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     rested = goal.some((each, i) => Math.abs(each - at[i]!) + Math.abs(speed[i]!) > 0.001) ? 0 : rested + delta;
     // Hops start from the ground, and one that is interrupted still lands.
     hops = now('jump') > 0.03 ? hops + delta * 2.6 * tempo : 0;
-    stride += delta * 12 * tempo;
+    strides += delta * 12 * tempo;
     wagged += delta * (6 + 14 * lively());
     wobbling += ((squash().total - wobbled) * 300 - wobbling * 6) * delta;
     wobbled += wobbling * delta;
@@ -362,9 +508,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     const buried = MathUtils.lerp(0.13, 0.08, flossing) - clay.body.distance(middle);
     if (buried > 0) middle.addScaledVector(clay.body.normal(middle), buried * Math.min(1, flossing + press * 20));
     // An arm far too short flails beside whatever it can't get to.
-    const short = Math.max(out, akimbo) * smoothstep(wanted / most, 1, 1.2);
-    end.x += (0.2 + 0.15 * press) * short;
-    end.y += 0.1 * short * Math.sin(clock * 24 + arm.side);
+    const lacking = Math.max(out, akimbo) * smoothstep(wanted / most, 1, 1.2);
+    end.x += (0.2 + 0.15 * press) * lacking;
+    end.y += 0.1 * lacking * Math.sin(clock * 24 + arm.side);
     // The elbow lags a little, which hides the moment an arm passes straight and bends the other way.
     arm.bend.lerp(middle, MathUtils.lerp(1 - Math.exp(-delta * 18), 1, flossing));
     arm.bend.sub(from).clampLength(0, a * most).add(from);
@@ -393,7 +539,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       aim.copy(rest);
       // Never far enough round to flip over.
       at.sub(rest).clampLength(0, line.length() * 0.6).add(rest);
-      if (on === 'hips') at.y = Math.max(at.y, rest.y - 0.02);
+      // A tail doesn't go down with the hips, or it would end up in the floor.
+      if (on === 'hips') at.y = Math.max(at.y, rest.y - 0.01 + 1.8 * sunk());
       const now = at.clone().applyMatrix4(parent.clone().invert()).sub(pivotAt);
       const swing = new Quaternion().setFromUnitVectors(line.clone().normalize(), now.normalize());
       const angle = 2 * Math.acos(Math.min(1, swing.w));
@@ -401,9 +548,11 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     }
   }
 
-  function play(id: Act, long?: boolean): void {
-    action = long ? longer(moves[id]) : moves[id];
-    sobbing = id === 'sob';
+  const play = (id: Act, long?: boolean): void => begin(long ? longer(moves[id]) : moves[id], id === 'sob');
+
+  function begin(next: Action, sobs = false): void {
+    action = next;
+    sobbing = sobs;
     elapsed = 0;
     // A turn that is cut off goes on to face the table, or back to it.
     turned -= Math.round(turned + turning * 0.1);
@@ -439,17 +588,25 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       at.y += 0.13 * own;
       return { size: MathUtils.clamp(now('ball'), 0, 1.1), at, thrown: elapsed >= action.release! };
     },
-    onFace(onto) {
-      const point = clay.head.touch(0, eye[1] - 0.12);
+    hit: (turn) => begin(struck(turn)),
+    onHead(onto, turn) {
+      const point = clay.head.touch(0, eye[1] - 0.12, turn);
       const way = clay.head.normal(point);
       for (const each of [head, chest, root]) each.updateMatrix();
       const matrix = root.matrix.clone().multiply(chest.matrix).multiply(head.matrix);
       onto.position.copy(point.sub(neck)).applyMatrix4(matrix);
       onto.quaternion.setFromRotationMatrix(matrix).multiply(new Quaternion().setFromUnitVectors(FRONT, way));
     },
+    equip(always, behind = 0) {
+      equipped = always;
+      if (near - home.z === behind) return;
+      home.z = near - behind;
+      walk = Math.max(0, behind);
+      for (const { lies, at } of irons) at.z = lies.z = home.z;
+    },
     crying: () => sobbing && !!action && elapsed < action.end,
     rest: () => (action = undefined),
-    update(frame, groove) {
+    update(frame, groove, gait) {
       const { seconds, delta } = frame;
       still = frame.still;
       clock = seconds;
@@ -463,7 +620,13 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const tilt = (pulse(t, 13, 3.2) - pulse(t + 6, 17, 3.6)) * moving;
       const flick = (pulse(t, 6.1, 0.4) + pulse(t + 0.45, 6.1, 0.4)) * moving;
 
-      const busy = !!action && elapsed < action.end;
+      /** How much it walks, and where the foot on each side is in its step: lifted while the cosine is positive. */
+      const trot = gait?.much ?? 0;
+      const pace = (side: number): number => ((gait?.way ?? 0) / STRIDE) * Math.PI * 2 + (side * stance[0]! > 0 ? 0 : Math.PI);
+      walking = trot > 0;
+      if (trot) rested = 0;
+
+      const busy = trot > 0 || (!!action && elapsed < action.end);
       grooving += (+(!!groove && !busy && !still) - grooving) * (1 - Math.exp(-delta * (busy ? 9 : 3)));
       if (grooving < 0.001) grooving = 0;
       const { beats, cheer } = groove ?? { beats: 0, cheer: 0 };
@@ -477,22 +640,42 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const { height, total: pressed } = squash();
       const total = pressed + 0.1 * drop;
       const pep = now('pep');
-      const roll = (manner.waddle ?? 0) * pep * Math.sin(stride);
-      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25;
-      root.position.z = -now('back');
+      const ride = now('ride');
+      // Over the foot that is on the ground.
+      const roll = (manner.waddle ?? 0) * pep * Math.sin(strides) + 0.07 * trot * Math.cos(pace(1)) + 0.13 * ride;
+      root.position.y = height * 0.25 * manner.hop + Math.abs(roll) * 0.25 + 0.04 * trot * Math.abs(Math.cos(pace(1))) + 0.09 * now('bob') + 0.02 * Math.abs(ride);
+      const deep = sunk();
+      const stride = MathUtils.clamp(now('stride'), -1.1, 1.1);
+      const far = Math.abs(stride);
+      root.position.y -= deep;
+      // In a lunge its weight is between its feet.
+      const fetched = MathUtils.clamp(now('iron'), 0, 1);
+      root.position.z = -now('back') - 0.2 * far - walk * fetched;
       // Turned round in a dance, or to the side that its target is on.
       root.rotation.set(0, turned * Math.PI * 2 + now('aim') * aim + now('aside') * (Math.sign(aim) || 1), roll);
       root.scale.set(1 + total * 0.5, 1 - total, 1 + total * 0.5);
       feet.forEach((foot, i) => {
         // Tucked up in a hop, or lifted in turn.
-        const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(stride) * (i ? 1 : -1));
+        const step = (manner.step ?? 0) * pep * Math.max(0, Math.sin(strides) * (i ? 1 : -1));
         // To the music, the foot without the weight on it taps.
         const toes = (i ? Math.max(0, now('tap')) : 0) + Math.max(0, i ? -sway : sway) * (1 - drop) * 0.5;
-        foot.position.y = 0.1 + height * 0.12 + step + toes * 0.12;
-        foot.rotation.x = height * 0.5 + step * 3 - toes;
+        const walked = pace(stance[i]!);
+        const lift = 0.13 * trot * Math.max(0, Math.cos(walked));
+        const knee = Math.max(0, i ? -ride : ride);
+        foot.position.y = 0.1 + height * 0.12 + step + lift + toes * 0.12 + 0.2 * knee;
+        foot.position.z = front[i]! + 0.17 * trot * Math.sin(walked) + 0.16 * knee;
+        foot.rotation.x = height * 0.5 + step * 3 + lift * 2 - toes + 0.5 * knee;
         const dip = now('dip');
-        foot.position.x = stance[i]! * (1 + 0.4 * dip);
-        foot.rotation.y = Math.sign(stance[i]!) * 0.45 * dip;
+        const splay = now('splay');
+        foot.position.x = stance[i]! * (1 + 0.4 * dip + 0.7 * splay);
+        foot.rotation.y = Math.sign(stance[i]!) * (0.45 * dip + 0.6 * splay);
+        // The foot that goes back is lifted on the way, and stands on its toes.
+        const behind = Math.max(0, i ? stride : -stride);
+        foot.position.z += 0.34 * far - behind;
+        const raised = 0.7 * behind;
+        // Three small steps to its dumbbells.
+        foot.position.y += Math.min(0.1, walk * 0.3) * Math.max(0, Math.sin(fetched * Math.PI * 3) * (i ? 1 : -1)) + deep / root.scale.y + long * Math.sin(raised) + 0.35 * behind * Math.max(0, 1 - behind);
+        foot.rotation.x += raised;
       });
       chest.rotation.set(now('lean') + 0.06 * drop, now('twist') - now('turn') * 0.2 + 0.3 * twisting * roll4, 0);
       // Arms too short to dance leave it all to the hips.
@@ -524,17 +707,23 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
 
       // The rest is for the arms and what they hold.
       const acting = rested <= 1 || busy;
-      if (!acting && !grooving) return false;
+      if (!acting && !grooving) {
+        carry(delta, false, false);
+        return false;
+      }
       arms.forEach((each, i) => {
         // A top speed smooths the moment a hand slips from one side of the body to another.
         // On the club, both hands go exactly where the swing does, and in a floss where the hips do.
         const target = new Vector3().fromArray(at, handSlot(i)).lerp(placeHand('grip', each.side), MathUtils.clamp(now('grip'), 0, 1)).lerp(placeHand('floss', each.side), flossing);
+        if (now('iron') > 0.01) target.lerp(placeHand('iron', each.side), MathUtils.clamp(now('iron'), 0, 1));
         if (grooving) {
           // Loose fists before the chest, that pump in turn. For a celebration they go up.
           const pump = Math.sin(beats * Math.PI + (each.side * side > 0 ? 0 : Math.PI));
           const fists = new Vector3(each.side * (shoulder.x + 0.24), 0.84 + 0.15 * pump - 0.05 * drop, belly + 0.1 + 0.07 * pump);
           target.lerp(fists.lerp(placeHand('high', each.side).add(new Vector3(0.1 * sway, 0.14 * (1 - drop), 0)), cheer), grooving);
         }
+        // Against the foot on its side.
+        target.z -= 0.2 * trot * Math.sin(pace(each.side));
         // A hand behind the body comes round its own side, not through it: first out, then forward.
         if (flossing < 0.5 && each.hand.z < 0 && each.hand.y < 1.1 && target.z > 0) target.set(each.side * (girth.side + 0.1), each.hand.y, each.hand.x * each.side < girth.side * 0.9 ? -0.25 : 0.1);
         const to = clear(target, each.side);
@@ -542,6 +731,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
         each.hand.add(to.sub(each.hand).clampLength(0, (still ? 3 : 11) * delta));
         reach(each, each.hand, delta);
       });
+
+      const lifting = !!action && elapsed < action.end && action.poses.some(([, { carry }]) => carry);
+      carry(delta, lifting && !!current?.carry, lifting);
 
       // The club is in the hand at -x, which leads, and one swing moves both. It reaches the ground at the bottom,
       // and lies back over a shoulder at the end.

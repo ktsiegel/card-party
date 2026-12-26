@@ -50,10 +50,11 @@ function open(changes: object = {}) {
     take: vi.fn(async () => last),
   };
   const sounds = { play: vi.fn() };
+  const setting: { groove?: () => object } = {};
   const connection = { view: () => view, subscribe: (next: () => void) => ((listener = next), () => {}) };
-  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next) } as never, portraits as never, sounds, lobby as never);
+  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next), setting } as never, portraits as never, sounds, lobby as never);
   return {
-    pictures, preview, dialog, lobby, portraits, sounds, room,
+    pictures, preview, dialog, lobby, portraits, sounds, room, setting,
     change(next: object) {
       view = { ...view, ...next };
       listener();
@@ -61,9 +62,9 @@ function open(changes: object = {}) {
     act(seat: number, action: string) {
       this.change({ latest: { type: 'avatarAction', seat, action } });
     },
-    async run(seconds: number) {
+    async run(seconds: number, still = false) {
       for (let i = 0; i < Math.round(seconds * 20); i++) {
-        step({ seconds: 0, delta: 0.05, still: false });
+        step({ seconds: 0, delta: 0.05, still });
         await new Promise((resolve) => setTimeout(resolve));
       }
     },
@@ -83,7 +84,7 @@ test('an animal acts over its picture, with its sound, and the picture comes bac
   expect([canvas.width, canvas.height]).toEqual([350, 372]);
   expect(canvas.putImageData).toHaveBeenLastCalledWith({ avatar: 'bear', width: 350, height: 372 }, 0, 0);
   expect(page.pictures[0]!.child).toBeUndefined();
-  await page.run(4);
+  await page.run(6);
   expect(page.pictures[1]!.child).toBeUndefined();
   const { length } = page.portraits.draw.mock.calls;
   await page.run(1);
@@ -129,7 +130,7 @@ test('someone with a hat is drawn once, and again when something about it change
   await page.run(2);
   const canvas = page.pictures[1]!.child!;
   expect(page.pictures[0]!.child).toBeUndefined();
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'crown', false, 'still', 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'crown', false, 'still', 350, 372, undefined);
   const draws = () => page.portraits.draw.mock.calls.length;
   const before = draws();
   await page.run(1);
@@ -143,9 +144,9 @@ test('someone with a hat is drawn once, and again when something about it change
   expect(page.pictures[1].child).toBe(canvas);
   // After an action it stands still again, in its hat.
   page.act(1, 'yay');
-  await page.run(5);
+  await page.run(7);
   expect(page.pictures[1].child).toBe(canvas);
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('bear', 'duck', false, 'still', 350, 372, undefined);
   page.change({ room: page.room });
   await page.run(0.1);
   expect(page.pictures[1].child).toBeUndefined();
@@ -157,7 +158,7 @@ test('while you choose a hat, your animal is there, on its feet', async () => {
   page.dialog.open = true;
   await page.run(2);
   expect(page.preview.child).toBeDefined();
-  expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372);
+  expect(page.portraits.draw).toHaveBeenLastCalledWith('fox', undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372, undefined);
   page.dialog.open = false;
   await page.run(1);
   expect(page.preview.child).toBeUndefined();
@@ -185,6 +186,40 @@ test('nothing moves for an open place, someone who left, or once there is a game
   page.act(0, 'nope');
   await page.run(1);
   expect(page.portraits.play).toHaveBeenCalledTimes(2);
+});
+
+test('at the rave everyone dances, also after a move, until another scenery is picked', async () => {
+  const page = open();
+  const groove = { beats: 3, cheer: 0 };
+  page.setting.groove = () => groove;
+  await page.run(2);
+  expect(page.pictures.map(({ child }) => !!child)).toEqual([true, true, false]);
+  const dancing = (avatar: string) => [avatar, undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372, groove];
+  expect(page.portraits.draw.mock.calls.slice(-2)).toEqual([dancing('fox'), dancing('bear')]);
+  page.act(1, 'twerk');
+  await page.run(8);
+  expect(page.portraits.play.mock.calls).toEqual([['bear', 'twerk']]);
+  expect(page.portraits.draw.mock.calls.slice(-2)).toEqual([dancing('fox'), dancing('bear')]);
+  delete page.setting.groove;
+  await page.run(0.1);
+  expect(page.pictures.map(({ child }) => child)).toEqual([undefined, undefined, undefined]);
+});
+
+test('nobody dances for someone who prefers reduced motion', async () => {
+  const page = open();
+  page.setting.groove = () => ({ beats: 3, cheer: 0 });
+  await page.run(2, true);
+  expect(page.pictures.map(({ child }) => child)).toEqual([undefined, undefined, undefined]);
+});
+
+test('on a slow device, a dance drops frames instead of falling behind', async () => {
+  const page = open();
+  await page.run(2);
+  page.portraits.take.mockImplementation(() => new Promise(() => {}));
+  page.portraits.draw.mockClear();
+  page.setting.groove = () => ({ beats: 3, cheer: 0 });
+  await page.run(2);
+  expect(page.portraits.draw).toHaveBeenCalledTimes(4);
 });
 
 test('if drawing fails, the pictures stay and the scene goes on', async () => {

@@ -4,6 +4,7 @@ import { expect, test } from 'vitest';
 import { BODIES } from '../animal-light';
 import { type Arrangement, type Frame, TABLE_TOP } from '../setting';
 import { beat, cheer, PARTY, partyAge, power } from './beat';
+import { mixing, SET } from './dances';
 import { makeRave } from './rave';
 import { makeTable } from './table';
 
@@ -41,6 +42,23 @@ test('there is a crowd, but with open floor round every player and the table', (
     for (const [a, b] of players) expect(Math.hypot(x - a, z - b)).toBeGreaterThan(3);
     expect(Math.abs(x) > table.x + 1.5 || z < -table.z - 1.5).toBe(true);
   }
+});
+
+test('the crowd stays where it is while players walk to other places', () => {
+  const { setting, run } = rave();
+  const players = [[-5.4, -1.6], [0, -3.7], [5.4, -1.6]] as const;
+  const put = (shift: number) => players.forEach(([x, z], i) => BODIES[(i + shift) % 3]!.set(x, z, 0.7, 2));
+  put(0);
+  run(0.1);
+  const crowd = dancers(setting);
+  for (let x = -5; x < 5; x++) {
+    BODIES[0]!.set(x, -4.5, 0.7, 2);
+    run(0.05);
+    expect(dancers(setting)).toEqual(crowd);
+  }
+  put(1);
+  run(0.2);
+  expect(dancers(setting)).toEqual(crowd);
 });
 
 test('the lights for a completed stack grow, and are back to normal afterwards', () => {
@@ -120,5 +138,26 @@ test.each([[6.2, 2.6], [3.1, 2.5]])('a table of %f by %f breaks into sheets that
   expect(sheets!.reduce((sum, piece) => sum + piece.getAttribute('position').count, 0)).toBeLessThan(20000);
   for (const piece of [...sheets!, ...bars!, ...cases!]) {
     for (const { array } of Object.values(piece.attributes)) expect(array.every(Number.isFinite)).toBe(true);
+  }
+});
+
+test('the DJ seldom raises an arm, does something else in every few bars, and never jerks from one move to the next', () => {
+  const EACH = 1 / 16;
+  const beats = Array.from({ length: SET / EACH }, (_, i) => i * EACH);
+  const raised = beats.filter((t) => mixing(t).hands.some(({ y }) => y > 0.6));
+  expect(raised.length * EACH).toBeGreaterThan(1);
+  expect(raised.length * EACH).toBeLessThan(6);
+  for (const t of beats) {
+    const [now, next] = [mixing(t), mixing(t + EACH)];
+    // The last leads back to the first.
+    for (const i of [0, 1] as const) expect(now.hands[i].distanceTo(next.hands[i])).toBeLessThan(0.2);
+    for (const name of ['dip', 'hop', 'hips', 'lean', 'twist', 'roll', 'nod', 'turn', 'tilt'] as const) {
+      expect(Math.abs((now[name] ?? 0) - (next[name] ?? 0))).toBeLessThan(0.35);
+    }
+  }
+  // No bar looks like the one two bars later.
+  for (let bar = 0; bar < SET / 4; bar++) {
+    const far = beats.slice(0, 4 / EACH).map((t) => Math.max(...[0, 1].map((i) => mixing(bar * 4 + t).hands[i]!.distanceTo(mixing(bar * 4 + 8 + t).hands[i]!))));
+    expect(Math.max(...far)).toBeGreaterThan(0.2);
   }
 });

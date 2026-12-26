@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
-import { DANCES, showAvatarActions } from './avatar-actions.ts';
+import { DANCES, LIFTS, showAvatarActions } from './avatar-actions.ts';
 import type { View } from './connection.ts';
 import { avatarActionSchema } from './messages.ts';
 
@@ -37,15 +37,18 @@ class Fake {
 let made: Fake;
 /** A press anywhere on the page. */
 let press: (event: { target: Fake }) => void;
-/** One for each action, and the one that opens the list of dances. */
+/** One for each action, and the ones that open the lists of dances and of lifts. */
 let buttons: Fake[];
 let dance: Fake;
 let list: Fake;
+let [dances, lifts]: Fake[] = [];
 beforeEach(() => {
   made = new Fake();
   vi.useFakeTimers({ toFake: ['performance', 'setInterval', 'setTimeout'] });
   vi.stubGlobal('document', { createElement: () => new Fake() });
-  vi.stubGlobal('addEventListener', (_: string, listener: typeof press) => (press = listener));
+  const listeners: (typeof press)[] = [];
+  press = (event) => listeners.forEach((listener) => listener(event));
+  vi.stubGlobal('addEventListener', (_: string, listener: typeof press) => listeners.push(listener));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -56,16 +59,16 @@ afterEach(() => {
 function open() {
   const panel = { hidden: true, querySelector: () => made };
   let view: View = { status: 'connected' };
-  let listener = () => {};
+  const listeners: (() => void)[] = [];
   const send = vi.fn(() => view.status === 'connected');
   const act = vi.fn();
-  showAvatarActions({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, panel as never, act);
-  const dances = made.children.at(-1)!;
+  showAvatarActions({ view: () => view, subscribe: (listener: () => void) => (listeners.push(listener), () => {}), send } as never, panel as never, act);
+  [dances, lifts] = made.children.slice(-2) as [Fake, Fake];
   [dance, list] = dances.children as [Fake, Fake];
-  buttons = [...made.children.slice(0, -1), ...list.children];
+  buttons = [...made.children.slice(0, -2), ...list.children, ...lifts.children[1]!.children];
   const change = (changes: object) => {
     view = { ...view, ...changes };
-    listener();
+    listeners.forEach((listener) => listener());
   };
   return { panel, send, act, change, game: { seat: 2, players: ['Ana', 'Ben', 'Cleo', 'Dan'] } };
 }
@@ -74,7 +77,8 @@ test('there is a button for each action, while there is a game', () => {
   const { panel, change, game } = open();
   // One label has an invisible space to break at.
   const labels = buttons.map(({ text }) => text.replace('\u200b', '').toLowerCase());
-  expect(labels).toEqual([...avatarActionSchema.options.filter((action) => !DANCES.includes(action)), ...DANCES]);
+  const plain = avatarActionSchema.options.filter((action) => !DANCES.includes(action) && !LIFTS.includes(action));
+  expect(labels).toEqual([...plain, ...DANCES.map((dance) => (dance === 'gangnam' ? 'gangnam style' : dance)), 'alternating curls', 'backward lunge', 'shoulder press', 'deadlift', 'sumo squat']);
   expect(panel.hidden).toBe(true);
   change({ game });
   expect(panel.hidden).toBe(false);
@@ -135,7 +139,7 @@ test('the dances are in a list, which goes away once one is picked, or something
   expect(shown()).toBe(true);
   vi.advanceTimersByTime(1000);
   list.children[1]!.click();
-  expect(send).toHaveBeenCalledWith({ type: 'avatarAction', action: 'robot' });
+  expect(send).toHaveBeenCalledWith({ type: 'avatarAction', action: 'gangnam' });
   expect(shown()).toBe(false);
   dance.click();
   press({ target: made.children[0]! });
@@ -144,4 +148,25 @@ test('the dances are in a list, which goes away once one is picked, or something
   list.children[0]!.fire('keydown', { key: 'Escape' });
   expect(shown()).toBe(false);
   expect(dance.focus).toHaveBeenCalled();
+});
+
+test('in the gym, the lifts take the place of the dances', () => {
+  const { send, change, game } = open();
+  change({ game, room: { setting: 'river' } });
+  expect([dances!.hidden, lifts!.hidden]).toEqual([false, true]);
+  dance.click();
+  change({ room: { setting: 'gym' } });
+  expect([dances!.hidden, lifts!.hidden]).toEqual([true, false]);
+  const [lift, choices] = lifts!.children as [Fake, Fake];
+  expect(lift.text).toBe('Lift');
+  expect(choices.hidden).toBe(true);
+  lift.click();
+  expect(choices.hidden).toBe(false);
+  vi.advanceTimersByTime(1000);
+  choices.children[4]!.click();
+  expect(send).toHaveBeenCalledWith({ type: 'avatarAction', action: 'squat' });
+  expect(choices.hidden).toBe(true);
+  // The dances don't come back open.
+  change({ room: { setting: 'river' } });
+  expect([dances!.hidden, lifts!.hidden, list.hidden]).toEqual([false, true, true]);
 });

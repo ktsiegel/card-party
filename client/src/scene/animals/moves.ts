@@ -2,8 +2,8 @@
 
 import type { AvatarAction } from '../../messages';
 
-/** All that an animal can act out: also throwing a snowball, and being hit by one. */
-export type Act = AvatarAction | 'throw' | 'hit';
+/** All that an animal can act out: also throwing a snowball, being hit by one, flipping the table, and seeing someone do that. */
+export type Act = AvatarAction | 'throw' | 'hit' | 'flip' | 'startle';
 
 /** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 unless given. */
 export interface Manner {
@@ -26,17 +26,22 @@ export interface Manner {
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
  * `rump` tips the hips back and up, or below 0 tucks them in, while the chest stays where it is, and `dip` goes deep into the knees, with the feet wide,
+ * `ride` lifts the foot at +x and leans to the other, or below 0 the other way round, `bob` lifts the whole animal a little,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
  * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
+ * `sink` bends the knees, with the feet where they are, `splay` sets them wide with the toes out, and `stride` puts one far back, that at -x or below 0 the other.
+ * At `iron` 1 the hands go exactly where the dumbbells have to be, which is at its sides, but for `pick` where they lie on the floor, `curl` up in the hand at +x
+ * or below 0 the other, `rack` beside the shoulders and with `press` up from there, `front` before the thighs, and `middle` between the knees.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'ride', 'bob', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
+  'sink', 'splay', 'stride', 'iron', 'pick', 'curl', 'rack', 'press', 'front', 'middle',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'reins' | 'lasso' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown' | 'edge' | 'iron';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -45,10 +50,10 @@ export interface Pose extends Partial<Record<Channel, number>> {
   shake?: [channel: Channel, reach: number, rate: number][];
   /** How quickly the pose is taken up. */
   speed?: number;
-  /** Stops dead, without going too far first. */
-  stiff?: boolean;
   /** How many times it has turned round since the action began. It should end on a whole number, to face the table again. */
   rounds?: number;
+  /** Has its dumbbells in its hands. */
+  carry?: boolean;
 }
 
 /**
@@ -89,8 +94,10 @@ const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep:
 const FRET: Pose = { hands: 'low', worry: 1, sweat: 1, flat: 1, shrug: 0.8, squash: 0.06, lean: -0.06, pep: 0.2, speed: 16 };
 /** Its face in one paw, shaking its head at what it just saw. */
 const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36, lean: 0.06, twist: 0.35, turn: -0.4, tilt: -0.08, shut: 1, flat: 1, shake: [['turn', 0.2, 0.9]] };
-/** Arms bent square, and nothing in the face. */
-const MACHINE: Pose = { flat: 1, elbows: 1, squash: -0.04, speed: 30, stiff: true };
+/** On an invisible horse: it sits deep, and never smiles. The hops keep to a beat of 0.45 seconds. */
+const RIDER: Pose = { hands: 'reins', dip: 0.8, back: 0.36, lean: 0.17, nod: -0.14, flat: 1, speed: 26 };
+/** One hop in every beat. */
+const GALLOP: Pose['shake'] = [['ride', 1, 1 / 0.45]];
 /** What the head and body do from beat to beat while the arms go through the macarena. */
 const GROOVE: Pose = { joy: 0.6, speed: 24, shake: [['hips', 0.06, 1.67], ['squash', 0.03, 3.33]] };
 /** Bent low over its knees with its side and back to the table, and still but for the hips. It looks back over its shoulder, as the cards hide the rest from friends. */
@@ -101,6 +108,38 @@ const POPS: Pose['shake'] = [['rump', 1, 3.33]];
 export const FLOSS_HIPS = 0.17;
 /** Bent down to the snow, with both paws in it. */
 const STOOP: Pose = { hands: 'snow', aside: 1.5, aim: 0.2, back: 0.55, lean: 0.85, nod: -0.25, squash: 0.2 };
+/** Bent down between its dumbbells, with its back straight. */
+const REACH: Pose = { hands: 'iron', iron: 1, pick: 1, lean: 0.78, sink: 0.2, squash: 0.1, rump: 0.25, nod: -0.3, flat: 1, speed: 13 };
+/** On its feet, with the dumbbells hanging at its sides. */
+const HANG: Pose = { hands: 'iron', iron: 1, carry: true, flat: 1, squash: -0.03, lean: -0.05, speed: 13 };
+/** When it has both dumbbells in its hands, when it stands, when it goes down to put them back, and when it lets go. */
+export const LIFT = { grab: 0.62, up: 0.74, down: 4.45, drop: 5 };
+/** Picks up its dumbbells, does something with them, and puts them back. The seconds of the `reps` are from the start too. */
+const lift = (still: number, ...reps: Action['poses']): Action => ({
+  onBeat: true,
+  still: still + 4,
+  end: 5.75,
+  poses: [
+    [0, { hands: 'low', nod: 0.3, squash: -0.03, flat: 1 }],
+    [0.14, REACH],
+    [LIFT.grab, { ...REACH, carry: true }],
+    [LIFT.up, HANG],
+    ...reps,
+    [LIFT.down, { ...REACH, carry: true, speed: 12 }],
+    [LIFT.drop, REACH],
+    // That was heavy.
+    [LIFT.drop + 0.1, { hands: 'low', joy: 1, laugh: 1, squash: -0.05, nod: -0.1, speed: 12 }],
+  ],
+});
+/** What the hardest part of a lift looks like in the face. */
+const EFFORT: Pose = { shut: 0.55, worry: 0.4, wail: 0.22, flat: 1 };
+const RACK: Pose = { ...HANG, rack: 1, lean: -0.04 };
+const LUNGE: Pose = { ...HANG, ...EFFORT, sink: 0.19, squash: 0.03, lean: 0.02, rounds: -0.17, speed: 10 };
+/** Turned a little, to show how flat its back is. */
+const HINGE: Pose = { ...HANG, front: 1, rounds: -0.17, speed: 10 };
+const HINGED: Pose = { ...HINGE, ...EFFORT, lean: 0.95, rump: 0.6, sink: 0.07, nod: -0.55 };
+const SUMO: Pose = { ...HANG, middle: 1, splay: 1, speed: 10 };
+const SUMO_LOW: Pose = { ...SUMO, ...EFFORT, sink: 0.24, squash: 0.12, lean: 0.1, nod: -0.05 };
 /** When the club comes down to the ground. */
 const IMPACT = 1.45;
 
@@ -216,20 +255,15 @@ export const MOVES: Record<Act, Action> = {
       [2.6, { hands: 'low', squash: 0.09, nod: 0.16, tilt: 0.08, shut: 0.6, flat: 1, speed: 9 }],
     ],
   },
-  robot: {
+  gangnam: {
     onBeat: true,
     still: 1,
-    end: 3.2,
+    end: 4.2,
     poses: [
-      [0, { ...MACHINE, hands: 'bentDown' }],
-      [0.15, { ...MACHINE, hands: ['bentUp', 'bentDown'], turn: 0.7, twist: 0.2 }],
-      [0.6, { ...MACHINE, hands: ['bentDown', 'bentUp'], turn: -0.7, twist: -0.2 }],
-      [1.05, { ...MACHINE, hands: 'bentUp', tilt: 0.36 }],
-      [1.5, { ...MACHINE, hands: 'bentDown', lean: 0.22, tilt: -0.36 }],
-      [1.95, { ...MACHINE, hands: ['bentUp', 'bentDown'], twist: -0.55, turn: 0.3 }],
-      [2.4, { ...MACHINE, hands: ['bentDown', 'bentUp'], twist: 0.55, turn: -0.3 }],
-      // Out of power.
-      [2.75, { hands: 'low', flat: 1, shut: 1, lean: 0.2, nod: 0.45, squash: 0.08, speed: 9 }],
+      [0, { ...RIDER, squash: 0.1, speed: 18 }],
+      [0.2, { ...RIDER, shake: GALLOP }],
+      [2, { ...RIDER, hands: ['reins', 'lasso'], tilt: -0.24, shrug: 0.6, shake: GALLOP }],
+      [3.8, { ...RIDER, hands: ['reins', 'lasso'], tilt: -0.24, shrug: 0.6, nod: -0.24, squash: 0.06 }],
     ],
   },
   spin: {
@@ -272,6 +306,16 @@ export const MOVES: Record<Act, Action> = {
       [3.2, { ...AKIMBO, flat: 0, rounds: 1, joy: 1, laugh: 1, tilt: 0.2 }],
     ],
   },
+  curls: lift(0, [1.3, { ...HANG, ...EFFORT, speed: 20, shake: [['curl', 1, 0.65], ['tilt', 0.05, 0.65], ['twist', 0.07, 0.65]] }], [4.36, HANG]),
+  lunge: lift(0, [1.3, { ...LUNGE, stride: 1 }], [2.05, { ...HANG, rounds: -0.17 }], [2.7, { ...LUNGE, stride: -1 }], [3.45, { ...HANG, rounds: -0.17 }]),
+  press: lift(
+    1,
+    [1.15, RACK],
+    ...[1.6, 2.6, 3.6].flatMap((at): Action['poses'] => [[at, { ...RACK, ...EFFORT, press: 1, shrug: 0.5, nod: -0.12, speed: 12 }], [at + 0.52, { ...RACK, speed: 9 }]]),
+    [4.2, HANG],
+  ),
+  deadlift: lift(1, [1.15, HINGE], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, HINGED], [at + 0.5, HINGE]]), [4.2, HANG]),
+  squat: lift(1, [1.1, SUMO], ...[1.45, 2.45, 3.45].flatMap((at): Action['poses'] => [[at, SUMO_LOW], [at + 0.5, SUMO]]), [4.2, HANG]),
   throw: {
     still: 3,
     end: 3.1,
@@ -300,7 +344,48 @@ export const MOVES: Record<Act, Action> = {
       [1.5, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
     ],
   },
+  // Its heave is timed to `FLIP` in table-flip.ts.
+  flip: {
+    onBeat: true,
+    still: 2,
+    end: 3,
+    poses: [
+      // Up to the table, and both paws under its edge.
+      [0, { hands: 'edge', back: -0.42, lean: 0.36, nod: -0.1, squash: 0.18, cross: 1, flat: 1, speed: 15 }],
+      [0.49, { hands: 'high', back: -0.2, lean: -0.24, nod: -0.24, squash: -0.14, jump: 0.5, cross: 1, curse: 1, wail: 1, speed: 24 }],
+      [1.1, { ...RANT, hands: 'high', lean: -0.05, wail: 1, shake: [['lift', 0.2, 4.2], ['tilt', 0.12, 2.1]] }],
+      // There.
+      [2, { ...AKIMBO, cross: 1, nod: -0.2, tilt: 0.14, shut: 0.5 }],
+    ],
+  },
+  startle: {
+    onBeat: true,
+    still: 1,
+    end: 2.8,
+    poses: [
+      [0, { hands: 'out', squash: 0.06, nod: 0.05, worry: 1, flat: 1, speed: 18 }],
+      [0.12, { hands: 'high', back: 0.4, lean: -0.2, nod: -0.3, squash: -0.1, jump: 0.8, worry: 1, wail: 1, speed: 24 }],
+      // Watches it all come down.
+      [0.75, { ...FRET, back: 0.4, nod: -0.16, wail: 0.5 }],
+      [1.5, { ...FRET, back: 0.25, nod: 0.12, shake: [['turn', 0.4, 0.95], ['tilt', 0.05, 8]] }],
+    ],
+  },
 };
+
+/** A hit from this many radians to the left of where it looks. The head is knocked the other way, and with none of it on the face, the eyes stay open. */
+export function struck(turn: number): Action {
+  const [front, side] = [Math.cos(turn), Math.sin(turn)];
+  const [shut, worry] = front > 0.3 ? [1, 0] : [0, 0.8];
+  const [[start, knocked], [stands, dazed], ...rest] = MOVES.hit.poses as [Action['poses'][number], Action['poses'][number], ...Action['poses']];
+  return {
+    ...MOVES.hit,
+    poses: [
+      [start, { ...knocked, nod: -0.4 * front, lean: -0.2 * front, back: 0.15 * Math.max(0, front), tilt: 0.4 * side, shut, worry }],
+      [stands, { ...dazed, tilt: 0.12 * side, shut, worry }],
+      ...rest,
+    ],
+  };
+}
 
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
 const NEARLY: Action = {

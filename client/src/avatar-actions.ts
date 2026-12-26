@@ -16,13 +16,20 @@ const LABELS: Record<AvatarAction, string> = {
   sweat: 'Sweat',
   // Where there is little room, it breaks in two at the invisible space.
   facepalm: 'Face\u200bpalm',
-  robot: 'Robot',
+  gangnam: 'Gangnam Style',
   spin: 'Spin',
   macarena: 'Macarena',
   twerk: 'Twerk',
+  curls: 'Alternating curls',
+  lunge: 'Backward lunge',
+  press: 'Shoulder press',
+  deadlift: 'Deadlift',
+  squat: 'Sumo squat',
 };
 /** These are in a list of their own, behind one button. */
-export const DANCES: readonly AvatarAction[] = ['floss', 'robot', 'spin', 'macarena', 'twerk'];
+export const DANCES: readonly AvatarAction[] = ['floss', 'gangnam', 'spin', 'macarena', 'twerk'];
+/** These too. In the gym they take the place of the dances. */
+export const LIFTS: readonly AvatarAction[] = ['curls', 'lunge', 'press', 'deadlift', 'squat'];
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
 /** Players with these names swing a golf club now and then, whether they want to or not. */
@@ -30,8 +37,8 @@ const GOLFERS = /\b(varun|vkg)\b/i;
 /** In milliseconds. */
 const TEE_TIME = 2 * 60 * 1000;
 
-/** A button for each action, for a panel in the game or in the lobby. The last one opens the list of dances. */
-export function makeMoveButtons(connection: Pick<Connection, 'send'>): HTMLElement[] {
+/** A button for each action, for a panel in the game or in the lobby. The last two open the lists of dances and of lifts, of which one shows. */
+export function makeMoveButtons(connection: Pick<Connection, 'view' | 'subscribe' | 'send'>): HTMLElement[] {
   let last = -Infinity;
   const make = (action: AvatarAction): HTMLElement => {
     const button = element('button', LABELS[action]);
@@ -43,29 +50,45 @@ export function makeMoveButtons(connection: Pick<Connection, 'send'>): HTMLEleme
     return button;
   };
 
-  const opener = element('button', 'Dance');
-  opener.setAttribute('type', 'button');
-  const list = element('div', ...DANCES.map(make));
-  list.setAttribute('role', 'group');
-  list.setAttribute('aria-label', 'Dances');
-  const dances = element('span', opener, list);
-  dances.className = 'dances';
-  const open = (on: boolean): void => {
-    list.hidden = !on;
-    opener.setAttribute('aria-expanded', `${on}`);
-  };
-  open(false);
-  opener.addEventListener('click', () => open(!!list.hidden));
-  // Out of the way again, to see the dance.
-  list.addEventListener('click', ({ target }) => target !== list && open(false));
-  dances.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || list.hidden) return;
-    event.stopPropagation(); // It would also end looking back at a turn.
+  /** A button that opens a list of its own above it. */
+  const makeList = (name: string, label: string, actions: readonly AvatarAction[]): { group: HTMLElement; open(on: boolean): void } => {
+    const opener = element('button', name);
+    opener.setAttribute('type', 'button');
+    const list = element('div', ...actions.map(make));
+    list.setAttribute('role', 'group');
+    list.setAttribute('aria-label', label);
+    const group = element('span', opener, list);
+    group.className = 'more-moves';
+    const open = (on: boolean): void => {
+      list.hidden = !on;
+      opener.setAttribute('aria-expanded', `${on}`);
+    };
     open(false);
-    opener.focus();
-  });
-  addEventListener('pointerdown', ({ target }) => !dances.contains(target as Node) && open(false));
-  return [...avatarActionSchema.options.filter((action) => !DANCES.includes(action)).map(make), dances];
+    opener.addEventListener('click', () => open(!!list.hidden));
+    // Out of the way again, to see the move.
+    list.addEventListener('click', ({ target }) => target !== list && open(false));
+    group.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape' || list.hidden) return;
+      event.stopPropagation(); // It would also end looking back at a turn.
+      open(false);
+      opener.focus();
+    });
+    addEventListener('pointerdown', ({ target }) => !group.contains(target as Node) && open(false));
+    return { group, open };
+  };
+  const dances = makeList('Dance', 'Dances', DANCES);
+  const lifts = makeList('Lift', 'Lifts', LIFTS);
+  const update = (): void => {
+    const gym = connection.view().room?.setting === 'gym';
+    for (const [{ group, open }, on] of [[dances, !gym], [lifts, gym]] as const) {
+      if (group.hidden === !on) continue;
+      group.hidden = !on;
+      open(false);
+    }
+  };
+  connection.subscribe(update);
+  update();
+  return [...avatarActionSchema.options.filter((action) => !DANCES.includes(action) && !LIFTS.includes(action)).map(make), dances.group, lifts.group];
 }
 
 /**

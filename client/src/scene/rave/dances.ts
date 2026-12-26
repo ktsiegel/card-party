@@ -76,17 +76,158 @@ export const DANCES = {
     dip: down(t + 0.5) * 0.9, nod: -0.1 + 0.16 * down(t + 0.5), hips: 0.04 * Math.sin(t * PI), tilt: 0.05 * Math.sin((t * PI) / 2),
     hands: [v(0.42, 0.3 + 0.65 * down(t), 0.16), v(0.42, 0.3 + 0.65 * down(t), 0.16)],
   }),
-  /** Behind the decks: one hand on them, and the other up for the last two beats. */
-  mix: (t) => {
-    const up = clamp(Math.min((t - 1.6) * 2.4, (3.95 - t) * 3), 0, 1);
-    const ease = up * up * (3 - 2 * up);
-    return {
-      dip: down(t) * 0.8, nod: 0.24 * down(t), hips: 0.05 * Math.sin(t * PI), twist: -0.14 + 0.2 * ease, tilt: 0.08 * Math.sin((t * PI) / 2),
-      hands: [v(0.3, -0.22 + 0.04 * down(t * 2), 0.5), v(lerp(0.3, 0.42, ease), lerp(-0.2, 0.92 - 0.2 * down(t), ease), lerp(0.5, 0.2, ease))],
-    };
-  },
 } satisfies Record<string, (t: number) => Step>;
 export type Dance = keyof typeof DANCES;
+
+/** How many beats the DJ goes on for before starting again. The beat's own round is as long. */
+export const SET = 64;
+/** The hands on the decks: over the record on its own side, and on the mixer between the two. */
+const RECORD = v(0.3, -0.2, 0.62);
+const MIXER = v(-0.14, -0.2, 0.6);
+/** Holding the headphones to the ear. */
+const EAR = v(0.52, 0.36, 0.34);
+const plus = (at: Vector3, x: number, y: number, z: number): Vector3 => v(at.x + x, at.y + y, at.z + z);
+const ease = (from: number, to: number, at: number): number => MathUtils.smoothstep(at, from, to);
+
+/** Bounces and points at the dancers, further along on every beat. */
+function pointing(t: number, u: number, way: 1 | -1): Step {
+  const along = lerp(-0.2, 0.7, (Math.floor(u) + ease(0, 0.3, u % 1)) / 4);
+  const out = 0.55 + 0.45 * down(t);
+  const point = v(along, 0.34 * out, 0.85 * out);
+  const rest = plus(RECORD, 0, 0.03 * down(t), 0);
+  const turned = way * (along - 0.1);
+  return {
+    dip: 0.9 * down(t), hips: 0.08 * Math.sin(t * PI), twist: 0.35 * turned - 0.12 * way, nod: 0.1 * down(t) - 0.04, turn: 0.6 * turned, roll: 0.05 * turned,
+    hands: way > 0 ? [point, rest] : [rest, point],
+  };
+}
+
+/** What the DJ does, from which beat on. `t` counts from the start of the set, and `u` from the start of each part. The hand at 0 is on our right. */
+const PARTS: { from: number; pose(t: number, u: number): Step }[] = [
+  {
+    // Turns a knob and minds the record, eyes on the decks, and looks up at the end of each bar.
+    from: 0,
+    pose: (t, u) => {
+      const up = ease(2.4, 3, u % 4) * (1 - ease(3.6, 4, u % 4));
+      const side = Math.sin((t * PI) / 2);
+      return {
+        dip: 0.75 * down(t), hips: 0.07 * side, twist: 0.14, lean: 0.1 - 0.06 * up, roll: -0.04 * side, nod: 0.3 - 0.3 * up + 0.16 * down(t), turn: 0.3 - 0.45 * up, tilt: 0.05 * side,
+        hands: [plus(RECORD, 0.05 * Math.sin(t * PI), 0.03 * down(t), 0.04 * Math.cos(t * PI)), plus(MIXER, 0.03 * Math.sin(t * 2 * PI), 0.03 * down(t + 0.5), 0.04 * Math.sin(t * PI))],
+      };
+    },
+  },
+  {
+    // Listens to the next record, with the headphones pressed to one ear, and nudges it along.
+    from: 8,
+    pose: (t, u) => {
+      const push = Math.max(0, Math.sin(u * PI)) ** 2;
+      return {
+        dip: 0.5 * down(t), hips: -0.05, twist: -0.1, lean: 0.12, roll: 0.07, nod: 0.2 + 0.12 * down(t), turn: -0.22, tilt: -0.22 + 0.05 * Math.sin((t * PI) / 2), feet: [0.07 * down(t + 0.5), 0],
+        hands: [plus(EAR, 0, 0.02 * down(t), 0), plus(RECORD, -0.06 + 0.16 * push, 0.02, 0.1 * push - 0.04)],
+      };
+    },
+  },
+  {
+    // Steps from side to side, and claps on every second beat.
+    from: 16,
+    pose: (t) => {
+      const side = Math.sin((t * PI) / 2 + PI / 4);
+      const clap = down((t + 1) / 2) ** 1.5;
+      return {
+        dip: 0.9 * down(t), hips: 0.15 * side, roll: -0.08 * side, twist: 0.16 * side, nod: 0.12 * down(t) - 0.02, tilt: 0.1 * side, turn: 0.15 * side,
+        feet: [Math.max(0, -side) * 0.16, Math.max(0, side) * 0.16],
+        hands: [v(lerp(0.34, -0.3, clap), 0.06, lerp(0.44, 0.7, clap)), v(lerp(0.34, -0.3, clap), 0.06, lerp(0.44, 0.7, clap))],
+      };
+    },
+  },
+  {
+    // Scratches in bursts, with the other hand on the fader.
+    from: 24,
+    pose: (t, u) => {
+      const busy = u % 4 < 2.5 ? 1 : 0.15;
+      const rub = Math.sin(t * 4 * PI) * busy;
+      return {
+        dip: 0.35 + 0.4 * down(t), hips: 0.06 * Math.sin(t * PI), twist: 0.02 + 0.05 * rub, lean: 0.14, roll: -0.06, nod: 0.24 + 0.1 * down(t), turn: 0.34, tilt: 0.12 * Math.sin((t * PI) / 2),
+        hands: [plus(RECORD, 0.06, 0.03, 0.03 + 0.13 * rub), plus(MIXER, 0.09 * Math.sin(t * 4 * PI + 1) * busy, 0, -0.04)],
+      };
+    },
+  },
+  // First with the hand on our right, and then with the other.
+  { from: 32, pose: (t, u) => pointing(t, u, 1) },
+  { from: 36, pose: (t, u) => pointing(t, u, -1) },
+  {
+    // The build-up: sinks lower over both knobs and turns them all the way.
+    from: 40,
+    pose: (t, u) => {
+      const low = ease(0, 7, u);
+      const shake = Math.sin(t * 4 * PI) * low;
+      return {
+        dip: 0.3 + 0.5 * low + 0.25 * down(t), twist: 0.05 * shake, lean: 0.06 + 0.14 * low, nod: 0.22 + 0.12 * down(t * 2) * low, tilt: 0.05 * shake, hips: 0.04 * Math.sin(t * PI),
+        hands: [plus(MIXER, 0.12 + 0.03 * shake, 0.02 + 0.1 * low, 0.02), plus(MIXER, 0.12 - 0.03 * shake, 0.02 + 0.1 * low, 0.02)],
+      };
+    },
+  },
+  {
+    // The drop: a leap, then one fist in the air. The only time an arm goes up.
+    from: 48,
+    pose: (t, u) => {
+      const leap = u < 1 ? Math.sin(u * PI) : 0;
+      const beaten = 0.28 * down(t);
+      return {
+        dip: 1.1 * down(t), hop: 0.3 * leap, hips: 0.08 * Math.sin(t * PI), twist: -0.1, nod: 0.14 * down(t) - 0.12, tilt: 0.08 * Math.sin(t * PI), feet: [0.08 * leap, 0.08 * leap],
+        hands: [plus(RECORD, 0, 0.04 * down(t), -0.06), v(0.56, 0.95 - beaten, 0.18)],
+      };
+    },
+  },
+  {
+    // Rolls the shoulders and hips with loose arms, looking out over the floor.
+    from: 52,
+    pose: (t) => {
+      const side = Math.sin(t * PI);
+      return {
+        dip: 0.8 * down(t), hips: 0.13 * side, roll: -0.12 * side, twist: 0.2 * Math.sin(t * PI - 0.8), nod: 0.1 * down(t) - 0.05, turn: 0.35 * Math.sin((t * PI) / 4), tilt: 0.12 * side,
+        hands: [v(0.34, -0.08 + 0.12 * side, 0.42 + 0.1 * side), v(0.34, -0.08 - 0.12 * side, 0.42 - 0.1 * side)],
+      };
+    },
+  },
+  {
+    // Over to the other record, as at the start but on the other side.
+    from: 58,
+    pose: (t, u) => {
+      const side = Math.sin((t * PI) / 2);
+      const spin = ease(1, 1.4, u) * (1 - ease(1.6, 2.4, u));
+      return {
+        dip: 0.7 * down(t), hips: 0.06 * side, twist: -0.24, lean: 0.12, nod: 0.3 + 0.14 * down(t), turn: -0.25, tilt: 0.05 * side,
+        hands: [plus(MIXER, 0.02, 0.03 * down(t + 0.5), 0.03 * Math.sin(t * PI)), plus(RECORD, 0.2 * spin, 0.1 * spin, 0.05 * Math.cos(t * PI) + 0.1 * spin)],
+      };
+    },
+  },
+];
+/** Beats to get from one part into the next. */
+const CHANGE = 0.8;
+
+function between(a: Step, b: Step, share: number): Step {
+  const mixed = (name: 'dip' | 'hop' | 'hips' | 'lean' | 'twist' | 'roll' | 'nod' | 'turn' | 'tilt'): number => lerp(a[name] ?? 0, b[name] ?? 0, share);
+  const foot = (i: 0 | 1): number => lerp(a.feet?.[i] ?? 0, b.feet?.[i] ?? 0, share);
+  // Round the chest, not through it.
+  const hand = (i: 0 | 1): Vector3 => a.hands[i].clone().lerp(b.hands[i], share).add(v(0, 0, 0.12 * Math.sin(share * PI) * Math.min(1, a.hands[i].distanceTo(b.hands[i]))));
+  return {
+    dip: mixed('dip'), hop: mixed('hop'), hips: mixed('hips'), lean: mixed('lean'), twist: mixed('twist'), roll: mixed('roll'),
+    nod: mixed('nod'), turn: mixed('turn'), tilt: mixed('tilt'), feet: [foot(0), foot(1)], hands: [hand(0), hand(1)],
+  };
+}
+
+/** The DJ at a beat of the set, which has a part for every bar or two, so that it doesn't look like a loop. */
+export function mixing(beats: number): Step {
+  const t = ((beats % SET) + SET) % SET;
+  const i = PARTS.findLastIndex(({ from }) => from <= t);
+  const { from, pose } = PARTS[i]!;
+  const u = t - from;
+  if (u >= CHANGE) return pose(t, u);
+  const last = PARTS.at(i - 1)!;
+  const ago = i ? t : t + SET;
+  return between(last.pose(ago, ago - last.from), pose(t, u), ease(0, CHANGE, u));
+}
 
 /** Bends an arm so that its hand is at a point measured from the shoulder. */
 function reach({ shoulder, elbow, hand }: Rig, arm: Rig['arms'][number], to: Vector3): void {
@@ -102,9 +243,9 @@ function reach({ shoulder, elbow, hand }: Rig, arm: Rig['arms'][number], to: Vec
 }
 
 /** Strikes the pose at a moment of a dance. */
-export function strike(rig: Rig, dance: Dance, t: number): void {
+export function strike(rig: Rig, dance: (t: number) => Step, t: number): void {
   const { root, hips, chest, head, feet, arms, ends } = rig;
-  const step: Step = DANCES[dance](t);
+  const step = dance(t);
   const { dip = 0, hop = 0, hips: across = 0, lean = 0, twist = 0, roll = 0, nod = 0, turn = 0, tilt = 0, feet: lifted = [0, 0] } = step;
   const squash = dip * 0.105 - hop * 0.1;
   root.position.y = hop;
@@ -121,7 +262,7 @@ export function strike(rig: Rig, dance: Dance, t: number): void {
   });
   arms.forEach((arm, i) => reach(rig, arm, step.hands[i]!));
   // Ears and tails are a little late.
-  const late = DANCES[dance](t - 0.16) as Step;
+  const late = dance(t - 0.16);
   const lag = (late.dip ?? 0) - dip + ((late.hop ?? 0) - hop) * 3;
   ends.forEach(({ bone, line, on }) => {
     const side = Math.sign(line.x) || 1;

@@ -30,10 +30,11 @@ export function showSnowball(
   people: People,
   thrown: (place: number, to: number) => void,
 ): void {
-  const button = element('button', element('span', 'Snowball')) as HTMLButtonElement;
+  // Only a picture of one. Its name is for those who can't see that.
+  const button = element('button') as HTMLButtonElement;
   button.type = 'button';
   button.className = 'snowball';
-  button.title = 'Throw a snowball';
+  button.setAttribute('aria-label', 'Throw a snowball');
   button.hidden = true;
   panel.querySelector('div')!.append(button);
   const targets = element('div');

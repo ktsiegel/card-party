@@ -55,11 +55,13 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     group,
     darkWood: timber(boards, 0.5),
     table: table.parts,
+    attached: [rim.mesh],
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
+    dry: true,
     bursts: [0.5, 0.56, 0.47, 0.59],
     farthest: 60,
     valley: true,
-    snowballs: true,
+    snowballs: { throwAt: snowman.throwAt, held: snowman.held },
     setQuality(quality) {
       table.setQuality(quality);
       flakes.setQuality(quality);
@@ -76,7 +78,8 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       const top = MathUtils.degToRad(camera.fov / 2) - down;
       mountains.group.rotation.x = Math.min(0, top - SKYLINE);
     },
-    update({ seconds }, shadows) {
+    update({ seconds, delta, still }, shadows) {
+      snowman.update(delta, still);
       mountains.group.position.copy(camera.position);
       mountains.update(seconds);
       rim.mesh.visible = tabletop.visible;

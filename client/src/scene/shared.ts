@@ -5,6 +5,7 @@ import {
   HalfFloatType,
   LinearFilter,
   LinearMipmapLinearFilter,
+  Matrix4,
   type Mesh,
   type Node,
   RepeatWrapping,
@@ -12,7 +13,7 @@ import {
   type Sprite,
   Vector3,
 } from 'three/webgpu';
-import { texture, uniform, vec3 } from 'three/tsl';
+import { normalWorldGeometry, positionWorld, texture, uniform, vec3, vec4 } from 'three/tsl';
 
 /** Three.js's own node types are precise but long; these are the ones the scene's shaders pass about. */
 export type Float = Node<'float'>;
@@ -35,6 +36,11 @@ export const time = uniform(0);
 
 /** Light from the fireworks in the air, already multiplied by its brightness. */
 export const flash = { position: uniform(new Vector3(0, 11, -34)), color: uniform(new Color(0, 0, 0)) };
+
+/** Takes the table from where it is while someone flips it (table-flip.ts) back to where it stands. */
+export const unflip = uniform(new Matrix4());
+/** For the materials of the table, whose grain depends on where in the world it is: where it stands, and which way it faces there. */
+export const [positionStood, normalStood] = [unflip.mul(vec4(positionWorld, 1)).xyz as Vec3, unflip.mul(vec4(normalWorldGeometry, 0)).xyz as Vec3];
 
 /** Something upright that nothing may pass through, such as an animal or a post. */
 export interface Solid {
