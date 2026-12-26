@@ -11,7 +11,10 @@ let effects: Group;
 let step: (frame: Frame) => boolean | void;
 /** What the thrower's hand holds. */
 let held: { size: number; at: Vector3; thrown: boolean } | undefined;
-const setting: { snowballs?: true } = {};
+let others: { x: number; z: number; top: number }[];
+const aside = vi.fn();
+const snow = { throwAt: aside, held: () => held };
+const setting: { snowballs?: typeof snow } = {};
 const [play, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn()];
 
 /** Runs frames of 0.05 seconds, and answers whether the last one moved something. */
@@ -21,17 +24,19 @@ function run(seconds: number, still = false): boolean {
   return !!moving;
 }
 /** The balls and splats of the player at place 0. */
-const parts = (): [ball: Object3D, splat: Object3D, crumbs: InstancedMesh] => [effects.children[0]!, effects.children[5]!, effects.children[10] as InstancedMesh];
+const parts = (): [ball: Object3D, splat: Object3D, crumbs: InstancedMesh] => [effects.children[0]!, effects.children[6]!, effects.children[12] as InstancedMesh];
 
 beforeEach(() => {
   vi.clearAllMocks();
   effects = new Group();
-  setting.snowballs = true;
+  setting.snowballs = snow;
+  others = [];
   held = { size: 1, at: HAND, thrown: false };
   const seats = {
     play,
     throwAt,
     snowball: () => held,
+    solids: () => others,
     onFace: (_: number, thing: Object3D) => {
       thing.position.copy(FACE);
       return true;
@@ -98,9 +103,41 @@ test('its shaders wait until there is snow', () => {
   makeSnowballs({ effects, setting, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, {} as never, heard);
   expect(run(3)).toBe(false);
   expect(effects.children.every((each) => !each.visible || (each as Mesh).scale.x === 1)).toBe(true);
-  setting.snowballs = true;
+  setting.snowballs = snow;
   let made = false;
   for (let i = 0; i < 60; i++) made ||= !!step({ delta: 0.05 } as Frame);
   expect(made).toBe(true);
   expect(run(1)).toBe(false);
+});
+
+test('one from someone who isn’t a player goes over whoever is in between, and higher only for them', () => {
+  const ball = effects.children[5]!;
+  held!.thrown = true;
+  const flight = (): { over: number; steps: number } => {
+    aside.mockClear();
+    play.mockClear();
+    snowballs.throwFromAside(2);
+    expect(aside.mock.calls[0]![0].distanceTo(FACE)).toBe(0);
+    let [over, steps] = [Infinity, 0];
+    while (!play.mock.calls.length && steps < 60) {
+      run(0.05);
+      steps++;
+      if (Math.abs(ball.position.z - 1) < 0.6 && ball.visible) over = Math.min(over, ball.position.y);
+    }
+    expect(play.mock.calls).toEqual([[2, 'hit']]);
+    snowballs.stop();
+    return { over, steps };
+  };
+  others = [{ x: 4, z: 1, top: 2.5 }, { x: 0, z: -9, top: 2.5 }, { x: FACE.x, z: FACE.z, top: 2.5 }];
+  const beside = flight();
+  others[0]!.x = 0;
+  const between = flight();
+  expect(beside.over).toBeLessThan(2.5);
+  expect(between.over).toBeGreaterThan(2.5);
+  expect(between.steps).toBeGreaterThan(beside.steps);
+
+  aside.mockClear();
+  setting.snowballs = undefined;
+  snowballs.throwFromAside(1);
+  expect(aside).not.toHaveBeenCalled();
 });
