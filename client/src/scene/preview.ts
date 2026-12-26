@@ -194,8 +194,9 @@ if (stage) {
     }
     // S has each player throw a snowball at the next but one.
     if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
-    // K has the snowman throw one at each in turn.
+    // K has the snowman throw one at each in turn, and Q has everyone duck.
     if (key === 'k') snowballs.throwFromAside(kicked++ % players);
+    if (key === 'q') for (let i = 0; i < players; i++) seats.play(i, 'duck');
     // F has the next player flip the table.
     if (key === 'f') {
       hands.skip();

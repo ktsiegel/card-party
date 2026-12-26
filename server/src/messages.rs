@@ -235,6 +235,8 @@ pub enum ClientMessage {
     Snowball {
         to: PlayerIndex,
     },
+    /// Ducks, so that a snowball may go over. Ignored unless there is a game in the snow.
+    Duck {},
     /// Reminds this player that it is their turn. Ignored if it isn't, if it has only just begun, or if
     /// someone has just done this.
     Ding {
@@ -342,6 +344,10 @@ pub enum ServerMessage {
     Snowball {
         seat: PlayerIndex,
         to: PlayerIndex,
+    },
+    /// The player in `seat` ducks. Everyone's own page finds out whether that was in time. It never changes the game.
+    Duck {
+        seat: PlayerIndex,
     },
     /// The player in `seat` reminded the one in `to` that it is their turn.
     Dinged {
@@ -536,6 +542,7 @@ impl ServerMessage {
             Self::TurnTimes { .. }
             | Self::AvatarAction { .. }
             | Self::Snowball { .. }
+            | Self::Duck { .. }
             | Self::Dinged { .. }
             | Self::Restarted { .. }
             | Self::ReturnedToLobby { .. } => Audience::Room,

@@ -1506,6 +1506,8 @@ body {
   place-content: center;
   align-items: center;
   min-width: 2.4rem;
+}
+#moves .snowball {
   background: rgb(170 200 255 / 0.28);
 }
 #moves .snowball::before {
@@ -1544,10 +1546,42 @@ body {
 #scene.aiming {
   cursor: crosshair !important;
 }
-/* Only the ball, where there is no room for its name. */
 @media (max-width: 1100px), (max-height: 500px) {
   #moves .snowball:not([hidden]) {
     min-width: 1.5rem;
+  }
+}
+/* Something is coming at the player. snowball.ts places it over the last moves. */
+#moves .duck {
+  position: absolute;
+  z-index: 1;
+  padding: 0;
+  color: #060b1a;
+  font-size: 1.125rem;
+  font-weight: 800;
+  animation: duck 0.35s ease-in-out infinite alternate;
+}
+/* Also under the mouse, where the other moves are see-through: these would show through it. */
+#moves .duck:is(*, :hover, :active) {
+  background: #ffcf87;
+}
+#moves .duck[hidden] {
+  display: none;
+}
+#moves .duck:is(:disabled, :disabled:hover) {
+  background: #a98f6a;
+  animation: none;
+  cursor: default;
+}
+@keyframes duck {
+  to {
+    background: #fff3d6;
+    box-shadow: 0 0 1.1rem rgb(255 207 135 / 0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #moves .duck {
+    animation: none;
   }
 }
 /* The lobby has the same panel, beside the Feedback button. */

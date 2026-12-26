@@ -73,6 +73,13 @@ impl Server {
         }
     }
 
+    /// Call this when the server starts. Whoever hasn't come back when their seat is no longer held may
+    /// have been the host.
+    pub async fn after_restore(self: Arc<Self>) {
+        time::sleep(HOLD).await;
+        let _ = self.with_live(Live::send_rooms).await;
+    }
+
     pub(crate) fn doors(&self) -> MutexGuard<'_, Doors> {
         self.doors.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -222,14 +229,18 @@ async fn leave(server: Arc<Server>, code: RoomCode, seat: Connection) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::messages::{Avatar, Name, SeatToken, Setting};
     use crate::rooms::EMPTY_LOBBY;
-    use crate::saved_games::SavedGames;
+    use crate::saved_games::{SavedGames, SavedRoom, SavedSeat, TokenHash};
     use axum::extract::ws::Utf8Bytes;
     use std::path::Path;
     use tokio::sync::mpsc::Receiver;
 
     fn server() -> Arc<Server> {
-        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        server_with(SavedGames::open(Path::new(":memory:")).unwrap())
+    }
+
+    fn server_with(store: SavedGames) -> Arc<Server> {
         let live = Live::restore(store, Instant::now().into_std()).unwrap();
         Arc::new(Server {
             live: Mutex::new(live),
@@ -290,6 +301,36 @@ mod tests {
         time::sleep(EMPTY_LOBBY + Duration::from_secs(61)).await;
         let (_, mut to_ben) = browser(&server, join).await;
         assert!(waiting(&mut to_ben).join("").contains("wrongCode"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_host_who_does_not_come_back_after_a_restart_is_replaced() {
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let seat = |name: &str, token: &str| {
+            let hash = TokenHash::new(&SeatToken::try_from(token.to_owned()).unwrap());
+            SavedSeat {
+                name: Name::try_from(name.to_owned()).unwrap(),
+                avatar: Avatar::Fox,
+                hat: None,
+                token: hash,
+            }
+        };
+        let (ana, ben) = ("a".repeat(32), "b".repeat(32));
+        let room = SavedRoom {
+            variant: "r-y-g-b-p".to_owned(),
+            setting: Setting::River,
+            players: vec![seat("Ana", &ana), seat("Ben", &ben)],
+            watchers: vec![],
+        };
+        let now = std::time::SystemTime::now();
+        store.save_room("ABCDEF", &room, now).unwrap();
+        let server = server_with(store);
+        tokio::spawn(server.clone().after_restore());
+        let reconnect = format!(r#"{{"type":"reconnect","token":"{ben}"}}"#);
+        let (_ben, mut to_ben) = browser(&server, reconnect).await;
+        assert!(waiting(&mut to_ben).join("").contains(r#""host":0"#));
+        time::sleep(HOLD + Duration::from_secs(1)).await;
+        assert!(waiting(&mut to_ben).join("").contains(r#""host":1"#));
     }
 
     /// The clock is paused: it jumps ahead when everything else is waiting.

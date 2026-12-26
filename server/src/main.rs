@@ -76,6 +76,7 @@ async fn run() -> Result<(), Box<dyn Error>> {
         version: setting("HANABI_VERSION", "")?,
     });
     tokio::spawn(server.clone().clean_up());
+    tokio::spawn(server.clone().after_restore());
     let router = Router::new()
         .route("/health", get("ok"))
         .route("/socket", get(socket::open))

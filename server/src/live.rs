@@ -83,11 +83,11 @@ pub struct Live {
 }
 
 impl Live {
-    /// Brings back all saved games.
+    /// Brings back all saved rooms and games. Call `send_rooms` when `HOLD` has passed.
     pub fn restore(store: SavedGames, now: Instant) -> saved_games::Result<Self> {
         let mut rooms = Rooms::new(now, |game: &GameSession| game.status() == Status::Finished);
         for (code, error) in rooms.restore(now, &store, GameSession::rebuild)? {
-            eprintln!("The game of room {code:?} is lost: {error}");
+            eprintln!("A save of room {code:?} is lost: {error}");
         }
         Ok(Self {
             rooms,
@@ -284,6 +284,14 @@ impl Live {
                     });
                 }
             }
+            ClientMessage::Duck {} => {
+                let index = self.rooms.seat(seat)?;
+                let snowy = self.rooms.room(seat)?.0.has_snow_at(index);
+                // The same.
+                if snowy && actions.take(ACTIONS, now) {
+                    self.broadcast(code, |_, _| Some(ServerMessage::Duck { seat: index }));
+                }
+            }
             ClientMessage::Ding { to } => {
                 let index = self.rooms.seat(seat)?;
                 let game = self.rooms.room(seat)?.0.game();
@@ -341,15 +349,26 @@ impl Live {
         had_seat
     }
 
-    /// Tells everyone in a room what it looks like now, if it still exists. In a lobby, those who wait for
-    /// a place first get any that is open. In a game, this also stops the clock if nobody is left, or
+    /// Tells everyone in a room what it looks like now, if it still exists, and saves it. In a lobby, those
+    /// who wait for a place first get any that is open. In a game, this also stops the clock if nobody is left, or
     /// starts it.
     pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
         if let Some((game, connected)) = self.rooms.game_to_time(code) {
             game.keep_time(connected, now);
         }
         self.rooms.seat_watchers(code, now);
+        // If this fails, the room goes on, and the next change tries again. Only a restart would lose it.
+        if let Err(error) = self.rooms.save(code, &self.store) {
+            eprintln!("Couldn't save a room: {error}");
+        }
         self.broadcast(code, |room, place| Some(room.message(place, now)));
+    }
+
+    /// `send_room` for every room.
+    pub fn send_rooms(&mut self, now: Instant) {
+        for code in self.rooms.codes() {
+            self.send_room(&code, now);
+        }
     }
 
     fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
@@ -582,6 +601,48 @@ mod tests {
         for to in 0..2 {
             assert_eq!(thrown(&mut live, &mut ana, to, 60), nothing);
         }
+    }
+
+    #[test]
+    fn a_duck_reaches_the_whole_room_only_in_a_game_in_the_snow() {
+        let now = Instant::now();
+        let store = SavedGames::open(Path::new(":memory:")).unwrap();
+        let mut live = Live::restore(store, now).unwrap();
+        let (mut ana, mut to_ana) = Player::new([192, 0, 2, 1].into(), now);
+        let (mut ben, mut to_ben) = Player::new([192, 0, 2, 1].into(), now);
+        live.receive(&mut ana, r#"{"type":"createRoom","name":"Ana"}"#, now);
+        let code = ana.seat.as_ref().unwrap().code().as_str().to_owned();
+        let join = format!(r#"{{"type":"joinRoom","code":"{code}","name":"Ben"}}"#);
+        live.receive(&mut ben, &join, now);
+
+        let mut ducked = |live: &mut Live, ben: &mut Player| {
+            for queue in [&mut to_ana, &mut to_ben] {
+                while queue.try_recv().is_ok() {}
+            }
+            live.receive(ben, r#"{"type":"duck"}"#, now);
+            [&mut to_ana, &mut to_ben].map(|queue| {
+                let messages = std::iter::from_fn(|| queue.try_recv().ok());
+                messages.map(|text| text.to_string()).collect::<Vec<_>>()
+            })
+        };
+        let nothing: [Vec<String>; 2] = Default::default();
+        let start = r#"{"type":"startGame"}"#;
+        for (setting, snowy) in [("nightLake", false), ("snow", true)] {
+            let choose = format!(r#"{{"type":"chooseSetting","setting":"{setting}"}}"#);
+            live.receive(&mut ana, &choose, now);
+            assert_eq!(ducked(&mut live, &mut ben), nothing, "in the lobby");
+            live.receive(&mut ana, start, now);
+            let seat = live.rooms.seat(ben.seat.as_ref().unwrap());
+            let seat = seat.ok().unwrap().index();
+            let seen = format!(r#"{{"type":"duck","seat":{seat}}}"#);
+            let seen: [Vec<String>; 2] = std::array::from_fn(|_| vec![seen.clone()]);
+            for _ in 0..3 {
+                let expected = if snowy { &seen } else { &nothing };
+                assert_eq!(&ducked(&mut live, &mut ben), expected);
+            }
+            live.receive(&mut ana, r#"{"type":"returnToLobby","game":1}"#, now);
+        }
+        assert_eq!(ducked(&mut live, &mut ben), nothing, "too many");
     }
 
     #[test]

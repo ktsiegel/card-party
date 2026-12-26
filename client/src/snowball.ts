@@ -1,4 +1,5 @@
-// The extra move in the snow: a button, then whom to throw at, who can also be picked in the picture. style.css has its style.
+// The extra moves in the snow. One is a button, then whom to throw at, who can also be picked in the picture. The other is to
+// duck. style.css has their style.
 
 import type { Connection } from './connection.ts';
 import { element, isolate } from './element.ts';
@@ -10,6 +11,8 @@ type Seat = Extract<ClientMessage, { type: 'snowball' }>['to'];
 const TOO_SOON = 1000;
 /** How near a finger has to come to a name, in CSS pixels. */
 const REACH = 22;
+/** How many of the last buttons the duck lies over. */
+const COVERED = 3;
 
 /** The players in the picture, by their seats. */
 interface People {
@@ -20,8 +23,10 @@ interface People {
 }
 
 /**
- * Adds a snowball to the panel with the moves, while there is a game in the snow. `thrown` runs for everyone's, also the
- * player's own once the server has passed it on, with both places at the table, clockwise from the player.
+ * Adds a snowball and a duck to the panel with the moves, while there is a game in the snow. `thrown` and `ducked` run for
+ * everyone's, also the player's own once the server has passed it on, with their places at the table, clockwise from the
+ * player. The duck is only there for as long as `warn` says that something comes at the player. It lies over the last few
+ * moves, as a phone has no room for another word, and so that no other button moves away from under a finger.
  */
 export function showSnowball(
   connection: Pick<Connection, 'view' | 'subscribe' | 'send'>,
@@ -29,25 +34,38 @@ export function showSnowball(
   canvas: HTMLElement,
   people: People,
   thrown: (place: number, to: number) => void,
-): void {
+  ducked: (place: number) => void,
+): { warn(coming: boolean): void } {
   // Only a picture of one. Its name is for those who can't see that.
   const button = element('button') as HTMLButtonElement;
   button.type = 'button';
   button.className = 'snowball';
   button.setAttribute('aria-label', 'Throw a snowball');
-  button.hidden = true;
-  panel.querySelector('div')!.append(button);
+  const duck = element('button', 'Duck!') as HTMLButtonElement;
+  duck.type = 'button';
+  duck.className = 'duck';
+  button.hidden = duck.hidden = true;
+  const row = panel.querySelector('div')!;
+  row.append(button);
   const targets = element('div');
   targets.className = 'targets';
   targets.setAttribute('role', 'group');
   targets.setAttribute('aria-label', 'Throw a snowball at');
   targets.hidden = true;
-  panel.append(targets);
+  panel.append(targets, duck);
 
   let handled = connection.view().latest;
   /** The game in which a player is being picked. */
   let picking: number | undefined;
   let last = -Infinity;
+  let lastDuck = -Infinity;
+  duck.addEventListener('click', () => {
+    const now = performance.now();
+    if (now - lastDuck < TOO_SOON || !connection.send({ type: 'duck' })) return;
+    lastDuck = now;
+    // It stays until the danger is over, or a second tap would reach what is under it.
+    duck.disabled = true;
+  });
 
   /** Everyone else, clockwise from the player. */
   const others = (): Seat[] => {
@@ -115,10 +133,39 @@ export function showSnowball(
     if (button.hidden || game!.number !== picking) stop();
     if (latest === handled) return;
     handled = latest;
-    if (!game || latest?.type !== 'snowball') return;
+    if (!game) return;
     const { length } = game.players;
-    thrown((latest.seat - game.seat + length) % length, (latest.to - game.seat + length) % length);
+    const place = (seat: number): number => (seat - game.seat + length) % length;
+    if (latest?.type === 'snowball') thrown(place(latest.seat), place(latest.to));
+    if (latest?.type === 'duck') ducked(place(latest.seat));
   };
   connection.subscribe(update);
   update();
+
+  let warned = false;
+  let wasShut = false;
+  return {
+    warn(coming) {
+      const now = coming && !button.hidden;
+      if (now === warned) return;
+      warned = now;
+      duck.hidden = !now;
+      duck.disabled = false;
+      if (!now) {
+        if (wasShut) panel.open = false;
+        return;
+      }
+      // A closed panel opens for it.
+      wasShut = !panel.open;
+      panel.open = true;
+      const covered = ([...(targets.hidden ? row : targets).children] as HTMLElement[]).slice(targets.hidden ? -COVERED : 0);
+      const [first, end] = [covered[0]!, covered.at(-1)!];
+      Object.assign(duck.style, {
+        left: `${first.offsetLeft}px`,
+        top: `${end.offsetTop}px`,
+        width: `${end.offsetLeft + end.offsetWidth - first.offsetLeft}px`,
+        height: `${end.offsetHeight}px`,
+      });
+    },
+  };
 }

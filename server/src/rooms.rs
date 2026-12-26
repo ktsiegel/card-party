@@ -19,11 +19,11 @@
 //! Someone who joins during a game watches it. The next start or restart deals them in, as long as they
 //! are connected and there is a seat, in the order in which they joined. Back in the lobby they get a
 //! place in the same way. If all are taken, they wait for one, and watch the next game if none opens.
-//! They hold their place among the watchers like a seat in the lobby. They aren't saved.
+//! They hold their place among the watchers like a seat in the lobby.
 //!
 //! The host is the player who joined first, of those who hold their seat. So if the host leaves the
 //! lobby, the next player takes over after `HOLD`, until the host comes back. During a game, the host
-//! means nothing. The order of joining isn't saved, so after the server restarts, it is the seat order.
+//! means nothing. If the server restarts during a game, the order of joining becomes the seat order.
 //! The host can remove anyone from the lobby. Their token is gone, but they can join again.
 //!
 //! A room is only deleted while nobody is connected: a lobby after `EMPTY_LOBBY`, a finished game
@@ -31,9 +31,10 @@
 //! empty room makes way for a new one: a lobby if there is one, or else a finished game, or else an
 //! unfinished one. Of those, it is the one that has been empty the longest.
 //!
-//! A room's saved game is deleted just before the room, so it can't come back. After the server
-//! restarts, `restore` rebuilds the rooms of all saved games, and players reconnect with their tokens.
-//! Lobbies aren't saved, and going back to the lobby deletes the saved game.
+//! A room's saves are deleted just before the room, so it can't come back. Every deploy restarts the
+//! server. Then `restore` rebuilds all saved rooms and games, and everyone reconnects with their tokens.
+//! They hold their place in a lobby for `HOLD` from the restart. Going back to the lobby deletes only the
+//! saved game. If a game can't be rebuilt, its players are back in the lobby.
 //!
 //! What the callers, `live` and `socket`, take care of:
 //! - One lock holds the `Rooms` and its `SavedGames`. They are used in `spawn_blocking`, as saving
@@ -46,9 +47,9 @@
 //!   first one fails. That second one is for saves without a room, such as damaged ones.
 //! - `disconnect` is always called when a connection ends, also when its task fails. Otherwise its
 //!   player would look connected, and the room would stay, until the server restarts.
-//! - `seat_watchers` runs before `room` is sent.
-//! - `room` is sent again when `HOLD` has passed since a `disconnect`, as the host may have changed.
-//!   The room can be gone by then.
+//! - `seat_watchers` and then `save` run before `room` is sent.
+//! - `room` is sent again when `HOLD` has passed since a `disconnect` or `restore`, as the host may have
+//!   changed. The room can be gone by then.
 //! - A browser plays one game at a time. If it creates or joins another room, `leave` is called on
 //!   its old `Connection`. After `disconnect`, the old room could still deal them in.
 //! - After a start or restart, everyone is sent `room` and then `gameStarted`, as the seats have
@@ -61,12 +62,12 @@ use crate::messages::{
     Avatar, CODE_ALPHABET, ErrorCode, Hat, MAX_WATCHERS, Name, Place, Recipe, RoomCode, RoomPlayer,
     SeatToken, ServerMessage, Setting,
 };
-use crate::saved_games::{self, EXPIRY, SavedGame, SavedGames, SavedSeat, TokenHash};
+use crate::saved_games::{self, EXPIRY, SavedGame, SavedGames, SavedRoom, SavedSeat, TokenHash};
 use crate::variants::CuratedVariant;
 use hanabi_protocol::{DEFAULT_VARIANT_RECIPE, MAX_PLAYERS, MIN_PLAYERS, PlayerIndex};
 use std::collections::HashMap;
 use std::net::IpAddr;
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 use unicode_normalization::UnicodeNormalization;
 
 /// With this many rooms, one guess at a code is right with a chance of 1 in 887,000.
@@ -177,6 +178,28 @@ struct Player {
 }
 
 impl Player {
+    /// Someone from a save, who is disconnected.
+    fn restored(seat: SavedSeat, joined: u64, now: Instant) -> Self {
+        Self {
+            name: seat.name,
+            avatar: seat.avatar,
+            hat: seat.hat,
+            token: seat.token,
+            connection: None,
+            left: now,
+            joined,
+        }
+    }
+
+    fn saved(&self) -> SavedSeat {
+        SavedSeat {
+            name: self.name.clone(),
+            avatar: self.avatar,
+            hat: self.hat,
+            token: self.token.clone(),
+        }
+    }
+
     fn holds_seat(&self, now: Instant) -> bool {
         self.connection.is_some() || now.saturating_duration_since(self.left) < HOLD
     }
@@ -332,16 +355,10 @@ impl<G> Room<G> {
     ) -> Result<()> {
         // Seat 0 always starts, so this makes who starts random.
         players.sort_by_cached_key(|_| random_bytes::<8>());
-        let seat = |player: &Player| SavedSeat {
-            name: player.name.clone(),
-            avatar: player.avatar,
-            hat: player.hat,
-            token: player.token.clone(),
-        };
         let state = deal(NewGame {
             variant: self.variant,
             setting: self.setting,
-            seats: players.iter().map(seat).collect(),
+            seats: players.iter().map(Player::saved).collect(),
         })?;
         self.players = players;
         self.number += 1;
@@ -555,6 +572,22 @@ impl<G> Rooms<G> {
         }
     }
 
+    /// Saves a room without its game, if it has changed.
+    pub fn save(&self, code: &RoomCode, store: &SavedGames) -> saved_games::Result<()> {
+        let Some(room) = self.rooms.get(code) else {
+            return Ok(());
+        };
+        let mut players: Vec<_> = room.players.iter().collect();
+        players.sort_by_key(|player| player.joined);
+        let saved = SavedRoom {
+            variant: room.variant.engine_variant().recipe.clone(),
+            setting: room.setting,
+            players: players.into_iter().map(Player::saved).collect(),
+            watchers: room.watchers.iter().map(Player::saved).collect(),
+        };
+        store.save_room(code.as_str(), &saved, SystemTime::now())
+    }
+
     pub fn choose_avatar(
         &mut self,
         connection: &Connection,
@@ -662,7 +695,7 @@ impl<G> Rooms<G> {
         if room.game.is_none() || room.number != number {
             return Ok(false);
         }
-        let deleted = store.delete(connection.code.as_str());
+        let deleted = store.delete_game(connection.code.as_str());
         deleted.map_err(|_| ErrorCode::ServerError)?;
         room.game = None;
         room.players.sort_by_key(|player| player.joined);
@@ -754,8 +787,13 @@ impl<G> Rooms<G> {
         Ok(())
     }
 
-    /// Rebuilds the rooms of all saved games, for when the server starts. Everyone in them is
-    /// disconnected. Returns the codes and errors of the games that couldn't be rebuilt. There can
+    /// The codes of all rooms.
+    pub fn codes(&self) -> Vec<RoomCode> {
+        self.rooms.keys().cloned().collect()
+    }
+
+    /// Rebuilds all saved rooms and games, for when the server starts. Everyone in them is
+    /// disconnected. Returns the codes and errors of those that couldn't be rebuilt. There can
     /// be a few more than `MAX_ROOMS`, if deleting some saves had failed.
     pub fn restore(
         &mut self,
@@ -765,21 +803,14 @@ impl<G> Rooms<G> {
     ) -> saved_games::Result<Vec<(String, saved_games::Error)>> {
         let mut failed = vec![];
         // Whoever joins from now on joined later than the players in the saves.
-        self.last_connection = self.last_connection.max(MAX_PLAYERS as ConnectionId);
+        let most = (MAX_PLAYERS + MAX_WATCHERS) as ConnectionId;
+        self.last_connection = self.last_connection.max(most);
         for (code, saved) in store.all()? {
             let room = saved.and_then(|saved| {
                 let damaged = saved_games::Error::Damaged;
                 let variant = CuratedVariant::find(&saved.variant).ok_or(damaged)?;
                 let players = (0..).zip(saved.seats.iter().cloned());
-                let players = players.map(|(joined, seat)| Player {
-                    name: seat.name,
-                    avatar: seat.avatar,
-                    hat: seat.hat,
-                    token: seat.token,
-                    connection: None,
-                    left: now,
-                    joined,
-                });
+                let players = players.map(|(joined, seat)| Player::restored(seat, joined, now));
                 Ok(Room {
                     players: players.collect(),
                     watchers: vec![],
@@ -800,7 +831,52 @@ impl<G> Rooms<G> {
                 (Err(_), _) => failed.push((code, saved_games::Error::Damaged)),
             }
         }
+        for (code, saved) in store.all_rooms()? {
+            let restored = saved.and_then(|saved| self.restore_room(&code, saved, now));
+            if let Err(error) = restored {
+                failed.push((code, error));
+            }
+        }
         Ok(failed)
+    }
+
+    /// Adds the watchers to a room whose game is back, or makes a lobby.
+    fn restore_room(
+        &mut self,
+        code: &str,
+        saved: SavedRoom,
+        now: Instant,
+    ) -> saved_games::Result<()> {
+        let damaged = || saved_games::Error::Damaged;
+        let code = RoomCode::try_from(code.to_owned()).map_err(|_| damaged())?;
+        let variant = CuratedVariant::find(&saved.variant).ok_or_else(damaged)?;
+        if saved.players.len() > MAX_PLAYERS || saved.watchers.len() > MAX_WATCHERS {
+            return Err(damaged());
+        }
+        let restored = |seats: Vec<SavedSeat>, first: usize| -> Vec<Player> {
+            let seats = (first as u64..).zip(seats);
+            let players = seats.map(|(joined, seat)| Player::restored(seat, joined, now));
+            players.collect()
+        };
+        let mut watchers = restored(saved.watchers, MAX_PLAYERS);
+        if let Some(room) = self.rooms.get_mut(&code) {
+            // The server may have stopped just after it dealt them in.
+            watchers.retain(|watcher| room.players.iter().all(|p| p.token != watcher.token));
+            room.watchers = watchers;
+            return Ok(());
+        }
+        let room = Room {
+            players: restored(saved.players, 0),
+            watchers,
+            variant,
+            setting: saved.setting,
+            game: None,
+            number: 0,
+            emptied: now,
+            dings: Allowance::new(now),
+        };
+        self.rooms.insert(code, room);
+        Ok(())
     }
 
     fn seat_mut(&mut self, connection: &Connection) -> Result<(&mut Room<G>, usize)> {
@@ -1785,6 +1861,86 @@ mod tests {
         rooms.disconnect(&host, now);
         rooms.delete_expired(now + EMPTY_FINISHED, &store).unwrap();
         assert!(rooms.rooms.is_empty() && store.all().ok().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_lobby_and_its_watchers_come_back_after_the_server_restarts() {
+        let store = store();
+        let (mut rooms, now) = setup();
+        let (host, token) = create(&mut rooms, now);
+        let code = host.code().clone();
+        join(&mut rooms, &code, "Ana", now).ok().unwrap();
+        rooms.save(&code, &store).unwrap();
+        let restore = |rebuild: fn(SavedGame) -> saved_games::Result<Vec<String>>| {
+            let (mut rooms, _) = setup();
+            let failed = rooms.restore(now, &store, rebuild).ok().unwrap();
+            let (host, _) = rooms.reconnect(&token).ok().unwrap();
+            (rooms, host, failed.len())
+        };
+        let playing = |_| Ok(vec!["playing".to_owned()]);
+
+        // In the lobby, everyone holds their seat for a minute from the restart.
+        let (mut again, host_again, failed) = restore(playing);
+        let names = |names: [&str; 2]| names.map(Into::into).to_vec();
+        assert_eq!(failed, 0);
+        assert_eq!(
+            lobby(&again, &host_again, now),
+            (names(["Host*", "Ana"]), 0)
+        );
+        assert_eq!(
+            lobby(&again, &host_again, now + HOLD),
+            (names(["Host*", "open"]), 0)
+        );
+        // It is deleted like any other lobby, also from the store.
+        again.disconnect(&host_again, now);
+        again.delete_expired(now + EMPTY_LOBBY, &store).unwrap();
+        assert!(again.rooms.is_empty() && store.all_rooms().unwrap().is_empty());
+
+        // In a game, whoever watched it watches again. But not Bob, if the server stopped after it had saved
+        // the game that he was dealt into, and before it saved the room.
+        join(&mut rooms, &code, "Eve", now).ok().unwrap();
+        let mut seats = vec![];
+        rooms
+            .start(&host, now, |new| {
+                seats.clone_from(&new.seats);
+                deal(new)
+            })
+            .unwrap();
+        let bob = join(&mut rooms, &code, "Bob", now).ok().unwrap();
+        rooms.save(&code, &store).unwrap();
+        let game = |seats: Vec<SavedSeat>| SavedGame {
+            variant: DEFAULT_VARIANT_RECIPE.into(),
+            setting: Setting::default(),
+            time_control: None,
+            seats,
+            deck: vec![],
+            moves: vec![],
+            times: vec![],
+        };
+        let time = SystemTime::now();
+        store
+            .save(code.as_str(), &game(seats.clone()), time)
+            .unwrap();
+        let (restored, _, _) = restore(playing);
+        assert_eq!(watching(&restored, &code, now), ["Bob"]);
+        let room = rooms.room(&bob).ok().unwrap().0;
+        seats.push(room.watchers[0].saved());
+        store.save(code.as_str(), &game(seats), time).unwrap();
+        let (restored, _, _) = restore(playing);
+        assert!(watching(&restored, &code, now).is_empty());
+        assert_eq!(restored.rooms[&code].players.len(), 4);
+
+        // Without the game, they are back in the lobby, in the order of joining.
+        let (restored, host_again, failed) = restore(|_| Err(saved_games::Error::Damaged));
+        assert_eq!(failed, 1);
+        let players = lobby(&restored, &host_again, now).0;
+        assert_eq!(players, ["Host*", "Ana", "Eve"]);
+
+        // Too many players can't be right.
+        let mut saved = store.all_rooms().unwrap().pop().unwrap().1.unwrap();
+        saved.players = vec![saved.players[0].clone(); MAX_PLAYERS + 1];
+        store.save_room("AAAAAA", &saved, time).unwrap();
+        assert_eq!(restore(playing).2, 1);
     }
 
     #[test]

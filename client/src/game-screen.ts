@@ -152,6 +152,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
 
   /** Who has just played a wrong card in the snow, where the snowman throws something at them once the bomb is quiet. */
   let scolded: number | undefined;
+  let dodging: ReturnType<typeof showSnowball> | undefined;
 
   /** The game as it is now, at once. */
   const now = makeFeed();
@@ -526,6 +527,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         scolded = undefined;
       }
     }
+    dodging?.warn(snowballs.comesAt(0));
     const moving = bomb.update(frame) || flip.running;
     flip.update(frame);
     if (startled.length && flip.heaved) {
@@ -611,10 +613,10 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     return game && typeof current === 'number' ? seatFrom(game.seat, current, game.players.length) : undefined;
   });
   showAvatarActions({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), (place, action) => act(action, [place]));
-  showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
+  dodging = showSnowball({ ...now, send: connection.send }, find<HTMLDetailsElement>('moves'), canvas, people, (place, to) => {
     snowballs.throwAt(place, to);
     sounds.play('snowball-scoop', SCOOP);
-  });
+  }, (place) => seats.play(place, 'duck'));
   // Another tab may have the seat now, which this one doesn't know while it isn't connected or shows the start screen.
   const leave = () => {
     if (game && connection.view().status === 'connected') connection.forgetSeat();

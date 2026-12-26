@@ -5,6 +5,11 @@ import { showSnowball } from './snowball.ts';
 /** As much of an element as the snowball's button and names need. */
 class Fake {
   hidden = false;
+  disabled = false;
+  offsetLeft = 0;
+  offsetTop = 4;
+  offsetWidth = 20;
+  offsetHeight = 36;
   open = true;
   textContent = '';
   className = '';
@@ -18,6 +23,7 @@ class Fake {
   replaceChildren(...content: Fake[]): void {
     this.children = content;
   }
+  readonly style: Record<string, string> = {};
   setAttribute(): void {}
   addEventListener(type: string, listener: (event: object) => void): void {
     this.listeners.push([type, listener]);
@@ -48,35 +54,39 @@ afterEach(() => {
 /** A game in the snow, with the player in seat 1. */
 function open(players = ['Ana', 'Ben', 'Cleo', 'Dan']) {
   const [panel, row, canvas] = [new Fake(), new Fake(), new Fake()];
+  // The other moves.
+  row.append(...[0, 30, 60].map((offsetLeft) => Object.assign(new Fake(), { offsetLeft })));
   Object.assign(panel, { querySelector: () => row });
   const game = { number: 1, seat: 1, players };
   let view = { status: 'connected', game, room: { setting: 'snow' } } as unknown as View;
   let listener = () => {};
   const send = vi.fn((_: object) => view.status === 'connected');
   const people = { at: vi.fn((): number | undefined => undefined), highlight: vi.fn() };
-  const thrown = vi.fn();
-  showSnowball({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, panel as never, canvas as never, people, thrown);
+  const [thrown, ducked] = [vi.fn(), vi.fn()];
+  const { warn } = showSnowball({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}), send } as never, panel as never, canvas as never, people, thrown, ducked);
   const change = (changes: object) => {
     view = { ...view, ...changes };
     listener();
   };
-  const [button, targets] = [row.children[0]!, panel.children[0]!];
+  const [button, targets, duck] = [row.children[3]!, panel.children[0]!, panel.children[1]!];
+  button.offsetLeft = 90;
   const names = () => targets.children.map(({ textContent }) => textContent.replace(/[\u2068\u2069]/g, ''));
   const tap = (pointerType = 'touch') => {
     const event = { clientX: 5, clientY: 6, pointerType, stopImmediatePropagation: vi.fn() };
     canvas.say('click', event);
     return event.stopImmediatePropagation.mock.calls.length > 0;
   };
-  return { panel, button, targets, names, canvas, send, people, thrown, change, game, tap };
+  return { warn, duck, ducked, panel, button, targets, names, canvas, send, people, thrown, change, game, tap };
 }
 
-test('the button is there in a game in the snow, and only for those who play', () => {
-  const { button, change, game } = open();
-  expect(button.hidden).toBe(false);
+test('the buttons are there in a game in the snow, and only for those who play', () => {
+  const { button, duck, warn, change, game } = open();
+  expect([button.hidden, duck.hidden]).toEqual([false, true]);
   expect(button.textContent).toBe('');
   for (const changes of [{ room: { setting: 'river' } }, { room: { setting: 'snow' }, game: undefined }, { game: { ...game, watching: true } }]) {
     change(changes);
-    expect(button.hidden).toBe(true);
+    warn(true);
+    expect([button.hidden, duck.hidden]).toEqual([true, true]);
   }
   change({ game });
   expect(button.hidden).toBe(false);
@@ -167,4 +177,49 @@ test('everyone’s snowballs are shown once, as seen from the player’s place',
   expect(thrown).toHaveBeenLastCalledWith(2, 0);
   change({ latest: { type: 'snowball', seat: 0, to: 2 }, game: undefined });
   expect(thrown).toHaveBeenCalledTimes(2);
+});
+
+test('the duck is in the panel only while something comes at the player, over the last three moves', () => {
+  const { duck, warn, send, panel } = open();
+  warn(true);
+  expect(duck.hidden).toBe(false);
+  expect(duck.style).toEqual({ left: '30px', top: '4px', width: '80px', height: '36px' });
+  duck.click();
+  expect(send.mock.calls).toEqual([[{ type: 'duck' }]]);
+  // It stays, so that a second tap doesn't reach the moves under it.
+  warn(true);
+  expect([duck.hidden, duck.disabled]).toEqual([false, true]);
+  warn(false);
+  expect([duck.hidden, panel.open]).toEqual([true, true]);
+  warn(true);
+  expect([duck.hidden, duck.disabled]).toEqual([false, false]);
+  duck.click(); // Too soon after the last.
+  expect(send).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(1000);
+  duck.click();
+  expect(send).toHaveBeenCalledTimes(2);
+});
+
+test('a closed panel opens for the duck, and closes again', () => {
+  const { duck, warn, panel } = open();
+  panel.open = false;
+  warn(true);
+  expect([duck.hidden, panel.open]).toEqual([false, true]);
+  warn(false);
+  expect([duck.hidden, panel.open]).toEqual([true, false]);
+});
+
+test('while a player is being picked, the duck lies over all the names', () => {
+  const { button, duck, warn, targets } = open();
+  button.click();
+  targets.children.forEach((each, i) => (each.offsetLeft = 10 + 25 * i));
+  warn(true);
+  expect(duck.style).toMatchObject({ left: '10px', width: '95px' });
+});
+
+test('everyone’s ducks are shown once, as seen from the player’s place', () => {
+  const { ducked, change } = open();
+  change({ latest: { type: 'duck', seat: 0 } });
+  change({});
+  expect(ducked.mock.calls).toEqual([[3]]);
 });
