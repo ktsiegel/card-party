@@ -16,13 +16,13 @@ const LABELS: Record<AvatarAction, string> = {
   sweat: 'Sweat',
   // Where there is little room, it breaks in two at the invisible space.
   facepalm: 'Face\u200bpalm',
-  robot: 'Robot',
+  gangnam: 'Gangnam Style',
   spin: 'Spin',
   macarena: 'Macarena',
   twerk: 'Twerk',
 };
 /** These are in a list of their own, behind one button. */
-export const DANCES: readonly AvatarAction[] = ['floss', 'robot', 'spin', 'macarena', 'twerk'];
+export const DANCES: readonly AvatarAction[] = ['floss', 'gangnam', 'spin', 'macarena', 'twerk'];
 /** In milliseconds. Of any faster ones, the server passes on only a few. */
 const TOO_SOON = 1000;
 /** Players with these names swing a golf club now and then, whether they want to or not. */

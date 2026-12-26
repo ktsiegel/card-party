@@ -26,17 +26,18 @@ export interface Manner {
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
  * `rump` tips the hips back and up, or below 0 tucks them in, while the chest stays where it is, and `dip` goes deep into the knees, with the feet wide,
+ * `ride` lifts the foot at +x and leans to the other, or below 0 the other way round, `bob` lifts the whole animal a little,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
  * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'ride', 'bob', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
 
 /** Places for a hand to go. */
-export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'bentUp' | 'bentDown' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown';
+export type Place = 'rest' | 'hip' | 'low' | 'high' | 'wave' | 'out' | 'face' | 'palm' | 'brow' | 'chin' | 'side' | 'grip' | 'floss' | 'reins' | 'lasso' | 'ahead' | 'across' | 'knees' | 'snow' | 'pack' | 'cocked' | 'thrown';
 
 export interface Pose extends Partial<Record<Channel, number>> {
   /** Where both hands go, or the one at +x and then the other. */
@@ -45,8 +46,6 @@ export interface Pose extends Partial<Record<Channel, number>> {
   shake?: [channel: Channel, reach: number, rate: number][];
   /** How quickly the pose is taken up. */
   speed?: number;
-  /** Stops dead, without going too far first. */
-  stiff?: boolean;
   /** How many times it has turned round since the action began. It should end on a whole number, to face the table again. */
   rounds?: number;
 }
@@ -89,8 +88,10 @@ const RANT: Pose = { cross: 1, curse: 1, wail: 0.85, lean: 0.14, nod: 0.06, pep:
 const FRET: Pose = { hands: 'low', worry: 1, sweat: 1, flat: 1, shrug: 0.8, squash: 0.06, lean: -0.06, pep: 0.2, speed: 16 };
 /** Its face in one paw, shaking its head at what it just saw. */
 const DESPAIR: Pose = { hands: ['rest', 'palm'], elbows: -1, shrug: 1, nod: 0.36, lean: 0.06, twist: 0.35, turn: -0.4, tilt: -0.08, shut: 1, flat: 1, shake: [['turn', 0.2, 0.9]] };
-/** Arms bent square, and nothing in the face. */
-const MACHINE: Pose = { flat: 1, elbows: 1, squash: -0.04, speed: 30, stiff: true };
+/** On an invisible horse: it sits deep, and never smiles. The hops keep to a beat of 0.45 seconds. */
+const RIDER: Pose = { hands: 'reins', dip: 0.8, back: 0.36, lean: 0.17, nod: -0.14, flat: 1, speed: 26 };
+/** One hop in every beat. */
+const GALLOP: Pose['shake'] = [['ride', 1, 1 / 0.45]];
 /** What the head and body do from beat to beat while the arms go through the macarena. */
 const GROOVE: Pose = { joy: 0.6, speed: 24, shake: [['hips', 0.06, 1.67], ['squash', 0.03, 3.33]] };
 /** Bent low over its knees with its side and back to the table, and still but for the hips. It looks back over its shoulder, as the cards hide the rest from friends. */
@@ -216,20 +217,15 @@ export const MOVES: Record<Act, Action> = {
       [2.6, { hands: 'low', squash: 0.09, nod: 0.16, tilt: 0.08, shut: 0.6, flat: 1, speed: 9 }],
     ],
   },
-  robot: {
+  gangnam: {
     onBeat: true,
     still: 1,
-    end: 3.2,
+    end: 4.2,
     poses: [
-      [0, { ...MACHINE, hands: 'bentDown' }],
-      [0.15, { ...MACHINE, hands: ['bentUp', 'bentDown'], turn: 0.7, twist: 0.2 }],
-      [0.6, { ...MACHINE, hands: ['bentDown', 'bentUp'], turn: -0.7, twist: -0.2 }],
-      [1.05, { ...MACHINE, hands: 'bentUp', tilt: 0.36 }],
-      [1.5, { ...MACHINE, hands: 'bentDown', lean: 0.22, tilt: -0.36 }],
-      [1.95, { ...MACHINE, hands: ['bentUp', 'bentDown'], twist: -0.55, turn: 0.3 }],
-      [2.4, { ...MACHINE, hands: ['bentDown', 'bentUp'], twist: 0.55, turn: -0.3 }],
-      // Out of power.
-      [2.75, { hands: 'low', flat: 1, shut: 1, lean: 0.2, nod: 0.45, squash: 0.08, speed: 9 }],
+      [0, { ...RIDER, squash: 0.1, speed: 18 }],
+      [0.2, { ...RIDER, shake: GALLOP }],
+      [2, { ...RIDER, hands: ['reins', 'lasso'], tilt: -0.24, shrug: 0.6, shake: GALLOP }],
+      [3.8, { ...RIDER, hands: ['reins', 'lasso'], tilt: -0.24, shrug: 0.6, nod: -0.24, squash: 0.06 }],
     ],
   },
   spin: {

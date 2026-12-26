@@ -173,7 +173,7 @@ pub enum AvatarAction {
     Angry,
     Sweat,
     Facepalm,
-    Robot,
+    Gangnam,
     Spin,
     Macarena,
     Twerk,
