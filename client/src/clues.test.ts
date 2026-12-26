@@ -10,7 +10,7 @@ import { showPanels, showTurns } from './panels.ts';
 import { pastOf } from './past.ts';
 
 // Node has no canvas.
-vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas') }));
+vi.mock('./card-face.ts', async (importOriginal) => ({ ...(await importOriginal<object>()), drawCard: () => new FakeElement('canvas'), dim: (picture: object) => picture }));
 
 /** The little of the DOM that the panel uses. It has no way to read HTML. */
 class FakeElement {
