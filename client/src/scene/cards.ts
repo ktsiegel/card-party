@@ -207,7 +207,7 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
     const usual = fronts.get(`${face.suitIndex} ${face.rank} false`);
     let known = fronts.get(key);
     if (!known && frontSheet?.full) forgetFront();
-    known ??= print(() => drawCard(variant, face, FRONT, danger), GLOW, SHADE, back, usual, frontSheet);
+    known ??= print(() => drawCard(variant, face, FRONT, danger ? 'disc' : undefined), GLOW, SHADE, back, usual, frontSheet);
     fronts.set(key, known);
     return known;
   }

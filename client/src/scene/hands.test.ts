@@ -272,7 +272,7 @@ test.each([false, true])('the cards that a clue has touched glow in every hand b
   expect(glow.count).toBe(0);
 });
 
-test('warns of teammates’ last 1s to 4s that are still needed, and never of yours', () => {
+test('warns of teammates’ last cards that are still needed, and never of yours', () => {
   const game = store();
   const set = makeCards(getVariantByRecipe('r-y-g-b-ra'));
   const warn = vi.spyOn(set, 'warn');
@@ -295,15 +295,15 @@ test('warns of teammates’ last 1s to 4s that are still needed, and never of yo
   const gone = (type: 'play' | 'discard' | 'misplay', playerIndex: number, order: number, suitIndex: number, rank: number) =>
     ({ type, playerIndex, order, identity: { suitIndex, rank } });
 
-  expect(warned()).toEqual([]); // Not of the 5 either.
-  expect(warned(gone('discard', YOU, 5, 0, 3))).toEqual([10]);
-  expect(warned(gone('discard', 2, 11, 2, 4))).toEqual([1, 10]);
+  expect(warned()).toEqual([14]); // A 5 is the last from the start.
+  expect(warned(gone('discard', YOU, 5, 0, 3))).toEqual([10, 14]);
+  expect(warned(gone('discard', 2, 11, 2, 4))).toEqual([1, 10, 14]);
   // A wrong play loses a card too.
-  expect(warned(gone('misplay', YOU, 6, 1, 2))).toEqual([1, 3, 10]);
+  expect(warned(gone('misplay', YOU, 6, 1, 2))).toEqual([1, 3, 10, 14]);
   // One blue 1 is on its stack and one is discarded, so the last isn't needed.
-  expect(warned(gone('play', 0, 2, 3, 1), gone('discard', 2, 12, 3, 1))).toEqual([1, 3, 10]);
-  // Without red 2s, the red 3 can't be played any more.
-  expect(warned(gone('discard', YOU, 7, 0, 2))).toEqual([1, 3, 10, 13]);
+  expect(warned(gone('play', 0, 2, 3, 1), gone('discard', 2, 12, 3, 1))).toEqual([1, 3, 10, 14]);
+  // Without red 2s, the red 3 and 5 can't be played any more.
+  expect(warned(gone('discard', YOU, 7, 0, 2))).toEqual([1, 3, 10, 13, 14]);
   expect(warned(gone('discard', 2, 13, 0, 2))).toEqual([1, 3]);
 });
 

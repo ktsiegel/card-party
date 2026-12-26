@@ -11,7 +11,7 @@ vi.mock('../card-face', () => ({
   WIDTH: 286,
   HEIGHT: 406,
   drawBack: () => drawn.push('back') && gray({ picture: 'back' }, 9),
-  drawCard(_: unknown, face: { suitIndex: number; rank: number }, _width: number, danger: boolean) {
+  drawCard(_: unknown, face: { suitIndex: number; rank: number }, _width: number, danger?: string) {
     if (face.rank === 3) throw new Error('No picture');
     return drawn.push(face) && gray({ picture: danger ? 'warning' : face }, face.suitIndex * 10 + face.rank + (danger ? 100 : 0));
   },

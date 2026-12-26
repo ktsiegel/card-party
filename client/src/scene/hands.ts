@@ -113,10 +113,10 @@ export function cardPlace(layout: Layout, seat: number, index: number, count: nu
 
 /**
  * Whether losing a card would lower the best score that is still possible: it is the last of its kind, and still
- * needed. This goes only by what everyone has seen, so it says nothing about your own cards. The owner wants no 5s.
+ * needed. This goes only by what everyone has seen, so it says nothing about your own cards. A 5 is the last from the start.
  */
 const isDangerous = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean =>
-  rank <= 4 && state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
+  rank <= 5 && state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
 
 /** The middle of a suit's colors. */
 function lightOf(variant: Variant, suitIndex: number): Color {

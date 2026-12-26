@@ -19,8 +19,7 @@ const SVG = 'http://www.w3.org/2000/svg';
 
 /**
  * Whether one more discard like this one would lower the best score that is still possible: a single copy is left, and
- * still needed. Teammates' cards have the same mark in the picture, but not 5s, as those are always the last. Here only
- * a suit with more 5s can have it on one.
+ * still needed. In the picture, teammates' cards have another mark if they are the last themselves.
  */
 const isLastLeft = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean => state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
 
@@ -144,7 +143,7 @@ export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap
       const danger = isLastLeft(game, card);
       const notes = [...(order === newest ? ['newest'] : []), ...(danger ? ['only one left'] : [])].join(', ');
       names.push(`${getCardName(card.suitIndex, card.rank, variant)}${notes && ` (${notes})`}`);
-      const face = drawCard(variant, card, pixels, danger);
+      const face = drawCard(variant, card, pixels, danger ? 'triangle' : undefined);
       face.dataset.order = `${order}`; // For the clue history.
       face.classList.toggle('danger', danger);
       face.classList.toggle('newest', order === newest);
@@ -177,7 +176,7 @@ function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | 
   };
   if (!inSight(top)) return; // Scrolled away.
   const card = game.shown[order]!;
-  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card));
+  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card) ? 'triangle' : undefined);
   copy.className = 'landing';
   copy.ariaHidden = 'true';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });
