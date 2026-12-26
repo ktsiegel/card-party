@@ -20,6 +20,8 @@ const GRAVITY = 12;
 const MAKES_WAY = 2.43;
 /** How wide and high an animal is without its ears, as shares of its height with them. */
 const [WIDE, TALL] = [0.28, 0.88];
+/** Someone in between also makes way for one that comes this close, as from above that looks like a hit. */
+const NEAR = 0.45;
 /** Seconds before it gets there that it is still aimed at a face that moves out of its way, but not far enough. */
 const HOMES = 0.25;
 /** One that missed is lost after so many more seconds, if it still hasn't met anything. */
@@ -164,7 +166,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
       if (seat === to) return;
       for (let i = 1; i < 30; i++) {
         const { x: ballX, y, z: ballZ } = along(from, face.position, takes, (takes * i) / 30, place);
-        if (Math.hypot(ballX - x, ballZ - z) < top * WIDE + RADIUS && y - RADIUS < top * TALL) return seats.play(seat, 'duck');
+        if (Math.hypot(ballX - x, ballZ - z) < top * WIDE + RADIUS + NEAR && y - RADIUS < top * TALL + NEAR) return seats.play(seat, 'duck');
       }
     });
   }
