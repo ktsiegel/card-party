@@ -92,11 +92,12 @@ test('a setting can be swapped, and comes back as it was', () => {
 test('what only one setting has goes when it does', () => {
   const sit = () => 1;
   const view = startScene(stage, makeNightWater);
-  const makeOther: MakeSetting = (...args) => ({ ...makeSetting(...args), sit });
+  const makeOther: MakeSetting = (...args) => ({ ...makeSetting(...args), sit, dry: true });
   view.useSetting(makeOther);
   expect(view.setting.sit).toBe(sit);
   view.useSetting(makeNightWater);
   expect(view.setting.sit).toBeUndefined();
+  expect(view.setting.dry).toBeUndefined();
   view.useSetting(makeOther);
   expect(view.setting.sit).toBe(sit);
 });

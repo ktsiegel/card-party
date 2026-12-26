@@ -8,7 +8,7 @@ import { makeQuiet } from './shaders.ts';
 import { soundOf, type Sounds } from './sound.ts';
 
 /** In seconds: the slowest animal's longest action, and a moment to stand like its picture again. */
-const LASTS = 4.4;
+const LASTS = 6.6;
 /** In seconds. Someone whose animal can't be drawn yet doesn't see an action that is older than this. */
 const TOO_LATE = 3;
 /** Frames that an animal is drawn out of sight at first, as its shaders are only asked for by drawing it. */
