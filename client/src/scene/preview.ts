@@ -180,6 +180,7 @@ if (stage) {
     restart();
   }
   restart();
+  let kicked = 0;
   // A click plays the next card that fits, or discards one if none does. D discards, and B plays a wrong card, or
   // starts again after the third. C has everyone cry, which brings the rain. R comes back to the game, as after a lost connection.
   canvas.addEventListener('click', () => next('play'));
@@ -192,6 +193,8 @@ if (stage) {
     }
     // S has each player throw a snowball at the next but one.
     if (key === 's') for (let i = 0; i < players; i++) setTimeout(() => snowballs.throwAt(i, (i + Math.ceil(players / 2)) % players), i * 700);
+    // K has the snowman throw one at each in turn.
+    if (key === 'k') snowballs.throwFromAside(kicked++ % players);
     // F has the next player flip the table.
     if (key === 'f') {
       hands.skip();
