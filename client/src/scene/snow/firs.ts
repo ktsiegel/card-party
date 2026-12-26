@@ -54,14 +54,17 @@ const NEAR: readonly [number, number, number][] = [
 /** What wreckage of the table meets of them. */
 export const TRUNKS: Solid[] = NEAR.map(([x, z, tall]) => ({ x, z, radius: tall * 0.13, bottom: 0, top: tall * 0.8 }));
 
+/** All that stand on the terrace. */
+export const ON_TERRACE: readonly [x: number, z: number, tall: number][] = [
+  ...NEAR,
+  [13.4, -11.6, 6.2], [16.6, -10.2, 7.6], [15.2, -13.2, 5], [19.8, -12, 8], [10.8, -13, 4.2], [19, -7.4, 6.6], [22.5, -9, 8.5], [21.5, -3.5, 7],
+  [-20.5, -9, 7.8], [-23, -12, 8.6], [-21.5, -4.6, 6.8], [-24, -6.4, 8], [-6.8, -13.4, 3.6], [-17.6, -4, 4.4], [24, 0.5, 7.5], [-24, 0, 7.4],
+];
+
 /** Firs at the edges of the terrace, heavy with snow. */
 export function makeFirs(): InstancedMesh {
   const random = seededRandom(31);
-  const spots: [number, number, number][] = [
-    ...NEAR,
-    [13.4, -11.6, 6.2], [16.6, -10.2, 7.6], [15.2, -13.2, 5], [19.8, -12, 8], [10.8, -13, 4.2], [19, -7.4, 6.6], [22.5, -9, 8.5], [21.5, -3.5, 7],
-    [-20.5, -9, 7.8], [-23, -12, 8.6], [-21.5, -4.6, 6.8], [-24, -6.4, 8], [-6.8, -13.4, 3.6], [-17.6, -4, 4.4], [24, 0.5, 7.5], [-24, 0, 7.4],
-  ];
+  const spots = [...ON_TERRACE];
   // More of them down the slope, of which only the tops show.
   const below: [number, number, number][] = [];
   for (let i = 0; i < 64; i++) {

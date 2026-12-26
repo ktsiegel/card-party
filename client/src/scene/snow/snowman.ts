@@ -285,6 +285,8 @@ export interface Snowman {
   /** Throws a snowball at a point. Out of the picture it does so too. */
   throwAt(target: Vector3): void;
   held(): { size: number; at: Vector3; thrown: boolean } | undefined;
+  /** Which way its surface looks at a point inside it. */
+  meets(at: Vector3): Vector3 | undefined;
   update(delta: number, still: boolean): void;
 }
 
@@ -396,6 +398,11 @@ export function makeSnowman(): Snowman {
       // It grows as the hand gathers snow, and gets smaller and firmer with the pats.
       const size = 1.28 * MathUtils.smoothstep(throwing, DIGS, LIFTS + 0.05) - 0.13 * MathUtils.smoothstep(throwing, 1.5, FIRM);
       return { size, at: palm().add(mesh.position), thrown: throwing >= RELEASE };
+    },
+    meets(at) {
+      const out = at.clone().sub(mesh.position);
+      if (!mesh.visible || out.y > HEAD.up + HEAD.tall || Math.hypot(out.x, out.z) > (out.y > 1.2 ? HEAD.wide : BODY.wide)) return undefined;
+      return out.setY(0.1).normalize();
     },
     update(delta, still) {
       if (throwing === undefined) return;

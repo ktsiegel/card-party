@@ -113,6 +113,8 @@ export interface Setting {
   dry?: true;
   /** There is snow on the ground, for the animals to throw. */
   snowballs?: {
+    /** Which way the surface looks that a small ball at this point has run into. Undefined while it is in the air. */
+    meets(at: Vector3): Vector3 | undefined;
     /** Has someone who isn't a player throw one at a point too. */
     throwAt(target: Vector3): void;
     /** The one that they are throwing: its size and place, and whether it has left the hand. */

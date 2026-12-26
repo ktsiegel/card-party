@@ -74,6 +74,7 @@
     {"type": "avatarAction", "action": "deadlift"},
     {"type": "avatarAction", "action": "squat"},
     {"type": "snowball", "to": 3},
+    {"type": "duck"},
     {"type": "ding", "to": 1},
     {"type": "restart", "game": 4294967295},
     {"type": "returnToLobby", "game": 1},
@@ -204,6 +205,7 @@
     {"type": "turnTimes", "times": [83250, 0]},
     {"type": "avatarAction", "seat": 2, "action": "golf"},
     {"type": "snowball", "seat": 2, "to": 0},
+    {"type": "duck", "seat": 4},
     {"type": "dinged", "seat": 0, "to": 1},
     {"type": "restarted", "seat": 4},
     {"type": "returnedToLobby", "seat": 4},
@@ -294,6 +296,7 @@
     {"type": "avatarAction", "action": "dance"},
     {"type": "snowball"},
     {"type": "snowball", "to": 5},
+    {"type": "duck", "seat": 1},
     {"type": "ding"},
     {"type": "ding", "to": 5},
     {"type": "hello", "version": 1}

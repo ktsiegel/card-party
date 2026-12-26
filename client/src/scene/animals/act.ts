@@ -24,6 +24,8 @@ const SPIN = 2.1;
 /** How far a walking animal gets with a step of each foot, in its own size. */
 const STRIDE = 1.15;
 const TURNING_UP = 12;
+/** How far down the body comes as the legs fold away under it. */
+const FOLDED = 0.2;
 /**
  * The foot that is up before each beat of a gallop: 1 for the one at +x. It steps to one side, the other, the first and hops there,
  * then the same from the other side. While it hops, the other foot stays up.
@@ -55,6 +57,11 @@ export interface Animal {
   hit(turn: number): void;
   /** Sets `onto` where snow that hit its head sticks, in the body's own space, looking out of it. That is on its face at 0, and else as many radians to its left. */
   onHead(onto: Object3D, turn: number): void;
+  /**
+   * Whether a snowball at where its face was goes over its head, if it gets there in so many seconds. Undefined unless it
+   * ducks now.
+   */
+  under(soon: number): boolean | undefined;
   /**
    * Whether its dumbbells lie on the floor beside it all the time, or only while it lifts them. They lie this far behind it,
    * or in front below 0, and it walks back to them.
@@ -183,10 +190,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     // In front of the feet, once it has bent down.
     snow: () => new Vector3(0.17, 0.08, belly + 0.32),
     pack: () => new Vector3(0.13, 0.72, belly + 0.24),
-    cocked: () => new Vector3(shoulder.x + 0.42, 1.42, -0.3),
+    cocked: () => new Vector3(shoulder.x + 0.42, 1.5, -0.3),
     // Under the edge of the table, palms up.
     edge: () => new Vector3(shoulder.x + 0.1, 0.5, belly + 0.45),
-    thrown: () => new Vector3(0.12, 0.95, belly + 0.62),
+    thrown: () => new Vector3(0.12, 1.25, belly + 0.62),
     iron: (side) => lifted(side).at,
   };
   /** Where the hand at a side, 1 or -1, holds its dumbbell in a lift, as if it were the one at +x, and which way round: 0 is across, and a quarter turn from front to back. */
@@ -548,12 +555,17 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     }
   }
 
-  const play = (id: Act, long?: boolean): void => begin(long ? longer(moves[id]) : moves[id], id === 'sob');
+  function play(id: Act, long?: boolean): void {
+    const { under } = moves[id];
+    // Whoever is down already and ducks again just stays there.
+    const start = under && action === moves[id] && elapsed > under[0] && elapsed < under[1] ? under[0] : 0;
+    begin(long ? longer(moves[id]) : moves[id], id === 'sob', start);
+  }
 
-  function begin(next: Action, sobs = false): void {
+  function begin(next: Action, sobs = false, start = 0): void {
     action = next;
     sobbing = sobs;
-    elapsed = 0;
+    elapsed = start;
     // A turn that is cut off goes on to face the table, or back to it.
     turned -= Math.round(turned + turning * 0.1);
     rested = 0;
@@ -596,6 +608,12 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       const matrix = root.matrix.clone().multiply(chest.matrix).multiply(head.matrix);
       onto.position.copy(point.sub(neck)).applyMatrix4(matrix);
       onto.quaternion.setFromRotationMatrix(matrix).multiply(new Quaternion().setFromUnitVectors(FRONT, way));
+    },
+    under(soon) {
+      if (!action?.under || elapsed >= action.end) return undefined;
+      const [from, to] = action.under;
+      const then = elapsed + soon * tempo;
+      return then >= from && then <= to;
     },
     equip(always, behind = 0) {
       equipped = always;
@@ -686,6 +704,8 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       // The shoulders and head go the other way from the hips.
       chest.position.set(-swing * 0.3, HEART[1] - GROUND[1] + 0.03 * dip, -0.05 * dip);
       chest.rotation.z = -swing * 0.9;
+      const folded = FOLDED * now('crouch');
+      for (const each of [hips, chest]) each.position.y -= folded;
       const jiggle = 1 + (wobbled - total) * (manner.jiggle ?? 0) * 0.5;
       hips.scale.set(jiggle, 1, jiggle);
       chest.scale.set(1 + breath * 0.008, 1 + breath * 0.012, 1 + breath * 0.014);

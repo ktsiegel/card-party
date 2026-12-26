@@ -2,8 +2,8 @@
 
 import type { AvatarAction } from '../../messages';
 
-/** All that an animal can act out: also throwing a snowball, being hit by one, flipping the table, and seeing someone do that. */
-export type Act = AvatarAction | 'throw' | 'hit' | 'flip' | 'startle';
+/** All that an animal can act out: also throwing a snowball, being hit by one, ducking it, flipping the table, and seeing someone do that. */
+export type Act = AvatarAction | 'throw' | 'hit' | 'duck' | 'flip' | 'startle';
 
 /** What sets one animal's acting apart from another's. 1 is ordinary, and the last three are 0 unless given. */
 export interface Manner {
@@ -26,6 +26,7 @@ export interface Manner {
  * `akimbo` holds them as wide as they go, for hands on hips,
  * `cross` brings the brows down, `curse` lets signs fly from the mouth, `worry` lifts the brows in the middle, `sweat` has drops roll down the face and fly off it,
  * `rump` tips the hips back and up, or below 0 tucks them in, while the chest stays where it is, and `dip` goes deep into the knees, with the feet wide,
+ * `crouch` folds the legs away under it,
  * `ride` lifts the foot at +x and leans to the other, or below 0 the other way round, `bob` lifts the whole animal a little,
  * `swing` is below 0 in a golf backswing, 0 at the ground and 1 at the end, `tap` lifts the toes of a foot, `back` steps away from the table, `pep` brings out the manner,
  * `aim` turns the whole animal, at 1 to whoever its snowball is for, and `aside` to that side, in radians. `ball` is the size of the snowball it holds.
@@ -35,7 +36,7 @@ export interface Manner {
  */
 export const CHANNELS = [
   'jump', 'squash', 'lean', 'twist', 'nod', 'turn', 'tilt', 'shut', 'joy', 'flat', 'wail', 'laugh', 'tears', 'cross', 'curse', 'worry', 'sweat',
-  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'ride', 'bob', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
+  'swing', 'grip', 'sway', 'lift', 'shrug', 'elbows', 'akimbo', 'hips', 'rump', 'dip', 'crouch', 'ride', 'bob', 'tap', 'back', 'pep', 'aim', 'aside', 'ball',
   'sink', 'splay', 'stride', 'iron', 'pick', 'curl', 'rack', 'press', 'front', 'middle',
 ] as const;
 export type Channel = (typeof CHANNELS)[number];
@@ -69,6 +70,8 @@ export interface Action {
   onBeat?: boolean;
   /** When a snowball leaves the hand at -x. */
   release?: number;
+  /** From when to when a snowball at where its face was goes over its head. */
+  under?: [from: number, to: number];
 }
 
 /** The same action, twice as long. It stays that much longer in the pose at `still`, which is what it is about. */
@@ -108,6 +111,8 @@ const POPS: Pose['shake'] = [['rump', 1, 3.33]];
 export const FLOSS_HIPS = 0.17;
 /** Bent down to the snow, with both paws in it. */
 const STOOP: Pose = { hands: 'snow', aside: 1.5, aim: 0.2, back: 0.55, lean: 0.85, nod: -0.25, squash: 0.2 };
+/** As low as it gets, with its paws over its ears. */
+const HUDDLE: Pose = { hands: 'side', crouch: 1.1, squash: 0.5, lean: 0.1, nod: 0.3, shrug: 1, shut: 1, flat: 1, worry: 1 };
 /** Bent down between its dumbbells, with its back straight. */
 const REACH: Pose = { hands: 'iron', iron: 1, pick: 1, lean: 0.78, sink: 0.2, squash: 0.1, rump: 0.25, nod: -0.3, flat: 1, speed: 13 };
 /** On its feet, with the dumbbells hanging at its sides. */
@@ -342,6 +347,17 @@ export const MOVES: Record<Act, Action> = {
       // As a wet dog does, fast enough to fling it off.
       [0.75, { hands: 'low', nod: 0.16, squash: 0.05, shut: 1, flat: 1, speed: 38, shake: [['turn', 0.85, 5.4], ['tilt', 0.26, 5.4], ['twist', 0.2, 5.4]] }],
       [1.5, { hands: 'low', nod: -0.06, worry: 0.6, laugh: 0.6, tilt: 0.1, speed: 12 }],
+    ],
+  },
+  duck: {
+    still: 0,
+    end: 2.3,
+    under: [0.18, 1.25],
+    poses: [
+      [0, { ...HUDDLE, speed: 19 }],
+      // Is it gone?
+      [1.4, { hands: 'low', crouch: 0.6, squash: 0.16, nod: -0.05, worry: 1, flat: 1, speed: 11, shake: [['turn', 0.5, 1.6]] }],
+      [1.95, { hands: 'low', squash: -0.04, joy: 1, laugh: 1, speed: 12 }],
     ],
   },
   // Its heave is timed to `FLIP` in table-flip.ts.
