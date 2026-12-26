@@ -3,6 +3,8 @@
 import { MAX_STRIKES } from '@hanabi-live/game';
 import type { Connection, Game } from './connection.ts';
 
+export const isOver = (game: Game | undefined): boolean => !!game?.state.log.some(({ type }) => type === 'gameOver');
+
 /**
  * Shows the end of the current game, and hides it when a new one starts or there is none, or when the player closes it.
  * Its "Play again" is in restart.ts. The owner wants nothing over the picture once the bomb has blown up, so then there is

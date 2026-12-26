@@ -11,8 +11,13 @@ let effects: Group;
 let step: (frame: Frame) => boolean | void;
 /** What the thrower's hand holds. */
 let held: { size: number; at: Vector3; thrown: boolean } | undefined;
-const setting: { snowballs?: true } = {};
-const [play, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn()];
+let others: { x: number; z: number; top: number }[];
+const aside = vi.fn();
+const snow = { throwAt: aside, held: () => held };
+const setting: { snowballs?: typeof snow } = {};
+/** From how far round the head the ball comes. */
+let bearing: number;
+const [hit, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn()];
 
 /** Runs frames of 0.05 seconds, and answers whether the last one moved something. */
 function run(seconds: number, still = false): boolean {
@@ -21,19 +26,23 @@ function run(seconds: number, still = false): boolean {
   return !!moving;
 }
 /** The balls and splats of the player at place 0. */
-const parts = (): [ball: Object3D, splat: Object3D, crumbs: InstancedMesh] => [effects.children[0]!, effects.children[5]!, effects.children[10] as InstancedMesh];
+const parts = (): [ball: Object3D, splat: Object3D, crumbs: InstancedMesh] => [effects.children[0]!, effects.children[6]!, effects.children[12] as InstancedMesh];
 
 beforeEach(() => {
   vi.clearAllMocks();
   effects = new Group();
-  setting.snowballs = true;
+  setting.snowballs = snow;
+  others = [];
+  bearing = 0.4;
   held = { size: 1, at: HAND, thrown: false };
   const seats = {
-    play,
+    hit,
+    bearing: () => bearing,
     throwAt,
     snowball: () => held,
-    onFace: (_: number, thing: Object3D) => {
-      thing.position.copy(FACE);
+    solids: () => others,
+    onHead: (_: number, thing: Object3D, turn = 0) => {
+      thing.position.copy(FACE).add(new Vector3(Math.sin(turn), 0, Math.cos(turn) - 1).multiplyScalar(0.5));
       return true;
     },
   };
@@ -59,12 +68,26 @@ test('it stays in the hand until it is thrown, flies in an arc, and hits the fac
   expect([ball.visible, splat.visible]).toEqual([true, false]);
   run(0.6);
   expect(heard.mock.calls).toEqual([['throw'], ['hit']]);
-  expect(play.mock.calls).toEqual([[2, 'hit']]);
+  expect(hit.mock.calls).toEqual([[2, expect.closeTo(0)]]);
   expect([ball.visible, splat.visible]).toEqual([false, true]);
   expect(splat.position.distanceTo(FACE)).toBe(0);
   expect(run(4)).toBe(false);
   expect(heard.mock.calls).toEqual([['throw'], ['hit'], ['shake']]);
   expect(effects.children.some(({ visible }) => visible)).toBe(false);
+});
+
+test('it lands on the side or the back of the head that it comes from', () => {
+  held!.thrown = true;
+  for (const [from, lands] of [[-0.6, 0], [1.6, 1.6], [-2.6, -2.6]] as const) {
+    hit.mockClear();
+    bearing = from;
+    snowballs.throwAt(0, 2);
+    run(1.2);
+    expect(hit.mock.calls).toEqual([[2, expect.closeTo(lands)]]);
+    const [, splat] = parts();
+    expect(splat.position.x).toBeCloseTo(FACE.x + 0.5 * Math.sin(lands));
+    expect(splat.position.z).toBeCloseTo(FACE.z + 0.5 * (Math.cos(lands) - 1));
+  }
 });
 
 test('an animal that does something else drops it, and a new game ends it', () => {
@@ -98,9 +121,41 @@ test('its shaders wait until there is snow', () => {
   makeSnowballs({ effects, setting, onFrame: (added: typeof step) => (step = added) } as unknown as GameScene, {} as never, heard);
   expect(run(3)).toBe(false);
   expect(effects.children.every((each) => !each.visible || (each as Mesh).scale.x === 1)).toBe(true);
-  setting.snowballs = true;
+  setting.snowballs = snow;
   let made = false;
   for (let i = 0; i < 60; i++) made ||= !!step({ delta: 0.05 } as Frame);
   expect(made).toBe(true);
   expect(run(1)).toBe(false);
+});
+
+test('one from someone who isn’t a player goes over whoever is in between, and higher only for them', () => {
+  const ball = effects.children[5]!;
+  held!.thrown = true;
+  const flight = (): { over: number; steps: number } => {
+    aside.mockClear();
+    hit.mockClear();
+    snowballs.throwFromAside(2);
+    expect(aside.mock.calls[0]![0].distanceTo(FACE)).toBe(0);
+    let [over, steps] = [Infinity, 0];
+    while (!hit.mock.calls.length && steps < 60) {
+      run(0.05);
+      steps++;
+      if (Math.abs(ball.position.z - 1) < 0.6 && ball.visible) over = Math.min(over, ball.position.y);
+    }
+    expect(hit.mock.calls).toEqual([[2, expect.closeTo(0)]]);
+    snowballs.stop();
+    return { over, steps };
+  };
+  others = [{ x: 4, z: 1, top: 2.5 }, { x: 0, z: -9, top: 2.5 }, { x: FACE.x, z: FACE.z, top: 2.5 }];
+  const beside = flight();
+  others[0]!.x = 0;
+  const between = flight();
+  expect(beside.over).toBeLessThan(2.5);
+  expect(between.over).toBeGreaterThan(2.5);
+  expect(between.steps).toBeGreaterThan(beside.steps);
+
+  aside.mockClear();
+  setting.snowballs = undefined;
+  snowballs.throwFromAside(1);
+  expect(aside).not.toHaveBeenCalled();
 });
