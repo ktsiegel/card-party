@@ -135,11 +135,8 @@ function drawSymbol(context: Context, symbol: string, fill: string): void {
   context.fill(new Path2D(symbol), 'evenodd');
 }
 
-/**
- * An exclamation point on a card that is still needed: a red `disc` on the last of its kind, or on a discard, a yellow
- * `triangle` if only one more is left.
- */
-export type Warning = 'disc' | 'triangle';
+/** An exclamation point on a card that is still needed: `red` on the last of its kind, or `yellow` on a discard if only one more is left. */
+export type Warning = 'red' | 'yellow';
 
 export function drawMarks(context: Context, { colors, numbers, swap, down, copies }: Marks, twin?: 'sun' | 'moon', twinSymbol = '', warning?: Warning): void {
   /** From the top right corner down. */
@@ -155,15 +152,8 @@ export function drawMarks(context: Context, { colors, numbers, swap, down, copie
     // First, so that it is always in the corner.
     mark(() => {
       context.scale(1.2, 1.2);
-      if (warning === 'triangle') {
-        // Yellow up to its thin edge, as a thick dark one runs into the exclamation point on small cards.
-        outlined(context, new Path2D('M 0,-39 L 43,34 H -43 Z'), '#ffd800', '#ffd800');
-        context.translate(0, 10);
-        context.scale(0.9, 0.86);
-      } else {
-        disc(context, '#e0190f');
-      }
-      context.fillStyle = warning === 'triangle' ? DARK : '#ffffff';
+      disc(context, warning === 'red' ? '#e0190f' : '#ffd800');
+      context.fillStyle = warning === 'red' ? '#ffffff' : DARK;
       context.fill(new Path2D('M -8,-27 H 8 L 5,7 H -5 Z M 0,12 a 7,7 0 1 0 0.01,0 Z'));
     });
     y += 14;

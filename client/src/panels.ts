@@ -143,7 +143,7 @@ export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap
       const danger = isLastLeft(game, card);
       const notes = [...(order === newest ? ['newest'] : []), ...(danger ? ['only one left'] : [])].join(', ');
       names.push(`${getCardName(card.suitIndex, card.rank, variant)}${notes && ` (${notes})`}`);
-      const face = drawCard(variant, card, pixels, danger ? 'triangle' : undefined);
+      const face = drawCard(variant, card, pixels, danger ? 'yellow' : undefined);
       face.dataset.order = `${order}`; // For the clue history.
       face.classList.toggle('danger', danger);
       face.classList.toggle('newest', order === newest);
@@ -176,7 +176,7 @@ function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | 
   };
   if (!inSight(top)) return; // Scrolled away.
   const card = game.shown[order]!;
-  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card) ? 'triangle' : undefined);
+  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card) ? 'yellow' : undefined);
   copy.className = 'landing';
   copy.ariaHidden = 'true';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });

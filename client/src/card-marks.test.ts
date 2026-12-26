@@ -100,6 +100,6 @@ test('the marks are drawn as they read', () => {
   // An arrow each way, and one down.
   expect(new Set(draw('r-y-g-b-or', 4, 2).paths).size).toBe(2);
   expect(draw('r-y-g-b-p.rev', 4, 2).paths).toHaveLength(1);
-  // An exclamation point, and on a discard the triangle behind it.
-  expect([undefined, 'disc', 'triangle'].map((warning) => draw('r-y-g-b-p', 0, 5, warning as Warning).paths.length)).toEqual([0, 1, 2]);
+  // An exclamation point.
+  expect([undefined, 'red', 'yellow'].map((warning) => draw('r-y-g-b-p', 0, 5, warning as Warning).paths.length)).toEqual([0, 1, 1]);
 });
