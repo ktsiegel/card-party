@@ -167,6 +167,21 @@ test('it bursts no farther off than the setting allows, in the same place on the
   expect(places[1]!.y).toBeCloseTo(places[0]!.y);
 });
 
+test('behind a window, bursts stay below its top edge', () => {
+  const lintel = new Vector3(0, 8, -13);
+  Object.assign(setting, { lintel, valley: true });
+  for (const viewport of [LAPTOP, PHONE]) {
+    show(viewport);
+    fireworks.launch(PLAIN, 0);
+    run(GAP + 0.1);
+    // Its middle is a whole burst's radius below the edge, as in `aim`.
+    const radius = Math.min(viewport.height * 0.125, viewport.width * 0.17);
+    const below = ((lintel.clone().project(camera).y - latest().to.clone().project(camera).y) / 2) * viewport.height;
+    expect(below).toBeGreaterThan(radius - 1);
+    run(LIFETIME);
+  }
+});
+
 test('it bursts in the same place while someone is zoomed in', () => {
   launched();
   const { to } = latest();

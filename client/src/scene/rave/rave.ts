@@ -48,6 +48,7 @@ export const makeRave: MakeSetting = () => {
     table: table.parts,
     wreck: table.wreck,
     landing: { water: -0.4, deck: { left: -17, right: 17, back: -12, front: 14 }, posts: [] },
+    dry: true,
     bursts: [0.4, 0.6, 0.46, 0.54],
     farthest: 17,
     setQuality(quality) {
