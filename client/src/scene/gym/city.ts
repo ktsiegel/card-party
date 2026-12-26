@@ -17,11 +17,11 @@ const FAR = -420;
 /** Air between us and the city, with the last light in it. */
 function hazy(color: Vec3): Vec3 {
   const way = positionWorld.sub(cameraPosition);
-  const far = way.length().sub(50).max(0).mul(-0.0075).exp().oneMinus().mul(0.88);
+  const far = way.length().sub(50).max(0).mul(-0.0085).exp().oneMinus().mul(0.93);
   // Blue where one looks down on it, and pink further off.
   const down = way.normalize().y;
   const dusk = mix(vec3(0.05, 0.075, 0.25), vec3(0.62, 0.23, 0.2), smoothstep(90, 330, way.length()).mul(smoothstep(-0.7, -0.15, down)));
-  return mix(color, mix(dusk, evening(down.max(-0.02)).mul(0.6), smoothstep(-0.12, 0.01, down)), far);
+  return mix(color.clamp(0, 1.6), mix(dusk, evening(down.max(-0.02)).mul(0.6), smoothstep(-0.12, 0.01, down)), far);
 }
 
 function makeBuildings(): Mesh {
@@ -62,14 +62,16 @@ function makeBuildings(): Mesh {
   const sharp = smoothstep(0.75, 0.25, blur);
   const luck = hash(cell.x.add(cell.y.mul(57)).add(own.mul(9000)).add(side.mul(311)).abs());
   const glass = smoothstep(0.36, 0.3, into.x).mul(smoothstep(0.37, 0.31, into.y));
-  const busy = own.mul(7.3).fract().mul(0.27).add(0.05);
-  const lights = mix(busy.mul(0.24), glass.mul(step(luck, busy)).mul(luck.mul(37).fract().mul(0.6).add(0.3)), sharp);
+  // Some floors are at work and others have gone home.
+  const floor = hash(cell.y.add(own.mul(700)).abs());
+  const busy = own.mul(7.3).fract().mul(0.27).add(0.05).mul(mix(float(0.2), float(1.7), step(0.55, floor)));
+  const lights = mix(own.mul(7.3).fract().mul(0.065).add(0.012), glass.mul(step(luck, busy)).mul(luck.mul(37).fract().mul(0.6).add(0.3)), sharp).mul(smoothstep(330, 90, positionWorld.sub(cameraPosition).length()).mul(0.6).add(0.4));
   const warm = mix(vec3(1.5, 0.8, 0.32), vec3(0.85, 0.95, 1.15), step(0.78, own.mul(13.7).fract()));
   const wall = mix(vec3(0.03, 0.036, 0.085), vec3(0.062, 0.05, 0.095), own).mul(normal.x.mul(0.35).add(0.9));
   const upright = step(normal.y.abs(), 0.5);
   const roof = vec3(0.04, 0.042, 0.075).mul(noise(positionWorld.xz.mul(0.03)).r.add(0.6));
-  // The streets light the lowest floors.
-  const low = positionWorld.y.sub(STREETS).mul(-0.13).exp();
+  // The streets light the lowest floors. On the thin edge of a wall a pixel can be worked out for a point far below them, and without a limit would glare.
+  const low = positionWorld.y.sub(STREETS).max(0).mul(-0.13).exp();
   material.colorNode = hazy(mix(roof, wall.add(warm.mul(lights)).add(vec3(0.7, 0.3, 0.09).mul(low).mul(0.55)), upright));
   return new Mesh(mergeGeometries(parts), material);
 }
