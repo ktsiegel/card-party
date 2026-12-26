@@ -73,6 +73,7 @@ function open(players = ['Ana', 'Ben', 'Cleo', 'Dan']) {
 test('the button is there in a game in the snow, and only for those who play', () => {
   const { button, change, game } = open();
   expect(button.hidden).toBe(false);
+  expect(button.textContent).toBe('');
   for (const changes of [{ room: { setting: 'river' } }, { room: { setting: 'snow' }, game: undefined }, { game: { ...game, watching: true } }]) {
     change(changes);
     expect(button.hidden).toBe(true);
