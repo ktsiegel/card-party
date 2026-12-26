@@ -8,7 +8,7 @@ import { seededRandom, UNREFLECTED } from './shared';
 
 /** Who throws the ones that no player does. The players have the places before that. */
 const NO_PLAYER = 5;
-/** As many can be in the air, or on faces: one for each of them. */
+/** As many can be in the air, or on heads: one for each of them. */
 const MOST = NO_PLAYER + 1;
 /** How big one is, for an animal of size 1. */
 const RADIUS = 0.17;
@@ -26,6 +26,8 @@ const HOMES = 0.25;
 const LOST = 3;
 /** Seconds that its remains lie in the snow, and that they take to sink in. */
 const [LIES, SINKS] = [2.6, 0.8];
+/** One from this far round, in radians, still lands on the face, and from here on it lands on that side of the head, or the back of it. */
+const [FACING, BESIDE] = [0.7, 1.5];
 /** Crumbs that one bursts into, and seconds that they fly. */
 const [CRUMBS, FLY] = [52, 0.95];
 /** Seconds from the hit until the animal shakes its head, and until the last snow is off its face. */
@@ -57,7 +59,7 @@ function lump(seed: number, detail = 3): IcosahedronGeometry {
   return smooth;
 }
 
-/** What sticks to a face: a big flat dab with smaller ones flung out around it. It looks along +z. */
+/** What sticks to a head: a big flat dab with smaller ones flung out around it. It looks along +z. */
 function makeSplat(): Mesh['geometry'] {
   const random = seededRandom(31);
   const dabs = Array.from({ length: 11 }, (_, i) => {
@@ -72,6 +74,8 @@ interface Throw {
   to: number;
   /** Where it left the hand. Undefined until then. */
   from: Vector3 | undefined;
+  /** Where it lands on the head: this many radians to the left of the face. */
+  turn: number;
   /** Seconds that it was made in, since it left the hand, and since it hit. */
   made: number;
   flown: number;
@@ -80,13 +84,13 @@ interface Throw {
   aim: Vector3 | undefined;
   /** It went over the head. */
   missed: boolean;
-  /** What it met instead of a face, and which way that looks. */
+  /** What it met instead of a head, and which way that looks. */
   met: { at: Vector3; turn: Quaternion } | undefined;
   /** Seconds that the flight takes. */
   takes: number;
   at: Vector3;
   size: number;
-  /** Where the face was at the hit, and at each burst, as what flies off it doesn't turn with it any more. */
+  /** Where that was at the hit, and at each burst, as what flies off it doesn't turn with it any more. */
   left: { at: Vector3; turn: Quaternion }[];
 }
 
@@ -102,7 +106,7 @@ export interface Snowballs {
 }
 
 /** Call it after `makeSeats`. `heard` runs when one leaves the hand, when it hits or goes over a head, and when it is shaken off. */
-export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'throwAt' | 'snowball' | 'onFace' | 'under' | 'solids'>, heard: (sound: 'throw' | 'hit' | 'miss' | 'shake') => void): Snowballs {
+export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'effects' | 'setting' | 'onFrame'>, seats: Pick<Seats, 'play' | 'hit' | 'throwAt' | 'snowball' | 'bearing' | 'onHead' | 'under' | 'solids'>, heard: (sound: 'throw' | 'hit' | 'miss' | 'shake') => void): Snowballs {
   // White, blue in its own shadow, with an edge that catches the evening light.
   const material = new MeshBasicNodeMaterial();
   const up = normalWorldGeometry.y.mul(0.5).add(0.5);
@@ -142,7 +146,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   let cold: (() => boolean) | undefined = makeQuiet(IDLE);
   let warm: (() => boolean) | undefined;
   const [matrix, place, turn, size] = [new Matrix4(), new Vector3(), new Quaternion(), new Vector3()];
-  /** Of the face that was hit, while it is worked out. */
+  /** Of the part of the head that is hit, while it is worked out. */
   const face = new Mesh();
 
   const flight = (from: Vector3, to: Vector3): number => Math.sqrt((8 * ARC * from.distanceTo(to)) / GRAVITY);
@@ -184,7 +188,7 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
         if (!seats.under(each.to, takes - each.flown)) {
           each.hit = 0;
           each.at.copy(face.position);
-          seats.play(each.to, 'hit');
+          seats.hit(each.to, each.turn);
           heard('hit');
           return false;
         }
@@ -247,13 +251,16 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
 
   function show(seat: number, each: Throw, delta: number, still: boolean): boolean {
     const [ballOf, splatOf, puff] = [balls[seat]!, splats[seat]!, puffs[seat]!];
-    if (!seats.onFace(each.to, face)) return false;
+    if (!seats.onHead(each.to, face, each.turn)) return false;
     if (each.met) return lie(seat, each, delta, still);
     if (!each.from) {
       const held = seat === NO_PLAYER ? setting.snowballs?.held() : seats.snowball(seat);
       if (!held) return false; // It does something else now.
       each.size = Math.max(held.size, TINY) * RADIUS;
       each.at.copy(held.at);
+      const bearing = seats.bearing(each.to, held.at);
+      each.turn = bearing * MathUtils.smoothstep(Math.abs(bearing), FACING, BESIDE);
+      seats.onHead(each.to, face, each.turn);
       if (held.thrown) {
         each.from = held.at.clone();
         each.takes = flight(each.from, face.position);
@@ -310,14 +317,14 @@ export function makeSnowballs({ effects, setting, onFrame }: Pick<GameScene, 'ef
   });
 
   const begin = (seat: number, to: number): void =>
-    void throws.set(seat, { to, from: undefined, made: 0, flown: 0, hit: undefined, aim: undefined, missed: false, met: undefined, takes: 0, at: new Vector3(), size: TINY, left: [] });
+    void throws.set(seat, { to, from: undefined, turn: 0, made: 0, flown: 0, hit: undefined, aim: undefined, missed: false, met: undefined, takes: 0, at: new Vector3(), size: TINY, left: [] });
   return {
     throwAt(seat, to) {
       seats.throwAt(seat, to);
       begin(seat, to);
     },
     throwFromAside(to) {
-      if (!setting.snowballs || !seats.onFace(to, face)) return;
+      if (!setting.snowballs || !seats.onHead(to, face)) return;
       setting.snowballs.throwAt(face.position);
       begin(NO_PLAYER, to);
     },

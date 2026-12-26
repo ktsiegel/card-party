@@ -18,7 +18,9 @@ const aside = vi.fn();
 /** Flat snow, up to a wall far behind the face. */
 const snow = { meets: ({ y, z }: Vector3) => (y <= 0 ? new Vector3(0, 1, 0) : z < -40 ? new Vector3(0, 0, 1) : undefined), throwAt: aside, held: () => held };
 const setting: { snowballs?: typeof snow } = {};
-const [play, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn()];
+/** From how far round the head the ball comes. */
+let bearing: number;
+const [play, hit, throwAt, heard] = [vi.fn(), vi.fn(), vi.fn(), vi.fn()];
 
 /** Runs frames of 0.05 seconds, and answers whether the last one moved something. */
 function run(seconds: number, still = false): boolean {
@@ -35,15 +37,18 @@ beforeEach(() => {
   setting.snowballs = snow;
   under = () => undefined;
   others = [];
+  bearing = 0.4;
   held = { size: 1, at: HAND, thrown: false };
   const seats = {
     play,
+    hit,
+    bearing: () => bearing,
     throwAt,
     snowball: () => held,
     under: (_: number, soon: number) => under(soon),
     solids: () => others,
-    onFace: (_: number, thing: Object3D) => {
-      thing.position.copy(FACE);
+    onHead: (_: number, thing: Object3D, turn = 0) => {
+      thing.position.copy(FACE).add(new Vector3(Math.sin(turn), 0, Math.cos(turn) - 1).multiplyScalar(0.5));
       return true;
     },
   };
@@ -69,12 +74,26 @@ test('it stays in the hand until it is thrown, flies in an arc, and hits the fac
   expect([ball.visible, splat.visible]).toEqual([true, false]);
   run(0.6);
   expect(heard.mock.calls).toEqual([['throw'], ['hit']]);
-  expect(play.mock.calls).toEqual([[2, 'hit']]);
+  expect(hit.mock.calls).toEqual([[2, expect.closeTo(0)]]);
   expect([ball.visible, splat.visible]).toEqual([false, true]);
   expect(splat.position.distanceTo(FACE)).toBe(0);
   expect(run(4)).toBe(false);
   expect(heard.mock.calls).toEqual([['throw'], ['hit'], ['shake']]);
   expect(effects.children.some(({ visible }) => visible)).toBe(false);
+});
+
+test('it lands on the side or the back of the head that it comes from', () => {
+  held!.thrown = true;
+  for (const [from, lands] of [[-0.6, 0], [1.6, 1.6], [-2.6, -2.6]] as const) {
+    hit.mockClear();
+    bearing = from;
+    snowballs.throwAt(0, 2);
+    run(1.2);
+    expect(hit.mock.calls).toEqual([[2, expect.closeTo(lands)]]);
+    const [, splat] = parts();
+    expect(splat.position.x).toBeCloseTo(FACE.x + 0.5 * Math.sin(lands));
+    expect(splat.position.z).toBeCloseTo(FACE.z + 0.5 * (Math.cos(lands) - 1));
+  }
 });
 
 test('an animal that does something else drops it, and a new game ends it', () => {
@@ -142,7 +161,7 @@ test('it falls evenly all the way, over the head of someone who ducks, and burst
   for (const each of falls) expect(each).toBeCloseTo(-12 * 0.05 ** 2, 5);
   expect(falls.length).toBeGreaterThan(10);
 
-  expect(play).not.toHaveBeenCalled();
+  expect(hit).not.toHaveBeenCalled();
   expect(snowballs.comesAt(2)).toBe(false);
   expect(splat.position.y).toBeCloseTo(0, 0);
   expect(splat.position.z).toBeLessThan(FACE.z - 1.5);
@@ -157,7 +176,7 @@ test('someone who ducks too late, or is up again too soon, is hit', () => {
   under = () => false;
   snowballs.throwAt(0, 2);
   run(1.2);
-  expect(play.mock.calls).toEqual([[2, 'hit']]);
+  expect(hit.mock.calls).toEqual([[2, expect.closeTo(0)]]);
   expect(parts()[1].position.distanceTo(FACE)).toBe(0);
 });
 
@@ -172,7 +191,7 @@ test('one from someone who isn’t a player makes those in between duck, but not
   expect(play.mock.calls).toEqual([[0, 'duck']]);
   held!.thrown = true;
   run(1.2);
-  expect(play).toHaveBeenLastCalledWith(2, 'hit');
+  expect(hit).toHaveBeenLastCalledWith(2, expect.closeTo(0));
 
   snowballs.stop();
   aside.mockClear();

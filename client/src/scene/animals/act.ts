@@ -3,7 +3,7 @@
 import { MathUtils, type Object3D, Quaternion, type SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { Hat } from '../../messages';
 import type { Frame, Groove } from '../setting';
-import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, type Place, type Pose } from './moves';
+import { type Act, type Action, type Channel, CHANNELS, FLOSS_HIPS, longer, MOVES, struck, type Place, type Pose } from './moves';
 import { CLUB_LENGTH, GROUND, HEART, makeRig, NECK, type Parts, WAIST } from './rig';
 
 const { smoothstep } = MathUtils;
@@ -38,8 +38,10 @@ export interface Animal {
   throwAt(angle: number): void;
   /** While it throws one: the snowball's size, where it is in the body's own space, and whether it has left the hand. */
   snowball(): { size: number; at: Vector3; thrown: boolean } | undefined;
-  /** Sets `onto` where snow that hit its face sticks, in the body's own space, looking out of it. */
-  onFace(onto: Object3D): void;
+  /** Is hit by a snowball, from this many radians to the left of where it looks. */
+  hit(turn: number): void;
+  /** Sets `onto` where snow that hit its head sticks, in the body's own space, looking out of it. That is on its face at 0, and else as many radians to its left. */
+  onHead(onto: Object3D, turn: number): void;
   /**
    * Whether a snowball at where its face was goes over its head, if it gets there in so many seconds. Undefined unless it
    * ducks now.
@@ -411,9 +413,14 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
   function play(id: Act, long?: boolean): void {
     const { under } = moves[id];
     // Whoever is down already and ducks again just stays there.
-    elapsed = under && action === moves[id] && elapsed > under[0] && elapsed < under[1] ? under[0] : 0;
-    action = long ? longer(moves[id]) : moves[id];
-    sobbing = id === 'sob';
+    const start = under && action === moves[id] && elapsed > under[0] && elapsed < under[1] ? under[0] : 0;
+    begin(long ? longer(moves[id]) : moves[id], id === 'sob', start);
+  }
+
+  function begin(next: Action, sobs = false, start = 0): void {
+    action = next;
+    sobbing = sobs;
+    elapsed = start;
     // A turn that is cut off goes on to face the table, or back to it.
     turned -= Math.round(turned + turning * 0.1);
     rested = 0;
@@ -448,8 +455,9 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
       at.y += 0.13 * own;
       return { size: MathUtils.clamp(now('ball'), 0, 1.1), at, thrown: elapsed >= action.release! };
     },
-    onFace(onto) {
-      const point = clay.head.touch(0, eye[1] - 0.12);
+    hit: (turn) => begin(struck(turn)),
+    onHead(onto, turn) {
+      const point = clay.head.touch(0, eye[1] - 0.12, turn);
       const way = clay.head.normal(point);
       for (const each of [head, chest, root]) each.updateMatrix();
       const matrix = root.matrix.clone().multiply(chest.matrix).multiply(head.matrix);

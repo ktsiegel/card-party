@@ -66,6 +66,11 @@ test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their place
       expect(max.y).toBeLessThan(below);
       expect(seats.solids()[i]).toMatchObject({ x, z, top: expect.closeTo(max.y, 1) });
       expect(BODIES[i]).toMatchObject({ x, y: z });
+      // What comes from ahead, and from its left, which is its right in a mirror.
+      const from = (round: number): number => seats.bearing(i, new Vector3(x + 9 * Math.sin(turn + round), 1, z + 9 * Math.cos(turn + round)));
+      expect(from(0)).toBeCloseTo(0);
+      expect(from(1)).toBeCloseTo(mirrored ? -1 : 1);
+      expect(Math.abs(from(3))).toBeCloseTo(3);
     });
     // Those who left cast no shade.
     expect(BODIES.filter(({ w }) => w > 0)).toHaveLength(players);

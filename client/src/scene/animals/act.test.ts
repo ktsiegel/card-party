@@ -352,7 +352,7 @@ test('an animal says while it acts, and breathing alone is calm', () => {
 });
 
 test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a longer arm or a jump', (name) => {
-  const { body, update, play, throwAt, snowball, points } = make(name);
+  const { body, update, hit, onHead, throwAt, snowball, points } = make(name);
   const { bones } = body.skeleton;
   let clock = 0;
   update(0);
@@ -377,9 +377,25 @@ test.each(AVATARS)('%s scoops up snow, throws it, and shakes one off, without a 
     expect(thrown).toBeGreaterThan(1.7);
     expect(thrown).toBeLessThan(2.4);
   }
-  play('hit');
-  for (let i = 0; i < 300; i++) update((clock += 1 / 60));
-  expect(change(rest, points())).toBeLessThan(0.3);
+  // Snow sticks to the side that it comes from, on the outside, and knocks the head the other way.
+  const spot = new Object3D();
+  const out = (): Vector3 => new Vector3(0, 0, 1).applyQuaternion(spot.quaternion);
+  for (const turn of [0, 1.5, -1.5, Math.PI]) {
+    const way = new Vector3(Math.sin(turn), 0, Math.cos(turn));
+    onHead(spot, turn);
+    const before = spot.position.clone();
+    expect(out().dot(way)).toBeGreaterThan(0.4);
+    expect(before.dot(way)).toBeGreaterThan(0.3);
+    hit(turn);
+    for (let i = 0; i < 12; i++) update((clock += 1 / 60));
+    onHead(spot, turn);
+    expect(spot.position.clone().sub(before).dot(way)).toBeLessThan(-0.05);
+    for (let i = 0; i < 300; i++) {
+      update((clock += 1 / 60));
+      if (i % 10 === 0) expect(Math.min(...points().map(({ y }) => y))).toBeGreaterThan(-0.13);
+    }
+    expect(change(rest, points())).toBeLessThan(0.3);
+  }
 });
 
 test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not while it acts or with reduced motion', (name) => {
@@ -410,7 +426,7 @@ test.each(AVATARS)('%s grooves to the music with its feet on the ground, but not
 });
 
 test.each(AVATARS)('%s ducks low enough for a snowball to go over it in every hat', (name) => {
-  const { body, update, play, under, onFace, wear, points } = make(name);
+  const { body, update, play, under, onHead, wear, points } = make(name);
   let clock = 0;
   const run = (seconds: number) => {
     for (const until = clock + seconds; clock < until; ) update((clock += 1 / 60));
@@ -420,7 +436,7 @@ test.each(AVATARS)('%s ducks low enough for a snowball to go over it in every ha
     run(3);
     const rest = points();
     const face = new Object3D();
-    onFace(face);
+    onHead(face, 0);
     expect(under(0)).toBeUndefined();
     play('duck');
     const head = (): Vector3[] => {

@@ -2263,7 +2263,7 @@ body:has(#past:not([hidden])) #ending {
   grid-template-columns: 1.1rem 1fr auto 1fr auto 1.35rem;
 }
 #turns li button {
-  grid-template-columns: 1.1rem 1fr 1.2fr 5.2rem;
+  grid-template-columns: 1.1rem fit-content(40%) minmax(0, 1fr) auto;
 }
 /* Narrow lists have no room for the numbers of the turns and cards. */
 @container (max-width: 15rem) {
@@ -2307,6 +2307,14 @@ body:has(#past:not([hidden])) #ending {
   align-items: center;
   gap: 0.2rem;
 }
+/* Where "(blind)" doesn't fit beside "played", it goes below it. */
+#turns span:has(em) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.3rem;
+  line-height: 1.1;
+}
 #turns em {
   font-size: 0.75em;
   font-style: normal;
@@ -2318,13 +2326,6 @@ body:has(#past:not([hidden])) #ending {
   min-width: 1.5rem;
   height: 1.5rem;
   border-radius: 0.3rem;
-}
-/* Narrower, so that "failed to play" still fits beside it on a computer. */
-#turns span:has(em) {
-  gap: 0.1rem;
-}
-#turns span:has(em) > b {
-  min-width: 1.1rem;
 }
 /* For someone who watches, in the place of their moves. */
 #watching {
@@ -2393,6 +2394,12 @@ body:has(#watching.you:not([hidden])) #leave {
   stroke: #000;
   stroke-width: 9;
   paint-order: stroke;
+}
+#panels svg text {
+  font-size: 132px;
+  font-weight: 800;
+  text-anchor: middle;
+  stroke-width: 16;
 }
 /* Elsewhere the clues and the turns are tabs of one panel, so that each has all of its room. history-tabs.ts has the same limits. */
 #history-tabs {
