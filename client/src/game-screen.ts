@@ -535,7 +535,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
       startled = [];
     }
     if (blast && bomb.exploded) {
-      sounds.play('explosion');
+      sounds.play(scene.setting.dry ? 'explosion-dry' : 'explosion');
       blast = false;
       feelings = [{ action: 'sob', seconds: SHOCK }];
     } else if (feelings[0] && (feelings[0].seconds -= frame.delta) <= 0) {

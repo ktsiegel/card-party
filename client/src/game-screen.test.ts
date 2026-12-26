@@ -119,7 +119,7 @@ const settle = vi.fn();
 /** Says that a panel has another size. */
 let resize: () => void;
 let step: (seconds: number) => void;
-/** Of the scene. It only has snow where a test says so. */
+/** Of the scene. It only has snow, or no water, where a test says so. */
 let setting: object;
 
 beforeEach(() => {
@@ -575,6 +575,17 @@ test('the bomb is heard once it blows up, and everyone sobs over it, but not on 
   expect(bomb.exploded).toBe(true);
   expect(heard()).toEqual([]);
   expect(play).not.toHaveBeenCalled();
+});
+
+test('the explosion has no splashes in a setting without water', () => {
+  Object.assign(setting, { dry: true });
+  const { rules, before, last } = games.strikes;
+  say(start(rules, before, 2));
+  step(0);
+  say(goOn(last));
+  bomb.update = () => void (bomb.exploded = bomb.strikes === 3);
+  for (let i = 0; i < 9; i++) step(ARRIVED);
+  expect(heard().filter((effect) => effect.startsWith('explosion'))).toEqual(['explosion-dry']);
 });
 
 test('it rains once everyone cries, on what is left of the table after the bomb', () => {
