@@ -69,7 +69,7 @@ function rack(): BufferGeometry[] {
       const x = ((i + 0.5) / count - 0.5) * (half * 2 - 0.2);
       if (Math.abs(x) < 0.16) continue;
       const looks: Record<Stuff, Finish> = { rubber: { color: '#41434b', rough: 0.36 }, steel: { ...CHROME, rough: 0.35 }, color: { color: SHADES[Math.floor((i / count) * SHADES.length)]!, rough: 0.5 } };
-      for (const { part, stuff } of dumbbell(size!, 0.12)) parts.push(at(finish(part, looks[stuff]).rotateY(Math.PI / 2).rotateX(0.35), x, y! + rest * 0.94, z! + rest * 0.34));
+      for (const { part, stuff } of dumbbell(size!, 0.12, 22)) parts.push(at(finish(part, looks[stuff]).rotateY(Math.PI / 2).rotateX(0.35), x, y! + rest * 0.94, z! + rest * 0.34));
     }
   });
   return parts;
