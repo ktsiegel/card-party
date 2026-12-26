@@ -39,6 +39,7 @@ export const makeGym: MakeSetting = (_, renderer) => {
     darkWood: table.darkWood,
     table: table.parts,
     landing: { water: STREETS, deck: { left: -ROOM.side, right: ROOM.side, back: ROOM.back, front: ROOM.front }, posts: [] },
+    dry: true,
     bursts: [0.31, 0.69, 0.35, 0.65],
     farthest: 50,
     valley: true,
