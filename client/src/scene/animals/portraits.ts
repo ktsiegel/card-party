@@ -7,7 +7,7 @@ import { LAMPS } from '../animal-light';
 import { RIVER } from '../river/course';
 import { LOBBY_TUBES } from '../river/lobby-tubes';
 import { makeTubes, type Tubes } from '../river/tubes';
-import type { Frame } from '../setting';
+import type { Frame, Groove } from '../setting';
 import { type Animal, makeAnimal } from './act';
 import { ANIMALS } from './animals';
 import { makeFelt } from './material';
@@ -69,9 +69,10 @@ export interface Portraits {
   /** Starts an action the next time that the animal is drawn. */
   play(avatar: Avatar, action: AvatarAction): void;
   /**
-   * Draws an animal in its hat, or `still` as in its picture, `width` by `height` device pixels with `ROOM` round it. Its shaders may not be ready the first few times.
+   * Draws an animal in its hat, or `still` as in its picture, `width` by `height` device pixels with `ROOM` round it. With a `groove`,
+   * it moves to the music while it isn't acting. Its shaders may not be ready the first few times.
    */
-  draw(avatar: Avatar, hat: Hat | undefined, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number): void;
+  draw(avatar: Avatar, hat: Hat | undefined, floating: boolean, frame: Pick<Frame, 'seconds' | 'delta' | 'still'> | 'still', width: number, height: number, groove?: Groove): void;
   /** The animal that was just drawn. Ask before anything else is drawn, though the answer comes a little later. */
   take(): Promise<ImageData>;
 }
@@ -101,7 +102,8 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
     let animal = kept.get(avatar);
     if (!animal) {
       const parts = ANIMALS[avatar]();
-      animal = { ...makeAnimal(parts, 3), parts };
+      // The same as at the table, so that not all of them sway to the same side at once.
+      animal = { ...makeAnimal(parts, Object.keys(ANIMALS).indexOf(avatar) * 7.3), parts };
       animal.body.traverse((part) => part instanceof Mesh && (part.material = felt));
       animal.body.rotation.y = TURN;
       kept.set(avatar, animal);
@@ -111,7 +113,7 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
 
   return {
     play: (avatar, action) => keep(avatar).play(action),
-    draw(avatar, hat, floating, frame, width, height) {
+    draw(avatar, hat, floating, frame, width, height, groove) {
       studios ??= { dock: onDock(), river: onRiver() };
       const { scene, camera, shape, lamps } = floating ? studios.river : studios.dock;
       const animal = keep(avatar);
@@ -123,7 +125,7 @@ export function makePortraits(renderer: WebGPURenderer): Portraits {
         for (let i = moved.has(avatar) ? 45 : 0; i >= 0; i--) animal.update({ seconds: 0, delta: i && 0.1, still: true });
         moved.delete(avatar);
       } else {
-        animal.update(frame);
+        animal.update(frame, groove);
         moved.add(avatar);
       }
       body.position.set(0, 0, floating ? BACK : 0);

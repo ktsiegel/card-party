@@ -231,7 +231,7 @@ if (stage) {
       restart();
     }
     flip.update(frame);
-    if (whole && bomb.exploded) sounds.play('explosion');
+    if (whole && bomb.exploded) sounds.play(view.setting.dry ? 'explosion-dry' : 'explosion');
     view.camera.position.add(bomb.shake).add(flip.shake);
     return moving;
   });
