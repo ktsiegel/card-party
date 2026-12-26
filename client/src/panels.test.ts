@@ -306,29 +306,6 @@ test('a discard flies from the table to its place, and grows a little as it land
   expect([coming(), onPage.size]).toEqual([0, 0]);
 });
 
-test('a discard has an exclamation point while just one more like it is left and still needed', () => {
-  const { discards } = open();
-  const move = (type: string, order: number, suitIndex: number, rank: number) =>
-    say({ type: 'gameEvents', events: z.array(gameEventSchema).parse([{ type, playerIndex: 0, order, identity: { suitIndex, rank } }]) });
-  const marked = () => discards.querySelectorAll('canvas').filter(({ classes }) => classes.has('danger')).map(({ dataset }) => Number(dataset.order));
-  say(start(moves.slice(0, 1)));
-  move('discard', 0, 0, 1);
-  expect([discards.text, marked()]).toEqual(['Discards: Red 1 (newest)', []]); // Two are left.
-  move('discard', 1, 1, 4);
-  expect([discards.text, marked()]).toEqual(['Discards: Red 1, Yellow 4 (newest, only one left)', [1]]);
-  move('misplay', 2, 0, 1); // Marks the other one too.
-  expect(marked()).toEqual([0, 2, 1]);
-  const before = discards.querySelectorAll('canvas');
-  move('play', 3, 2, 1);
-  expect(discards.querySelectorAll('canvas')).toEqual(before); // Nothing here has changed.
-  move('play', 4, 0, 1);
-  expect([discards.text, marked()]).toEqual(['Discards: Red 1, Red 1 (newest), Yellow 4 (only one left)', [1]]);
-  move('discard', 5, 1, 4); // None is left.
-  move('discard', 6, 1, 5);
-  move('discard', 7, 1, 3);
-  expect(marked()).toEqual([7]);
-});
-
 test('the discards are as big as your own cards, also after the window changes', () => {
   const { discards } = open();
   say(start(moves));

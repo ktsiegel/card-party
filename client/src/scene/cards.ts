@@ -212,7 +212,7 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
     let known = fronts.get(key);
     if (!known && frontSheet?.full) forgetFront();
     known ??= print(() => {
-      const picture = drawCard(variant, face, FRONT, danger ? 'red' : undefined);
+      const picture = drawCard(variant, face, FRONT, danger);
       return played ? dim(picture) : picture;
     }, GLOW, SHADE, back, usual, frontSheet);
     fronts.set(key, known);

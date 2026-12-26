@@ -1,6 +1,6 @@
 // The discards, the list of turns and the clues left, over the picture. index.html has their elements, and style.css their style.
 
-import { CardStatus, getCardName, getClueName, getRankName, getUnadjustedClueTokens, type KnownCardIdentity, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
+import { getCardName, getClueName, getRankName, getUnadjustedClueTokens, type KnownCardIdentity, type LogEntry, MAX_CLUES } from '@hanabi-live/game';
 import { drawCard } from './card-face.ts';
 import { type Connection, type Game, isYou, type View } from './connection.ts';
 import { element } from './element.ts';
@@ -17,15 +17,6 @@ const [HELD, FLYING] = [350, 550];
 const [GROWN, GROWING] = [1.2, 450];
 const SVG = 'http://www.w3.org/2000/svg';
 
-/**
- * Whether one more discard like this one would lower the best score that is still possible: a single copy is left, and
- * still needed. In the picture, teammates' cards have another mark if they are the last themselves.
- */
-const isLastLeft = ({ state }: Game, { suitIndex, rank }: KnownCardIdentity): boolean => state.cardStatus[suitIndex]?.[rank] === CardStatus.Critical;
-
-/** The discards with an exclamation point, by their order. A play can take it off, and a discard can add it to others. */
-const markedDiscards = (game: Game): number[] => game.state.discardStacks.flat().filter((order) => isLastLeft(game, game.shown[order]!));
-
 /** Keeps the discards and the clues left showing the current game. They are hidden while there is none. `seen` has where discards come from, by their order. */
 export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, discards: HTMLElement, clues: HTMLElement, seen: ReadonlyMap<number, Seen>): void {
   const coming = new Map<number, HTMLElement>();
@@ -40,11 +31,10 @@ export function showPanels(connection: Pick<Connection, 'view' | 'subscribe'>, d
       for (const copy of coming.values()) copy.remove();
       coming.clear();
     }
-    const moved = game?.state.discardStacks !== shown?.state.discardStacks;
-    if (game && (moved || markedDiscards(game).join() !== (shown && markedDiscards(shown).join()))) {
+    if (game && game.state.discardStacks !== shown?.state.discardStacks) {
       showDiscards(discards, game, coming);
       // Not those that were there before this browser came to the game.
-      if (moved && game.metadata === shown?.metadata) {
+      if (game.metadata === shown?.metadata) {
         const before = shown.state.discardStacks.flat();
         for (const order of game.state.discardStacks.flat()) if (!before.includes(order)) flyDiscard(discards, game, order, seen.get(order), coming);
       }
@@ -140,12 +130,9 @@ export function showDiscards(panel: HTMLElement, game: Game, coming: ReadonlyMap
     }
     const faces = orders.map((order) => {
       const card = shown[order]!;
-      const danger = isLastLeft(game, card);
-      const notes = [...(order === newest ? ['newest'] : []), ...(danger ? ['only one left'] : [])].join(', ');
-      names.push(`${getCardName(card.suitIndex, card.rank, variant)}${notes && ` (${notes})`}`);
-      const face = drawCard(variant, card, pixels, danger ? 'yellow' : undefined);
+      names.push(`${getCardName(card.suitIndex, card.rank, variant)}${order === newest ? ' (newest)' : ''}`);
+      const face = drawCard(variant, card, pixels);
       face.dataset.order = `${order}`; // For the clue history.
-      face.classList.toggle('danger', danger);
       face.classList.toggle('newest', order === newest);
       face.classList.toggle('coming', coming.has(order));
       return face;
@@ -176,7 +163,7 @@ function flyDiscard(panel: HTMLElement, game: Game, order: number, seen: Seen | 
   };
   if (!inSight(top)) return; // Scrolled away.
   const card = game.shown[order]!;
-  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)), isLastLeft(game, card) ? 'yellow' : undefined);
+  const copy = drawCard(game.variant, card, Math.round(Math.max(seen.width, width * GROWN) * Math.max(1, devicePixelRatio)));
   copy.className = 'landing';
   copy.ariaHidden = 'true';
   Object.assign(copy.style, { left: `${left}px`, top: `${top}px`, width: `${width}px` });

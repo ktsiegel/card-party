@@ -1,7 +1,7 @@
 // Draws both sides of a card, for the table and, smaller, for the discards.
 
 import { type KnownCardIdentity, START_CARD_RANK, type Variant } from '@hanabi-live/game';
-import { drawFrame, drawMarks, marksOf, type Warning } from './card-marks.ts';
+import { drawFrame, drawMarks, marksOf } from './card-marks.ts';
 import { seededRandom } from './scene/shared.ts';
 import { DOUBLE, type Firework, PALM, PEONY, RINGS, suitLook } from './suits.ts';
 
@@ -235,10 +235,10 @@ function drawStart(context: Context, color: string): void {
 }
 
 /**
- * A night sky with as many fireworks as the card's number, in the format of the published game. With a
- * `warning`, it has an exclamation point.
+ * A night sky with as many fireworks as the card's number, in the format of the published game. With `danger`, an
+ * exclamation point warns that no other copy is left.
  */
-export function drawCard(variant: Variant, card: KnownCardIdentity, width: number, warning?: Warning): HTMLCanvasElement {
+export function drawCard(variant: Variant, card: KnownCardIdentity, width: number, danger = false): HTMLCanvasElement {
   const { suitIndex, rank } = card;
   const { symbols, colors, hearts, firework, sky, ink, dark, emblem, twin } = suitLook(variant, suitIndex);
   const marks = marksOf(variant, card);
@@ -319,7 +319,7 @@ export function drawCard(variant: Variant, card: KnownCardIdentity, width: numbe
     context.restore();
   }
   if (start) drawStart(context, pale(color, 10));
-  drawMarks(context, marks, twin, symbols[2], warning);
+  drawMarks(context, marks, twin, symbols[2], danger);
   return context.canvas;
 }
 

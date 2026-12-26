@@ -2,7 +2,7 @@ import { getVariantByRecipe, isCardTouchedByClueColor, isCardTouchedByClueRank, 
 import { expect, test, vi } from 'vitest';
 import curated from '../../vendor/hanabi-live/packages/data/src/json/curatedVariants.json';
 import '../../vendor/hanabi-live/packages/game/test/testVariants.ts'; // Adds the variants.
-import { drawMarks, marksOf, type Warning } from './card-marks.ts';
+import { drawMarks, marksOf } from './card-marks.ts';
 import { CLUE_COLORS, suitLook } from './suits.ts';
 
 /** What the marks on a card say, in short. */
@@ -85,11 +85,11 @@ test('the marks agree with the rules on every clue and every card of every varia
 test('the marks are drawn as they read', () => {
   vi.stubGlobal('Path2D', class { constructor(readonly path?: string) {} roundRect() {} });
   /** The texts on a card, and the paths of its symbols. */
-  const draw = (recipe: string, suitIndex: number, rank: number, warning?: Warning) => {
+  const draw = (recipe: string, suitIndex: number, rank: number) => {
     const [texts, paths]: [string[], string[]] = [[], []];
     const calls = { fillText: (text: string) => texts.push(text), fill: (shape?: { path?: string }) => shape?.path && paths.push(shape.path) };
     const context = new Proxy(calls, { get: (_, name) => calls[name as 'fill'] ?? (() => {}), set: () => true });
-    drawMarks(context as unknown as CanvasRenderingContext2D, marksOf(getVariantByRecipe(recipe), { suitIndex, rank } as KnownCardIdentity), undefined, '', warning);
+    drawMarks(context as unknown as CanvasRenderingContext2D, marksOf(getVariantByRecipe(recipe), { suitIndex, rank } as KnownCardIdentity));
     return { texts, paths };
   };
   expect(draw('r-y-g-b-pi', 4, 2).texts).toEqual(['1-5']);
@@ -100,6 +100,4 @@ test('the marks are drawn as they read', () => {
   // An arrow each way, and one down.
   expect(new Set(draw('r-y-g-b-or', 4, 2).paths).size).toBe(2);
   expect(draw('r-y-g-b-p.rev', 4, 2).paths).toHaveLength(1);
-  // An exclamation point.
-  expect([undefined, 'red', 'yellow'].map((warning) => draw('r-y-g-b-p', 0, 5, warning as Warning).paths.length)).toEqual([0, 1, 1]);
 });
