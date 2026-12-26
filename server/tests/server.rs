@@ -1158,11 +1158,66 @@ fn a_group_goes_back_to_the_lobby_and_the_host_removes_someone() {
     assert_eq!(ana.expect("room")["players"].as_array().unwrap().len(), 2);
     ana.expect_nothing();
 
-    // The ended game doesn't come back.
+    // The lobby comes back after a restart, without the ended game.
     server.kill_and_restart();
     let mut ana = server.browser();
+    assert_eq!(ana.sit(reconnect(&ana_token)).0, code);
+    ana.expect_nothing();
+}
+
+#[test]
+fn a_restart_of_the_server_sends_nobody_out_of_their_room() {
+    let mut server = Server::start("deploy");
+    let (mut ana, mut ben) = (server.browser(), server.browser());
+    let (code, ana_token) = ana.sit(create("Ana"));
+    let (_, ben_token) = ben.sit(join(&code, "Ben"));
+    ana.expect("room");
+    for message in [
+        json!({ "type": "chooseHat", "hat": "earmuffs" }),
+        json!({ "type": "chooseVariant", "variant": "r-y-g-b-ra" }),
+        json!({ "type": "chooseSetting", "setting": "river" }),
+    ] {
+        ana.send(message);
+        ana.expect("room");
+    }
+    ana.send(json!({ "type": "chooseHat", "hat": "crown" }));
+    let before = ana.expect("room");
+
+    // In the lobby. The guest is back first, and the host is still the host.
+    server.kill_and_restart();
+    let mut ben = server.browser();
+    ben.sit(reconnect(&ben_token));
+    let mut ana = server.browser();
     ana.send(reconnect(&ana_token));
-    ana.expect_error("seatNotFound");
+    let joined = json!({ "type": "joined", "code": code, "token": ana_token });
+    assert_eq!(ana.expect("joined"), joined);
+    assert_eq!(ana.expect("room"), before);
+    ben.expect("room");
+
+    // In a game that someone watches.
+    ana.send(json!({ "type": "startGame" }));
+    ana.expect("room");
+    ana.expect("gameStarted");
+    let mut eve = server.browser();
+    eve.send(join(&code, "Eve"));
+    let token = eve.expect("joined")["token"].as_str().unwrap().to_owned();
+    let game = eve.expect("gameStarted");
+    server.kill_and_restart();
+    let mut eve = server.browser();
+    eve.send(reconnect(&token));
+    eve.expect("joined");
+    assert_eq!(eve.expect("gameStarted"), game);
+    let room = eve.expect("room");
+    assert_eq!(
+        (room.get("seat"), &room["watchers"]),
+        (None, &json!(["Eve"]))
+    );
+    for token in [ana_token, ben_token] {
+        let mut player = server.browser();
+        player.send(reconnect(&token));
+        player.expect("joined");
+        assert!(player.expect("gameStarted").get("seat").is_some());
+    }
 }
 
 #[test]

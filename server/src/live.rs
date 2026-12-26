@@ -83,11 +83,11 @@ pub struct Live {
 }
 
 impl Live {
-    /// Brings back all saved games.
+    /// Brings back all saved rooms and games. Call `send_rooms` when `HOLD` has passed.
     pub fn restore(store: SavedGames, now: Instant) -> saved_games::Result<Self> {
         let mut rooms = Rooms::new(now, |game: &GameSession| game.status() == Status::Finished);
         for (code, error) in rooms.restore(now, &store, GameSession::rebuild)? {
-            eprintln!("The game of room {code:?} is lost: {error}");
+            eprintln!("A save of room {code:?} is lost: {error}");
         }
         Ok(Self {
             rooms,
@@ -349,15 +349,26 @@ impl Live {
         had_seat
     }
 
-    /// Tells everyone in a room what it looks like now, if it still exists. In a lobby, those who wait for
-    /// a place first get any that is open. In a game, this also stops the clock if nobody is left, or
+    /// Tells everyone in a room what it looks like now, if it still exists, and saves it. In a lobby, those
+    /// who wait for a place first get any that is open. In a game, this also stops the clock if nobody is left, or
     /// starts it.
     pub fn send_room(&mut self, code: &RoomCode, now: Instant) {
         if let Some((game, connected)) = self.rooms.game_to_time(code) {
             game.keep_time(connected, now);
         }
         self.rooms.seat_watchers(code, now);
+        // If this fails, the room goes on, and the next change tries again. Only a restart would lose it.
+        if let Err(error) = self.rooms.save(code, &self.store) {
+            eprintln!("Couldn't save a room: {error}");
+        }
         self.broadcast(code, |room, place| Some(room.message(place, now)));
+    }
+
+    /// `send_room` for every room.
+    pub fn send_rooms(&mut self, now: Instant) {
+        for code in self.rooms.codes() {
+            self.send_room(&code, now);
+        }
     }
 
     fn send_new_game(&mut self, code: &RoomCode, now: Instant) {
