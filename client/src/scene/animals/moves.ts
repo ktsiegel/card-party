@@ -302,6 +302,21 @@ export const MOVES: Record<Act, Action> = {
   },
 };
 
+/** A hit from this many radians to the left of where it looks. The head is knocked the other way, and with none of it on the face, the eyes stay open. */
+export function struck(turn: number): Action {
+  const [front, side] = [Math.cos(turn), Math.sin(turn)];
+  const [shut, worry] = front > 0.3 ? [1, 0] : [0, 0.8];
+  const [[start, knocked], [stands, dazed], ...rest] = MOVES.hit.poses as [Action['poses'][number], Action['poses'][number], ...Action['poses']];
+  return {
+    ...MOVES.hit,
+    poses: [
+      [start, { ...knocked, nod: -0.4 * front, lean: -0.2 * front, back: 0.15 * Math.max(0, front), tilt: 0.4 * side, shut, worry }],
+      [stands, { ...dazed, tilt: 0.12 * side, shut, worry }],
+      ...rest,
+    ],
+  };
+}
+
 /** Nope for arms too short to reach any hips: it looks down and wriggles for them, then makes do. */
 const NEARLY: Action = {
   still: 2,
