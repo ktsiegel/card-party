@@ -170,6 +170,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
     carried = empathized = undefined;
     layout = undefined;
     lights.count = shadows.count = 0;
+    glow.show([]);
   }
 
   /** Rails are as long as the hands that were dealt, also when hands get shorter at the end. */

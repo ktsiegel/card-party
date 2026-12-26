@@ -366,6 +366,17 @@ test('a restart flips the table first, and then deals the new game', () => {
   expect(rest).toHaveBeenCalled();
 });
 
+test('the new game is dealt after a flip, also when someone has moved in it already', () => {
+  say(startAt(3));
+  step(0);
+  restart(2);
+  heard();
+  say({ ...startAt(2), game: 8 } as ServerMessage);
+  wait(FLIP.end + 0.1);
+  expect(parts.actions.view().game!.number).toBe(8);
+  expect(heard()).toEqual(['deal']);
+});
+
 test('a restart after the end of a game flips nothing', () => {
   const { rules, players, before, last } = games.deck;
   say(start(rules, before, players));

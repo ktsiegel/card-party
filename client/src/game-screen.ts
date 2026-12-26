@@ -380,10 +380,11 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
     if (!flip.running) return;
     flip.stop();
     startled = [];
-    update();
+    update(true);
   }
 
-  function update(): void {
+  /** After a flip, the new game is dealt even if someone who didn't see the flip has moved in it already. */
+  function update(flipped = false): void {
     const view = connection.view();
     // The start screen is there instead.
     const next = isStopped(view) || linkedRoom(view) ? undefined : view.game;
@@ -410,7 +411,7 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
         lay(live);
       }
       if (!another && live && next) hear(live, next);
-      const dealt = !!next && next.number !== live?.number && next.state.turn.turnNum === 0;
+      const dealt = !!next && next.number !== live?.number && (flipped || next.state.turn.turnNum === 0);
       live = next;
       lay(past ?? live, dealt);
       if (another) {
@@ -598,13 +599,13 @@ export function showGame(connection: Connection, scene: GameScene, canvas: HTMLC
   const sizes = new ResizeObserver(layTable);
   for (const panel of panels) sizes.observe(panel);
   document.addEventListener('visibilitychange', () => document.hidden && endFlip());
-  window.addEventListener('hashchange', update);
+  window.addEventListener('hashchange', () => update());
   window.addEventListener('resize', () => {
     asked = undefined;
     layTable();
   });
   onViewingAngle(layTable);
-  connection.subscribe(update);
+  connection.subscribe(() => update());
   layTable();
   update();
 }
