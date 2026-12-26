@@ -99,8 +99,12 @@ export interface Seats {
   throwAt(seat: number, to: number): void;
   /** The snowball that an animal is throwing: its size and place in the scene, and whether it has left the hand. */
   snowball(seat: number): { size: number; at: Vector3; thrown: boolean } | undefined;
-  /** Puts something on an animal's face, as large as the animal is, looking out of it. Answers whether there is one. */
-  onFace(seat: number, thing: Object3D): boolean;
+  /** How many radians to the left of where an animal looks a place is, from -π to π. */
+  bearing(seat: number, from: Vector3): number;
+  /** An animal is hit by a snowball, from this many radians to its left. */
+  hit(seat: number, turn: number): void;
+  /** Puts something on an animal's head, as large as the animal is, looking out of it: on its face, or `turn` radians to the left of that. Answers whether there is one. */
+  onHead(seat: number, thing: Object3D, turn?: number): boolean;
   /** Ends whatever they are all doing, for the next game. */
   rest(): void;
   /** Whether every animal is crying at this moment. */
@@ -411,6 +415,12 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     return acting;
   });
 
+  function bearing(seat: number, from: Vector3): number {
+    const { position, rotation, scale } = seated[seat]!.body;
+    const angle = MathUtils.euclideanModulo(Math.atan2(from.x - position.x, from.z - position.z) - rotation.y + Math.PI, Math.PI * 2) - Math.PI;
+    return angle * Math.sign(scale.x);
+  }
+
   return {
     show(next, walks) {
       const before = new Map(seated.map((animal, i) => [animal, { place: placeOf(animal), side: animal.body.scale.x, name: labels[i]!.sprite.position.x - animal.body.position.x }]));
@@ -463,9 +473,7 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
     throwAt(seat, to) {
       const [thrower, target] = [seated[seat]?.body, seated[to]?.body];
       if (!thrower || !target) return;
-      const way = target.position.clone().sub(thrower.position);
-      const angle = MathUtils.euclideanModulo(Math.atan2(way.x, way.z) - thrower.rotation.y + Math.PI, Math.PI * 2) - Math.PI;
-      seated[seat]!.throwAt(angle * Math.sign(thrower.scale.x));
+      seated[seat]!.throwAt(bearing(seat, target.position));
     },
     snowball(seat) {
       const ball = seated[seat]?.snowball();
@@ -474,11 +482,13 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       body.updateMatrix();
       return { ...ball, size: ball.size * body.scale.y, at: ball.at.applyMatrix4(body.matrix) };
     },
-    onFace(seat, thing) {
+    bearing,
+    hit: (seat, turn) => seated[seat]?.hit(turn),
+    onHead(seat, thing, turn = 0) {
       const animal = seated[seat];
       if (!animal) return false;
       const { body } = animal;
-      animal.onFace(thing);
+      animal.onHead(thing, turn);
       thing.scale.setScalar(1);
       thing.updateMatrix();
       body.updateMatrix();
