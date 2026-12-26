@@ -39,6 +39,8 @@ export const makeRave: MakeSetting = () => {
   let arranged: Arrangement['table'] | undefined;
   /** Where the players were when the crowd last made room for them. */
   let seen = '';
+  /** The same, with the table. Placing everyone takes a while, so not for nothing. */
+  let made = '';
   /** Where they were in the last frame. */
   let last = '';
   return {
@@ -75,7 +77,9 @@ export const makeRave: MakeSetting = () => {
       // Not while they walk to other places, or the dancers would jump about.
       if (arranged && places !== seen && (!seen || places === last)) {
         seen = places;
-        crowd.arrange(arranged);
+        const room = `${arranged.x.toFixed(2)},${arranged.z.toFixed(2)} ${places}`;
+        if (room !== made) crowd.arrange(arranged);
+        made = room;
       }
       last = places;
       if (shadows) lamp.shadow.needsUpdate = true;

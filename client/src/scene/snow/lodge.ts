@@ -4,7 +4,7 @@ import {
   AdditiveBlending, BoxGeometry, BufferGeometry, CapsuleGeometry, CatmullRomCurve3, Color, ConeGeometry, CylinderGeometry, DoubleSide, ExtrudeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh,
   MeshBasicNodeMaterial, MeshStandardNodeMaterial, Shape, SphereGeometry, Sprite, SpriteNodeMaterial, TorusGeometry, TubeGeometry, Vector2, Vector3,
 } from 'three/webgpu';
-import { attribute, exp, float, mix, normalize, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
+import { attribute, exp, float, mix, modelPosition, normalize, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RADIUS as TABLE_RADIUS } from '../night-water/table';
 import type { Arrangement, Lying } from '../setting';
@@ -298,6 +298,9 @@ export function makeRim(top: Mesh): Rim {
   };
 }
 
+/** Small flames around the big one. */
+const LICKS = 9;
+
 /** Logs that burn in a ring of stones. */
 function makeFire(): Group {
   const parts: BufferGeometry[] = [];
@@ -319,31 +322,51 @@ function makeFire(): Group {
   }
   const pit = new Mesh(merged(parts), propMaterial());
 
-  // Tongues of fire, each at its own pace. Not only light, as that wouldn't show before snow.
-  const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false });
+  // Tongues of fire, each at its own pace.
   const at = uv().sub(vec2(0.5, 0));
-  const tongue = (x: number, tall: number, wide: number, pace: number, seed: number): Float => {
+  const tongue = (x: number, tall: number, wide: number, pace: number, seed: Float): Float => {
     const up = at.y.div(tall);
     const sway = noise(vec2(seed, at.y.mul(0.35).sub(time.mul(pace)))).r.sub(0.5).mul(0.5).add(noise(vec2(at.x.mul(0.5).add(seed), at.y.mul(0.8).sub(time.mul(pace * 2)))).a.sub(0.5).mul(0.28));
     const off = at.x.sub(up.oneMinus().mul(x)).add(sway.mul(up)).abs();
     const reach = up.add(0.1).clamp(0, 1).pow(0.45).mul(up.oneMinus().max(0).pow(0.85)).mul(wide);
     return off.div(reach.max(0.001)).oneMinus().max(0).mul(up.lessThan(1).select(float(1), float(0)));
   };
-  const heat = tongue(0, 0.92, 0.3, 0.3, 0.1).max(tongue(-0.2, 0.62, 0.2, 0.38, 0.4)).max(tongue(0.21, 0.7, 0.21, 0.34, 0.7)).max(tongue(-0.31, 0.36, 0.13, 0.42, 0.25)).max(tongue(0.33, 0.4, 0.13, 0.4, 0.9));
-  const body = smoothstep(0.02, 0.22, heat);
-  material.colorNode = mix(mix(vec3(0.9, 0.1, 0.015), vec3(1.5, 0.5, 0.06), smoothstep(0.05, 0.4, heat)), vec3(1.9, 1.35, 0.55), smoothstep(0.35, 0.8, heat.sub(at.y.mul(0.25))));
-  material.opacityNode = body.mul(smoothstep(0, 0.06, at.y)).mul(0.95);
-  const flame = new Sprite(material);
+  /** Hotter in the middle. Not only light, as that wouldn't show before snow. */
+  const burning = (heat: Float): SpriteNodeMaterial => {
+    const material = new SpriteNodeMaterial({ transparent: true, depthWrite: false });
+    material.colorNode = mix(mix(vec3(0.9, 0.1, 0.015), vec3(1.5, 0.5, 0.06), smoothstep(0.05, 0.4, heat)), vec3(1.9, 1.35, 0.55), smoothstep(0.35, 0.8, heat.sub(at.y.mul(0.25))));
+    material.opacityNode = smoothstep(0.02, 0.22, heat).mul(smoothstep(0, 0.06, at.y)).mul(0.95);
+    return material;
+  };
+  const heat = tongue(0, 0.92, 0.3, 0.3, float(0.1)).max(tongue(-0.2, 0.62, 0.2, 0.38, float(0.4))).max(tongue(0.21, 0.7, 0.21, 0.34, float(0.7))).max(tongue(-0.31, 0.36, 0.13, 0.42, float(0.25))).max(tongue(0.33, 0.4, 0.13, 0.4, float(0.9)));
+  const flame = new Sprite(burning(heat));
   flame.center.set(0.5, 0);
   flame.position.set(0, 0.1, 0);
   flame.scale.set(2.3, 2.1, 1);
+
+  // That one is flat and stands in the middle, behind the nearer logs. Smaller ones come up between and before them, all
+  // the way round, so that some are in front from everywhere.
+  const seed = modelPosition.x.mul(1.7).add(modelPosition.z.mul(2.9));
+  // Less hot than the big one, so redder, and most of all at the tips.
+  const lick = burning(tongue(0.04, 0.95, 0.5, 0.36, seed).max(tongue(-0.3, 0.62, 0.32, 0.44, seed.add(0.37))).max(tongue(0.32, 0.46, 0.3, 0.41, seed.add(0.71))).mul(at.y.mul(-0.55).add(0.95)));
+  const licks = Array.from({ length: LICKS }, (_, i) => {
+    // Lower ones before the logs, one of them right before the players, and higher ones between those.
+    const outer = i < 6;
+    const angle = outer ? 1.85 + (i / 6) * Math.PI * 2 : i * 2.1;
+    const [out, tall] = outer ? [0.62, 0.55 + (i % 2 ? 0 : 0.35) + random() * 0.15] : [0.34, 1.1 + random() * 0.25];
+    const each = new Sprite(lick);
+    each.center.set(0.5, 0);
+    each.position.set(Math.cos(angle) * out, 0.05, Math.sin(angle) * out);
+    each.scale.set(0.55 + tall * 0.35, tall, 1);
+    return each;
+  });
 
   const halo = new SpriteNodeMaterial({ transparent: true, blending: AdditiveBlending, depthWrite: false });
   halo.colorNode = vec3(1, 0.42, 0.13).mul(exp(uv().sub(0.5).length().mul(-9)).sub(0.011).max(0)).mul(0.2);
   const glow = new Sprite(halo);
   glow.position.y = 1;
   glow.scale.setScalar(9);
-  const group = new Group().add(pit, flame, glow);
+  const group = new Group().add(pit, flame, ...licks, glow);
   group.position.copy(FIRE).setY(snowAt(FIRE.x, FIRE.z));
   return group;
 }

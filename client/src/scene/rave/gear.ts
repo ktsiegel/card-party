@@ -68,6 +68,16 @@ function around(parts: BufferGeometry[], counts: (at: Vector3) => boolean): { x:
   return { x: middle.x, z: middle.z, radius: Math.max(size.x, size.z) / 2 };
 }
 
+/** How long a stick of light is, without its round ends. */
+export const STICK = 0.5;
+
+/** Where the hand at +x holds its stick, and which way that points. */
+export function stickOf({ arm }: Parts): { middle: Vector3; way: Vector3 } {
+  const [hand, elbow] = [new Vector3(...arm.hand), new Vector3(...arm.elbow)];
+  const way = hand.clone().sub(elbow).normalize();
+  return { middle: hand.addScaledVector(way, 0.27).add(new Vector3(0.02, 0, 0.03)), way };
+}
+
 export const GEAR = {
   /** One wide lens across both eyes: a dark frame with a strip of light in it. */
   visor({ clay, eye: [, y] }: Parts): Piece[] {
@@ -145,13 +155,11 @@ export const GEAR = {
     return [{ part: mirror(part), on: 'otherHand' }, { part, on: 'hand' }];
   },
   /** A stick of light in each hand. */
-  sticks({ arm }: Parts): Piece[] {
-    const [hand, elbow] = [new Vector3(...arm.hand), new Vector3(...arm.elbow)];
-    const way = hand.clone().sub(elbow).normalize();
+  sticks(parts: Parts): Piece[] {
+    const { middle, way } = stickOf(parts);
     const stick = (color: string): BufferGeometry => {
-      const middle = hand.clone().addScaledVector(way, 0.27);
-      const rod = new CapsuleGeometry(0.036, 0.5, 4, 8, 1).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way));
-      return paint(rod.translate(middle.x + 0.02, middle.y, middle.z + 0.03), glowing(color));
+      const rod = new CapsuleGeometry(0.036, STICK, 4, 8, 1).applyQuaternion(new Quaternion().setFromUnitVectors(new Vector3(0, 1, 0), way));
+      return paint(rod.translate(middle.x, middle.y, middle.z), glowing(color));
     };
     return [{ part: mirror(stick(SECOND)), on: 'otherHand' }, { part: stick(FIRST), on: 'hand' }];
   },

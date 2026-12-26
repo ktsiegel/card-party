@@ -1,4 +1,4 @@
-// The lobby's animals act too, and wear hats. Then they are drawn in the place of their pictures. lobby.ts has the buttons.
+// The lobby's animals act too, dance at the rave, and wear hats. Then they are drawn in the place of their pictures. lobby.ts has the buttons.
 
 import type { Connection, View } from './connection.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
@@ -13,6 +13,9 @@ const LASTS = 6.6;
 const TOO_LATE = 3;
 /** Frames that an animal is drawn out of sight at first, as its shaders are only asked for by drawing it. */
 const TRIES = 4;
+
+/** Drawings of a dancing animal that may be on their way at once. A slow device then drops frames instead of falling behind. */
+const WAITING = 2;
 
 /** What is drawn over an animal's picture. */
 interface Cover {
@@ -33,7 +36,7 @@ interface Act {
   elapsed: number;
 }
 
-export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, { onFrame }: Pick<GameScene, 'onFrame'>, portraits: Portraits, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement): void {
+export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, scene: Pick<GameScene, 'onFrame' | 'setting'>, portraits: Portraits, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement): void {
   let handled = connection.view().latest;
   const acts = new Map<Avatar, Act>();
   const canvases = new Map<Avatar, Cover>();
@@ -69,7 +72,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
   const dialog = lobby.querySelector<HTMLDialogElement>('#hat-picker')!;
   const preview = dialog.querySelector<HTMLElement>('#hat-preview span')!;
 
-  onFrame((frame) => {
+  scene.onFrame((frame) => {
     const ready = quiet();
     const room = roomOf(connection.view());
     if (!room || broken) {
@@ -78,6 +81,8 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       return false;
     }
     const river = room.setting === 'river';
+    /** Everyone moves to the music, as they will at the table. */
+    const groove = frame.still ? undefined : scene.setting.groove?.();
     const seats = lobby.querySelectorAll('#seats li');
     const seated = room.players.flatMap(({ avatar, holdsSeat, hat }, i) => {
       if (!holdsSeat) return [];
@@ -97,7 +102,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       return [Math.floor(across * sharp), Math.floor(down * sharp)];
     };
     const draw = ({ avatar, hat, floating, key }: Seated, how: typeof frame | 'still', [width, height]: [number, number]): void => {
-      portraits.draw(avatar, hat, floating, how, width, height);
+      portraits.draw(avatar, hat, floating, how, width, height, groove);
       drawn.set(key, (drawn.get(key) ?? 0) + 1);
     };
     const coverOf = (avatar: Avatar): Cover => {
@@ -127,6 +132,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       if (kept.holds === each.key && kept.canvas.parentElement !== each.picture) each.picture.append(kept.canvas);
       const shows = live ? undefined : JSON.stringify([each.key, each.hat, size]);
       if (shows && shows === kept.shows) return;
+      if (live && !acts.has(each.avatar) && kept.asked - kept.shown >= WAITING) return;
       draw(each, live ? frame : 'still', size);
       kept.shows = shows;
       show(kept, each).catch(giveUp);
@@ -152,7 +158,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
           sounds.play(soundOf(act.action, avatar)!);
           Object.assign(act, { action: undefined, elapsed: 0 });
         }
-        if (acts.has(avatar) || chooses) showNow(each, true);
+        if (acts.has(avatar) || chooses || groove) showNow(each, true);
         else if (hat) showNow(each, false);
         else clear(avatar);
       }
