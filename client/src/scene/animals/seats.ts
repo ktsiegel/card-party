@@ -42,7 +42,7 @@ const cornersEnd = (height: number): number => 16 + Math.max(160, 0.28 * height,
 const NOTE = 100;
 
 /** How far behind the others their dumbbells lie, in an animal's own size. */
-const WEIGHTS_BEHIND = 1.3;
+const WEIGHTS_BEHIND = 0.45;
 
 interface Kept extends Animal {
   parts: Parts;
@@ -187,8 +187,8 @@ export function makeSeats({ animals: group, setting, camera, onFrame }: GameScen
       // It may still have a tube on from a game at the river.
       const root = animal.body.skeleton.bones[0]!;
       if (!setting.sit) root.remove(...root.children.filter((child) => child instanceof Mesh));
-      // The others' cards hide what is beside their feet, and the edge of the picture what is behind yours.
-      animal.equip(!!setting.weights, setting.weights ? (i ? WEIGHTS_BEHIND : -0.6) : 0);
+      // The others' cards hide what is right beside their feet.
+      animal.equip(!!setting.weights, setting.weights ? (i ? WEIGHTS_BEHIND : 0) : 0);
       animal.room = setting.sit?.(animal.tube, animal.body, animal.parts) ?? 0;
       shade.set(x, z, scale * 0.56, scale * 2.1);
       const at = (low && name.low) || name;

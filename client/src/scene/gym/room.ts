@@ -40,16 +40,16 @@ function makeFloor(shade: Float): Mesh {
   const cell = at.div(TILE).fract().sub(0.5).abs().mul(TILE);
   const joint = smoothstep(TILE / 2 - 0.004, TILE / 2 - 0.022, cell.x.max(cell.y));
   const rubber = vec3(0.062, 0.062, 0.07).mul(fine.a.mul(0.5).add(0.75))
-    .add(vec3(0.17, 0.2, 0.25).mul(flecks(0.085, 0.42)))
-    .add(vec3(0.5, 0.17, 0.06).mul(flecks(0.13, 0.2)))
+    .add(vec3(0.085, 0.1, 0.125).mul(flecks(0.055, 0.42)))
+    .add(vec3(0.2, 0.085, 0.045).mul(flecks(0.075, 0.2)))
     .mul(joint.mul(0.6).add(0.4));
-  // Turf, with white lines across it at every step, and a stripe along both sides.
+  // Turf, with pale lines across it at every other step, and a stripe along both sides.
   const inside = smoothstep(TURF.from, TURF.from + 0.03, at.y).mul(smoothstep(TURF.to, TURF.to - 0.03, at.y));
   const fromEdge = at.y.sub(TURF.from).min(float(TURF.to).sub(at.y));
-  const lines = smoothstep(0.045, 0.03, at.x.div(1.5).add(0.5).fract().sub(0.5).abs().mul(1.5)).mul(step(0.42, fromEdge))
+  const lines = smoothstep(0.045, 0.03, at.x.div(3).add(0.5).fract().sub(0.5).abs().mul(3)).mul(step(0.42, fromEdge))
     .max(smoothstep(0.05, 0.035, fromEdge.sub(0.3).abs()));
   const blades = noise(at.mul(vec2(2.3, 0.7))).a;
-  const turf = mix(vec3(0.02, 0.2, 0.125).mul(blades.mul(1.1).add(0.45)).mul(worn.mul(0.7).add(0.65)), vec3(0.5, 0.52, 0.48), lines.mul(0.85));
+  const turf = mix(vec3(0.024, 0.13, 0.09).mul(blades.mul(1.1).add(0.45)).mul(worn.mul(0.7).add(0.65)), vec3(0.34, 0.38, 0.35), lines.mul(0.7));
   const color = mix(rubber, turf, inside).toVar();
   const rough = mix(worn.mul(0.3).add(0.32), float(0.95), inside);
   const shaded = open(at).mul(atFeet(at)).mul(shade);
@@ -94,15 +94,15 @@ function makeFrame(): Mesh {
   const { side, back, front, height } = ROOM;
   const parts: BufferGeometry[] = [];
   const box = (look: Finish, [w, h, d]: [number, number, number], [x, y, z]: [number, number, number]) => parts.push(finish(new BoxGeometry(w, h, d).translate(x, y, z), look));
-  const concrete: Finish = { color: '#4a4442', rough: 0.95 };
+  const concrete: Finish = { color: '#262a34', rough: 0.95 };
   const steel: Finish = { color: '#17181c', rough: 0.4 };
   box(concrete, [side * 2, 0.2, front - back], [0, height + 0.1, (front + back) / 2]);
-  for (let z = back + 2.5; z < front; z += 4) box({ color: '#2b2726', rough: 0.9 }, [side * 2, 0.5, 0.34], [0, height - 0.2, z]);
+  for (let z = back + 2.5; z < front; z += 4) box({ color: '#171a20', rough: 0.9 }, [side * 2, 0.5, 0.34], [0, height - 0.2, z]);
   // Lamps, bright on their underside and dark on top.
   for (let x = -STRIPS.apart * 1.5; x <= STRIPS.out; x += STRIPS.apart) {
     const [long, middle] = [STRIPS.to - STRIPS.from, (STRIPS.to + STRIPS.from) / 2];
     box(steel, [0.34, 0.14, long], [x, STRIPS.y + 0.09, middle]);
-    box({ color: '#ffe2bd', glow: 1.5 }, [STRIPS.half * 2, 0.04, long], [x, STRIPS.y, middle]);
+    box({ color: '#ffe2bd', glow: 0.7 }, [STRIPS.half * 2, 0.04, long], [x, STRIPS.y, middle]);
   }
   // The sill and what is above the window.
   box({ color: '#241f1e', rough: 0.8 }, [side * 2, WINDOW.low, 0.4], [0, WINDOW.low / 2, back - 0.1]);
