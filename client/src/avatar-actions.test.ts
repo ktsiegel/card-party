@@ -78,7 +78,7 @@ test('there is a button for each action, while there is a game', () => {
   // One label has an invisible space to break at.
   const labels = buttons.map(({ text }) => text.replace('\u200b', '').toLowerCase());
   const plain = avatarActionSchema.options.filter((action) => !DANCES.includes(action) && !LIFTS.includes(action));
-  expect(labels).toEqual([...plain, ...DANCES, 'alternating curls', 'backward lunge', 'shoulder press', 'deadlift', 'sumo squat']);
+  expect(labels).toEqual([...plain, ...DANCES.map((dance) => (dance === 'gangnam' ? 'gangnam style' : dance)), 'alternating curls', 'backward lunge', 'shoulder press', 'deadlift', 'sumo squat']);
   expect(panel.hidden).toBe(true);
   change({ game });
   expect(panel.hidden).toBe(false);
@@ -139,7 +139,7 @@ test('the dances are in a list, which goes away once one is picked, or something
   expect(shown()).toBe(true);
   vi.advanceTimersByTime(1000);
   list.children[1]!.click();
-  expect(send).toHaveBeenCalledWith({ type: 'avatarAction', action: 'robot' });
+  expect(send).toHaveBeenCalledWith({ type: 'avatarAction', action: 'gangnam' });
   expect(shown()).toBe(false);
   dance.click();
   press({ target: made.children[0]! });
