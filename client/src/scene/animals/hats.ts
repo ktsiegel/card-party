@@ -105,14 +105,6 @@ function tufted({ x, y, z }: Vector3): number {
   return Math.sin(x * 15 + 1 + Math.sin(y * 7)) * Math.sin(y * 14 + Math.sin(z * 8)) * Math.sin(z * 14 + 2 + Math.sin(x * 6));
 }
 
-/** Fluffy trim round the edge. */
-const fur = (coat: Paint, y: number, out: number, thick: number): BufferGeometry =>
-  smooth(reshape(paint(new TorusGeometry(out, thick, 12, 64).rotateX(Math.PI / 2).translate(0, y, 0), coat), (point) => {
-    const around = Math.atan2(point.x, point.z);
-    const tufts = 1 + 0.035 * Math.sin(around * 16) * Math.cos(point.y * 14) + 0.03 * Math.sin(around * 27 + point.y * 9);
-    point.set(point.x * tufts, point.y + 0.03 * Math.sin(around * 11), point.z * tufts);
-  }));
-
 /** Knitted, with ribs up and down. */
 const knit = (part: BufferGeometry, ribs: number, deep: number): BufferGeometry =>
   smooth(reshape(part, (point) => {
@@ -231,17 +223,6 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
       })),
       turned({ color: '#5f4034', roughness: 0.6 }, [[1, 0.03], [1.045, 0.05], [1.03, 0.22], [0.97, 0.25]], 48),
       pinned(star({ color: '#f3cc6b', roughness: 0.25 }, 0.18), 1.05, 0.15, 0),
-    ];
-  },
-  santa() {
-    const fluff: Paint = { color: '#fffaf0', roughness: 1 };
-    // Its tip hangs over to one side.
-    const sock = limb({ color: '#c4504f', roughness: 0.95 }, [[0, -0.6, 0], [0, 0.1, 0], [0.04, 0.55, -0.04], [0.22, 0.98, -0.08], [0.62, 1.12, -0.06], [1.02, 0.84, 0.04], [1.24, 0.42, 0.14]], [0.94, 1, 0.86, 0.62, 0.42, 0.28, 0.16]);
-    return [
-      // With soft folds where it bends.
-      smooth(reshape(sock, (point) => void (point.y += smoothstep(point.y, 0.3, 0.8) * 0.02 * Math.sin(point.x * 8 - point.y * 5)))),
-      fur(fluff, 0.02, 1, 0.22),
-      pom(fluff, [1.3, 0.24, 0.18], 0.35),
     ];
   },
   cap() {
@@ -587,6 +568,50 @@ const HATS: Record<Exclude<Hat, keyof typeof GLASSES>, (rest: Rest, girth: Girth
       ...[blade(red!), blade({ ...blue!, color: '#5fb0ea', glow: 0.2 }).rotateY(Math.PI)].map((part) => part.rotateY(0.45).translate(0, 1.4, 0)),
       bead(yellow!, [0, 1.45, 0], [0.1, 0.09, 0.1], 14),
     ];
+  },
+  // A small one, sitting on top.
+  snowman(rest) {
+    const snow: Paint = { color: '#e9effb', roughness: 0.85, glow: 0.08 };
+    const teal: Paint = { color: '#3f8f9c', roughness: 0.95 };
+    const cream: Paint = { color: '#fbf2e2', roughness: 1 };
+    const coal: Paint = { color: '#2c2430', roughness: 0.3 };
+    const bark: Paint = { color: '#6b4632', roughness: 0.9 };
+    const [body, face] = [{ up: 0.42, wide: 0.66, tall: 0.53 }, { up: 1.14, wide: 0.52, tall: 0.46 }];
+    /** On a ball, `around` from the front and `high` up, in radians. */
+    const on = ({ up, wide, tall }: typeof body, around: number, high: number, off = 0): Point =>
+      [Math.sin(around) * Math.cos(high) * (wide + off), up + Math.sin(high) * (tall + off), Math.cos(around) * Math.cos(high) * (wide + off)];
+    /** Rolled by paws, so not quite round. */
+    const rolled = ({ up, wide, tall }: typeof body, seed: number): BufferGeometry =>
+      smooth(reshape(paint(new SphereGeometry(1, 40, 28), snow), (point) => {
+        const pats = 1 + 0.03 * Math.sin(point.x * 3.1 + seed) * Math.sin(point.y * 3.7 + seed * 2) * Math.sin(point.z * 3.3 - seed);
+        point.multiply(new Vector3(wide, tall, wide)).multiplyScalar(pats).setY(point.y + up);
+      }));
+    const cheeks = [1, -1].map((side) => new Vector3(...on(face, side * 0.72, -0.13)));
+    // Pulled down on one side.
+    const worn = (part: BufferGeometry): BufferGeometry => part.scale(0.46, 0.44, 0.46).rotateZ(-0.16).rotateX(-0.16).translate(0.02, face.up + 0.27, -0.04);
+    return [
+      rolled(body, 5),
+      repaint(rolled(face, 2), (point) => ['#f0a3a6', 0.8 - Math.min(...cheeks.map((cheek) => cheek.distanceTo(point))) / 0.17]),
+      ...[1, -1].flatMap((side) => {
+        const [x, y, z] = on(face, side * 0.4, 0.13);
+        return [bead(coal, [x, y, z], [0.07, 0.088, 0.05], 14), bead({ color: '#ffffff', glow: 0.3 }, [x - 0.02, y + 0.035, z + 0.043], [0.024, 0.026, 0.016], 8)];
+      }),
+      // A carrot, a bit crooked.
+      limb({ color: '#ee8a45', roughness: 0.6 }, [on(face, 0, -0.03, -0.05), on(face, 0.02, -0.03, 0.12), on(face, 0.05, 0.01, 0.27)], [0.085, 0.06, 0.02]),
+      limb(coal, [-0.26, -0.13, 0, 0.13, 0.26].map((around) => on(face, around, -0.42 + around ** 2 * 2.6, 0.005)), [0.02, 0.02]),
+      ...[0.3, -0.1].map((high) => bead(coal, on(body, 0, high), [0.055, 0.055, 0.035], 10)),
+      // A striped scarf, with one end down its front.
+      repaint(paint(new TorusGeometry(0.4, 0.13, 12, 60).rotateX(Math.PI / 2).scale(1, 0.85, 1).translate(0, 0.79, 0.01), teal), ({ x, z }) => [cream.color, Math.sin(Math.atan2(x, z) * 8) * 1.6 - 0.7]),
+      repaint(limb(teal, [[0.2, 0.8, 0.46], on(body, 0.5, 0.42, 0.06), on(body, 0.62, 0.02, 0.05)], [0.12, 0.12, 0.12], 0.45), ({ y }) => [cream.color, (0.05 - Math.abs(y - 0.46)) / 0.03]),
+      // Twigs. One of them waves.
+      limb(bark, [[0.55, 0.5, 0.06], [0.84, 0.68, 0.1], [1.02, 1, 0.12]], [0.05, 0.035]),
+      limb(bark, [[0.9, 0.78, 0.1], [1.12, 0.86, 0.14]], [0.035, 0.028]),
+      limb(bark, [[-0.55, 0.5, 0.06], [-0.84, 0.5, 0.14], [-1.06, 0.36, 0.22]], [0.05, 0.035]),
+      limb(bark, [[-0.88, 0.48, 0.15], [-1.08, 0.56, 0.2]], [0.035, 0.028]),
+      worn(knit(repaint(dome(teal, 0.85, 90), ({ y }) => [cream.color, (0.07 - Math.abs(y - 0.46)) / 0.05]), 22, 0.05)),
+      worn(knit(turned({ ...teal, color: '#357c89' }, [[0.96, -0.2], [1.1, -0.21], [1.2, -0.12], [1.215, 0.02], [1.2, 0.17], [1.1, 0.26], [0.98, 0.26]], 90), 22, 0.06)),
+      worn(pom(cream, [0, 0.98, 0], 0.36)),
+    ].map((part) => part.scale(0.94, 0.94, 0.94).rotateY(0.12).translate(0, rest(0, 0) - 0.05, 0.05));
   },
   duck(rest) {
     const rubber: Paint = { color: '#fadb62', roughness: 0.35 };
