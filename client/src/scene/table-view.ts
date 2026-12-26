@@ -132,7 +132,12 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
       placeCamera(0, 0);
       camera.updateProjectionMatrix();
       camera.updateMatrixWorld();
-      setting.arrange({ table: layout.table, viewport, panels, floating });
+      const { card, pile, bomb } = layout;
+      const lying = [
+        { ...pile, across: (CARD.width * card) / 2, deep: (CARD.height * card) / 2 },
+        { x: bomb.x, z: bomb.z, across: bomb.size, deep: bomb.size },
+      ];
+      setting.arrange({ table: layout.table, lying, viewport, panels, floating });
       findEdges();
       stayOnTable();
     }

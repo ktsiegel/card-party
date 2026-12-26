@@ -6,6 +6,8 @@ import {
 } from 'three/webgpu';
 import { attribute, exp, float, mix, normalize, normalWorldGeometry, positionLocal, positionWorld, smoothstep, uv, varying, vec2, vec3 } from 'three/tsl';
 import { mergeGeometries, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RADIUS as TABLE_RADIUS } from '../night-water/table';
+import type { Arrangement, Lying } from '../setting';
 import { type Float, noise, seededRandom, time } from '../shared';
 import { DUSK, FIRE, LODGE, snowAt, warmth } from './terrace';
 
@@ -215,39 +217,85 @@ function makeThings(): Mesh {
   return new Mesh(merged(parts), propMaterial());
 }
 
+/** The radius of the table's rim, before it is stretched to fit, and how many steps the snow on it takes around and across. */
+const RIM = 3.035;
+const [AROUND, ACROSS] = [260, 6];
+/** How far the snow keeps from what lies on the table, and how fast it may get wider again beside that, for each step. */
+const [CLEAR, WIDENS] = [0.09, 0.022];
+
+export interface Rim {
+  mesh: Mesh;
+  /** Fits it to a table, of which it gets half the width and depth, and leaves what lies there uncovered. */
+  arrange(table: Arrangement['table'], lying?: Arrangement['lying']): void;
+}
+
+/** How far in from the rim the snow may come at each step around. */
+function roomFor({ x, z }: Arrangement['table'], lying: readonly Lying[]): number[] {
+  const free = Array.from({ length: AROUND }, (_, i) => {
+    const angle = (i / AROUND) * Math.PI * 2;
+    const [c, s] = [(Math.cos(angle) * x) / TABLE_RADIUS, (Math.sin(angle) * z) / TABLE_RADIUS];
+    let room = 0;
+    const covers = (out: number): boolean => lying.some((each) => Math.abs(c * out - each.x) < each.across + CLEAR && Math.abs(s * out - each.z) < each.deep + CLEAR);
+    while (room < 1 && !covers(RIM - room)) room += 0.01;
+    return room;
+  });
+  // Without steps in it: both ways round, and twice, as it has no beginning.
+  for (let i = 0; i < AROUND * 2; i++) free[i % AROUND] = Math.min(free[i % AROUND]!, free[(i + AROUND - 1) % AROUND]! + WIDENS);
+  for (let i = AROUND * 2; i--; ) free[i % AROUND] = Math.min(free[i % AROUND]!, free[(i + 1) % AROUND]! + WIDENS);
+  return free;
+}
+
 /** Snow that has settled along the rim of the table, built for the round one that is stretched to fit. */
-export function makeRim(top: Mesh): Mesh {
-  const [around, across] = [260, 6];
-  const [places, index]: [number[], number[]] = [[], []];
-  for (let i = 0; i <= around; i++) {
-    const angle = (i / around) * Math.PI * 2;
-    const [c, s] = [Math.cos(angle), Math.sin(angle)];
-    // It comes and goes, and is cleared where you sit.
-    const drift = Math.sin(angle * 3 + 0.8) * 0.5 + Math.sin(angle * 7 + 2) * 0.35 + Math.sin(angle * 13) * 0.2 + 0.3 - Math.max(0, s - 0.55) * 1.6;
-    const much = Math.min(1, Math.max(0, drift * 1.5));
-    const wide = 0.02 + much * (0.17 + 0.05 * Math.sin(angle * 23) + 0.03 * Math.sin(angle * 41));
-    for (let j = 0; j <= across; j++) {
-      const share = j / across;
-      const out = 3.035 - wide * (1 - share) * 1.6 + (share === 1 ? 0 : 0.01);
-      const up = share === 1 ? -0.09 * much - 0.03 : Math.sin(Math.PI * Math.min(1, share * 0.62)) * 0.085 * much - 0.006;
-      places.push(c * out, up, s * out);
-      if (i === around || j === across) continue;
-      const a = i * (across + 1) + j;
-      index.push(a, a + 1, a + across + 1, a + 1, a + across + 2, a + across + 1);
+export function makeRim(top: Mesh): Rim {
+  const index: number[] = [];
+  for (let i = 0; i < AROUND; i++) {
+    for (let j = 0; j < ACROSS; j++) {
+      const a = i * (ACROSS + 1) + j;
+      index.push(a, a + 1, a + ACROSS + 1, a + 1, a + ACROSS + 2, a + ACROSS + 1);
     }
   }
   const shape = new BufferGeometry();
-  shape.setAttribute('position', new Float32BufferAttribute(places, 3));
+  const position = new Float32BufferAttribute(new Float32Array((AROUND + 1) * (ACROSS + 1) * 3), 3);
+  shape.setAttribute('position', position);
   shape.setIndex(index);
-  shape.computeVertexNormals();
+  function settle(room: readonly number[]): void {
+    for (let i = 0; i <= AROUND; i++) {
+      const angle = (i / AROUND) * Math.PI * 2;
+      const [c, s] = [Math.cos(angle), Math.sin(angle)];
+      // It comes and goes, and is cleared where you sit.
+      const drift = Math.sin(angle * 3 + 0.8) * 0.5 + Math.sin(angle * 7 + 2) * 0.35 + Math.sin(angle * 13) * 0.2 + 0.3 - Math.max(0, s - 0.55) * 1.6;
+      const deep = Math.min(1, Math.max(0, drift * 1.5));
+      const full = (0.02 + deep * (0.17 + 0.05 * Math.sin(angle * 23) + 0.03 * Math.sin(angle * 41))) * 1.6;
+      const wide = Math.min(full, room[i % AROUND]!);
+      const much = deep * (wide / full);
+      for (let j = 0; j <= ACROSS; j++) {
+        const share = j / ACROSS;
+        const out = RIM - wide * (1 - share) + (share === 1 ? 0 : 0.01);
+        const up = share === 1 ? -0.09 * much - 0.03 : Math.sin(Math.PI * Math.min(1, share * 0.62)) * 0.085 * much - 0.006;
+        position.setXYZ(i * (ACROSS + 1) + j, c * out, up, s * out);
+      }
+    }
+    position.needsUpdate = true;
+    shape.computeVertexNormals();
+  }
   const material = new MeshStandardNodeMaterial({ roughness: 1, side: DoubleSide });
   const normal = normalize(varying(normalWorldGeometry));
   material.colorNode = vec3(0.5, 0.54, 0.64);
   material.emissiveNode = DUSK.mul(1.1).add(warmth(positionWorld, vec3(normal.x, normal.y.abs(), normal.z), false).mul(0.25));
-  const rim = new Mesh(shape, material);
-  rim.receiveShadow = true;
-  rim.position.copy(top.position);
-  return rim;
+  const mesh = new Mesh(shape, material);
+  mesh.receiveShadow = true;
+  mesh.position.copy(top.position);
+  let fitted: string | undefined;
+  return {
+    mesh,
+    arrange(table, lying = []) {
+      mesh.scale.copy(top.scale);
+      const next = JSON.stringify([table, lying]);
+      if (next === fitted) return;
+      fitted = next;
+      settle(roomFor(table, lying));
+    },
+  };
 }
 
 /** Logs that burn in a ring of stones. */
