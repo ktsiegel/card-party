@@ -10,6 +10,7 @@ const drawn = vi.hoisted((): unknown[] => []);
 vi.mock('../card-face', () => ({
   WIDTH: 286,
   HEIGHT: 406,
+  dim: ({ picture }: { picture: object }) => ({ picture: 'dimmed', of: picture }),
   drawBack: () => drawn.push('back') && gray({ picture: 'back' }, 9),
   drawCard(_: unknown, face: { suitIndex: number; rank: number }, _width: number, danger?: string) {
     if (face.rank === 3) throw new Error('No picture');
@@ -190,6 +191,22 @@ test('a warning goes on and off one card, and off once the card is played', asyn
   cards.warn(card, red1, false);
   expect(card.material).toBe(plain);
   cards.warn(card, red1, true);
+  cards.show(card, red1);
+  expect(card.material).toBe(plain);
+});
+
+test('a card whose like has been played is dimmed, until it leaves the hand', async () => {
+  const cards = makeCards(variant, ALONE);
+  const [card, equal] = [cards.make(red1), cards.make(red1)] as const;
+  const plain = card.material;
+  const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
+  await nextFrame();
+  await nextFrame();
+  cards.warn(card, red1, false, true);
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: red1 }]); // Until its own is drawn.
+  await nextFrame();
+  expect(pictures()).toEqual([{ picture: 'back' }, { picture: 'dimmed', of: red1 }]);
+  expect(equal.material).toBe(plain); // As the one on the stack.
   cards.show(card, red1);
   expect(card.material).toBe(plain);
 });

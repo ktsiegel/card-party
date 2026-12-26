@@ -1,7 +1,7 @@
 import type { KnownCardIdentity, Variant } from '@hanabi-live/game';
 import { ExtrudeGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardNodeMaterial, type Object3D, Scene, Shape, SRGBColorSpace, Texture, type TextureNode } from 'three/webgpu';
 import { attribute, float, mix, texture, varying } from 'three/tsl';
-import { drawBack, drawCard, HEIGHT, WIDTH } from '../card-face';
+import { dim, drawBack, drawCard, HEIGHT, WIDTH } from '../card-face';
 import { drawKnown, type Known } from '../clue-marks';
 import { makeSheet, ON_SHEET, type Sheet } from './card-sheets';
 import { ON_TABLE, UNREFLECTED, type Vec3 } from './shared';
@@ -36,8 +36,11 @@ export interface Cards {
   show(card: Mesh, face?: KnownCardIdentity): void;
   /** Shows on both sides of a card what its holder knows about it: yours show you their backs. `show` and `warn` take it off. */
   mark(card: Mesh, known: Known): void;
-  /** Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. */
-  warn(card: Mesh, face: KnownCardIdentity, danger: boolean): void;
+  /**
+   * Puts an exclamation point on the front of a card that is the last of its kind, or takes it off. With `played`, the
+   * card is dimmed, as one like it is on its stack already.
+   */
+  warn(card: Mesh, face: KnownCardIdentity, danger: boolean, played?: boolean): void;
   /** Frees the graphics memory of all these cards. Take them out of the scene first. */
   dispose(): void;
 }
@@ -201,13 +204,17 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
     prints.delete(material);
     if (layer !== undefined) sheet!.free(layer);
   }
-  function front(face: KnownCardIdentity, danger = false): Print {
-    const key = `${face.suitIndex} ${face.rank} ${danger}`;
-    // The usual picture shows until the one with the warning is drawn.
-    const usual = fronts.get(`${face.suitIndex} ${face.rank} false`);
+  function front(face: KnownCardIdentity, danger = false, played = false): Print {
+    const keyOf = (...marks: boolean[]): string => [face.suitIndex, face.rank, ...marks].join(' ');
+    const key = keyOf(danger, played);
+    // The usual picture shows until the one with the warning, or the dimmed one, is drawn.
+    const usual = fronts.get(keyOf(false, false));
     let known = fronts.get(key);
     if (!known && frontSheet?.full) forgetFront();
-    known ??= print(() => drawCard(variant, face, FRONT, danger ? 'disc' : undefined), GLOW, SHADE, back, usual, frontSheet);
+    known ??= print(() => {
+      const picture = drawCard(variant, face, FRONT, danger ? 'disc' : undefined);
+      return played ? dim(picture) : picture;
+    }, GLOW, SHADE, back, usual, frontSheet);
     fronts.set(key, known);
     return known;
   }
@@ -271,9 +278,9 @@ export function makeCards(variant: Variant, room = ROOM): Cards {
       leaveBack(card);
       next.cards.add(card);
     },
-    warn(card, face, danger) {
+    warn(card, face, danger, played) {
       if (!exists(face)) return;
-      put(card, front(face, danger));
+      put(card, front(face, danger, played));
       leaveBack(card);
     },
     dispose() {
