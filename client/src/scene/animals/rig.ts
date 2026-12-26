@@ -114,6 +114,8 @@ const WEIGHT = CURSE + CURSES;
 const WEIGHTS = 2;
 const LOOSE = WEIGHT + WEIGHTS;
 const MOST_LOOSE = 3;
+/** Everything that an animal only has during some actions: the first bone and how many there are, before those of the loose parts. */
+export const PROPS = { first: CLUB, count: LOOSE - CLUB, loose: MOST_LOOSE };
 
 /** The shortest turn from one direction to another, or a `share` of it. */
 function fold(from: Vector3, to: Vector3, share: number): Quaternion {

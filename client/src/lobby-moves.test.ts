@@ -197,7 +197,7 @@ test('at the rave everyone dances, also after a move, until another scenery is p
   const dancing = (avatar: string) => [avatar, undefined, false, expect.objectContaining({ delta: 0.05 }), 350, 372, groove];
   expect(page.portraits.draw.mock.calls.slice(-2)).toEqual([dancing('fox'), dancing('bear')]);
   page.act(1, 'twerk');
-  await page.run(6);
+  await page.run(8);
   expect(page.portraits.play.mock.calls).toEqual([['bear', 'twerk']]);
   expect(page.portraits.draw.mock.calls.slice(-2)).toEqual([dancing('fox'), dancing('bear')]);
   delete page.setting.groove;

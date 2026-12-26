@@ -7,7 +7,7 @@ import type { Avatar } from '../../messages';
 import { BODIES } from '../animal-light';
 import { ANIMALS } from '../animals/animals';
 import { coarsely, EXPRESSIONS } from '../animals/clay';
-import { LEGS, makeRig } from '../animals/rig';
+import { LEGS, makeRig, PROPS as RIG_PROPS } from '../animals/rig';
 import type { Arrangement } from '../setting';
 import { type Float, seededRandom, UNREFLECTED, type Vec3 } from '../shared';
 import { beat, cheer } from './beat';
@@ -45,9 +45,9 @@ const ANY = Object.keys(DANCES) as Dance[];
 const LOW: Dance[] = ['shuffle', 'circles', 'pump'];
 /** Those with both feet on the floor, for a belly that reaches down to them. */
 const PLANTED: Dance[] = ['circles', 'pump'];
-/** The bones that move, by their places in the rig: without the golf club, the tears and the curses. */
-const [FIRST_PROP, PROPS] = [14, 12];
-const BONES = 14 + 3;
+/** The bones that move, by their places in the rig: without the golf club, the tears and whatever else only some actions need. */
+const [FIRST_PROP, PROPS] = [RIG_PROPS.first, RIG_PROPS.count];
+const BONES = FIRST_PROP + RIG_PROPS.loose;
 const ON: Record<Exclude<On, 'trunk' | 'legs'>, number> = { hips: 1, chest: 2, head: 3, foot: 4, otherFoot: 5, hand: 9, otherHand: 13 };
 
 /** A dancer: an animal in an outfit. Everyone who looks the same is drawn at once. */
