@@ -107,6 +107,8 @@ export interface Setting {
   sit?(player: number, body: SkinnedMesh, parts: Parts): number;
   /** How far a point of the water is from what the table stands on, for those who float round it. */
   room?(x: number, z: number): number;
+  /** There is no water anywhere, so the explosion is heard without splashes. */
+  dry?: true;
   /** There is snow on the ground, for the animals to throw. */
   snowballs?: {
     /** Has someone who isn't a player throw one at a point too. */

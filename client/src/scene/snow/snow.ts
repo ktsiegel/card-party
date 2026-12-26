@@ -57,6 +57,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
     table: table.parts,
     attached: [rim.mesh],
     landing: { water: -30, deck: { left: -60, right: 60, back: -11, front: 30 }, posts: TRUNKS },
+    dry: true,
     bursts: [0.5, 0.56, 0.47, 0.59],
     farthest: 60,
     valley: true,
