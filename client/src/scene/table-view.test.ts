@@ -171,7 +171,8 @@ test('the layout is another object only when the screen or the number of players
   expect(table.layout.hands).toHaveLength(5);
   frame();
   expect(table.layout).not.toBe(narrow);
-  expect(arranged.at(-1)).toEqual({ table: table.layout.table, viewport: { width: 393, height: 852, pixelRatio: 1 }, panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
+  const { table: size, pile, bomb } = table.layout;
+  expect(arranged.at(-1)).toEqual({ table: size, lying: [expect.objectContaining(pile), { x: bomb.x, z: bomb.z, across: bomb.size, deep: bomb.size }], viewport: { width: 393, height: 852, pixelRatio: 1 }, panels: [{ left: 0, right: 9, top: 0, bottom: 9 }] });
 });
 
 test('a computer looks down on the table from higher up than a phone on its side or the lobby', () => {

@@ -296,10 +296,14 @@
     </button>
     <dialog id="options" aria-labelledby="options-title" closedby="any">
       <h2 id="options-title">Settings</h2>
-      <fieldset>
+      <fieldset class="angles">
         <legend>Viewing angle</legend>
         <label><input type="radio" name="angle" value="high" /><span>From above<small>Cards on the table are easier to read.</small></span></label>
         <label><input type="radio" name="angle" value="low" /><span>From the side<small>You see more of the scenery.</small></span></label>
+      </fieldset>
+      <fieldset>
+        <legend>Sound</legend>
+        <label><input type="checkbox" name="background" /><span>Background sound<small>The water, wind or music of the scenery. Other sounds stay on.</small></span></label>
       </fieldset>
       <button class="close" type="button">Close</button>
     </dialog>

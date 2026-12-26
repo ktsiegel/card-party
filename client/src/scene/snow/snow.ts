@@ -62,7 +62,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
 
   const group = new Group();
   group.add(mountains.group, makeGround(table.shade), makeFirs(), ...makeLodgeAndAll(), snowman.mesh, flakes.mesh);
-  group.add(table.mirror, ...table.parts, rim);
+  group.add(table.mirror, ...table.parts, rim.mesh);
   group.add(lamp, lamp.target, skylight, standIn(new HemisphereLight('#5f7cc8', '#39405e', 0.7)));
 
   return {
@@ -82,9 +82,9 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       lamp.shadow.mapSize.setScalar(quality.shadows);
       lamp.shadow.radius = (quality.shadows / 2048) * 5;
     },
-    arrange({ table: size }) {
+    arrange({ table: size, lying }) {
       table.arrange(size);
-      rim.scale.copy(tabletop.scale);
+      rim.arrange(size, lying);
       snowman.arrange(camera);
       // Seen from high above the table, the picture ends below the horizon, so there the mountains sink into it.
       const down = -Math.asin(camera.getWorldDirection(new Vector3()).y);
@@ -95,7 +95,7 @@ export const makeSnow: MakeSetting = (camera, renderer) => {
       snowman.update(delta, still);
       mountains.group.position.copy(camera.position);
       mountains.update(seconds);
-      rim.visible = tabletop.visible;
+      rim.mesh.visible = tabletop.visible;
       const flicker = 1 + Math.sin(seconds * 9.1) * 0.05 + Math.sin(seconds * 14.7 + 1) * 0.05 + Math.sin(seconds * 3.7) * 0.06;
       LAMPS[1]!.color.value.copy(fire).multiplyScalar(flicker);
       // Three.js sets it back once they are drawn.

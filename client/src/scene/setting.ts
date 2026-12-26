@@ -24,9 +24,18 @@ export interface Frame {
 /** Something on the page that covers part of the picture, in CSS pixels. A DOMRect will do. */
 export type Panel = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 
+export interface Lying {
+  x: number;
+  z: number;
+  across: number;
+  deep: number;
+}
+
 export interface Arrangement {
   /** Half the table's width and depth. */
   table: { x: number; z: number };
+  /** What lies on the table near its edge: the draw pile and the bomb, each by its middle and half its size. */
+  lying?: readonly Lying[];
   viewport: Viewport;
   /** What the setting should keep important things clear of, such as the moon. */
   panels: readonly Panel[];

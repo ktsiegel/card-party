@@ -170,7 +170,7 @@ beforeEach(() => {
     for (const each of steps) each({ viewport, seconds: 0, delta: seconds, still: false } as Frame);
   };
   connection = connect('wss://hanabi.test/socket');
-  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, call() {}, hush() {}, loop() {}, celebrate() {}, position: () => undefined });
+  showGame(connection, scene, {} as HTMLCanvasElement, { play: hear, call() {}, hush() {}, loop() {}, background: () => true, setBackground() {}, celebrate() {}, position: () => undefined });
   enter();
 });
 afterEach(() => vi.useRealTimers());

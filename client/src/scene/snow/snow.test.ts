@@ -1,8 +1,11 @@
-import { Box3, PerspectiveCamera, QuadMesh, SpotLight, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Box3, Mesh, PerspectiveCamera, QuadMesh, SpotLight, Vector3, type WebGPURenderer } from 'three/webgpu';
 import { expect, test, vi } from 'vitest';
+import { CARD } from '../cards';
+import { layoutFor } from '../layout';
 import { LEVELS } from '../quality';
 import type { Frame } from '../setting';
 import { LIFT, landAt, offLift, offRuns, RUNS, VILLAGE } from './land';
+import { makeRim } from './lodge';
 import { makeSnow } from './snow';
 import { makeSnowman } from './snowman';
 import { LODGE } from './terrace';
@@ -106,4 +109,28 @@ test('a snowball meets the snowman, but nothing above or beside it', () => {
   expect(meets(new Vector3(-10.9, 1, -3.9))).toBeDefined();
   expect(meets(new Vector3(-10.9, 4, -3.9))).toBeUndefined();
   expect(meets(new Vector3(-8, 1, -3.9))).toBeUndefined();
+});
+
+test('the snow on the table covers neither the draw pile nor the bomb, but is still there', () => {
+  for (const [aspect, low] of [[1.8, false], [1.8, true], [0.46, false]] as const) {
+    for (const players of [2, 3, 4, 5]) {
+      const { table, card, pile, bomb } = layoutFor(aspect, players, low);
+      const top = new Mesh();
+      top.scale.set(table.x / 3, 1, table.z / 3);
+      const lying = [{ ...pile, across: (CARD.width * card) / 2, deep: (CARD.height * card) / 2 }, { x: bomb.x, z: bomb.z, across: bomb.size, deep: bomb.size }];
+      const [bare, clear] = [undefined, lying].map((each) => {
+        const { mesh, arrange } = makeRim(top);
+        arrange(table, each);
+        mesh.updateMatrixWorld();
+        const position = mesh.geometry.getAttribute('position');
+        return Array.from({ length: position.count }, (_, i) => mesh.localToWorld(new Vector3().fromBufferAttribute(position, i)));
+      }) as [Vector3[], Vector3[]];
+      // None of it sticks out of the table where there is no room at all.
+      const covered = (points: Vector3[]) => points.filter(({ x, y, z }) => y > 0 && lying.some((each) => Math.abs(x - each.x) < each.across + 0.04 && Math.abs(z - each.z) < each.deep + 0.04)).length;
+      expect(covered(clear)).toBe(0);
+      if (players === 3 && aspect > 1 && !low) expect(covered(bare)).toBeGreaterThan(0);
+      // It only makes room there.
+      expect(clear.filter((point, i) => point.distanceTo(bare[i]!) < 1e-6).length).toBeGreaterThan(bare.length * 0.6);
+    }
+  }
 });

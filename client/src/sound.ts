@@ -53,6 +53,7 @@ const WAKING = 500;
 /** A clock that shows the same after this many milliseconds has stopped. An iPhone's can, while it says that it runs: https://bugs.webkit.org/show_bug.cgi?id=263627 */
 const STOPPED = 250;
 const MUTED_KEY = 'hanabi-muted';
+const NO_BACKGROUND_KEY = 'hanabi-no-background-sound';
 
 const files = import.meta.glob<string>('./sounds/*.mp3', { eager: true, query: '?url&no-inline', import: 'default' });
 
@@ -68,6 +69,10 @@ export interface Sounds {
   hush(): void;
   /** Turns a loop on or off. It may be called as often as you like, and before the first tap: the loop starts with it. */
   loop(name: Loop, on: boolean): void;
+  /** Whether the loops can be heard at all, as chosen in the settings. The other sounds don't depend on it. */
+  background(): boolean;
+  /** This browser remembers it. */
+  setBackground(on: boolean): void;
   /** Turns the rave's music celebratory for a while, from its next beat on. Another one while that lasts starts it again where it is loudest. */
   celebrate(): void;
   /** How many seconds into its round a loop is, as heard now. Undefined while it can't be heard. */
@@ -80,6 +85,7 @@ export interface Sounds {
  */
 export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>): Sounds {
   let muted = useStorage((storage) => storage.getItem(MUTED_KEY)) === 'yes';
+  let background = useStorage((storage) => storage.getItem(NO_BACKGROUND_KEY)) !== 'yes';
   /** Made by the first tap or key. */
   let context: AudioContext | undefined;
   type File = Effect | Loop | typeof PARTY.file;
@@ -90,6 +96,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   const sounding = new Set<AudioBufferSourceNode>();
   /** Done once the sound goes on. */
   let waking: Promise<void> | undefined;
+  /** The loops that were turned on, also while the background is off. */
   const wanted = new Set<Loop>();
   const playing = new Map<Loop, { source: AudioBufferSourceNode; gain: GainNode; since: number }>();
   /** The celebration that is heard now, and when it started and ends, by the context's clock. */
@@ -120,7 +127,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     if (name === 'rave') void load(PARTY.file, decoder);
     const buffer = await load(name, decoder);
     // It may have been turned off, or started by another call, in the meantime.
-    if (!buffer || !wanted.has(name) || playing.has(name) || muted || document.hidden) return;
+    if (!buffer || !background || !wanted.has(name) || playing.has(name) || muted || document.hidden) return;
     const [source, gain] = [audio.createBufferSource(), audio.createGain()];
     Object.assign(source, { buffer, loop: true, loopStart: LOOP_START, loopEnd: LOOP_START + seconds });
     gain.gain.setValueAtTime(0, audio.currentTime);
@@ -149,7 +156,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
   }
 
   async function celebrate(): Promise<void> {
-    const audio = context;
+    const audio = background ? context : undefined;
     const buffer = audio && (await load(PARTY.file, audio));
     const music = playing.get('rave');
     if (!buffer || !music || audio.state !== 'running') return;
@@ -212,7 +219,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
     const audio = context;
     for (const { gain } of playing.values()) gain.connect(audio.destination); // Again, after a `call`.
     for (const name of EFFECTS) void load(name, audio).then((buffer) => buffer && ready.set(name, buffer));
-    for (const name of wanted) void startLoop(name, audio);
+    if (background) for (const name of wanted) void startLoop(name, audio);
   }
 
   /** What the context's clock last showed, and when it first did, by the page's. */
@@ -245,7 +252,7 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
         hush(); // Or all that waited would come at once.
         return void context.suspend().catch(() => {}).then(update);
       }
-      if (muted || (context?.state === 'running' && ready.size === EFFECTS.length && [...wanted].every((name) => playing.has(name)))) return;
+      if (muted || (context?.state === 'running' && ready.size === EFFECTS.length && (!background || [...wanted].every((name) => playing.has(name))))) return;
       if (!context && typeof AudioContext !== 'undefined') {
         context = new AudioContext();
         context.onstatechange = () => {
@@ -295,7 +302,18 @@ export function makeSounds(button: HTMLButtonElement, after?: Promise<unknown>):
       else wanted.delete(name);
       if (!context) return;
       if (!on) stopLoop(name, context);
-      else if (!muted) void startLoop(name, context);
+      else if (background && !muted) void startLoop(name, context);
+    },
+    background: () => background,
+    setBackground(on) {
+      if (on === background) return;
+      background = on;
+      useStorage((storage) => (on ? storage.removeItem(NO_BACKGROUND_KEY) : storage.setItem(NO_BACKGROUND_KEY, 'yes')));
+      if (!context) return;
+      for (const name of wanted) {
+        if (!on) stopLoop(name, context);
+        else if (!muted) void startLoop(name, context);
+      }
     },
   };
 }
