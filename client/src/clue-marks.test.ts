@@ -22,3 +22,24 @@ test('doesn’t tell what the last card of the deck is, though every other card 
   expect(last.possibleCards).toEqual([[1, 3]]);
   expect(knownOf(last)).toEqual({ suits: [0, 1, 2, 3, 4], ranks: [1, 2, 3, 4, 5] });
 });
+
+test('only a clue to its holder changes what the marks on a card tell, in every hand', () => {
+  const variant = addVariant(variantRulesSchema.parse(recorded.rules));
+  const metadata = { ...getDefaultMetadata(4, variant.recipe), ourPlayerIndex: recorded.seat } as GameMetadata;
+  let state = getInitialGameState(metadata);
+  /** How often the rules worked something out from the other cards. */
+  let counted = 0;
+  for (const event of z.array(gameEventSchema).parse(recorded.events)) {
+    const before = state;
+    state = gameReducer(before, toGameAction(event), 'seat', metadata);
+    before.hands.forEach((hand, player) => {
+      if (event.type === 'clue' && event.receiverIndex === player) return;
+      for (const order of hand) {
+        const [old, now] = [before.deck[order]!, state.deck[order]!];
+        expect(knownOf(now)).toEqual(knownOf(old));
+        if (now.possibleCards.length < old.possibleCards.length) counted++;
+      }
+    });
+  }
+  expect(counted).toBeGreaterThan(0);
+});
