@@ -1,8 +1,8 @@
 # Hanabi
 
-This is a 3D version of the card game Hanabi that you play in the browser. I made it to play
-with my friends. Hanabi is a cooperative game where you can see everyone's cards except your
-own, so you rely on clues from the other players to know what to play.
+This is a 3D version of the card game Hanabi that you play in the browser. Hanabi is a
+cooperative game where you can see everyone's cards except your own, so you rely on clues
+from the other players to know what to play.
 
 You can play it at [hanabi.ktsiegel.com](https://hanabi.ktsiegel.com). It's free, and you
 don't need an account.
