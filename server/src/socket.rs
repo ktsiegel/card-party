@@ -313,6 +313,7 @@ mod tests {
                 avatar: Avatar::Fox,
                 hat: None,
                 token: hash,
+                chosen: false,
             }
         };
         let (ana, ben) = ("a".repeat(32), "b".repeat(32));

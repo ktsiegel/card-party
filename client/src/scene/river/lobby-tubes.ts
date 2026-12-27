@@ -44,3 +44,6 @@ export const LOBBY_TUBES: Record<Avatar, Pattern> = {
   // Pink, with white dots.
   cow: (around, over) => mix(tint('#ff5f9e'), tint('#fff6fa'), dots(around, over, 20, 0.3)),
 };
+
+/** Those that nobody has who plays, for whoever watches. */
+export const MORE_TUBES = (['dog', 'tRex', 'hippo', 'sheep', 'cow'] as const).map((animal) => LOBBY_TUBES[animal]);

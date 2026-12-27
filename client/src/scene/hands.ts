@@ -336,8 +336,7 @@ export function makeHands({ cards: group, camera, setting, onFrame }: Pick<GameS
       for (const order of hand) {
         const [card, about] = [held.get(order)!, state.deck[order]];
         const face = yours ? undefined : shown[order];
-        // What their holder can tell, as far as you know: they also see your cards, which can rule out more.
-        const known = about && (yours ? knownOf(about) : asHolder ? knownOf({ ...about, possibleCards: about.possibleCardsForEmpathy }) : undefined);
+        const known = about && (yours || asHolder) ? knownOf(about) : undefined;
         if (known) cards!.mark(card, known);
         else if (face) cards!.warn(card, face, isDangerous(game!, face), isPlayed(game!, face));
       }

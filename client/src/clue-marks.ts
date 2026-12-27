@@ -7,23 +7,19 @@ import { DOUBLE, PALM, PEONY, RINGS, type SuitLook, suitLook } from './suits.ts'
 
 type Context = CanvasRenderingContext2D;
 
-/** `gone` is what the clues allow, but the cards that you see rule out. What is in neither list isn't shown. */
-interface Choices {
-  left: readonly number[];
-  gone: readonly number[];
-}
+/** What the clues allow. What isn't in a list isn't shown. */
 export interface Known {
-  suits: Choices;
-  ranks: Choices;
+  suits: readonly number[];
+  ranks: readonly number[];
 }
 
-/** Undefined if nothing is possible. This never uses `suitIndex` and `rank`, which can name your own cards. */
-export function knownOf({ possibleCards, possibleCardsFromClues }: Pick<CardState, 'possibleCards' | 'possibleCardsFromClues'>): Known | undefined {
-  if (!possibleCards.length) return undefined;
-  const choices = (part: 0 | 1): Choices => {
-    const [left, clued] = [possibleCards, possibleCardsFromClues].map((cards) => [...new Set<number>(cards.map((card) => card[part]))].sort((a, b) => a - b));
-    return { left: left!, gone: clued!.filter((each) => !left!.includes(each)) };
-  };
+/**
+ * Goes only by the clues. This never uses `possibleCards`, which also rules out the cards that the holder sees elsewhere:
+ * late in a game, that can name a card that has no clues, such as the last of the deck. Nor does it use `suitIndex` and
+ * `rank`, which can name your own cards.
+ */
+export function knownOf({ possibleCardsFromClues }: Pick<CardState, 'possibleCardsFromClues'>): Known {
+  const choices = (part: 0 | 1) => [...new Set<number>(possibleCardsFromClues.map((card) => card[part]))].sort((a, b) => a - b);
   return { suits: choices(0), ranks: choices(1) };
 }
 
@@ -71,23 +67,9 @@ function drawSuit(context: Context, variant: Variant, suitIndex: number, x: numb
   });
 }
 
-/** Draws something, fainter and crossed out if it is gone. */
-function drawChoice(context: Context, gone: boolean, x: number, y: number, draw: () => void): void {
-  context.globalAlpha = gone ? 0.35 : 1;
-  draw();
-  context.globalAlpha = 1;
-  if (!gone) return;
-  context.lineCap = 'round';
-  for (const [style, width] of [[DARK, 15], ['#e9edf5', 6.5]] as const) {
-    context.strokeStyle = style;
-    context.lineWidth = width;
-    context.stroke(new Path2D(`M ${x - 17},${y - 17} l 34,34 m 0,-34 l -34,34`));
-  }
-}
-
 /** The usual back, dimmed, or the sky of the card's color once that is known. */
 export function drawKnown(variant: Variant, { suits, ranks }: Known, width: number): HTMLCanvasElement {
-  const [suit, rank] = [suits, ranks].map(({ left }) => (left.length === 1 ? left[0] : undefined));
+  const [suit, rank] = [suits, ranks].map((left) => (left.length === 1 ? left[0] : undefined));
   const look = suit === undefined ? undefined : suitLook(variant, suit);
   const [colors, hearts] = look ? [look.colors, look.hearts] : [['#c4ccda'], ['#ffffff']];
   const random = seededRandom(5);
@@ -108,11 +90,11 @@ export function drawKnown(variant: Variant, { suits, ranks }: Known, width: numb
   if (suit !== undefined) {
     drawSuit(context, variant, suit, 0, middle, rank === undefined ? 1.45 : 1.02);
   } else {
-    for (const i of [...suits.left, ...suits.gone]) {
+    for (const i of suits) {
       const angle = (i / variant.suits.length - 0.25) * Math.PI * 2;
       // Flatter between large numbers, to stay clear of them.
       const [x, y] = [Math.cos(angle) * 84, middle + Math.sin(angle) * (rank === undefined ? 84 : 60)];
-      drawChoice(context, suits.gone.includes(i), x, y, () => drawSuit(context, variant, i, x, y, 0.54));
+      drawSuit(context, variant, i, x, y, 0.54);
     }
   }
   if (rank !== undefined) {
@@ -125,9 +107,9 @@ export function drawKnown(variant: Variant, { suits, ranks }: Known, width: numb
     }
   } else {
     const apart = 255 / variant.ranks.length;
-    for (const each of [...ranks.left, ...ranks.gone]) {
+    for (const each of ranks) {
       const x = (variant.ranks.indexOf(each as never) - (variant.ranks.length - 1) / 2) * apart;
-      drawChoice(context, ranks.gone.includes(each), x, 128, () => stamp(context, brush(each), 8, SILVER, [x, 128, apart / 77]));
+      stamp(context, brush(each), 8, SILVER, [x, 128, apart / 77]);
     }
   }
   return context.canvas;

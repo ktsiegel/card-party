@@ -28,9 +28,9 @@ export interface TableView {
   /**
    * Lays the table for 2 to 5 players. On a narrow screen, `sky` moves the picture down, to make room for something
    * above the lake. With `floating`, see `Arrangement`, the table's far edge comes right in front of the animals instead.
-   * Call it again when the panels have moved, as the moon keeps clear of them.
+   * `watching` is the view of someone who doesn't play. Call it again when the panels have moved, as the moon keeps clear of them.
    */
-  show(players: number, options?: { sky?: number; floating?: readonly Panel[] | undefined; panels?: readonly Panel[] }): void;
+  show(players: number, options?: { sky?: number; floating?: readonly Panel[] | undefined; panels?: readonly Panel[]; watching?: boolean }): void;
   /** How far it is zoomed in. At 1, the whole table shows. Another layout, as after turning a phone, starts at 1 again. */
   readonly zoom: number;
   /**
@@ -69,11 +69,12 @@ export function discardWidth(width: number, height: number, players: number): nu
 export function makeTableView({ camera, setting, onFrame }: GameScene): TableView {
   let [players, sky, panels] = [4, 0, [] as readonly Panel[]];
   let floating: readonly Panel[] | undefined;
+  let watching = false;
   let layout = layoutFor(1, players);
   /** The picture's height, once there is one. */
   let pictureHeight = Infinity;
   /** The lobby keeps the lower view, for its animals in front of the water. */
-  const findLayout = (players: number, animals = floating): Layout => layoutFor(camera.aspect, players, isLow(pictureHeight) || !!animals);
+  const findLayout = (players: number, animals = floating, asWatcher = watching): Layout => layoutFor(camera.aspect, players, isLow(pictureHeight) || !!animals, asWatcher);
   /** The height that the camera looks at. */
   let aim = layout.camera.aim;
   /** The picture that the layout is for, unless something else has changed since. */
@@ -154,9 +155,9 @@ export function makeTableView({ camera, setting, onFrame }: GameScene): TableVie
     get layout() {
       return layout;
     },
-    show(nextPlayers, { sky: nextSky = 0, floating: nextFloating, panels: nextPanels = [] } = {}) {
-      const next = findLayout(nextPlayers, nextFloating); // First, as it refuses other numbers.
-      [layout, players, sky, floating, panels] = [next, nextPlayers, nextSky, nextFloating, nextPanels];
+    show(nextPlayers, { sky: nextSky = 0, floating: nextFloating, panels: nextPanels = [], watching: nextWatching = false } = {}) {
+      const next = findLayout(nextPlayers, nextFloating, nextWatching); // First, as it refuses other numbers.
+      [layout, players, sky, floating, panels, watching] = [next, nextPlayers, nextSky, nextFloating, nextPanels, nextWatching];
       shown = undefined; // The next frame fits the rest to it.
     },
     get zoom() {

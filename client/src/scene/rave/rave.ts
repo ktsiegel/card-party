@@ -1,5 +1,5 @@
 import { Group, HemisphereLight, SpotLight } from 'three/webgpu';
-import { BODIES, LAMPS, standIn } from '../animal-light';
+import { BODIES, LAMPS, ONLOOKERS, standIn } from '../animal-light';
 import type { Arrangement, MakeSetting } from '../setting';
 import { beat, cheer, keepTime, power } from './beat';
 import { makeCrowd } from './crowd';
@@ -73,7 +73,7 @@ export const makeRave: MakeSetting = () => {
       const inks = palette.array as Color[];
       const pulse = (0.8 + 0.5 * Math.exp(-(beats % 1) * 2.6)) * (0.4 + 0.6 * power.value);
       LAMPS.forEach(({ color }, i) => color.value.copy(inks[i]!).multiplyScalar(2.4 * pulse));
-      const places = BODIES.map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).sort().join(' ');
+      const places = [...BODIES, ...ONLOOKERS].map(({ x, y }) => `${x.toFixed(2)},${y.toFixed(2)}`).sort().join(' ');
       // Not while they walk to other places, or the dancers would jump about.
       if (arranged && places !== seen && (!seen || places === last)) {
         seen = places;

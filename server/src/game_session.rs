@@ -289,6 +289,7 @@ mod tests {
             avatar: Avatar::Fox,
             hat: None,
             token: TokenHash::new(&SeatToken::try_from(format!("{i:032x}")).unwrap()),
+            chosen: false,
         };
         (0..count).map(seat).collect()
     }

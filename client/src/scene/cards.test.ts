@@ -120,7 +120,7 @@ test('your own cards show what is known about them, and pictures that no card ha
   const cards = makeCards(variant, ALONE);
   const [first, second, gone] = [cards.make(), cards.make(), cards.make()] as const;
   const plain = first.material;
-  const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1, 2], gone: [3] } });
+  const known = (...left: number[]) => ({ suits: left, ranks: [1, 2] });
   for (const card of [first, second, gone]) cards.mark(card, known(0, 1));
   await nextFrame();
   await nextFrame();
@@ -161,7 +161,7 @@ test('a teammate’s card can show what they know, and then its front again', as
   const pictures = () => texturesIn(materialOf(card).colorNode).map(({ image }) => image);
   await nextFrame();
   await nextFrame();
-  const known = { suits: { left: [0, 1], gone: [] }, ranks: { left: [1], gone: [] } };
+  const known = { suits: [0, 1], ranks: [1] };
   cards.mark(card, known);
   expect(card.material).toBe(front); // Until the other is drawn. A back in between would flash.
   await nextFrame();
@@ -181,7 +181,7 @@ test('a teammate’s whole hand turns over at once, and not at all if it is let 
   const hand = [red1, rainbow1, rainbow5].map((face) => cards.make(face));
   for (let i = 0; i < 4; i++) await nextFrame();
   const fronts = hand.map(({ material }) => material);
-  const known = (...left: number[]) => ({ suits: { left, gone: [] }, ranks: { left: [1], gone: [] } });
+  const known = (...left: number[]) => ({ suits: left, ranks: [1] });
   const hold = () => hand.forEach((card, i) => cards.mark(card, known(i && 1))); // The last two look the same.
   const turned = () => hand.map(({ material }, i) => material !== fronts[i]);
   hold();

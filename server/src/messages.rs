@@ -9,7 +9,7 @@
 //! - The browser sends `createRoom`, `joinRoom` or `reconnect`. The answer is `joined`, then
 //!   `gameStarted` if there is a game, then `room`.
 //! - Someone who joins a room with a game watches it, until the next start. They get the same messages, but
-//!   without a `seat`.
+//!   without a `seat`. Once they have chosen an animal with `chooseAvatar`, it shows to everyone and can act.
 //! - After that, `room` follows every change to the room, also during a game, `gameEvents` every
 //!   move, and `gameStarted` every start. A start changes the seats, so `room` comes just before
 //!   `gameStarted`. A restart sends `restarted` before both.
@@ -204,10 +204,11 @@ pub enum ClientMessage {
     },
     /// Gives up the seat, also for its token. In a game, the player is only disconnected.
     LeaveRoom {},
+    /// In the lobby, or for someone who watches a game.
     ChooseAvatar {
         avatar: Avatar,
     },
-    /// Without a hat, the sender's animal takes its own off.
+    /// In the lobby, or for someone who watches a game and has an animal. Without a hat, it takes its own off.
     ChooseHat {
         #[serde(skip_serializing_if = "Option::is_none")]
         hat: Option<Hat>,
@@ -318,7 +319,11 @@ pub enum ServerMessage {
         players: Vec<RoomPlayer>,
         /// Those who watch, in the order in which they get a seat.
         #[schemars(length(max = MAX_WATCHERS))]
-        watchers: Vec<Name>,
+        watchers: Vec<Watcher>,
+        /// Which of the watchers the recipient is, for someone who watches.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        #[schemars(range(max = MAX_WATCHERS - 1))]
+        watcher: Option<usize>,
         host: PlayerIndex,
         variant: Recipe,
         /// It stays the same once a game has started.
@@ -338,6 +343,11 @@ pub enum ServerMessage {
     },
     AvatarAction {
         seat: PlayerIndex,
+        action: AvatarAction,
+    },
+    /// The same for someone who watches. By name, as they have no seat.
+    WatcherAction {
+        name: Name,
         action: AvatarAction,
     },
     /// The player in `seat` throws a snowball at the one in `to`. It never changes the game.
@@ -383,6 +393,19 @@ pub struct RoomPlayer {
     /// False in the lobby for someone who has been away for a minute. Their place is open, but they
     /// get it back if they return before someone else takes it, or the game starts.
     pub holds_seat: bool,
+}
+
+/// Someone who watches.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Watcher {
+    pub name: Name,
+    /// Left out until they have chosen one. Nobody else in the room has the same.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub avatar: Option<Avatar>,
+    /// From an earlier lobby.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hat: Option<Hat>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -541,6 +564,7 @@ impl ServerMessage {
             }
             Self::TurnTimes { .. }
             | Self::AvatarAction { .. }
+            | Self::WatcherAction { .. }
             | Self::Snowball { .. }
             | Self::Duck { .. }
             | Self::Dinged { .. }
