@@ -1634,8 +1634,9 @@ mod tests {
         let (mut rooms, now) = setup();
         let (host, _) = create(&mut rooms, now);
         let code = host.code().clone();
-        let ana = join(&mut rooms, &code, "Ana", now).ok().unwrap();
+        // Before Ana, who might get the cow.
         rooms.choose_avatar(&host, Avatar::Cow, now).unwrap();
+        let ana = join(&mut rooms, &code, "Ana", now).ok().unwrap();
         rooms.choose_avatar(&ana, Avatar::Fox, now).unwrap();
         rooms.start(&host, now, deal).unwrap();
         let [dan, eve] = ["Dan", "Eve"].map(|name| join(&mut rooms, &code, name, now).ok().unwrap());
