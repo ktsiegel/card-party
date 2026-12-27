@@ -87,7 +87,5 @@ browser can't peek at them.
 - The rules code and some of the suit symbols come from
   [hanabi-live](https://github.com/Hanabi-Live/hanabi-live), under the
   [GPL-3.0](vendor/hanabi-live/LICENSE).
-- The "Hanabi" title on the start screen uses the free font Potta One, by the Potta Project
-  Authors.
 - The sounds were made with ChatGPT (GPT 6.3-Astra), and most of the code was written with
   [Claude Code](https://claude.com/claude-code) (Opus 5.6).
