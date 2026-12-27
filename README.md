@@ -1,57 +1,63 @@
 # Hanabi
 
-**A 3D table for the cooperative card game Hanabi, for you and your friends in the browser.**
-Everyone can see your cards except you. Trade clues, trust each other, and build
-five fireworks before the bomb goes off.
+This is a 3D version of the card game Hanabi that you play in the browser. I made it to play
+with my friends. Hanabi is a cooperative game where you can see everyone's cards except your
+own, so you rely on clues from the other players to know what to play.
 
-**[Play it now](https://hanabi.ktsiegel.com)**: free, with no account and nothing to install.
+You can play it at [hanabi.ktsiegel.com](https://hanabi.ktsiegel.com). It's free, and you
+don't need an account.
 
 ![Four animals play Hanabi on a dock at night. A finished stack sends a green firework up over the lake.](docs/images/firework.webp)
 
-## Start a game
+## Starting a game
 
-1. Create a room, and send your friends the invite link or the room code.
-2. Pick an animal and an accessory. The host picks the scenery and the variant.
-3. Start. Two to five people can play, on computers and phones.
+Create a room and send your friends the invite link or the room code. Everyone picks an
+animal and an accessory, and the host picks the scenery and which variant to play. You need
+two to five people, and it works on computers and phones.
 
 ![Five animals with hats wait in the lobby, in the middle of a rave](docs/images/lobby.webp)
 
-## New to Hanabi?
+## How Hanabi works
 
-You hold your cards facing away from you, so you see every hand but your own. Together,
-you build a stack from 1 to 5 in each color. On your turn, do one of three things:
+You hold your cards facing away from you. As a group, you're trying to build a stack of
+cards from 1 to 5 in each color. On your turn you can do one of these:
 
-- **Give a clue.** Point out every card of one color or one number in a friend's hand. This
-  uses up one of your eight shared clues.
-- **Discard a card.** This wins back a clue, but some cards have no second copy.
-- **Play a card.** If it is the next one on its stack, it stays there. If not, the bomb's
-  fuse gets shorter, and the third mistake sets it off.
+- Give a clue. You point out all the cards of one color or one number in someone else's
+  hand. The group shares eight clues, and this uses one up.
+- Discard a card. You get a clue back, but some cards only have one copy, so be careful
+  what you throw away.
+- Play a card. If it's the next number in its color, it goes on the stack. If it isn't, the
+  fuse on the bomb gets shorter. The third mistake sets off the bomb and ends the game.
 
-A perfect game ends with every stack complete. The Rules button explains each variant.
+If you're playing a variant, the Rules button explains what's different.
 
-## What's in it
+## What's in the game
 
-- **63 variants**, from the standard game to rainbow suits, reversed stacks and a hole that
-  swallows every card you play.
-- **Help with remembering, not with thinking.** Your cards show what the clues so far have
-  told you. You can also write notes on them, look back at any earlier turn, and see what a
-  friend knows about their own hand.
-- **Animals with feelings.** Ten of them wave, sob, facepalm and do the Macarena.
-- **Places to play**, each with its own sound: a lake at night, a river, a warehouse rave
-  and a ski lodge.
-- **Room for real life.** Drop out and come back to your seat, queue your next move, or join
-  late and watch until the next game.
+There are 63 variants, counting the standard game. Some add a rainbow suit, some have stacks
+that go in reverse, and one has a hole that swallows every card you play.
+
+You don't have to remember your clues, because your cards show what you've been told about
+them. You can also write notes on your cards, look back at earlier turns, and check
+what a friend knows about their own hand. If you already know what you want to do, you can
+queue your move before your turn.
+
+If you lose your connection you can come back to your seat, and anyone who shows up late can
+watch until the next game.
+
+Everyone plays as an animal. There are ten to choose from, and they can wave, sob, facepalm
+and do the Macarena. You can play in several places, including a lake at night, a river, a
+warehouse rave and a ski lodge, and each one has its own sound.
 
 | | |
 |---|---|
 | ![Animals dance around the table at a rave, with a DJ behind them](docs/images/rave.webp) | ![Animals play in the snow beside a campfire and a snowman](docs/images/ski.webp) |
 | ![Animals float around the table in inner tubes on a river](docs/images/river.webp) | ![A fox, a bear, a bunny and a penguin play on the dock by lantern light](docs/images/night-lake.webp) |
 
-On a phone, it's the same game:
+Here it is on a phone:
 
 <img src="docs/images/phone.webp" width="300" alt="A game on a phone held upright" />
 
-## Run it yourself
+## Running it yourself
 
 You need [Node](https://nodejs.org) 26 or later and [Rust](https://rustup.rs).
 
@@ -64,26 +70,31 @@ cd ../server
 cargo run          # http://127.0.0.1:8080
 ```
 
-Open exactly that address. To try it alone, join your own room from a private window.
+Then open http://127.0.0.1:8080 in your browser. If you want to try it by yourself, open a
+private window and join your own room as a second player.
 
-## How it works
+## How the code is organized
 
-| Folder | What it has |
-|---|---|
-| `client/` | The browser app, in TypeScript. [Three.js](https://threejs.org) draws the table with WebGPU, or with WebGL 2 where that is missing. |
-| `server/` | One Rust program that serves the site, runs the rooms over WebSockets and saves games in SQLite. |
-| `vendor/hanabi-live/` | The rules of the game, copied unchanged from [hanabi-live](https://github.com/Hanabi-Live/hanabi-live). |
-| `messages/` | Examples of the messages between the two, which the tests on both sides check. |
+- `client/` is the browser app, written in TypeScript. It draws the table with
+  [Three.js](https://threejs.org), using WebGPU, or WebGL 2 if the browser doesn't have
+  WebGPU.
+- `server/` is a Rust program that serves the site, runs the rooms over WebSockets and saves
+  games in SQLite.
+- `vendor/hanabi-live/` has the rules of the game, copied unchanged from
+  [hanabi-live](https://github.com/Hanabi-Live/hanabi-live).
+- `messages/` has example messages between the client and server. The tests on both sides
+  use them.
 
-The server decides everything and never sends you your own hidden cards, so a changed
-browser can't peek at them.
+The server runs the game and never sends you your own hidden cards, so you can't cheat by
+poking around in the browser.
 
-[Working on Hanabi](docs/development.md) covers development, tests and hosting your own copy.
+There's more about development, tests and hosting your own copy in
+[docs/development.md](docs/development.md).
 
 ## Credits
 
 - [Hanabi](https://boardgamegeek.com/boardgame/98778/hanabi) was designed by Antoine Bauza.
-  This is an unofficial fan project. If you like it, buy the card game.
+  This is an unofficial fan project. If you like it, please buy the card game.
 - The rules code and some of the suit symbols come from
   [hanabi-live](https://github.com/Hanabi-Live/hanabi-live), under the
   [GPL-3.0](vendor/hanabi-live/LICENSE).
