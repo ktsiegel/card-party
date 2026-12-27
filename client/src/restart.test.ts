@@ -83,7 +83,7 @@ test('says that whoever watches can then play, and gives them no button', () => 
   const { again, button, note, watchers, game, change, latest } = open();
   change({ room: { watchers: [] } as never });
   expect(watchers.hidden).toBe(true);
-  change({ room: { watchers: ['Dan'] } as never });
+  change({ room: { watchers: [{ name: 'Dan' }] } as never });
   expect(watchers.hidden).toBe(false);
   expect(again.hidden).toBe(false);
   change({ game: { ...game(7, 0), watching: true } });

@@ -421,10 +421,10 @@ body {
   text-align: center;
 }
 /* Each animal's picture is `--tall`, and `--shape` is its width as a share of that. */
-:is(#seats, #animals, #hat-preview) {
+:is(#seats, #animals, #choose-animal, #hat-preview) {
   --shape: 2 / 3;
 }
-:is(#seats, #animals, #hat-preview) span {
+:is(#seats, #animals, #choose-animal, #hat-preview) span {
   display: block;
   background: url(./animals.webp) calc(var(--tall) * var(--nth) * -1 * var(--shape) - var(--left, 0rem)) calc(var(--top, 0rem) * -1) / auto var(--tall);
 }
@@ -638,7 +638,7 @@ body {
 #animals {
   grid-column: 1 / -1;
 }
-#animals div {
+:is(#animals, #choose-animal) div {
   display: grid;
   grid-template-columns: repeat(9, 1fr);
   gap: 0.4rem;
@@ -671,7 +671,7 @@ body {
   content: '';
 }
 /* Only their faces. */
-#animals span {
+:is(#animals, #choose-animal) span {
   --face: 4.2rem;
   --tall: calc(var(--face) * 2);
   --left: calc((var(--tall) * 2 / 3 - var(--face)) / 2);
@@ -679,10 +679,10 @@ body {
   width: var(--face);
   height: var(--face);
 }
-#animals [aria-disabled='true'] span {
+:is(#animals, #choose-animal) [aria-disabled='true'] span {
   opacity: 0.3;
 }
-#lobby #animals button {
+:is(#lobby #animals, #choose-animal div) button {
   display: grid;
   justify-items: center;
   height: auto;
@@ -693,14 +693,14 @@ body {
   font-size: 0.8125rem;
   font-weight: 400;
 }
-#lobby #animals button:hover:not([aria-disabled='true']) {
+:is(#lobby #animals, #choose-animal div) button:hover:not([aria-disabled='true']) {
   background: rgb(255 207 135 / 0.18);
 }
-#lobby #animals [aria-disabled='true'] {
+:is(#lobby #animals, #choose-animal div) [aria-disabled='true'] {
   background: none;
   color: rgb(244 234 216 / 0.45);
 }
-#lobby #animals [aria-pressed='true'] {
+:is(#lobby #animals, #choose-animal div) [aria-pressed='true'] {
   border-color: #ffcf87;
   background: rgb(255 207 135 / 0.18);
   box-shadow: inset 0 0 0 1px #ffcf87;
@@ -735,8 +735,13 @@ body {
   gap: 0.6rem;
 }
 /* The hats, with your animal. */
-#lobby #hat-picker {
+#hat-picker,
+#hat-picker * {
   box-sizing: border-box;
+  min-width: 0;
+}
+#hat-picker {
+  padding: 1.25rem;
   width: min(47rem, 100% - 1.5rem);
   max-height: calc(100% - 1.5rem);
   overflow-y: auto;
@@ -755,8 +760,12 @@ body {
   justify-content: space-between;
   gap: 0.6rem;
 }
-#lobby #hat-picker h2 {
+#hat-picker header h2 {
   margin: 0;
+}
+#hat-picker #hat-close {
+  padding: 0 1.25rem;
+  font-weight: 600;
 }
 #hat-preview {
   --tall: 19rem;
@@ -795,8 +804,13 @@ body {
   border-radius: 50%;
   background: linear-gradient(135deg, transparent calc(50% - 1px), rgb(244 234 216 / 0.5) calc(50% - 1px) calc(50% + 1px), transparent calc(50% + 1px));
 }
-#lobby #hats button {
+#hats button {
   display: grid;
+  border: 1px solid;
+  border-radius: 0.6rem;
+  color: inherit;
+  cursor: pointer;
+  font-family: inherit;
   justify-items: center;
   height: auto;
   padding: 0.25rem 0.1rem 0.3rem;
@@ -806,10 +820,10 @@ body {
   font-weight: 400;
   line-height: 1.25;
 }
-#lobby #hats button:hover:not([aria-disabled='true']) {
+#hats button:hover:not([aria-disabled='true']) {
   background: rgb(255 207 135 / 0.18);
 }
-#lobby #hats [aria-pressed='true'] {
+#hats [aria-pressed='true'] {
   border-color: #ffcf87;
   background: rgb(255 207 135 / 0.18);
   box-shadow: inset 0 0 0 1px #ffcf87;
@@ -817,7 +831,7 @@ body {
   font-weight: 600;
 }
 @media (max-width: 760px) and (min-height: 481px) {
-  #lobby #hat-picker {
+  #hat-picker {
     padding: 0.85rem;
   }
   #hat-picker[open] {
@@ -836,14 +850,14 @@ body {
   #hats span {
     --wide: min(3rem, 13vw);
   }
-  #lobby #hats button {
+  #hats button {
     padding: 0.1rem 0 0.2rem;
     font-size: 0.75rem;
     letter-spacing: -0.02em;
   }
 }
 @media (max-height: 480px) {
-  #lobby #hat-picker {
+  #hat-picker {
     padding: 0.6rem 0.75rem;
   }
   #hat-picker[open] {
@@ -863,7 +877,7 @@ body {
   #hats span {
     --wide: 2.4rem;
   }
-  #lobby #hats button {
+  #hats button {
     font-size: 0.75rem;
   }
 }
@@ -1094,11 +1108,11 @@ body {
     gap: 0.75rem;
     padding: 0.85rem;
   }
-  #animals div {
+  :is(#animals, #choose-animal) div {
     grid-template-columns: repeat(5, 1fr);
     gap: 0.35rem;
   }
-  #animals span {
+  :is(#animals, #choose-animal) span {
     --face: min(3.6rem, 14vw);
   }
   #lobby #settings button {
@@ -1136,10 +1150,10 @@ body {
     gap: 0.6rem 1.25rem;
     padding: 0.75rem 1.1rem 0.9rem;
   }
-  #animals div {
+  :is(#animals, #choose-animal) div {
     grid-template-columns: repeat(10, 1fr);
   }
-  #animals span {
+  :is(#animals, #choose-animal) span {
     --face: 3.6rem;
   }
 }
@@ -1262,15 +1276,15 @@ body {
     margin-bottom: 0.2rem;
     font-size: 0.8125rem;
   }
-  #animals div {
+  :is(#animals, #choose-animal) div {
     grid-template-columns: repeat(10, 1fr);
     gap: 0.25rem;
   }
-  #lobby #animals button {
+  :is(#lobby #animals, #choose-animal div) button {
     padding-block: 0.1rem;
     font-size: 0.75rem;
   }
-  #animals span {
+  :is(#animals, #choose-animal) span {
     --face: 2.5rem;
   }
   #lobby #settings button {
@@ -2348,11 +2362,11 @@ body:has(#past:not([hidden])) #ending {
   height: 1.5rem;
   border-radius: 0.3rem;
 }
-/* For someone who watches, in the place of their moves. */
+/* For someone who watches, above their moves. */
 #watching {
   position: fixed;
-  right: calc(4.5rem + var(--safe-right));
-  bottom: var(--low);
+  right: calc(1.25rem + var(--safe-right));
+  bottom: calc(var(--low) + 4.9rem);
   display: flex;
   align-items: center;
   gap: 0.6rem;
@@ -2383,14 +2397,27 @@ body:has(#past:not([hidden])) #ending {
   cursor: pointer;
   font: inherit;
 }
+@media (max-width: 460px) {
+  #watching.you {
+    gap: 0.4rem;
+  }
+  #watching button {
+    padding: 0 0.5rem;
+  }
+}
+#watching button[hidden] {
+  display: none;
+}
+#watching .customize {
+  margin-right: -0.2rem;
+  color: #ffcf87;
+}
 #watching button:focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
 /* For the players: who is watching, above their own moves. */
 #watching:not(.you) {
-  right: calc(1.25rem + var(--safe-right));
-  bottom: calc(var(--low) + 4.9rem);
   height: auto;
   padding: 0.15rem 0.6rem;
   pointer-events: none;
@@ -2686,7 +2713,7 @@ body:has(#watching.you:not([hidden])) #leave {
  */
 @media (max-width: 780px) and (min-height: 501px), (max-width: 460px) {
   /* Above the clues left and the sound button. */
-  :is(#moves, #watching.you) {
+  #moves {
     right: calc(0.75rem + var(--safe-right));
     bottom: calc(var(--low) + 3.05rem);
   }
@@ -3022,21 +3049,67 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
 #how-text p {
   margin: 0 0 0.75rem;
 }
+/* Someone who watches picks their animal here. */
+#choose-animal {
+  box-sizing: border-box;
+  width: min(34rem, 100% - 1.5rem);
+  max-height: calc(100% - 1.5rem);
+  padding: 1.25rem;
+}
+#choose-animal div {
+  gap: 0.35rem;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+#choose-animal h2:focus-visible {
+  outline: none;
+}
+#choose-animal p {
+  margin: 0 0 0.9rem;
+}
+#choose-animal [role='alert'] {
+  margin-top: 0.7rem;
+  color: #ffcf87;
+}
+#choose-animal [role='alert']:empty {
+  margin-bottom: 0;
+}
+#choose-animal div button {
+  font-family: inherit;
+  overflow: hidden;
+  color: inherit;
+}
+#choose-animal > button {
+  width: 100%;
+}
+@media (max-height: 480px) {
+  #choose-animal {
+    padding: 0.8rem 1rem;
+  }
+  #choose-animal p {
+    margin-bottom: 0.5rem;
+  }
+  #choose-animal div {
+    grid-template-columns: repeat(10, minmax(0, 1fr));
+  }
+  #choose-animal > button {
+    height: 2.75rem;
+  }
+}
 #confirm-restart {
   box-sizing: border-box;
   width: min(24rem, 100% - 1.5rem);
   padding: 1.25rem;
 }
-:is(#confirm-restart, #how-panel) {
+:is(#confirm-restart, #how-panel, #choose-animal, #hat-picker) {
   border: 1px solid rgb(255 255 255 / 0.12);
   border-radius: 1rem;
   background: #0b1226;
   color: inherit;
 }
-:is(#confirm-restart, #how-panel)::backdrop {
+:is(#confirm-restart, #how-panel, #choose-animal, #hat-picker)::backdrop {
   background: rgb(0 0 0 / 0.55);
 }
-:is(#confirm-restart, #how-panel) h2 {
+:is(#confirm-restart, #how-panel, #choose-animal, #hat-picker) h2 {
   margin: 0 0 0.35rem;
   font-size: 1.25rem;
   line-height: 1.3;
@@ -3049,7 +3122,7 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
   grid-template-columns: 1fr 1fr;
   gap: 0.6rem;
 }
-:is(#confirm-restart, #how-panel) button {
+:is(#confirm-restart button, #how-panel button, #choose-animal > button, #hat-close) {
   height: 2.9rem;
   border: 1px solid rgb(255 207 135 / 0.5);
   border-radius: 0.6rem;
@@ -3068,7 +3141,7 @@ body:not(:has(#watching.you:not([hidden]))) #how:has(+ #leave:not([hidden])) {
   font-weight: 600;
 }
 #corner button:focus-visible,
-:is(#confirm-restart, #how-panel) :is(button, div):focus-visible {
+:is(#confirm-restart, #how-panel, #choose-animal, #hat-picker) :is(button, div):focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
@@ -3829,7 +3902,9 @@ body:has(#discards.drop) #card-note {
     width: min(12.5rem, 100%);
   }
   #watching.you {
-    bottom: max(0.4rem, var(--safe-bottom));
+    right: calc(4rem + var(--safe-right));
+    bottom: calc(max(0.4rem, var(--safe-bottom)) + 2.65rem);
+    height: 2.25rem;
   }
   /* Beside the settings, on two lines so that it leaves the player's cards free. */
   #watching:not(.you) {
@@ -3888,7 +3963,7 @@ body:has(#discards.drop) #card-note {
 }
 /* Too narrow for the moves between the buttons at the bottom. */
 @media (min-width: 461px) and (max-width: 659px) and (max-height: 500px) {
-  :is(#moves, #watching.you) {
+  #moves {
     right: calc(0.75rem + var(--safe-right));
     bottom: calc(var(--low) + 3.05rem);
   }
@@ -3899,6 +3974,11 @@ body:has(#discards.drop) #card-note {
     right: calc(4rem + var(--safe-right));
     bottom: calc(var(--low) + 6.05rem);
     max-width: 21rem;
+  }
+  #watching.you {
+    right: calc(4rem + var(--safe-right));
+    bottom: calc(var(--low) + 5.65rem);
+    max-width: calc(100vw - 4.75rem);
   }
 }
 /* On your turn there, giving a clue ends above the names of the teammates (layout.ts): its heading is only an arrow, beside the players. */

@@ -18,7 +18,7 @@ import type { GameScene } from './scene/scene.ts';
 import type { Frame } from './scene/setting.ts';
 
 /** What the parts on the page were given. The hands, the table and the connection are the real ones. */
-const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, rest, allCry, pour, throwAt, throwFromAside, comesAt, warn, stopSnow, parts } = vi.hoisted(() => ({
+const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway, play, watch, rest, allCry, pour, throwAt, throwFromAside, comesAt, warn, stopSnow, parts } = vi.hoisted(() => ({
   hear: vi.fn(),
   hold: vi.fn(),
   low: vi.fn(),
@@ -30,6 +30,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   setTime: vi.fn(),
   setAway: vi.fn(),
   play: vi.fn(),
+  watch: vi.fn(),
   rest: vi.fn(),
   allCry: vi.fn(() => false),
   pour: vi.fn(),
@@ -41,7 +42,7 @@ const { hear, hold, low, bomb, launch, arrange, seat, setTurn, setTime, setAway,
   parts: {} as Record<'actions' | 'panels' | 'turns' | 'ending', Connection> & { leave: () => void; act: (place: number, action: string) => void; people: People; thrown: (place: number, to: number) => void; ducked: (place: number) => void; look: (turns?: number) => void; queue: Queue },
 }));
 vi.mock('./scene/bomb/bomb.ts', () => ({ STRIKES: 3, makeBomb: () => bomb }));
-vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, rest, allCry, solids: () => [] }) }));
+vi.mock('./scene/animals/seats.ts', () => ({ makeSeats: () => ({ show: seat, setTurn, setTime, setAway, play, watch, rest, allCry, solids: () => [] }) }));
 vi.mock('./scene/rain.ts', () => ({ makeRain: () => ({ pour, stop() {} }) }));
 vi.mock('./scene/snowball.ts', () => ({ makeSnowballs: () => ({ throwAt, throwFromAside, comesAt, stop: stopSnow }) }));
 vi.mock('./scene/fireworks.ts', async (original) => ({ ...(await original<object>()), makeFireworks: () => ({ launch, arrange }) }));
@@ -55,7 +56,7 @@ vi.mock('./pinch-zoom.ts', () => ({ makePinchZoom: () => ({ showWhole() {}, show
 vi.mock('./card-notes.ts', () => ({ showCardNotes() {} }));
 vi.mock('./clues.ts', () => ({ showClues: (...all: unknown[]) => (parts.people = all[7] as People) }));
 vi.mock('./past.ts', async (original) => ({ ...(await original<object>()), showPast: (_: unknown, __: unknown, ___: unknown, ____: unknown, look: typeof parts.look) => (parts.look = look) }));
-vi.mock('./watching.ts', () => ({ showWatching() {} }));
+vi.mock('./watching.ts', async (original) => ({ ...(await original<object>()), showWatching() {}, showChooser() {} }));
 vi.mock('./ding.ts', () => ({ followName() {}, showDing() {} }));
 vi.mock('./giving.ts', () => ({ showGiving: () => ({ hold }) }));
 vi.mock('./avatar-actions.ts', () => ({ showAvatarActions: (_: unknown, __: unknown, act: typeof parts.act) => (parts.act = act) }));
@@ -670,8 +671,13 @@ test('seats everyone’s own animal clockwise from you, whatever order the room 
   expect(hear).toHaveBeenLastCalledWith('angry-dog');
   // Someone who watches also sees when the player in front of them is away.
   const { seat: _, ...watched } = startAt(0) as Extract<ServerMessage, { type: 'gameStarted' }>;
-  say({ type: 'room', players: [cleo!, others[1]!, { ...others[0]!, connected: false }], watchers: ['Dan'], host: 1, variant: 'r', setting: 'river' }, watched);
+  say({ type: 'room', players: [cleo!, others[1]!, { ...others[0]!, connected: false }], watchers: [{ name: 'Dan', avatar: 'sheep' }, { name: 'Eve', avatar: 'cow' }, { name: 'Fay' }], watcher: 1, host: 1, variant: 'r', setting: 'river' }, watched);
   expect(setAway).toHaveBeenLastCalledWith([0]);
+  // Those who watch are there too, once they have an animal.
+  expect(watch).toHaveBeenLastCalledWith([{ name: 'Eve', avatar: 'cow' }, { name: 'Dan', avatar: 'sheep' }]);
+  parts.act(4, 'angry');
+  expect(play).toHaveBeenLastCalledWith(4, 'angry', false);
+  expect(hear).toHaveBeenLastCalledWith('angry-sheep');
 });
 
 test('says when a move was refused, and when the connection is lost', () => {

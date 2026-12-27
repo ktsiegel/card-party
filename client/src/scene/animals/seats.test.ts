@@ -1,7 +1,7 @@
 import { AmbientLight, Box3, Group, PerspectiveCamera, PointLight, Scene, SkinnedMesh, Sprite, Vector3 } from 'three/webgpu';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { avatarSchema } from '../../messages';
-import { BODIES, standIn } from '../animal-light';
+import { BODIES, ONLOOKERS, standIn } from '../animal-light';
 import { CARD } from '../cards';
 import { cardPlace } from '../hands';
 import { layoutFor } from '../layout';
@@ -46,6 +46,41 @@ function start() {
   const bodies = () => animals.children.filter((child) => child instanceof SkinnedMesh);
   return { animals, bodies, own, table, seats, setting, frame };
 }
+
+test('those who watch stand at the table too, with names, and leave again', () => {
+  const { bodies, table, seats, frame } = start();
+  seats.show(ALL.slice(0, 4));
+  seats.watch(ALL.slice(4, 6));
+  for (const watching of [false, true]) {
+    table.layout = layoutFor(1.6, 4, false, watching);
+    frame();
+    expect(bodies()).toHaveLength(6);
+    table.layout.watchers.slice(0, 2).forEach(({ x, z, turn }, i) => {
+      expect(bodies()[4 + i]!.position.toArray()).toEqual([x, 0, z]);
+      expect(bodies()[4 + i]!.rotation.y).toBe(turn);
+      expect(ONLOOKERS[i]).toMatchObject({ x, y: z });
+      expect(seats.solids()[4 + i]).toMatchObject({ x, z });
+    });
+  }
+  expect(written.map(({ text }) => text)).toEqual(expect.arrayContaining([ALL[4]!.name, ALL[5]!.name]));
+  // One goes, and the other is dealt a hand.
+  seats.show([...ALL.slice(0, 3), ALL[5]!]);
+  seats.watch([]);
+  frame();
+  expect(bodies()).toHaveLength(4);
+  expect(ONLOOKERS[0]!.y).toBeGreaterThan(50); // Far from anything it could shade.
+});
+
+test.each([0.5, 1, 1.6, 2.2])('those who watch stand clear of the table and of the players, at an aspect of %s', (aspect) => {
+  for (const players of [2, 3, 4, 5]) for (const low of [false, true]) for (const watching of [false, true]) {
+    const layout = layoutFor(aspect, players, low, watching);
+    expect(layout.watchers).toHaveLength(5);
+    for (const [i, { x, z }] of layout.watchers.entries()) {
+      expect((x / layout.table.x) ** 2 + (z / layout.table.z) ** 2).toBeGreaterThan(1.1);
+      for (const other of [...layout.players, ...layout.watchers.slice(0, i)]) expect(Math.hypot(other.x - x, other.z - z)).toBeGreaterThan(1);
+    }
+  }
+});
 
 test.each([[0.5, 'a phone'], [1.6, 'a computer']])('animals stand in their places at every table, at an aspect of %s (%s)', (aspect) => {
   const { animals, bodies, table, seats, frame } = start();

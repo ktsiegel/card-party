@@ -116,8 +116,16 @@
     </details>
     <div id="watching" hidden>
       <p role="status"></p>
-      <button type="button">Exit game</button>
+      <button class="customize" type="button" aria-haspopup="dialog" hidden>Customize</button>
+      <button class="exit" type="button">Exit game</button>
     </div>
+    <dialog id="choose-animal" aria-labelledby="choose-title" aria-describedby="choose-note" closedby="none">
+      <h2 id="choose-title" tabindex="-1" autofocus>Pick your animal</h2>
+      <p id="choose-note">The game has already started. You can watch from beside the table, and play in the next one.</p>
+      <div></div>
+      <p role="alert"></p>
+      <button type="button">Exit game</button>
+    </dialog>
     <button id="whole-table" type="button" hidden>Whole table</button>
     <p id="pinch-hint" hidden>Pinch to zoom in</p>
     <div id="hand" role="group" aria-label="Your cards, oldest first"></div>
@@ -271,14 +279,6 @@
         <div id="variant-list"></div>
         <p id="none" role="status"></p>
       </dialog>
-      <dialog id="hat-picker" aria-labelledby="hat-title" closedby="any">
-        <header>
-          <h2 id="hat-title">Pick an accessory</h2>
-          <button id="hat-close" type="button">Done</button>
-        </header>
-        <div id="hat-preview"></div>
-        <div id="hats" role="group" aria-labelledby="hat-title"></div>
-      </dialog>
       <dialog id="sure" aria-labelledby="sure-title" aria-describedby="sure-note">
         <h2 id="sure-title"></h2>
         <p id="sure-note">They’ll come back to their seat in the game when they return.</p>
@@ -299,6 +299,14 @@
     <button id="options-start" class="open-options" type="button" aria-label="Settings" title="Settings" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9" /><circle cx="16" cy="7" r="2.6" /><circle cx="8" cy="17" r="2.6" /></svg>
     </button>
+    <dialog id="hat-picker" aria-labelledby="hat-title" closedby="any">
+      <header>
+        <h2 id="hat-title">Pick an accessory</h2>
+        <button id="hat-close" type="button">Done</button>
+      </header>
+      <div id="hat-preview"></div>
+      <div id="hats" role="group" aria-labelledby="hat-title"></div>
+    </dialog>
     <dialog id="options" aria-labelledby="options-title" closedby="any">
       <h2 id="options-title">Settings</h2>
       <fieldset class="angles">

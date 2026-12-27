@@ -36,7 +36,7 @@ pub const EXPIRY: Duration = Duration::from_secs(24 * 60 * 60);
 const FORMAT: i64 = 4;
 /// The same as `FORMAT`, but without `SavedGame::times`.
 const UNTIMED: i64 = 3;
-/// Increase this whenever the JSON of `SavedRoom` changes. Rooms in other formats don't load.
+/// Increase this whenever the JSON of `SavedRoom` changes so that old ones no longer load. Rooms in other formats don't either.
 const ROOM_FORMAT: i64 = 1;
 /// 256 MB, in pages of 4 KB. If the file filled the disk, there would be no room for the journal, and
 /// even deleting expired games would fail.
@@ -78,6 +78,10 @@ pub struct SavedSeat {
     )]
     pub hat: Option<Hat>,
     pub token: TokenHash,
+    /// Whether someone who watches has chosen their avatar. Left out for everyone else, and as in rooms saved
+    /// before watchers had one.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chosen: bool,
 }
 
 /// A room without its game: what the lobby shows, and who watches.
@@ -505,6 +509,11 @@ mod tests {
             first.1,
             format!(r#"{{"variant":"r-y","setting":"river","players":{seat},"watchers":{seat}}}"#)
         );
+        // Only someone who has chosen an animal to watch as says so.
+        room.watchers[0].chosen = true;
+        store.save_room("A", &room, at(2)).unwrap();
+        assert_eq!(saved().1.matches(r#","chosen":true}"#).count(), 1);
+        assert!(store.all_rooms().unwrap()[0].1.as_ref().unwrap().watchers[0].chosen);
         room.watchers.clear();
         store.save_room("A", &room, at(3)).unwrap();
         assert_eq!(saved().0, 3);
