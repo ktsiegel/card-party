@@ -2,31 +2,18 @@
 // index.html has its elements, and style.css its style.
 
 import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
+import { ANIMALS, makeAnimalButtons, picture } from './animal-picker.ts';
 import { makeMoveButtons } from './avatar-actions.ts';
 import type { Connection, View } from './connection.ts';
-import { avatarSchema, type ErrorCode } from './messages.ts';
+import type { ErrorCode } from './messages.ts';
 import { element, isolate } from './element.ts';
-import { HATS, makeHatPicker } from './hat-picker.ts';
+import { HATS } from './hat-picker.ts';
 import { makeSettingPicker } from './setting-picker.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
 
 type Room = NonNullable<View['room']>;
-type Player = Room['players'][number];
-type Animal = Player['avatar'];
 
-const ANIMALS: Record<Animal, string> = {
-  penguin: 'Penguin',
-  bear: 'Bear',
-  bunny: 'Bunny',
-  dog: 'Dog',
-  reindeer: 'Reindeer',
-  tRex: 'T. Rex',
-  hippo: 'Hippo',
-  sheep: 'Sheep',
-  fox: 'Fox',
-  cow: 'Cow',
-};
 const ALONE = 'You need at least one friend here.';
 const PROBLEMS: Partial<Record<ErrorCode, string>> = {
   avatarTaken: 'Someone just took that animal. Pick another.',
@@ -51,8 +38,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
   const picker = makeVariantPicker(connection, lobby);
   const showSetting = makeSettingPicker(connection, lobby);
-  const preview = element('span');
-  const showHat = makeHatPicker(connection, lobby, preview);
 
   let before: View = connection.view();
   /** This page came back to a seat, and didn't ask for a name. */
@@ -62,17 +47,8 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   const seats = Array.from({ length: MAX_PLAYERS }, () => element('li'));
   find('#seats').append(...seats);
   find('#lobby-moves div').append(...makeMoveButtons(connection)); // lobby-moves.ts shows what they do.
-  const animals = avatarSchema.options.map((animal) => {
-    const button = element('button', picture(animal), ANIMALS[animal]);
-    button.setAttribute('type', 'button');
-    button.addEventListener('click', () => {
-      if (button.getAttribute('aria-disabled') !== 'true') {
-        connection.send({ type: 'chooseAvatar', avatar: animal });
-      }
-    });
-    return { animal, button };
-  });
-  find('#animals div').append(...animals.map(({ button }) => button));
+  const animals = makeAnimalButtons((avatar) => connection.send({ type: 'chooseAvatar', avatar }));
+  find('#animals div').append(...animals.buttons);
 
   function update(): void {
     const view = connection.view();
@@ -99,7 +75,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
       picker.close();
-      showHat(undefined, false);
       return;
     }
     const connected = status === 'connected';
@@ -111,18 +86,11 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     find('#seats').className = room.setting; // At the river they float.
     seats.forEach((seat, i) => showSeat(seat, room, i, remove));
     waiting.hidden = room.watchers.length === 0;
-    waiting.textContent = `Waiting for a place: ${room.watchers.map(isolate).join(', ')}`;
+    waiting.textContent = `Waiting for a place: ${room.watchers.map(({ name }) => isolate(name)).join(', ')}`;
     animalPicker.hidden = moves.hidden = !you;
-    for (const { animal, button } of animals) {
-      const owner = room.players.find(({ avatar, holdsSeat }) => avatar === animal && holdsSeat);
-      const taken = owner && owner !== you;
-      button.setAttribute('aria-pressed', `${!!owner && owner === you}`);
-      button.setAttribute('aria-disabled', `${!!taken || !connected}`);
-      button.setAttribute('aria-label', taken ? `${ANIMALS[animal]}, taken by ${owner.name}` : ANIMALS[animal]);
-    }
+    const owners = room.players.filter(({ holdsSeat }) => holdsSeat).map(({ avatar, name }) => [avatar, name] as const);
+    animals.show(new Map(owners), you?.holdsSeat ? you.avatar : undefined, connected);
 
-    if (you) putPicture(preview, you.avatar);
-    showHat(you, connected);
     picker.show(room, connected);
     showSetting(room, connected);
     const isHost = room.seat === room.host;
@@ -202,17 +170,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
   window.addEventListener('hashchange', update);
   connection.subscribe(update);
   update();
-}
-
-/** A place for an animal's picture. They are all in one file, side by side in the order of `avatarSchema`. The file for the river is alike. */
-function picture(animal: Animal): HTMLElement {
-  const place = element('span');
-  putPicture(place, animal);
-  return place;
-}
-
-function putPicture(place: HTMLElement, animal: Animal): void {
-  place.style.setProperty('--nth', `${avatarSchema.options.indexOf(animal)}`);
 }
 
 /** Only changes what is new, so that a screen reader says just that. The host can `remove` the others. */

@@ -27,6 +27,7 @@ class FakeElement {
 beforeEach(() => {
   vi.stubGlobal('document', { createElement: () => new FakeElement() });
   vi.stubGlobal('devicePixelRatio', 3);
+  vi.stubGlobal('location', { hash: '' });
 });
 afterEach(() => void vi.unstubAllGlobals());
 
@@ -37,7 +38,7 @@ function open(changes: object = {}) {
   const pictures = [new FakeElement(), new FakeElement(), new FakeElement()];
   const preview = new FakeElement();
   const dialog = { open: false, querySelector: () => preview };
-  const lobby = { hidden: false, querySelectorAll: () => pictures, querySelector: () => dialog };
+  const lobby = { hidden: false, querySelectorAll: () => pictures };
   const room = { seat: 0, setting: 'nightLake', players: [player('fox'), player('bear'), player('cow', false)] };
   let view = { status: 'connected', room, ...changes } as unknown as View;
   let listener = () => {};
@@ -52,7 +53,7 @@ function open(changes: object = {}) {
   const sounds = { play: vi.fn() };
   const setting: { groove?: () => object } = {};
   const connection = { view: () => view, subscribe: (next: () => void) => ((listener = next), () => {}) };
-  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next), setting } as never, portraits as never, sounds, lobby as never);
+  showLobbyMoves(connection, { onFrame: (next: typeof step) => (step = next), setting } as never, portraits as never, sounds, lobby as never, dialog as never);
   return {
     pictures, preview, dialog, lobby, portraits, sounds, room, setting,
     change(next: object) {
@@ -89,6 +90,20 @@ test('an animal acts over its picture, with its sound, and the picture comes bac
   const { length } = page.portraits.draw.mock.calls;
   await page.run(1);
   expect(page.portraits.draw).toHaveBeenCalledTimes(length); // At rest it costs nothing.
+});
+
+test('someone who watches a game sees their animal while they pick its hat, and nobody is drawn otherwise', async () => {
+  const eve = { name: 'Eve', avatar: 'dog', hat: 'crown' };
+  const page = open({ game: { watching: true }, room: { setting: 'river', players: [player('fox')], watchers: [eve], watcher: 0 } });
+  await page.run(1);
+  expect(page.portraits.draw).not.toHaveBeenCalled();
+  page.dialog.open = true;
+  await page.run(2);
+  expect(page.portraits.draw.mock.lastCall!.slice(0, 3)).toEqual(['dog', 'crown', false]);
+  expect(page.preview.child).toBeDefined();
+  page.dialog.open = false;
+  await page.run(0.1);
+  expect(page.preview.child).toBeUndefined();
 });
 
 test('everyone is made ready in the scenery that shows, before anyone acts', async () => {

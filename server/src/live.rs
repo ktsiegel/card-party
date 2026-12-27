@@ -263,15 +263,18 @@ impl Live {
                 self.send_room(code, now);
             }
             ClientMessage::AvatarAction { action } => {
-                let index = self.rooms.seat(seat)?;
+                let (room, place) = self.rooms.room(seat)?;
+                let message = match place {
+                    Place::Seat(seat) => ServerMessage::AvatarAction { seat, action },
+                    Place::Watching => {
+                        let name = room.shown_watcher(seat).ok_or(ErrorCode::InvalidMessage)?;
+                        let name = name.clone();
+                        ServerMessage::WatcherAction { name, action }
+                    }
+                };
                 // Dropped without an error, which other parts of the page could take for theirs.
                 if actions.take(ACTIONS, now) {
-                    self.broadcast(code, |_, _| {
-                        Some(ServerMessage::AvatarAction {
-                            seat: index,
-                            action,
-                        })
-                    });
+                    self.broadcast(code, |_, _| Some(message.clone()));
                 }
             }
             ClientMessage::Snowball { to } => {
@@ -361,7 +364,13 @@ impl Live {
         if let Err(error) = self.rooms.save(code, &self.store) {
             eprintln!("Couldn't save a room: {error}");
         }
-        self.broadcast(code, |room, place| Some(room.message(place, now)));
+        let Some(room) = self.rooms.room_by_code(code) else {
+            return;
+        };
+        for (id, place) in room.connections() {
+            let message = room.message_to(id, place, now);
+            tell(&mut self.queues, id, place, Some(message));
+        }
     }
 
     /// `send_room` for every room.
@@ -715,6 +724,7 @@ mod tests {
             seat,
             players: vec![],
             watchers: vec![],
+            watcher: None,
             host: PlayerIndex::new(0).unwrap(),
             variant: "r".to_owned().try_into().ok().unwrap(),
             setting: Setting::River,

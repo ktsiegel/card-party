@@ -1,6 +1,8 @@
 // The lobby's animals act too, dance at the rave, and wear hats. Then they are drawn in the place of their pictures. lobby.ts has the buttons.
+// So is your own animal while you pick its hat, also while you watch a game.
 
 import type { Connection, View } from './connection.ts';
+import { dressable } from './hat-picker.ts';
 import type { Avatar, AvatarAction } from './messages.ts';
 import { type Portraits, ROOM } from './scene/animals/portraits.ts';
 import type { GameScene } from './scene/scene.ts';
@@ -36,7 +38,7 @@ interface Act {
   elapsed: number;
 }
 
-export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, scene: Pick<GameScene, 'onFrame' | 'setting'>, portraits: Portraits, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement): void {
+export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'>, scene: Pick<GameScene, 'onFrame' | 'setting'>, portraits: Portraits, sounds: Pick<Sounds, 'play'>, lobby: HTMLElement, dialog: HTMLDialogElement): void {
   let handled = connection.view().latest;
   const acts = new Map<Avatar, Act>();
   const canvases = new Map<Avatar, Cover>();
@@ -69,22 +71,23 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
     broken = true;
   }
 
-  const dialog = lobby.querySelector<HTMLDialogElement>('#hat-picker')!;
   const preview = dialog.querySelector<HTMLElement>('#hat-preview span')!;
 
   scene.onFrame((frame) => {
     const ready = quiet();
-    const room = roomOf(connection.view());
-    if (!room || broken) {
+    const view = connection.view();
+    const room = roomOf(view);
+    const dressed = view.game && dialog.open ? dressable(view) : undefined;
+    if ((!room && !dressed) || broken) {
       acts.clear();
       [...canvases.keys()].forEach(clear);
       return false;
     }
-    const river = room.setting === 'river';
+    const river = room?.setting === 'river';
     /** Everyone moves to the music, as they will at the table. */
     const groove = frame.still ? undefined : scene.setting.groove?.();
     const seats = lobby.querySelectorAll('#seats li');
-    const seated = room.players.flatMap(({ avatar, holdsSeat, hat }, i) => {
+    const inLobby = room?.players.flatMap(({ avatar, holdsSeat, hat }, i) => {
       if (!holdsSeat) return [];
       // While you choose a hat, you see your animal there, on its feet.
       const chooses = i === room.seat && dialog.open;
@@ -92,6 +95,7 @@ export function showLobbyMoves(connection: Pick<Connection, 'view' | 'subscribe'
       const floating = river && !chooses;
       return picture ? [{ avatar, hat, picture, chooses, floating, key: `${avatar} ${floating}` }] : [];
     });
+    const seated = inLobby ?? [{ avatar: dressed!.avatar, hat: dressed!.hat, picture: preview, chooses: true, floating: false, key: `${dressed!.avatar} false` }];
     type Seated = (typeof seated)[number];
 
     /** The size in device pixels to draw it in, or undefined if it isn't on the page. */

@@ -6,14 +6,17 @@ import { unflip } from '../shared';
 import { makeBanks, makeHills } from './banks';
 import { CLEAR, curveAt, RIVER, wider } from './course';
 import { makeLeaves, makeReeds, makeRocks } from './plants';
+import { MORE_TUBES } from './lobby-tubes';
 import { makeRaft, roomAt, whole } from './raft';
 import { makeSky } from './sky';
 import { makeTrees } from './trees';
-import { makeTubes } from './tubes';
+import { makeTubes, PATTERNS } from './tubes';
 import { makeWater } from './water';
 
 /** As many as can play. */
 const SEATS = 5;
+/** Everyone's tubes, and then those of whoever watches. */
+const TUBES = [...PATTERNS, ...MORE_TUBES];
 
 /** The last daylight, from the open sky behind us. The only light that casts real shadows. */
 function makeDaylight(): SpotLight {
@@ -51,7 +54,7 @@ function widen(floating: readonly Panel[], { width, height }: Viewport, camera: 
 /** Floating down a gentle river towards the setting sun, on a raft for a table, with everyone in an inner tube. */
 export const makeRiver: MakeSetting = (camera, renderer) => {
   const raft = makeRaft(renderer);
-  const tubes = makeTubes(SEATS);
+  const tubes = makeTubes(TUBES.length, TUBES);
   const water = makeWater(camera, SEATS);
   const daylight = makeDaylight();
   // The sun shines from far enough to the side to warm one edge of everything.
@@ -91,7 +94,7 @@ export const makeRiver: MakeSetting = (camera, renderer) => {
     sit: tubes.sit,
     room: roomAt,
     update({ seconds }, shadows) {
-      tubes.update(seconds, (i, x, z, radius) => water.floats[i]!.value.set(x, z, radius));
+      tubes.update(seconds, (i, x, z, radius) => void water.floats[i]?.value.set(x, z, radius));
       whole.value = raft.parts[0]!.visible && !unflip.value.elements[13] ? 1 : 0;
       water.follow(camera);
       // Three.js sets it back once they are drawn.
