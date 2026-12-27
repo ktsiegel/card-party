@@ -37,7 +37,7 @@ export const LOOPS = {
   river: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
   rave: { seconds: 128 * BEAT, volume: 0.3, rate: 32_000 },
   snow: { seconds: 170, volume: 0.35, rate: LOOP_RATE },
-  gym: { seconds: 96, volume: 0.35, rate: LOOP_RATE },
+  gym: { seconds: (160 * 60) / 108, volume: 0.35, rate: LOOP_RATE },
 } as const;
 /** Takes the place of the rave's music for a while after a completed stack: how many beats it is meant to last, and how many more it has. */
 export const PARTY = { file: 'rave-party', beats: 32, spare: 4 } as const;
