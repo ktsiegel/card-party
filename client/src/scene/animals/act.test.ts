@@ -3,6 +3,7 @@ import { expect, test } from 'vitest';
 import { type Avatar, avatarActionSchema, avatarSchema } from '../../messages';
 import { makeAnimal } from './act';
 import { ANIMALS } from './animals';
+import { type Act, MOVES } from './moves';
 import { HEART } from './rig';
 
 const AVATARS = avatarSchema.options;
@@ -117,6 +118,25 @@ test.each(AVATARS)('%s never stretches an arm by more than a third, whatever act
     }
   }
 }, PAIRS_TIMEOUT);
+
+// Its arms are so thin that they come off if a shoulder leaves the body at all.
+test('the T. rex keeps both arms on its body, whatever it does', () => {
+  const { body, update, play } = make('tRex');
+  const { clay } = ANIMALS.tRex();
+  let frame = 0;
+  update(0);
+  for (const id of Object.keys(MOVES) as Act[]) {
+    play(id);
+    for (let i = 0; i < 360; i++) {
+      update(++frame / 60);
+      for (const bone of [6, 10]) {
+        // Both sides of the body are alike.
+        const shoulder = body.skeleton.bones[bone]!.position.clone().add(new Vector3(...HEART));
+        expect(clay.body.distance(shoulder), id).toBeLessThan(-0.01);
+      }
+    }
+  }
+});
 
 test.each(AVATARS)('%s thinks with its paw on its chin, then on its head, without a longer arm', (name) => {
   const { update, play, paw } = make(name);
