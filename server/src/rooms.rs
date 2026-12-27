@@ -698,9 +698,10 @@ impl<G> Rooms<G> {
         Ok(true)
     }
 
-    /// Anyone in the room may end game `number` and take everyone back to the lobby, which keeps the seats
-    /// of those who are gone. Returns false, and does nothing, if that isn't the current game, or they are in the lobby already. If the save can't
-    /// be deleted, the game goes on: it would come back when the server restarts.
+    /// Anyone in the room may end game `number` and take everyone back to the lobby, which keeps the
+    /// seats of those who are gone. Returns false, and does nothing, if that isn't the current game, or
+    /// they are in the lobby already. If the save can't be deleted, the game goes on: it would come back
+    /// when the server restarts.
     pub fn return_to_lobby(
         &mut self,
         connection: &Connection,
