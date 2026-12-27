@@ -1,126 +1,92 @@
 # Hanabi
 
-My version of the cooperative card game Hanabi.
+**A 3D table for the cooperative card game Hanabi, for you and your friends in the browser.**
+Everyone can see your cards except you. Trade clues, trust each other, and build
+five fireworks before the bomb goes off.
 
-## Before every merge
+**[Play it now](https://hanabi.ktsiegel.com)**: free, with no account and nothing to install.
 
-GitHub runs no checks, as they cost money. Merge the latest `main` into the branch,
-and run this:
+![Four animals play Hanabi on a dock at night. A finished stack sends a green firework up over the lake.](docs/images/firework.webp)
+
+## Start a game
+
+1. Create a room, and send your friends the invite link or the room code.
+2. Pick an animal and an accessory. The host picks the scenery and the variant.
+3. Start. Two to five people can play, on computers and phones.
+
+![Five animals with hats wait in the lobby, in the middle of a rave](docs/images/lobby.webp)
+
+## New to Hanabi?
+
+You hold your cards facing away from you, so you see every hand but your own. Together,
+you build a stack from 1 to 5 in each color. On your turn, do one of three things:
+
+- **Give a clue.** Point out every card of one color or one number in a friend's hand. This
+  uses up one of your eight shared clues.
+- **Discard a card.** This wins back a clue, but some cards have no second copy.
+- **Play a card.** If it is the next one on its stack, it stays there. If not, the bomb's
+  fuse gets shorter, and the third mistake sets it off.
+
+A perfect game ends with every stack complete. The Rules button explains each variant.
+
+## What's in it
+
+- **63 variants**, from the standard game to rainbow suits, reversed stacks and a hole that
+  swallows every card you play.
+- **Help with remembering, not with thinking.** Your cards show what the clues so far have
+  told you. You can also write notes on them, look back at any earlier turn, and see what a
+  friend knows about their own hand.
+- **Animals with feelings.** Ten of them wave, sob, facepalm and do the Macarena.
+- **Places to play**, each with its own sound: a lake at night, a river, a warehouse rave
+  and a ski lodge.
+- **Room for real life.** Drop out and come back to your seat, queue your next move, or join
+  late and watch until the next game.
+
+| | |
+|---|---|
+| ![Animals dance around the table at a rave, with a DJ behind them](docs/images/rave.webp) | ![Animals play in the snow beside a campfire and a snowman](docs/images/ski.webp) |
+| ![Animals float around the table in inner tubes on a river](docs/images/river.webp) | ![A fox, a bear, a bunny and a penguin play on the dock by lantern light](docs/images/night-lake.webp) |
+
+On a phone, it's the same game:
+
+<img src="docs/images/phone.webp" width="300" alt="A game on a phone held upright" />
+
+## Run it yourself
+
+You need [Node](https://nodejs.org) 26 or later and [Rust](https://rustup.rs).
 
 ```sh
-./check.sh
-```
-
-After a change to `Dockerfile`, or to what the server needs to run, also build the
-image and play a game in it. This needs Docker on Linux:
-
-```sh
-git archive HEAD | docker build --tag hanabi -
-node server/tests/hosting.mjs hanabi
-```
-
-## Client
-
-The browser app is in `client/`. It needs Node 26 or later.
-
-```sh
-cd client
+git clone https://github.com/ktsiegel/hanabi.git
+cd hanabi/client
 npm ci
-npm run dev        # http://127.0.0.1:5173, this computer only
-npm run typecheck
-npm test
-npm run build      # type-checks, then writes client/dist
-```
-
-## Server
-
-The Rust project is in `server/`. It uses the game engine in `vendor/hanabi-live/`.
-
-```sh
-cd server
-cargo test --locked -p hanabi-server -p hanabi-engine -p hanabi-protocol
-```
-
-To run it, build the client first. The server then has the whole site.
-
-```sh
-cd server
-cargo run          # http://127.0.0.1:8080, this computer only
-```
-
-Open exactly that address: the server refuses connections from pages of any
-other. To use it with `npm run dev` instead, name that page's address:
-
-```sh
-HANABI_ORIGIN=http://127.0.0.1:5173 cargo run
-```
-
-Its settings are at the top of `server/src/main.rs`.
-
-The `-p` flags in the tests are needed because plain `cargo test` skips the engine's own tests.
-
-## Hosting
-
-The site and the server run on one small [Fly.io](https://fly.io) machine, with
-the saved games on its disk. The settings are in `fly.toml`. This puts the last
-commit online, without changes that aren't committed:
-
-```sh
-./deploy.sh <app name>    # https://<app name>.fly.dev
-```
-
-It needs `flyctl`, and an app made once with `flyctl apps create <app name>`. The
-name must be new to all of Fly.io, and everyone can see it. The build stops if
-[Gitleaks](https://github.com/gitleaks/gitleaks) finds a secret in the files. A
-deploy takes the site away for some seconds. Everyone is back in their room afterwards.
-
-The server only takes players from the addresses in `HANABI_ORIGIN`, in `deploy.sh`.
-To add your own, put it there and deploy, run `flyctl certs add <address> --app
-<app name>`, and add the DNS record that it shows.
-
-## Feedback
-
-Players can send feedback from every screen. It is saved in the same file as the
-games, with the player's name, the variant, their browser and the version. Reading
-it takes a secret key, which is set once, on the computer that deploys:
-
-```sh
-key=$(openssl rand -hex 24)
-flyctl secrets set "HANABI_FEEDBACK_KEY=$key" --app <app name>
-echo "https://<app name>.fly.dev/feedback#$key"
-```
-
-The last line prints the link of the page with all feedback. Anyone with the link
-can read it. To make a new link, and stop the old one, run this again. Never commit
-the key.
-
-## Rules agreement test
-
-The server uses hanabi-live's Rust engine, and the browser uses its TypeScript
-rules. This plays random games through both and prints any variant, seed and move
-where they disagree. It needs both Node and Rust, and takes about 7 minutes.
-
-```sh
-cd client
-npm run agreement
-```
-
-`check.sh` doesn't run it. Run it whenever `vendor/hanabi-live` is updated.
-
-## Playthrough of every variant
-
-This plays a full game of each variant with a real browser page for each player
-and a real server, prints what goes wrong, and saves two pictures of each game in
-`client/build/playthrough/`. It needs Node, Rust and
-[Playwright](https://playwright.dev), and takes about 45 minutes with two players.
-Its first lines say how to play only some variants, or with up to five players.
-
-```sh
-(cd server && cargo build --release)
-cd client
 npm run build
-npm install --no-save playwright@1.63.0 && npx playwright install chromium
-npm run playthrough
+cd ../server
+cargo run          # http://127.0.0.1:8080
 ```
 
-`check.sh` doesn't run it. Run it after changes to the cards, the clues or the stacks.
+Open exactly that address. To try it alone, join your own room from a private window.
+
+## How it works
+
+| Folder | What it has |
+|---|---|
+| `client/` | The browser app, in TypeScript. [Three.js](https://threejs.org) draws the table with WebGPU, or with WebGL 2 where that is missing. |
+| `server/` | One Rust program that serves the site, runs the rooms over WebSockets and saves games in SQLite. |
+| `vendor/hanabi-live/` | The rules of the game, copied unchanged from [hanabi-live](https://github.com/Hanabi-Live/hanabi-live). |
+| `messages/` | Examples of the messages between the two, which the tests on both sides check. |
+
+The server decides everything and never sends you your own hidden cards, so a changed
+browser can't peek at them.
+
+[Working on Hanabi](docs/development.md) covers development, tests and hosting your own copy.
+
+## Credits
+
+- [Hanabi](https://boardgamegeek.com/boardgame/98778/hanabi) was designed by Antoine Bauza.
+  This is an unofficial fan project. If you like it, buy the card game.
+- The rules code and some of the suit symbols come from
+  [hanabi-live](https://github.com/Hanabi-Live/hanabi-live), under the
+  [GPL-3.0](vendor/hanabi-live/LICENSE).
+- The title is set in Potta One, by the Potta Project Authors.
+- The sounds were made with ChatGPT, and most of the code was written with
+  [Claude Code](https://claude.com/claude-code).
