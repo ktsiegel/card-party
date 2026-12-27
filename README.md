@@ -15,7 +15,7 @@ Create a room and send your friends the invite link or the room code. Everyone p
 animal and an accessory, and the host picks the scenery and which variant to play. You need
 two to five people, and it works on desktop or mobile.
 
-![Five animals with hats, glasses and a crown wait in the lobby, by a lake at night](docs/images/lobby.webp)
+![Five animals with hats, goggles and earmuffs wait in the lobby, in the snow beside a ski lodge, a snowman and a campfire](docs/images/lobby.webp)
 
 ## How Hanabi works
 
