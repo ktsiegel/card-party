@@ -3703,8 +3703,24 @@ body:has(#update:not([hidden])) :is(#start, #lobby) {
   cursor: pointer;
   font: inherit;
 }
+#options p {
+  margin: 0.5rem 0 -0.5rem;
+  text-align: center;
+  font-size: 0.8125rem;
+}
+/* As tall as a finger needs. */
+#options a {
+  display: inline-block;
+  padding: 0.6rem 0.8rem;
+  border-radius: 0.6rem;
+  color: inherit;
+  opacity: 0.8;
+}
+#options a:hover {
+  opacity: 1;
+}
 #options label:has(:focus-visible),
-#options .close:focus-visible {
+#options :is(.close, a):focus-visible {
   outline: 2px solid #ffcf87;
   outline-offset: 2px;
 }
