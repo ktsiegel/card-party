@@ -204,10 +204,7 @@ test('shows a teammate’s whole hand as they know it, for as long as it has the
   say(started(20));
   const update = () => hands.show({ game: game(), cards: set });
   update();
-  const known = (player: number) => game().state.hands[player]!.map((order) => {
-    const { possibleCardsFromClues, possibleCardsForEmpathy } = game().state.deck[order]!;
-    return [hands.find(order), knownOf({ possibleCardsFromClues, possibleCards: possibleCardsForEmpathy })];
-  });
+  const known = (player: number) => game().state.hands[player]!.map((order) => [hands.find(order), knownOf(game().state.deck[order]!)]);
   const changes = (change: () => void) => {
     for (const spy of [mark, warn]) spy.mockClear();
     change();
@@ -217,7 +214,7 @@ test('shows a teammate’s whole hand as they know it, for as long as it has the
 
   const [ana, , cleo] = game().state.hands;
   // What you know about their cards, which is what they are, must not show.
-  expect(known(0).every(([, about]) => (about as ReturnType<typeof knownOf>)!.suits.left.length === 1)).toBe(false);
+  expect(known(0).every(([, about]) => (about as ReturnType<typeof knownOf>).suits.length === 1)).toBe(false);
   expect(changes(() => hands.empathize(ana![1]))).toEqual({ marked: known(0), fronts: cleo!.length });
   expect(changes(() => hands.empathize(ana![2])).marked).toEqual(known(0));
   expect(changes(() => hands.empathize(cleo![0])).marked).toEqual(known(2));
