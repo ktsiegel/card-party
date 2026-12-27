@@ -44,9 +44,9 @@ queue your move before your turn.
 If you lose your connection you can come back to your seat, and anyone who shows up late can
 watch until the next game.
 
-Everyone plays as an animal. There are ten to choose from, and they can wave, sob, facepalm
-and do the Macarena. You can play in several places, including a lake at night, a river, a
-warehouse rave and a ski lodge, and each one has its own sound.
+Everyone plays as an animal. There are ten to choose from, and they can wave, sob, facepalm,
+do the Macarena, and more. You can play in several places, including a lake at night, a
+river, a warehouse rave and a ski lodge, and each one has its own sound.
 
 | | |
 |---|---|
