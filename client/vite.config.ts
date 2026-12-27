@@ -53,7 +53,7 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     fs: { allow: ['.', `${rules}/src`, `${packages}/data/src/json`] },
-    // The game server, if it runs. README.md says how.
+    // The game server, if it runs. docs/development.md says how.
     proxy: { '/socket': { target: 'ws://127.0.0.1:8080', ws: true }, '/feedback/entries': 'http://127.0.0.1:8080' },
   },
   preview: { host: '127.0.0.1' },

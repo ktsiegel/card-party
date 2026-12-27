@@ -7,7 +7,7 @@
 //   npm run playthrough -- --players 5       with more than two players
 //   npm run playthrough -- --size 852x343    in windows of another size, here a phone held sideways
 //
-// Pictures go to client/build/playthrough/. It needs Playwright, which is not among the packages: see README.md.
+// Pictures go to client/build/playthrough/. It needs Playwright, which is not among the packages: see docs/development.md.
 
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
