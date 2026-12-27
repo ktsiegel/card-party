@@ -89,3 +89,11 @@ browser can't peek at them.
   [GPL-3.0](vendor/hanabi-live/LICENSE).
 - The sounds were made with ChatGPT (GPT 6.3-Astra), and most of the code was written with
   [Claude Code](https://claude.com/claude-code) (Opus 5.6).
+
+## License
+
+Copyright (C) 2026 Katie Siegel. Hanabi is free software under version 3 of the
+[GNU General Public License](LICENSE). You may use, change and share it, and if you share
+it, you must pass on the source under the same license. It comes without any warranty.
+Some of the copied parts have their own licenses, listed in
+[vendor/README.md](vendor/README.md).
