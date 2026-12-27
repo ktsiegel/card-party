@@ -18,6 +18,8 @@ const NATURAL = 1.2;
 const SHOULDERS = 0.32;
 /** How far a hand sinks into fur that it touches. */
 const SUNK = 0.012;
+/** How deep in the body the shoulder of a short arm stays while that is away from its rest. Such an arm is so thin that its round end would show, or come off. */
+const ROOTED = 0.07;
 /** How fast it turns round, in turns a second, and spins when it goes round more than once, and how quickly it gets there. */
 const TURN = 1.4;
 const SPIN = 2.1;
@@ -515,6 +517,10 @@ export function makeAnimal(parts: Parts, offset: number): Animal {
     // Worked out for the arm at +x.
     const shrug = now('shrug');
     const from = shoulder.clone().add(new Vector3(0.03, 0.13, 0.27).multiplyScalar(shrug));
+    if (short) {
+      const away = Math.max(MathUtils.clamp(shrug * 4, 0, 1), smoothstep(target.distanceTo(placeHand('rest', arm.side)), 0.02, 0.25));
+      from.addScaledVector(clay.body.normal(from), -away * Math.max(0, clay.body.distance(from) + ROOTED));
+    }
     const line = target.clone().setX(target.x * arm.side).sub(from);
     const [a, b] = [upper.length(), lower.length()];
     const { press } = arm;
