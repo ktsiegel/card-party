@@ -13,7 +13,7 @@ don't need an account.
 
 Create a room and send your friends the invite link or the room code. Everyone picks an
 animal and an accessory, and the host picks the scenery and which variant to play. You need
-two to five people, and it works on computers and phones.
+two to five people, and it works on desktop or mobile.
 
 ![Five animals with hats wait in the lobby, in the middle of a rave](docs/images/lobby.webp)
 
