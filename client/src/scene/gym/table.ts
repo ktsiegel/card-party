@@ -14,7 +14,7 @@ const BOARDS = 9;
 /** Half its width and depth. */
 export const size = uniform(new Vector2(6, 2.5));
 /** Where its legs stand, as shares of that. */
-const STANCE = { x: 0.58, z: 0.5 };
+const STANCE = { x: 0.58, z: 0.4 };
 /** The width of the rubber round its edge. */
 const RIM = 0.17;
 

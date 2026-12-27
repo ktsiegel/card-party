@@ -25,12 +25,14 @@ function around(at: Vec3, way: Vec3, rough: Float): Vec3 {
   const lamps = smoothstep(soft.add(STRIPS.half), soft.negate().mul(0.3).add(STRIPS.half), aside)
     .mul(float(STRIPS.half).div(soft.add(STRIPS.half)).mul(6.5))
     .mul(smoothstep(STRIPS.out + 1, STRIPS.out, above.x.abs())).mul(smoothstep(STRIPS.from - 1, STRIPS.from, above.z)).mul(smoothstep(STRIPS.to + 1, STRIPS.to, above.z))
-    .mul(smoothstep(0.02, 0.12, way.y));
+    .mul(smoothstep(0.02, 0.12, way.y))
+    // On round things that are matte they would look like scratches.
+    .mul(smoothstep(0.75, 0.45, rough));
   const ahead = at.z.sub(ROOM.back).max(0.05).div(way.z.negate().max(0.02));
   const height = at.y.add(way.y.mul(ahead));
   const edge = rough.mul(3).add(0.05);
   const across = at.x.add(way.x.mul(ahead)).abs();
-  const seen = smoothstep(edge.negate().add(WINDOW.low), edge.add(WINDOW.low), height).mul(smoothstep(edge.add(WINDOW.high), edge.negate().add(WINDOW.high), height)).mul(smoothstep(ROOM.side, ROOM.side - 1, across)).mul(smoothstep(0, 0.1, way.z.negate()));
+  const seen = smoothstep(edge.negate().add(WINDOW.low), edge.add(WINDOW.low), height).mul(smoothstep(edge.add(WINDOW.high), edge.negate().add(WINDOW.high), height)).mul(smoothstep(rough.mul(5).add(ROOM.side), rough.mul(-5).add(ROOM.side - 1), across)).mul(smoothstep(0, 0.1, way.z.negate()));
   const outside = evening(way.y).mul(0.75).add(flash.color.rgb.mul(0.16));
   const inside = mix(vec3(0.035, 0.03, 0.03), vec3(0.11, 0.09, 0.075), way.y.mul(0.5).add(0.5));
   return mix(inside, outside, seen).add(vec3(1, 0.86, 0.7).mul(lamps));
@@ -54,7 +56,7 @@ export function lit(color: Vec3, rough: Float, metal: Float, normal: Vec3 = norm
   const toUs = cameraPosition.sub(positionWorld).normalize();
   const mirrored = around(positionWorld, reflect(toUs.negate(), normal), rough);
   const grazing = normal.dot(toUs).clamp(0, 1).oneMinus().pow(5);
-  const shine = mix(vec3(0.04), color, metal).add(grazing.mul(rough.oneMinus().mul(0.45)));
+  const shine = mix(vec3(0.04).mul(rough.oneMinus().mul(1.6).min(1)), color, metal).add(grazing.mul(rough.oneMinus().mul(0.45)));
   // No single pixel at an edge may glare.
   return color.mul(bathed(positionWorld, normal)).mul(metal.mul(0.85).oneMinus()).add(mirrored.mul(shine)).clamp(0, 2.5);
 }
