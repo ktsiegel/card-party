@@ -381,7 +381,8 @@ pub struct RoomPlayer {
     pub hat: Option<Hat>,
     pub connected: bool,
     /// False in the lobby for someone who has been away for a minute. Their place is open, but they
-    /// get it back if they return before someone else takes it, or the game starts.
+    /// get it back if they return before someone else takes it, or the game starts. It stays true for
+    /// those who were already gone when the game ended.
     pub holds_seat: bool,
 }
 

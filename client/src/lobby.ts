@@ -217,7 +217,7 @@ function putPicture(place: HTMLElement, animal: Animal): void {
 
 /** Only changes what is new, so that a screen reader says just that. The host can `remove` the others. */
 function showSeat(seat: HTMLElement, { players, seat: yours, host }: Room, i: number, remove: (name: string) => void): void {
-  // After a minute away, someone's place is open. They get it back if they return in time.
+  // After a minute away, someone's place is open, unless they left during the game. They get it back if they return in time.
   const player = players[i]?.holdsSeat ? players[i] : undefined;
   const tags = player ? [i === yours && 'You', i === host && 'Host', !player.connected && 'Away'].filter(Boolean) : [];
   const removable = !!player && yours === host && i !== yours;

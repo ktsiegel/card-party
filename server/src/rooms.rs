@@ -173,6 +173,9 @@ struct Player {
     connection: Option<ConnectionId>,
     /// When they last joined or disconnected.
     left: Instant,
+    /// They were gone when the game ended, so the lobby keeps their seat until they return or are removed.
+    /// Isn't saved: after the server restarts, they have a minute, like everyone.
+    kept: bool,
     /// Goes up with each player who joins.
     joined: u64,
 }
@@ -187,6 +190,7 @@ impl Player {
             token: seat.token,
             connection: None,
             left: now,
+            kept: false,
             joined,
         }
     }
@@ -201,7 +205,13 @@ impl Player {
     }
 
     fn holds_seat(&self, now: Instant) -> bool {
-        self.connection.is_some() || now.saturating_duration_since(self.left) < HOLD
+        self.connection.is_some() || self.kept || now.saturating_duration_since(self.left) < HOLD
+    }
+
+    /// Gives them this connection. Returns the one they had.
+    fn connect(&mut self, id: ConnectionId) -> Option<ConnectionId> {
+        self.kept = false;
+        self.connection.replace(id)
     }
 }
 
@@ -279,8 +289,9 @@ impl<G> Room<G> {
     }
 
     fn host(&self, now: Instant) -> usize {
-        let holds_seat = |player: &Player| player.holds_seat(now);
-        self.players.iter().position(holds_seat).unwrap_or(0)
+        // Someone may never return, and then nobody could start the game or remove them.
+        let can_host = |player: &Player| player.holds_seat(now) && !player.kept;
+        self.players.iter().position(can_host).unwrap_or(0)
     }
 
     fn place(&self, connection: &Connection) -> Result<Place> {
@@ -437,9 +448,9 @@ impl<G> Rooms<G> {
         codes.find(|code| !self.rooms.contains_key(code) && !is_saved(code))
     }
 
-    /// Joins the lobby, or watches the game. With the name of a disconnected player of the game, it
-    /// gives their seat back instead. Then `change_token` puts the new token in the game and its save.
-    /// If it fails, the seat stays as it was.
+    /// Joins the lobby, or watches the game. With the name of a disconnected player of the game, or
+    /// of one whose seat the lobby keeps, it gives their seat back instead. In a game, `change_token` puts
+    /// the new token in it and its save. If it fails, the seat stays as it was.
     pub fn join(
         &mut self,
         code: RoomCode,
@@ -453,18 +464,22 @@ impl<G> Rooms<G> {
             self.joins.code_was_right(attempt);
             let mut players = room.players.iter();
             let seat = players.position(|player| look(&player.name) == look(&name));
-            if let (Some(game), Some(seat)) = (&mut room.game, seat) {
+            if let Some(seat) = seat
+                && (room.game.is_some() || room.players[seat].kept)
+            {
                 let player = &mut room.players[seat];
                 if player.connection.is_some() {
                     return Err(ErrorCode::NameTaken.into());
                 }
                 let token = random_token();
                 let hash = TokenHash::new(&token);
-                change_token(&mut game.state, index(seat), hash.clone())?;
+                if let Some(game) = &mut room.game {
+                    change_token(&mut game.state, index(seat), hash.clone())?;
+                }
                 player.token = hash;
                 self.last_connection += 1;
                 let id = self.last_connection;
-                player.connection = Some(id);
+                player.connect(id);
                 return Ok((Connection { code, id }, token));
             }
         }
@@ -510,6 +525,7 @@ impl<G> Rooms<G> {
             token: TokenHash::new(&token),
             connection: Some(self.last_connection),
             left: now,
+            kept: false,
             joined: self.last_connection,
         });
         let id = self.last_connection;
@@ -526,7 +542,7 @@ impl<G> Rooms<G> {
                 self.last_connection += 1;
                 let id = self.last_connection;
                 let code = code.clone();
-                return Ok((Connection { code, id }, player.connection.replace(id)));
+                return Ok((Connection { code, id }, player.connect(id)));
             }
         }
         Err(ErrorCode::SeatNotFound.into())
@@ -682,8 +698,8 @@ impl<G> Rooms<G> {
         Ok(true)
     }
 
-    /// Anyone in the room may end game `number` and take everyone back to the lobby. Returns false, and
-    /// does nothing, if that isn't the current game, or they are in the lobby already. If the save can't
+    /// Anyone in the room may end game `number` and take everyone back to the lobby, which keeps the seats
+    /// of those who are gone. Returns false, and does nothing, if that isn't the current game, or they are in the lobby already. If the save can't
     /// be deleted, the game goes on: it would come back when the server restarts.
     pub fn return_to_lobby(
         &mut self,
@@ -698,6 +714,9 @@ impl<G> Rooms<G> {
         let deleted = store.delete_game(connection.code.as_str());
         deleted.map_err(|_| ErrorCode::ServerError)?;
         room.game = None;
+        for player in &mut room.players {
+            player.kept = player.connection.is_none();
+        }
         room.players.sort_by_key(|player| player.joined);
         Ok(true)
     }
@@ -1390,16 +1409,19 @@ mod tests {
         assert_eq!(rooms.return_to_lobby(&ana, 2, &store), Ok(false));
         rooms.disconnect(&host, now);
         assert_eq!(rooms.return_to_lobby(&ana, 1, &store), Ok(true));
-        // The order of joining is back, whatever the seats were, so the host is the same.
+        // The order of joining is back, whatever the seats were. Those who are gone keep their places, but
+        // someone who is there is the host.
         let players = |players: [&str; 3]| players.map(str::to_owned).to_vec();
-        let expected = (players(["Host", "Ana*", "open"]), 0);
+        let expected = (players(["Host", "Ana*", "Gone"]), 1);
         assert_eq!(lobby(&rooms, &ana, now), expected);
         assert_eq!(rooms.return_to_lobby(&ana, 1, &store), Ok(false));
-
-        // The host is gone for good, too, and someone new comes.
         let now = now + HOLD;
-        let expected = (players(["open", "Ana*", "open"]), 1);
         assert_eq!(lobby(&rooms, &ana, now), expected);
+
+        // They are gone for good, and someone new comes.
+        for player in ["Host", "Gone"] {
+            assert_eq!(rooms.remove_player(&ana, &name(player), now), Ok(None));
+        }
         join(&mut rooms, ana.code(), "New", now).ok().unwrap();
         rooms.start(&ana, now, deal).unwrap();
         let (room, _) = rooms.room(&ana).ok().unwrap();
@@ -1409,6 +1431,41 @@ mod tests {
         for token in [host_token, gone_token] {
             assert_eq!(error(rooms.reconnect(&token)), Some(SeatNotFound.into()));
         }
+    }
+
+    #[test]
+    fn those_who_were_gone_when_the_game_ended_get_their_place_in_the_lobby_back() {
+        let (mut rooms, now) = setup();
+        let (host, host_token) = create(&mut rooms, now);
+        let ana = join(&mut rooms, host.code(), "Ana", now).ok().unwrap();
+        let ben = join(&mut rooms, host.code(), "Ben", now).ok().unwrap();
+        rooms.start(&host, now, deal).unwrap();
+        rooms.disconnect(&host, now);
+        rooms.leave(&ben, now); // "Exit game"
+        assert_eq!(rooms.return_to_lobby(&ana, 1, &store()), Ok(true));
+        let animals = avatars(&rooms, &ana);
+
+        let later = now + HOLD * 10;
+        let shown = |rooms: &Test, now| {
+            let (players, host) = lobby(rooms, &ana, now);
+            (players.join(" "), host)
+        };
+        assert_eq!(shown(&rooms, later), ("Host Ana* Ben".to_owned(), 1));
+        // By token, or by name. The first to join is the host again.
+        let (host, _) = rooms.reconnect(&host_token).ok().unwrap();
+        assert_eq!(shown(&rooms, later), ("Host* Ana* Ben".to_owned(), 0));
+        let ben = join(&mut rooms, ana.code(), "ben", later).ok().unwrap();
+        assert_eq!(shown(&rooms, later), ("Host* Ana* Ben*".to_owned(), 0));
+        assert_eq!(avatars(&rooms, &ana), animals);
+        let twice = join(&mut rooms, ana.code(), "Ben", later);
+        assert_eq!(error(twice), Some(NameTaken.into()));
+
+        // From now on, being away is as in any lobby.
+        rooms.disconnect(&host, later);
+        rooms.disconnect(&ben, later);
+        assert_eq!(shown(&rooms, later), ("Host Ana* Ben".to_owned(), 0));
+        let later = later + HOLD;
+        assert_eq!(shown(&rooms, later), ("open Ana* open".to_owned(), 1));
     }
 
     /// The names of those who watch, as everyone is told.
