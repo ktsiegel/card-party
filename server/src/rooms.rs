@@ -689,10 +689,19 @@ impl<G> Rooms<G> {
         Ok(())
     }
 
+    /// In the lobby, or for someone who watches a game and has an animal.
     pub fn choose_hat(&mut self, connection: &Connection, hat: Option<Hat>) -> Result<()> {
-        let (room, seat) = self.seat_mut(connection)?;
+        let room = self.rooms.get_mut(&connection.code);
+        let room = room.ok_or(ErrorCode::SeatNotFound)?;
+        let Place::Seat(seat) = room.place(connection)? else {
+            room.shown_watcher(connection).ok_or(ErrorCode::InvalidMessage)?;
+            let is_you = |watcher: &&mut Player| watcher.connection == Some(connection.id);
+            let you = room.watchers.iter_mut().find(is_you);
+            you.expect("they are shown").hat = hat;
+            return Ok(());
+        };
         room.check_lobby()?;
-        room.players[seat].hat = hat;
+        room.players[seat.index()].hat = hat;
         Ok(())
     }
 
@@ -1644,8 +1653,11 @@ mod tests {
 
         let taken = Err(AvatarTaken.into());
         assert_eq!(rooms.choose_avatar(&dan, Avatar::Cow, now), taken);
+        let early = rooms.choose_hat(&dan, Some(Hat::Crown));
+        assert_eq!(early, Err(ErrorCode::InvalidMessage.into()));
         rooms.choose_avatar(&dan, Avatar::Bear, now).unwrap();
         rooms.choose_avatar(&dan, Avatar::Bear, now).unwrap();
+        rooms.choose_hat(&dan, Some(Hat::Crown)).unwrap();
         assert_eq!(rooms.choose_avatar(&eve, Avatar::Bear, now), taken);
         assert_eq!(shown(&rooms, now), [Some(Avatar::Bear), None]);
         assert!(acts(&rooms, &dan) && !acts(&rooms, &eve) && !acts(&rooms, &ana));

@@ -144,32 +144,9 @@ test('everyone with a place has the moves for their animal', () => {
   expect(part('#lobby-moves').hidden).toBe(true);
 });
 
-test('a hat can be picked in a pop-up, and everyone sees it', () => {
+test('everyone sees who wears which hat', () => {
   open(room(0, [ana, { ...ben, hat: 'earmuffs' }]));
-  expect(seats()[1]).toBe('Bear, Earmuffs <b>Ben</b>');
-  const hats = part('#hats').children as FakeElement[];
-  const click = (name: string) => hats.find((button) => button.textContent === name)!.click();
-  const pressed = () => hats.filter((button) => button.attributes.get('aria-pressed') === 'true').map((button) => button.textContent);
-  part('#customize').click();
-  expect(part('#hat-picker').open).toBe(true);
-  expect(pressed()).toEqual(['None']);
-
-  click('Crown');
-  expect(sent).toEqual([{ type: 'chooseHat', hat: 'crown' }]);
-  say(room(0, [{ ...ana, hat: 'crown' }, ben]));
-  expect(pressed()).toEqual(['Crown']);
-  expect(seats()[0]).toBe('Fox, Crown Ana You, Host');
-
-  sent = [];
-  click('None');
-  expect(sent).toEqual([{ type: 'chooseHat' }]);
-  part('#hat-close').click();
-  expect(part('#hat-picker').open).toBe(false);
-
-  // Someone who watches has no animal.
-  part('#customize').click();
-  say(room(undefined, [ana, ben], 0, ['Eve']));
-  expect(part('#hat-picker').open).toBe(false);
+  expect(seats()).toEqual(expect.arrayContaining(['Fox Ana You, Host', 'Bear, Earmuffs <b>Ben</b>']));
 });
 
 test('only a free animal can be picked', () => {

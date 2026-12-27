@@ -1216,7 +1216,9 @@ fn a_restart_of_the_server_sends_nobody_out_of_their_room() {
     let animals = ["fox", "cow", "bear"];
     let free = animals.into_iter().find(|avatar| !taken(&room, avatar)).unwrap();
     eve.send(json!({ "type": "chooseAvatar", "avatar": free }));
-    let chosen = json!([{ "name": "Eve", "avatar": free }]);
+    eve.expect("room");
+    eve.send(json!({ "type": "chooseHat", "hat": "bow" }));
+    let chosen = json!([{ "name": "Eve", "avatar": free, "hat": "bow" }]);
     assert_eq!(eve.expect("room")["watchers"], chosen);
     eve.send(json!({ "type": "avatarAction", "action": "wave" }));
     let waved = json!({ "type": "watcherAction", "name": "Eve", "action": "wave" });

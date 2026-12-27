@@ -2,12 +2,12 @@
 // index.html has its elements, and style.css its style.
 
 import { MAX_PLAYERS, MIN_PLAYERS } from '@hanabi-live/game';
-import { ANIMALS, makeAnimalButtons, picture, putPicture } from './animal-picker.ts';
+import { ANIMALS, makeAnimalButtons, picture } from './animal-picker.ts';
 import { makeMoveButtons } from './avatar-actions.ts';
 import type { Connection, View } from './connection.ts';
 import type { ErrorCode } from './messages.ts';
 import { element, isolate } from './element.ts';
-import { HATS, makeHatPicker } from './hat-picker.ts';
+import { HATS } from './hat-picker.ts';
 import { makeSettingPicker } from './setting-picker.ts';
 import { isStopped, linkedRoom } from './start-screen.ts';
 import { makeVariantPicker } from './variant-picker.ts';
@@ -38,8 +38,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
 
   const picker = makeVariantPicker(connection, lobby);
   const showSetting = makeSettingPicker(connection, lobby);
-  const preview = element('span');
-  const showHat = makeHatPicker(connection, lobby, preview);
 
   let before: View = connection.view();
   /** This page came back to a seat, and didn't ask for a name. */
@@ -77,7 +75,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     if (lobby.hidden || !room) {
       sure.close(); // While it is open, nothing else can be used.
       picker.close();
-      showHat(undefined, false);
       return;
     }
     const connected = status === 'connected';
@@ -94,8 +91,6 @@ export function showLobby(connection: Connection, lobby: HTMLElement, startOver:
     const owners = room.players.filter(({ holdsSeat }) => holdsSeat).map(({ avatar, name }) => [avatar, name] as const);
     animals.show(new Map(owners), you?.holdsSeat ? you.avatar : undefined, connected);
 
-    if (you) putPicture(preview, you.avatar);
-    showHat(you, connected);
     picker.show(room, connected);
     showSetting(room, connected);
     const isHost = room.seat === room.host;

@@ -208,7 +208,7 @@ pub enum ClientMessage {
     ChooseAvatar {
         avatar: Avatar,
     },
-    /// Without a hat, the sender's animal takes its own off.
+    /// In the lobby, or for someone who watches a game and has an animal. Without a hat, it takes its own off.
     ChooseHat {
         #[serde(skip_serializing_if = "Option::is_none")]
         hat: Option<Hat>,

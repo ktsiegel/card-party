@@ -9,15 +9,20 @@ function open() {
   const note = { textContent: '' };
   let press = () => {};
   const button = { hidden: false, addEventListener: (_: string, listener: () => void) => (press = listener) };
-  const box = { hidden: false, classList: { toggle: vi.fn() }, querySelector: (tag: string) => (tag === 'p' ? note : button) };
+  const customize = { hidden: false };
+  const box = { hidden: false, classList: { toggle: vi.fn() }, querySelector: (tag: string) => (tag === 'p' ? note : tag === '.exit' ? button : customize) };
   let view: View = { status: 'connected' };
   let listener = () => {};
   const leave = vi.fn();
   showWatching({ view: () => view, subscribe: (l: () => void) => ((listener = l), () => {}) }, box as never, leave);
   return {
-    box, button, leave,
+    box, button, customize, leave,
     press: () => press(),
     text: () => note.textContent.replace(/[\u2068\u2069]/g, ''),
+    dress(avatar: string) {
+      view = { ...view, room: { watchers: [{ name: 'Dan', avatar }], watcher: 0 } as never };
+      listener();
+    },
     show(players: number, watching: boolean, ...watchers: string[]) {
       view = { ...view, game: { players: Array(players).fill('Ana'), watching } as never, room: { watchers: watchers.map((name) => ({ name })) } as never };
       listener();
@@ -37,11 +42,14 @@ test('the players see who is watching, and only then', () => {
 });
 
 test('someone who watches learns when they can play, and can leave', () => {
-  const { box, button, leave, press, text, show } = open();
+  const { box, button, customize, leave, press, text, show, dress } = open();
   show(4, true, 'Dan');
-  expect([box.hidden, button.hidden, text()]).toEqual([false, false, 'You’re watching. You can play in the next game.']);
+  expect([box.hidden, button.hidden, text()]).toEqual([false, false, 'Watching until the next game.']);
+  expect(customize.hidden).toBe(true);
   show(4, true, 'Dan', 'Eve');
-  expect(text()).toBe('You’re watching. You can play once there’s a free seat.');
+  expect(text()).toBe('Watching until a seat is free.');
+  dress('fox');
+  expect(customize.hidden).toBe(false);
   press();
   expect(leave).toHaveBeenCalledOnce();
 });

@@ -56,5 +56,5 @@ export async function showTable(connection: Connection, sounds: Sounds, message:
   connection.subscribe(showSetting);
   showSetting();
   showGame(connection, view, canvas, sounds);
-  showLobbyMoves(connection, view, makePortraits(stage.renderer), sounds, document.querySelector<HTMLElement>('#lobby')!);
+  showLobbyMoves(connection, view, makePortraits(stage.renderer), sounds, document.querySelector<HTMLElement>('#lobby')!, document.querySelector<HTMLDialogElement>('#hat-picker')!);
 }
