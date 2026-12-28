@@ -103,8 +103,7 @@ There's more about development, tests and hosting your own copy in
 
 ## License
 
-Copyright (C) 2026 Katie Siegel. Hanabi is free software under version 3 of the
-[GNU General Public License](LICENSE). You may use, change and share it, and if you share
-it, you must pass on the source under the same license. It comes without any warranty.
-Some of the copied parts have their own licenses, listed in
-[vendor/README.md](vendor/README.md).
+Hanabi is free software under version 3 of the [GNU General Public License](LICENSE). You
+may use, change and share it, and if you share it, you must pass on the source under the
+same license. It comes without any warranty. Some of the copied parts have their own
+licenses, listed in [vendor/README.md](vendor/README.md).
