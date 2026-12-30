@@ -119,9 +119,21 @@ body {
 #message:not([hidden]) ~ :is(#loading, #start, #lobby) {
   display: none;
 }
+#start header {
+  flex: none;
+  display: grid;
+  justify-items: center;
+  width: 100%;
+}
+#start header p {
+  margin: 0.75rem 0 0;
+  color: #fff3dc;
+  font-size: 1.1rem;
+  line-height: 1.3;
+  text-shadow: 0 1px 4px #060b1a, 0 0 0.75rem #060b1a;
+}
 #start h1 {
   --wide: 25.5rem;
-  flex: none;
   width: min(100%, var(--wide));
   margin: 0;
 }
@@ -239,6 +251,10 @@ body {
   }
   #start h1 {
     --wide: 11rem;
+  }
+  #start header p {
+    margin-top: 0.35rem;
+    font-size: 0.85rem;
   }
   #start section {
     display: flex;
