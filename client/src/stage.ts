@@ -35,7 +35,7 @@ export async function startStage(
   const renderer = await createRenderer(canvas, options);
   if (!renderer) {
     showMessage(
-      'Hanabi needs WebGPU or WebGL 2 to draw its table, and this browser could not start either. ' +
+      'This game needs WebGPU or WebGL 2 to draw its table, and this browser could not start either. ' +
         'Try updating your browser, or turning on hardware acceleration in its settings.',
     );
     return null;

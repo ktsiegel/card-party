@@ -20,7 +20,7 @@ export function showRules(connection: Pick<Connection, 'view' | 'subscribe'>, bu
     // The variant comes first, as it wins where the two differ.
     text.replaceChildren(
       ...changes.map((change) => element('p', change)),
-      element('h3', 'How Hanabi works'),
+      element('h3', 'How to play'),
       element('p', 'Where this differs from the rules above, those count.'),
       ...BASICS.flatMap((basic) => [element('h4', basic.title), element('p', basic.text)]),
     );

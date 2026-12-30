@@ -24,7 +24,7 @@ test('shows the rules of the variant being played, and closes when the game is l
     expect(button.hidden).toBe(false);
     expect(name.textContent).toBe(title.textContent);
     expect(text.textContent).toMatch(rule);
-    expect(text.textContent.indexOf(rule)).toBeLessThan(text.textContent.indexOf('How Hanabi works'));
+    expect(text.textContent.indexOf(rule)).toBeLessThan(text.textContent.indexOf('How to play'));
     expect(dialog.close).not.toHaveBeenCalled(); // Someone may be reading while others play.
   }
   text.scrollTop = 90;

@@ -1,13 +1,13 @@
-# Hanabi
+# Untitled Card Party
 
-This is a 3D version of the card game Hanabi that you play in the browser. Hanabi is a
-cooperative game where you can see everyone's cards except your own, so you rely on clues
-from the other players to know what to play.
+This is a cooperative 3D card game that you play in the browser, based on the card game
+Hanabi. You can see everyone's cards except your own, so you rely on clues from the other
+players to know what to play.
 
-You can play it at [hanabi.ktsiegel.com](https://hanabi.ktsiegel.com). It's free, and you
+You can play it at [cardparty.ktsiegel.com](https://cardparty.ktsiegel.com). It's free, and you
 don't need an account.
 
-![Four animals play Hanabi on a dock at night. A finished stack sends a green firework up over the lake.](docs/images/firework.webp)
+![Four animals play cards on a dock at night. A finished stack sends a green firework up over the lake.](docs/images/firework.webp)
 
 ## Starting a game
 
@@ -17,7 +17,7 @@ two to five people, and it works on desktop or mobile.
 
 ![Five animals with hats, goggles and earmuffs wait in the lobby, in the snow beside a ski lodge, a snowman and a campfire](docs/images/lobby.webp)
 
-## How Hanabi works
+## How to play
 
 You hold your cards facing away from you. As a group, you're trying to build a stack of
 cards from 1 to 5 in each color. On your turn you can do one of these:
@@ -62,8 +62,8 @@ Here it is on a phone:
 You need [Node](https://nodejs.org) 26 or later and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/ktsiegel/hanabi.git
-cd hanabi/client
+git clone https://github.com/ktsiegel/untitled-card-party.git
+cd untitled-card-party/client
 npm ci
 npm run build
 cd ../server
@@ -103,7 +103,7 @@ There's more about development, tests and hosting your own copy in
 
 ## License
 
-Hanabi is free software under version 3 of the [GNU General Public License](LICENSE). You
-may use, change and share it, and if you share it, you must pass on the source under the
-same license. It comes without any warranty. Some of the copied parts have their own
-licenses, listed in [vendor/README.md](vendor/README.md).
+Untitled Card Party is free software under version 3 of the [GNU General Public
+License](LICENSE). You may use, change and share it, and if you share it, you must pass on
+the source under the same license. It comes without any warranty. Some of the copied parts
+have their own licenses, listed in [vendor/README.md](vendor/README.md).

@@ -1,4 +1,4 @@
-# Working on Hanabi
+# Working on Untitled Card Party
 
 How to build, test and host the game. The [README](../README.md) says what it is. Every
 command block starts in the root of the repository.
