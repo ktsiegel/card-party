@@ -8,7 +8,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   page = {
     hidden: false,
-    title: 'Hanabi',
+    title: 'Untitled Card Party',
     addEventListener: (_, listener) => {
       turnTo = (hidden) => {
         page.hidden = hidden;
@@ -135,9 +135,9 @@ test('in a hidden tab, the title calls you until you are back', () => {
   turnTo(true);
   ding(0, 1);
   vi.advanceTimersByTime(60_000);
-  expect(page.title).toBe('🔔 Your turn! Hanabi');
+  expect(page.title).toBe('🔔 Your turn! Untitled Card Party');
   turnTo(false);
-  expect([page.title, text()]).toEqual(['Hanabi', 'Ana dinged you. It’s your turn!']);
+  expect([page.title, text()]).toEqual(['Untitled Card Party', 'Ana dinged you. It’s your turn!']);
 });
 
 test('the bell stays beside the name of whoever’s turn it is', () => {
