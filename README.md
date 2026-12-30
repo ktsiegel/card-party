@@ -62,8 +62,8 @@ Here it is on a phone:
 You need [Node](https://nodejs.org) 26 or later and [Rust](https://rustup.rs).
 
 ```sh
-git clone https://github.com/ktsiegel/untitled-card-party.git
-cd untitled-card-party/client
+git clone https://github.com/ktsiegel/card-party.git
+cd card-party/client
 npm ci
 npm run build
 cd ../server
