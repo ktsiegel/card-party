@@ -3,7 +3,7 @@ import { LAMPS, standIn } from '../animal-light';
 import type { MakeSetting } from '../setting';
 import { bakeWood } from '../wood';
 import { makeCity, STREETS } from './city';
-import { makeGear } from './gear';
+import { makeGear, RACK } from './gear';
 import { ROOM, WINDOW } from './light';
 import { makeRoom } from './room';
 import { makeTable } from './table';
@@ -40,10 +40,10 @@ export const makeGym: MakeSetting = (_, renderer) => {
     table: table.parts,
     landing: { water: STREETS, deck: { left: -ROOM.side, right: ROOM.side, back: ROOM.back, front: ROOM.front }, posts: [] },
     dry: true,
-    bursts: [0.31, 0.69, 0.35, 0.65],
+    bursts: [0.2, 0.8],
     farthest: 50,
     valley: true,
-    lintel: new Vector3(0, WINDOW.high, ROOM.back),
+    window: { top: new Vector3(0, WINDOW.high, ROOM.back), bottom: new Vector3(0, RACK.high, RACK.z) },
     weights: true,
     setQuality(quality) {
       lamp.shadow.mapSize.setScalar(quality.shadows);

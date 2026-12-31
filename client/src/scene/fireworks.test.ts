@@ -167,19 +167,37 @@ test('it bursts no farther off than the setting allows, in the same place on the
   expect(places[1]!.y).toBeCloseTo(places[0]!.y);
 });
 
-test('behind a window, bursts stay below its top edge', () => {
-  const lintel = new Vector3(0, 8, -13);
-  Object.assign(setting, { lintel, valley: true });
-  for (const viewport of [LAPTOP, PHONE]) {
+test('behind a window, bursts stay in it, between the panels', () => {
+  const window = { top: new Vector3(0, 8, -13), bottom: new Vector3(0, 1.9, -12) };
+  Object.assign(setting, { window, valley: true, bursts: [0.2, 0.8] });
+  // As in a long game, where the panels at the sides reach further down than the window does.
+  const wide = [{ left: 20, top: 16, right: 0.31 * LAPTOP.width, bottom: 340 }, { left: 0.68 * LAPTOP.width, top: 16, right: 1260, bottom: 340 }];
+  const narrow = [{ left: 12, top: 8, right: 191, bottom: 125 }, { left: 199, top: 8, right: 378, bottom: 179 }];
+  for (const [viewport, panels] of [[LAPTOP, wide], [PHONE, narrow]] as const) {
     show(viewport);
-    fireworks.launch(PLAIN, 0);
-    run(GAP + 0.1);
-    // Its middle is a whole burst's radius below the edge, as in `aim`.
-    const radius = Math.min(viewport.height * 0.125, viewport.width * 0.17);
-    const below = ((lintel.clone().project(camera).y - latest().to.clone().project(camera).y) / 2) * viewport.height;
-    expect(below).toBeGreaterThan(radius - 1);
-    run(LIFETIME);
+    fireworks.arrange(panels);
+    const { width, height } = viewport;
+    const radius = Math.min(height * 0.125, width * 0.17);
+    const yOf = (at: Vector3) => ((1 - at.clone().project(camera).y) / 2) * height;
+    const places = new Set<number>();
+    for (let i = 0; i < 4; i++) {
+      run(1);
+      fireworks.launch(PLAIN, 0);
+      const { to } = latest();
+      const [x, y] = [((to.clone().project(camera).x + 1) / 2) * width, yOf(to)];
+      places.add(Math.round(x));
+      expect(y).toBeGreaterThan(Math.max(yOf(window.top), 0) + radius * 0.85);
+      expect(y).toBeLessThan(yOf(window.bottom) - radius * 0.79);
+      expect(panels.some(({ left, right, bottom }) => x > left - radius * 0.85 && x < right + radius * 0.85 && y < bottom + radius * 0.6)).toBe(false);
+    }
+    expect(places.size).toBeGreaterThan(2);
   }
+  // Where the panels leave no room, it is still in the window.
+  show(LAPTOP);
+  fireworks.arrange([{ left: 0, top: 0, right: 1280, bottom: 390 }]);
+  run(1);
+  fireworks.launch(PLAIN, 0);
+  expect(latest().to.clone().project(camera).y).toBeGreaterThan(window.bottom.clone().project(camera).y);
 });
 
 test('it bursts in the same place while someone is zoomed in', () => {

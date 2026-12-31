@@ -20,7 +20,7 @@ import { suitLook } from '../suits';
 import type { Viewport } from '../viewport';
 import { standIn } from './animal-light';
 import type { GameScene } from './scene';
-import type { Panel } from './setting';
+import type { Panel, Setting } from './setting';
 import { flash, type Float, noise, ON_TABLE, seededRandom, type Vec3 } from './shared';
 
 /** Fireworks that can be in the air at once. Another takes the place of the oldest. */
@@ -44,6 +44,8 @@ export const BRIGHTEST = 2.5;
 /** How sharply the rising shell slows: 1 would be a steady climb. */
 const CLIMB = 1.55;
 const TRAIL_SEGMENTS = 9;
+/** How many places across a window are tried for a burst. */
+const SPOTS = 41;
 const PALMS = 17;
 const GLITTER_TAIL = 0.09;
 
@@ -292,6 +294,8 @@ function makeGlowMaterial(): SpriteNodeMaterial {
   return material;
 }
 
+type Size = Pick<Viewport, 'width' | 'height'>;
+
 export interface Fireworks {
   /**
    * Only for a completed stack, or for the show once the game is won. In variants that hide the result, never launch one during
@@ -344,6 +348,26 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
   let launches = 0;
   let sinceLaunch = GAP;
 
+  /** The middle of a burst in the window, where the panels cover it least, in CSS pixels. */
+  function aimAtWindow({ width, height }: Size, radius: number, { top, bottom }: NonNullable<Setting['window']>, camera: PerspectiveCamera): { x: number; y: number } {
+    const heightOf = (edge: Vector3) => ((1 - edge.clone().project(camera).y) / 2) * height;
+    const lowest = heightOf(bottom) - radius * 0.8;
+    // The edges of a burst are faint, so they may be cut off a little.
+    const highest = Math.min(Math.max(heightOf(top) + radius, radius * 0.9), lowest);
+    const [from, to] = [setting.bursts[0]!, setting.bursts.at(-1)!];
+    const places = Array.from({ length: SPOTS }, (_, i) => {
+      const x = width * MathUtils.lerp(from, to, i / (SPOTS - 1));
+      const over = panels.filter(({ left, right, top }) => left < x + radius * 0.9 && right > x - radius * 0.9 && top < height / 2);
+      const clear = Math.max(highest, ...over.map(({ bottom }) => bottom + radius * 0.65));
+      // It never leaves the window, even if it is then partly behind a panel.
+      return { x, y: Math.min(clear, lowest), hidden: Math.max(0, clear - lowest) };
+    });
+    const least = Math.min(...places.map(({ hidden }) => hidden));
+    const open = places.filter(({ hidden }) => hidden <= least + radius * 0.1);
+    // Far from the one before, and never in a pattern.
+    return open[Math.floor(((launches * 0.618 + 0.5) % 1) * open.length)]!;
+  }
+
   /** Finds a place below the panels and above the water, and answers with the size there of a burst that fills it. */
   function aim({ width, height }: Viewport, target: Vector3, camera: PerspectiveCamera): number {
     const radius = Math.min(height * 0.125, width * 0.17);
@@ -356,10 +380,10 @@ export function makeFireworks({ camera, setting, effects, onFrame }: GameScene):
     const open = places.filter(({ y }) => y === highest);
     // Level with the camera is the horizon. A burst that is all below it would be beside the table.
     const horizon = ((1 - camera.getWorldDirection(target).setY(0).add(camera.position).project(camera).y) / 2) * height;
-    const { x, y: below } = open[launches % open.length]!;
+    let { x, y } = open[launches % open.length]!;
     // If the panels reach that far down, part of it is behind the ones that reach least far.
-    let y = below > horizon + radius && !setting.valley ? horizon : below;
-    if (setting.lintel) y = Math.max(y, ((1 - target.copy(setting.lintel).project(camera).y) / 2) * height + radius);
+    if (y > horizon + radius && !setting.valley) y = horizon;
+    if (setting.window) ({ x, y } = aimAtWindow({ width, height }, radius, setting.window, camera));
     target.set((x / width) * 2 - 1, 1 - (y / height) * 2, 0.5).unproject(camera).sub(camera.position).normalize();
     // As far off as a burst of that size on screen can be with its lowest sparks at the water.
     const spread = (radius * 2 * Math.tan(MathUtils.degToRad(camera.fov / 2))) / height;

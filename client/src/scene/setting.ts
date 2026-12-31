@@ -87,14 +87,17 @@ export interface Setting {
   /** Left out for a table of wooden boards. */
   wreck?: Wreck;
   landing: Landing;
-  /** Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. */
+  /**
+   * Where fireworks may burst, as shares of the picture's width, clear of anything bright in the sky. With a `window`, from
+   * the first share to the last.
+   */
   bursts: readonly number[];
   /** How far off they may burst at most, so that nothing stands before them. */
   farthest: number;
   /** The ground ends before them, so they may also burst below the horizon. */
   valley?: true;
-  /** The top edge of the window that the sky is seen through, which bursts have to stay below. */
-  lintel?: Vector3;
+  /** The window that the sky is seen through, if there is one: its top edge, and the height that things before it reach. Bursts stay between them. */
+  window?: { top: Vector3; bottom: Vector3 };
   /** Called before the first frame, and again whenever the quality changes. */
   setQuality(quality: Quality): void;
   /**
