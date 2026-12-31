@@ -18,9 +18,12 @@ const SHADES = ['#e04440', '#ec7034', '#f0b52e', '#52b45a', '#2cb0aa', '#3f80dc'
 
 const UP = new Vector3(0, 1, 0);
 
+/** Where the rack of dumbbells stands before the window, and how high it is. */
+export const RACK = { z: ROOM.back + 1.15, high: 1.9 };
+
 /** What stands on the floor, seen from above, for the shade round it. */
 export const FOOTPRINTS = [
-  { x: 0, z: -11.85, wide: 9.2, deep: 1 },
+  { x: 0, z: RACK.z, wide: 9.2, deep: 1 },
   { x: -9.6, z: -10.6, wide: 2.9, deep: 2.6 },
   { x: 9.6, z: -10.6, wide: 2.9, deep: 2.6 },
   { x: -12.6, z: -4.6, wide: 1.5, deep: 4 },
@@ -214,7 +217,7 @@ function wallBars(): BufferGeometry[] {
 export function makeGear(): Mesh {
   const put = (parts: BufferGeometry[], x: number, z: number, turn = 0, y = 0) => parts.map((part) => at(part, x, y, z, turn));
   const parts = [
-    ...put(rack(), 0, ROOM.back + 1.15),
+    ...put(rack(), 0, RACK.z),
     ...put(cage(), -9.6, -10.9, 0.22),
     ...put(cage(), 9.6, -10.9, -0.22),
     ...put(bells(), -12.6, -4.6, Math.PI / 2 - 0.12),

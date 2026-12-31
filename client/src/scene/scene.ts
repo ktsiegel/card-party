@@ -147,7 +147,7 @@ export function startScene(stage: Stage, makeSetting: MakeSetting): GameScene {
       if (current === old) return;
       scene.remove(old.group);
       // Not every setting has these, and without this the old one's would stay.
-      Object.assign(setting, { sit: undefined, dry: undefined, snowballs: undefined, weights: undefined, valley: undefined, lintel: undefined, groove: undefined, celebrate: undefined, listen: undefined, wreck: undefined, attached: undefined }, current);
+      Object.assign(setting, { sit: undefined, dry: undefined, snowballs: undefined, weights: undefined, valley: undefined, window: undefined, groove: undefined, celebrate: undefined, listen: undefined, wreck: undefined, attached: undefined }, current);
       setQuality(quality);
     },
     camera,
